@@ -12,8 +12,8 @@
 //! A variant is HD only: the Enhanced picture draws it (`ssd-hd`), over the box of the object's picture grown by the margin.
 //! The pack holds no code. Its file is not needed by the checks: a variant whose file is missing is not drawn.
 //!
-//! An object may have one variant for each condition. When more than one holds, a specific condition (`kaioken`) is drawn
-//! before `always` (see [`drawn`]).
+//! An object may have one variant for each condition. When more than one holds, a specific condition (`kaioken`, `unit N`)
+//! is drawn before `always` (see [`drawn`]).
 
 use crate::manifest::PoseVariantEntry;
 
@@ -26,16 +26,27 @@ pub enum Condition {
     /// Every frame: the variant is drawn whenever the renderer draws its object, unless a variant of the same object for a
     /// specific condition holds.
     Always,
+    /// `unit N`: the fighter that shows the pose is unit `N` (0 to [`MAX_UNIT`]), told by the pose's OBJ palette and the
+    /// work RAM from before the frame ran (`docs/re/data/battle.md`, "Which fighter a palette shows").
+    Unit(u8),
 }
 
-/// The names of the conditions, each with its condition.
+/// The largest unit [`Condition::Unit`] can name (`$FF` is no unit).
+pub const MAX_UNIT: u8 = 254;
+
+/// The names of the conditions that take no number, each with its condition.
 const NAMES: &[(&str, Condition)] =
     &[("kaioken", Condition::Kaioken), ("always", Condition::Always)];
 
 impl Condition {
-    /// The condition a manifest names by `name`, or `None` for a name the game does not have.
+    /// The condition a manifest names by `name`, or `None` for a name the game does not have. A unit's number is written
+    /// in one way only (no sign, no leading zero): the checks for a second variant of one condition compare the names.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
+        if let Some(number) = name.strip_prefix("unit ") {
+            let unit: u8 = number.parse().ok()?;
+            return (unit <= MAX_UNIT && unit.to_string() == number).then_some(Self::Unit(unit));
+        }
         NAMES.iter().find(|(known, _)| *known == name).map(|&(_, condition)| condition)
     }
 
@@ -73,7 +84,7 @@ pub fn refusal(entry: &PoseVariantEntry) -> Option<String> {
     if Condition::from_name(&entry.when).is_none() {
         let names: Vec<&str> = NAMES.iter().map(|&(name, _)| name).collect();
         return Some(format!(
-            "the condition `{}` is not known; the known conditions are: {}",
+            "the condition `{}` is not known; the known conditions are: {}, unit N (N from 0 to {MAX_UNIT})",
             entry.when,
             names.join(", ")
         ));
@@ -97,6 +108,7 @@ mod tests {
             when: when.to_owned(),
             file: "art/hd/variants/battle-goku-ssj-000.png".to_owned(),
             margin,
+            chapters: Vec::new(),
         }
     }
 
@@ -112,6 +124,24 @@ mod tests {
                 && refused.contains("always"),
             "{refused}"
         );
+    }
+
+    #[test]
+    fn unit_condition_parses() {
+        assert_eq!(Condition::from_name("unit 107"), Some(Condition::Unit(107)));
+        assert_eq!(Condition::from_name("unit 0"), Some(Condition::Unit(0)));
+        assert_eq!(Condition::from_name("unit 254"), Some(Condition::Unit(254)));
+        // One name for each unit, so that two entries for one unit are seen as the same condition
+        for bad in
+            ["unit 255", "unit 300", "unit", "unit ", "unit 007", "unit +7", "unit -1", "Unit 7"]
+        {
+            assert_eq!(Condition::from_name(bad), None, "{bad}");
+        }
+        assert!(Condition::Unit(107).is_specific());
+        assert_eq!(refusal(&entry("unit 107", 24)), None);
+        let refused = refusal(&entry("unit 300", 24)).unwrap();
+        assert!(refused.contains("`unit 300`") && refused.contains("unit N"), "{refused}");
+        assert_eq!(drawn([Condition::Always, Condition::Unit(107)]), Some(1));
     }
 
     #[test]

@@ -1,0 +1,206 @@
+# Chapter dialogue. Portraits: 150 Trunks, 151 Super Saiyan Trunks, 152 Goku in Yardrat clothes, 153 Mecha Frieza,
+# 154 King Cold, 155 the soldiers' captain (pack.toml); 1, 9 and 10 are the game's.
+
+[[message]]
+id = 400
+window = "narration"
+pages = [["About a year has", "passed since Namek.", "The Earth is at peace."], ["Gohan and his friends", "train in the calm."], ["Then a terrible ki", "fills the sky."]]
+
+[[message]]
+id = 401
+window = "dialogue"
+portrait = 1
+pages = [["\"Gohan... do you", "feel that?\""], ["\"A huge ki is", "coming down from", "the sky. And it", "is evil.\""]]
+
+[[message]]
+id = 402
+window = "dialogue"
+portrait = 80
+pages = [["\"I know this ki.", "It is Frieza!\""], ["\"He should be", "dead. Yet this ki", "is his, no doubt.\""]]
+
+[[message]]
+id = 403
+window = "dialogue"
+portrait = 9
+pages = [["\"Oh no... And Dad", "is not back yet!\""], ["\"We must stop them", "until he returns!\""]]
+
+[[message]]
+id = 410
+window = "dialogue"
+portrait = 155
+pages = [["\"Halt, Earth", "worms! This road", "belongs to King", "Cold now.\""], ["\"Turn back, kid,", "or we crush you", "and your friends!\""]]
+
+[[message]]
+id = 411
+window = "dialogue"
+portrait = 9
+pages = [["\"We will not turn", "back! We will", "guard our Earth!\""], ["\"Out of our way,", "all of you!\""]]
+
+[[message]]
+id = 412
+window = "dialogue"
+portrait = 10
+pages = [["\"That was the last", "of them!\""], ["\"Their ship has", "landed past this", "pass.\""], ["\"Go north, then", "west. Hurry,", "everyone!\""]]
+
+[[message]]
+id = 420
+window = "narration"
+pages = [["King Cold's huge ship", "rests on the plain."], ["Beside it, two figures", "stand waiting."]]
+
+[[message]]
+id = 421
+window = "dialogue"
+portrait = 153
+pages = [["\"Fuhaha... So this", "is the Earth.\""], ["\"Goku humiliated", "me. I came back", "with a new body to", "take my revenge!\""], ["\"First Goku. Then", "this whole planet", "will burn!\""]]
+
+[[message]]
+id = 422
+window = "dialogue"
+portrait = 154
+pages = [["\"So this is where", "my son was beaten?", "What a tiny rock.\""], ["\"Do not worry,", "Frieza. We will", "crush all of it.\""]]
+
+[[message]]
+id = 423
+window = "dialogue"
+portrait = 10
+pages = [["\"Two of them... I", "can hardly breathe", "near that ki!\""], ["\"Gohan... are we", "strong enough for", "this?\""]]
+
+[[message]]
+id = 424
+window = "dialogue"
+portrait = 150
+pages = [["\"That is far", "enough, Frieza.\""], ["\"I will deal with", "you and your father", "myself.\""]]
+
+[[message]]
+id = 425
+window = "dialogue"
+portrait = 150
+pages = [["\"Everyone, stay", "back, please.\""], ["\"This is my fight.", "I will call you", "if I need you.\""]]
+
+[[message]]
+id = 426
+window = "narration"
+pages = [["Mecha Frieza falls", "to the ground, cut", "into pieces."], ["The stranger fought", "alone. And he did not", "even break a sweat."]]
+
+[[message]]
+id = 427
+window = "dialogue"
+portrait = 154
+pages = [["\"You... You broke", "my son! Who are", "you, boy?\""], ["\"Wait! Let us make", "a deal. Name your", "price, anything you", "want!\""], ["\"Refuse, and I will", "crush you all!\""]]
+
+[[message]]
+id = 428
+window = "dialogue"
+portrait = 150
+pages = [["\"I do not make", "deals with evil.\""], ["\"Everyone, now!", "We fight him", "together!\""]]
+
+[[message]]
+id = 429
+window = "narration"
+pages = [["King Cold falls and", "does not rise again.", "The danger is over."]]
+
+[[message]]
+id = 430
+window = "dialogue"
+portrait = 150
+pages = [["\"Are you hurt?", "Here, take this.\""], ["\"It is a Senzu", "Bean. It heals all", "wounds. Eat it.\""]]
+
+[[message]]
+id = 431
+window = "narration"
+pages = [["The young man hands", "a Senzu Bean to Gohan.", "It may save a life", "one day."]]
+
+[[message]]
+id = 440
+window = "dialogue"
+portrait = 150
+pages = [["\"Goku is about to", "return to Earth.\""], ["\"I know where he", "will land. It is", "not far.\""], ["\"Let us fly there", "and meet him!\""]]
+
+[[message]]
+id = 441
+window = "dialogue"
+portrait = 1
+pages = [["\"You know the exact", "spot and time? Who", "are you, really?\""], ["\"Very well. Lead", "the way. But I am", "watching you.\""]]
+
+[[message]]
+id = 442
+window = "dialogue"
+portrait = 152
+pages = [["\"Hey, everybody!", "Sorry I am late!\""], ["\"Boy, it is good", "to be back!\""]]
+
+[[message]]
+id = 443
+window = "dialogue"
+portrait = 9
+pages = [["\"Dad! You are", "back! I knew it!\""], ["\"I missed you so", "much!\""]]
+
+[[message]]
+id = 444
+window = "dialogue"
+portrait = 152
+pages = [["\"I felt all your", "kis from far away", "in space.\""], ["\"On planet Yardrat", "I learned a neat", "trick. I can jump", "to any ki I feel.\""], ["\"The Yardrats call", "it Instant", "Transmission!\""]]
+
+[[message]]
+id = 445
+window = "dialogue"
+portrait = 150
+pages = [["\"Goku, may I ask", "you something?\""], ["\"Can you turn into", "a Super Saiyan?\""]]
+
+[[message]]
+id = 446
+window = "dialogue"
+portrait = 151
+pages = [["\"Then let me test", "you. Show me your", "full power!\""], ["\"Do not hold back.", "I will not either!\""]]
+
+[[message]]
+id = 447
+window = "dialogue"
+portrait = 152
+pages = [["\"A test? Great!", "I was hoping for a", "good fight!\""], ["\"Watch me turn", "Super Saiyan!\""], ["A Hitsu card opens", "the moves. Pick", "Super Saiyan."], ["\"All right, here", "I come! Hah!\""]]
+
+[[message]]
+id = 450
+window = "dialogue"
+portrait = 150
+pages = [["\"Goku, may we talk", "alone? It is very", "important.\""], ["\"Please, everyone,", "wait here. Goku,", "follow me.\""]]
+
+[[message]]
+id = 451
+window = "dialogue"
+portrait = 150
+pages = [["\"In three years,", "two Androids will", "appear and bring", "ruin to the world.\""], ["\"It will happen on", "May 12, near a", "city in the south.\""], ["\"I know it because", "I have seen it with", "my own eyes.\""]]
+
+[[message]]
+id = 452
+window = "dialogue"
+portrait = 152
+pages = [["\"Androids?", "Three years from", "now...\""], ["\"Strange. Your ki", "feels... familiar.", "But I believe you.\""]]
+
+[[message]]
+id = 453
+window = "dialogue"
+portrait = 150
+pages = [["\"Thank you. Please", "be ready by then.\""], ["\"Train hard, all of", "you. The world is", "counting on you.\""]]
+
+[[message]]
+id = 454
+window = "dialogue"
+portrait = 152
+pages = [["\"We will be ready.", "You have my word.\""], ["\"Thank you for", "the warning, my", "friend.\""]]
+
+[[message]]
+id = 456
+window = "dialogue"
+portrait = 150
+pages = [["\"This is the place.", "Any moment now...\""]]
+
+[[message]]
+id = 457
+window = "dialogue"
+portrait = 150
+pages = [["\"Incredible. You", "are even stronger", "than I heard.\""], ["\"Now I can tell", "you why I came.\""]]
+
+[[message]]
+id = 455
+window = "narration"
+pages = [["The young man leaves", "for his own time.", "The Z Fighters will", "train for three years."]]

@@ -39,6 +39,13 @@ pub const FREE_PROGRESSION: u16 = 3;
 /// (`docs/mods/features.md`).
 pub const PARTY_BOOSTS: u16 = 4;
 
+/// The id of `vegeta_obeys`, a Vegeta who never refuses a command (`docs/mods/features.md`).
+pub const VEGETA_OBEYS: u16 = 5;
+
+/// The id of `super_saiyan_card`, a command with which the player turns Goku into a Super Saiyan
+/// (`docs/mods/features.md`).
+pub const SUPER_SAIYAN_CARD: u16 = 6;
+
 /// The first byte of the slot of `free_progression` when it has a `level_cap`; the values 0 to 3 are the first set's `ginyu_arrival`.
 pub const LEVEL_CAP_SET: u8 = 0x80;
 
@@ -118,6 +125,28 @@ const KNOWN: &[Known] = &[
                 Parameter { name: "guru", min: 0, max: 1, width: 1 },
                 Parameter { name: "porunga_level", min: 0, max: 1, width: 1 },
                 Parameter { name: "lunch", min: 0, max: 1, width: 1 },
+            ],
+        }],
+    },
+    Known {
+        name: "vegeta_obeys",
+        id: VEGETA_OBEYS,
+        // A switch: 1 has the party's Vegeta carry out every command, 0 leaves him the original's refusals.
+        sets: &[ParameterSet {
+            prefix: &[],
+            parameters: &[Parameter { name: "on", min: 0, max: 1, width: 1 }],
+        }],
+    },
+    Known {
+        name: "super_saiyan_card",
+        id: SUPER_SAIYAN_CARD,
+        sets: &[ParameterSet {
+            prefix: &[],
+            parameters: &[
+                // The command: an attack in Goku's command list, the original's or a pack's.
+                Parameter { name: "attack", min: 1, max: 254, width: 1 },
+                // The battle power of the Super Saiyan, as a percentage of what Goku has when he turns.
+                Parameter { name: "bp_percent", min: 100, max: 1000, width: 2 },
             ],
         }],
     },
@@ -320,6 +349,7 @@ mod tests {
                 .iter()
                 .map(|&(key, value)| (key.to_owned(), ParamValue::Number(value)))
                 .collect::<BTreeMap<_, _>>(),
+            chapters: Vec::new(),
         }
     }
 
@@ -328,6 +358,7 @@ mod tests {
         FeatureEntry {
             name: name.to_owned(),
             params: BTreeMap::from([(parameter.to_owned(), ParamValue::from(value))]),
+            chapters: Vec::new(),
         }
     }
 

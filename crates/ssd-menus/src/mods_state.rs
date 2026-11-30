@@ -18,6 +18,9 @@ const LEGACY_VERSION: u32 = 1;
 pub const FLAG_BYTES: usize = 256;
 /// The bytes of the block the sidecar keeps: the wide BP's high parts (`$7F:FB00` to `$7F:FB37`).
 pub const HIGH_BYTES: usize = 0x38;
+/// Where in those bytes the high parts of the BP snapshots are: two bytes a character, character `id` at `2 * id` from here.
+/// A character who is not in the party has the high part of its BP there.
+pub const SNAPSHOT_HIGH_AT: usize = 0x20;
 
 /// The bytes of the wide levels (`levels`): twelve levels of two bytes (little endian, character `id` at `2 * id`), then the
 /// EXP's bits 24 to 31 of the twelve characters, one byte each.

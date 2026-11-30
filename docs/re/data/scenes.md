@@ -56,7 +56,7 @@ that reads a flag number reads the 8-bit id `n`: byte `n / 8` of `story_flags`, 
 | 24, 28 | fade | B, B / B | screen brightness (fade out `$8F`..., in `$0F`...) |
 | 29 | story transition | B | mode 7 with transition target B (`transition_target`), see "Story transitions" |
 | 2A | remove object | B | the map object with id B |
-| 2B | join | B | character id B joins: its roster flags become `$C0` and it is added to the party |
+| 2B | join | B | character id B joins: its roster flags become `$C0`, its record goes into the first free party slot and `$01BB` counts it; the list `$0190` is left as it was (the scripts follow with `party`, or an effect that calls `03:E4D1`, where the list is needed). In a pack's scene (82 and up) the list is rebuilt too (`mods::scene_ext`) |
 | 2C | go to map | B, B, W, W | `$164B`, the new map id and the leader's position |
 | 2E | scene | B | goes on in scene B |
 | 2F | increment | W | adds 1 to the byte at bank 0 address W |
@@ -66,6 +66,22 @@ that reads a flag number reads the 8-bit id `n`: byte `n / 8` of `story_flags`, 
 `python tools/re/scenes.py` lists the scripts of the cached ROM. Only the length of each command was needed to read the 82 scripts completely; the screen and sprite
 commands are named by what they were seen to do, not decoded.
 
+### The sprite sets and the walking figure
+
+`00:877E` (at a map load) sets two numbers: `$01D2` (mirrored in `$01E2`), the walking figure's set (0 Goku, 1 Gohan,
+2 Piccolo), and `$01D3`, the objects' set. Both pick the sprite tiles to load (`00:87F9`: a word table at `02:8302` gives
+each number a list of pieces, and `02:83C4` each piece its source in bank `$0F` and its VRAM address) and the sprite
+palettes (`00:8921`). On the field they come from the two bytes of the map at `02:8484`; the leader and the party order
+play no part. While a scene runs (`$1648` bit 7, scene `$48` excepted) the table is not read and the numbers of the map
+before stay, and with `$01D7` bit 7 only `$01D3` is read. Then, if `$01D4` has bit 7, its low three bits replace
+`$01D2`.
+
+So `$01D4` (on the saved page) names the walking figure of every map load: `$80` Goku, `$81` Gohan, `$82` Piccolo, bit 7
+clear none. The original's scene routines write it (`$80` at 03:D006 and 03:E1BD, `$81` at 03:E6CB, `$82` at 03:C5AE,
+03:D57F and 03:D5FF), and the map-entry check of map 5 (03:FA95) picks the figure by who is in the party, writes
+`$01D2` and `$01D4`, and loads the tiles at once. A script writes it with `poke $01D4, $8n`; the picture follows at the
+next map load.
+
 ### Effect routines (command `1B`)
 
 110 routines at 03:B786 to 03:D2D0 (table at 03:B6A8, indexed by the operand), each a small state
@@ -74,6 +90,78 @@ Nail's fight against Frieza at Guru's house (`$30` sets the party to Nail alone,
 the battle of group `$57`), `$3C` starts the last battle (group `$56`, Frieza's final form: Goku joins
 the party, the enemy's hit points come from `$7E:2B03` and `$7E:2B0A`, the party from the id list at
 `$7E:2AA0`), `$38` raises a character's level (`$164C` = the character, `$164D` = by how many).
+
+## The extension commands of the packs
+
+Opcodes `$33` to `$3B` are not the original's: the game runs them from a wrapper on the dispatcher (`03:AC41`,
+`ssd_game::mods`, `scene_ext`), so only a pack's scene has them. In a scene file (`docs/mods/README.md`) they are written
+as the others are.
+
+| Op | Name | Operands | What it does |
+|---|---|---|---|
+| 33, 34 | flagx.set, flagx.clear | W | sets or clears extended flag W (0 to 2047; `docs/mods/state.md`) |
+| 35 | flagx.if | W, W | jumps to the label when extended flag W is set |
+| 36 | battle.with | B..., `$FF`, B, W | a battle of group B with the listed characters as the party; jumps to W when they won |
+| 37 | item.give | B | adds object B to the item list |
+| 38 | chapter.end | - | the chapter is completed; the game goes to the boot (a chapter session then loads its save again) |
+| 39 | battle.fleeable | B, B, W | `battle` (`$11`) whose enemies may run away |
+| 3A | unit.set | B, B | gives the party record of character B1 the unit id B2 (its commands, class and battle picture), in whatever slot it is; nothing for a character not in the party |
+| 3B | fly.to | W, W | flies the party to the place `gomap` takes, x first and then y, 4 pixels a frame (below) |
+
+**The map flight.** The original's scenes fly the party over the map with `effect $09` (take off), `zero $01DB`,
+`camera2 N` and `effect $0A` (land); `sound 8` and `sound $88` go before and after the move (scene `$11`, Goku's flight
+to Vegeta after Nappa). `camera2` (handler `03:B3BD`) reads path `N` of the table at `06:DFAE`: moves of three bytes
+(direction 0 down, 1 up, 2 left, 3 right; pixels a frame; frames), ended by `$FF`, relative to where the leader is. In
+its moving step (`scene_op_state` 2) the camera follows (`06:ED69`) and `03:B0E3` moves the leader by `$1650` pixels in
+direction `$164F` for `$1652` frames. `fly.to x, y` feeds that step towards a chosen place:
+
+```
+effect $09
+zero $01db
+sound $08
+fly.to 1280, 1672
+sound $88
+effect $0a
+```
+
+The command moves nothing but the party's position: the ground is not looked at, so a flight crosses rock. The place to
+land is one the party can walk from, and a `gomap` to the same place after the landing redraws the field.
+
+**No enemy flees a pack's story fight.** A battle started by a pack's scene (82 and up) with `battle`, `battle2` or
+`battle.with` is one no enemy flees: the wrapper sets bit 5 of `$0EA2` on the command's first frame, as the original's
+scripts do with an effect before their story fights. Without it a party far stronger than the group sees it run away
+before the first command, and neither way on of the battle is taken. A scene that wants that uses `battle.fleeable` in
+place of `battle`.
+
+**`battle.with <c1> [<c2> ...], <group>, <won label>`**, for example `battle.with 9 0, 112, won`: 1 to 9 characters
+(0 to 11, none twice), with spaces between, in the party's order. Each fights with its own record: the party's, else the
+roster's, so a character out of the party must have been in it once (`join` or `addmember` first, then the battle);
+one without a record is left out, and with none at all the command goes on past its label, as after a battle that was
+not won. Each enters with full HP and KI, whatever its record had. It is the original's battle (`$11`); the command
+names no background, so its second operand is the background of the map the party is on (the game's table `02:E44B`; a
+pack map's `palette_like` stands for it). No enemy flees it: the command sets bit 5 of `$0EA2`, as the original's
+scripts do with an effect before a story fight (the scene's `end` clears it). At the battle's end, on a win and on a loss
+alike, the party is put back as it was before the command: its members, their order and the count, and the records of
+the members that did not fight. The fighters keep what the battle gave them: their records as they are at its end (HP,
+KI, level, EXP, BP, and the wide BP and levels of the mod state) go back to their party slot, or to the roster for one
+who was not in the party (its wide BP part is the one of its BP snapshot, `docs/mods/state.md`). A loss is a Game Over
+as usual. The group is an original one or a pack `[[group]]`; the pack check refuses the original's story fights that
+the engine scripts by number (`$38`, `$51`, `$54`, `$56`, `$57`, `$6E`, `$6F`).
+
+**`item.give <object>`**: an original object (0 to 39) or a pack `[[object]]`. It is the game's own add. When the list
+holds 24 entries nothing is added and the game says "You can't carry any more." until it is closed; the scene then goes
+on. The command says nothing when the item is added: the scene's own `text` does.
+
+**`chapter.end`**: the last command a scene runs. It records the chapter of the run as completed (`docs/mods/chapters.md`)
+and goes to the title as the Game Over screen does, with no fade of its own (`fade` before it for one). The title is the
+boot's: in a chapter session it leads back into the chapter's save (`docs/mods/chapters.md`, "Past the title").
+
+## A battle in a scene and the scene id
+
+Besides the script's pointer, the game has two tables indexed by `scene_id` that a battle in a scene reads: one at the
+battle's start (03:D4C5, 80 entries, most of them nothing) and one for its opening message (03:DAAA, 80 entries, most of
+them the usual message). A pack's scene (id 82 and up) is past both, and without the redirectors its first battle would
+crash the game. The redirectors give such a scene nothing at the start and the usual message.
 
 ## Story flags
 

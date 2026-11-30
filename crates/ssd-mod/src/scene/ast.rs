@@ -34,6 +34,8 @@ pub enum Operand {
     Number { value: u32, column: usize },
     /// A name: a label, a flag or a constant.
     Name { name: String, column: usize },
+    /// A list of characters: numbers and names with spaces between.
+    List { items: Vec<Operand>, column: usize },
 }
 
 /// One line of a scene's body: a label, or a command with its operands.

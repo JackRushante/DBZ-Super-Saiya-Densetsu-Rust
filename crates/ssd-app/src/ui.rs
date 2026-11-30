@@ -73,6 +73,8 @@ pub struct Layer<'a> {
     pub list: &'a DrawList,
     pub art: &'a mut Art,
     pub menu: bool,
+    /// The menu is drawn where no touch control is over it (the Data packs screen and its questions).
+    pub clear_of_touch: bool,
 }
 
 /// The HD layer of a frame, if there is one.
@@ -92,7 +94,8 @@ pub fn draw(
     let on_screen = hd.as_ref().is_some_and(|layer| layer.menu);
     // The touch controls (M9) shrink the picture's area to what the controls leave, and paint over everything.
     let touch = view.touch.filter(|t| t.enabled && !panel.open);
-    let area = touch.and_then(crate::touch::Touch::picture_area);
+    let clear = hd.as_ref().is_some_and(|layer| layer.clear_of_touch);
+    let area = touch.and_then(|t| if clear { t.clear_area() } else { t.picture_area() });
     if panel.open {
         header(ui, view, actions);
         side_panel(ui, view, panel, actions);
@@ -140,7 +143,7 @@ fn game_area(
     ui.painter().rect_filled(full, 0.0, ground);
     let rect = inset.unwrap_or(full);
     let overlay = match hd {
-        Some(Layer { list, art, menu: true }) => {
+        Some(Layer { list, art, menu: true, .. }) => {
             let picture = games.first().map_or(rect, |game| picture_of(ui, rect, game));
             hd::paint(ui, picture, list, art);
             ui.allocate_rect(rect, Sense::hover());

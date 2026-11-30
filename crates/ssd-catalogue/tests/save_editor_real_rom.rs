@@ -273,8 +273,13 @@ fn pack_machine(rom: &[u8], sram: Option<&[u8]>) -> Machine {
     let dir =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/free-progression");
     let packs = [ssd_mod::Pack::open(&dir).unwrap()];
-    ssd_mod::check_set(rom, &packs, ssd_mod::CheckOptions { allow_rom_bytes: false }).unwrap();
-    let image = ssd_mod::build(rom, &packs).unwrap().bytes;
+    ssd_mod::check_set(
+        rom,
+        &packs,
+        ssd_mod::CheckOptions { allow_rom_bytes: false, chapter: None },
+    )
+    .unwrap();
+    let image = ssd_mod::build(rom, &packs, None).unwrap().bytes;
     let mut saves = MemorySaveStore::default();
     if let Some(sram) = sram {
         saves.0.insert("sav".to_owned(), sram.to_vec());

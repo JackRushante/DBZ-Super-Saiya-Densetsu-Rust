@@ -1,0 +1,87 @@
+# Goku comes back and joins the party; then Trunks takes him aside, and tests him. The landing (scene 84) starts this
+# scene; a trigger starts it for a save made between the two. A won test goes on into the warning (scene 86).
+#
+# The party flies twice over the map with the original's own flight (`fly.to`, docs/re/data/scenes.md): from the ship to
+# the spot where Goku is going to land, in the pass east of the landing site, and then, with Goku alone in the picture (the
+# walking figure is his), south to a quiet place of the south corridor, away from the others.
+#
+# Goku's and Trunks's figures are stand-ins until the chapter's field art (records 12 and 11), written into the map's
+# object table (see scene 84).
+#
+# The test is the player's: Goku fights with his own cards, as he is, and turns into a Super Saiyan with the card of that
+# name (pack.toml, `super_saiyan_card`). The scene gives him back his own unit after the battle. His slot is not a fixed
+# one (the game drops the knocked-out members and moves the others up), so `unit.set` finds him by character.
+scene goku_returns:
+    gomap $00, 64, 896, 392
+    text 440
+    text 441
+    gomap $80, 64, 896, 392
+    wait $10
+    # The flight to the landing spot.
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 1728, 880
+    sound $88
+    effect $0a
+    gomap $80, 64, 1728, 880
+    wait $20
+    text 456
+    wait $20
+    fade $8f
+    wait $10
+    # Goku (record 12) at (1856, 952): object 0 of the map's table.
+    poke $1180, $a7
+    poke $1181, $3c
+    poke $1182, $40
+    poke $1183, $07
+    poke $1184, $b8
+    poke $1185, $03
+    poke $1186, $00
+    fade $0f
+    wait $30
+    text 442
+    text 443
+    text 444
+    join 0
+    # Goku walks from here on. The map is loaded again for the change to show, which also takes his figure away. `$80`
+    # shows the walking figure on the loaded map (`$00`, as at the start of the scene, leaves it out).
+    poke $01d4, $80
+    gomap $80, 64, 1728, 880
+    text 450
+    # The two fly away from the others. The map is loaded again first, which closes the window.
+    gomap $80, 64, 1728, 880
+    wait $10
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 1792, 1780
+    sound $88
+    effect $0a
+    gomap $80, 64, 1792, 1780
+    # Trunks (record 11) at (1920, 1852): object 0 of the map's table.
+    poke $1180, $8e
+    poke $1181, $3b
+    poke $1182, $80
+    poke $1183, $07
+    poke $1184, $3c
+    poke $1185, $07
+    poke $1186, $00
+    wait $20
+    text 445
+    text 446
+    text 447
+    # The first and the third card of the hand become Hitsu (the symbol of card k is at $0145 + 6k), so that the list of
+    # moves, with the card that transforms, opens from the first turn.
+    poke $0145, 5
+    poke $0151, 5
+    battle.with 0, 118, test_won
+    end
+test_won:
+    unit.set 0, $00
+    # The field is loaded again after a battle (see scene 84), with the walking figure.
+    gomap $80, 64, 1792, 1780
+    flagx.set 4
+    text 457
+    scene 86
+    end

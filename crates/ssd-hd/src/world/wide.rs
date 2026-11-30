@@ -2514,6 +2514,7 @@ mod tests {
             mode7: crate::mode7art::Index::default(),
             variants: Vec::new(),
             pose_art: Vec::new(),
+            props: Vec::new(),
         })
     }
 
@@ -2544,6 +2545,7 @@ mod tests {
             mode7: crate::mode7art::Index::default(),
             variants: Vec::new(),
             pose_art: Vec::new(),
+            props: Vec::new(),
         })
     }
 
@@ -3077,6 +3079,24 @@ mod tests {
         assert!(row_slice(&view.frame, 148, 0, 58).iter().all(|&c| c != Color::BLACK));
         assert!(row_slice(&view.frame, 149, 0, 58).iter().all(|&c| c == Color::BLACK));
         assert!(row_slice(&view.frame, 149, 314, 58).iter().all(|&c| c == Color::BLACK));
+    }
+
+    #[test]
+    fn the_unit_rule_uses_the_previous_frame() {
+        // An action frame (`$24` = 4) of a battle whose party side changes its fighter: the picture of the frame that
+        // writes the new record still shows the old one
+        let battle = |unit: u8| {
+            let mut wram = vec![0_u8; 0x20000];
+            wram[0x24] = 0x04;
+            wram[0x1401] = unit;
+            wram
+        };
+        let mut run = WideRun::new(&rom());
+        run.advance(&battle(107));
+        let (_, _, conditions) = run.advance(&battle(80));
+        assert_eq!(conditions, Conditions::of_work_ram(&battle(107)));
+        let (_, _, conditions) = run.advance(&battle(80));
+        assert_eq!(conditions, Conditions::of_work_ram(&battle(80)));
     }
 
     #[test]

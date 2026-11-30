@@ -1,0 +1,8 @@
+# Map 64's HD tiles, made from the HD art of the game's maps 5 and 0 (`xtask mod-map-art`, see pack.toml): never tracked.
+art/hd/maps/
+# The chapter's art, derived from the game's (`python tools/mods/story-art.py <art folder>`, see pack.toml): the pose
+# variants, the faces, the objects' pictures and the map's props (or `xtask mod-object-art`'s placeholders).
+art/hd/variants/
+art/hd/faces/
+art/hd/objects/
+art/hd/props/

@@ -16,6 +16,7 @@ mod check;
 pub mod derive;
 mod family;
 pub mod feature;
+pub mod home;
 mod image;
 pub mod lz;
 mod manifest;
@@ -31,15 +32,18 @@ pub mod trigger;
 
 use std::fmt;
 
-pub use check::{CheckOptions, MAX_FILE_LEN, RUN_LEN, check_set};
+pub use check::{CheckOptions, MAX_FILE_LEN, RUN_LEN, art_rom_bytes, check_set};
 pub use family::{Family, find};
-pub use image::{FaceArt, Image, MapArt, Placement, PoseArt, ROM_LEN, build, padded};
+pub use image::{
+    FaceArt, Image, ImageCast, MapArt, MapProp, ObjectArt, PackCommands, PackObject, Placement,
+    PoseArt, ROM_LEN, build, pack_objects, padded,
+};
 pub use manifest::{
     ChaptersEntry, DataEntry, Dependency, FaceEntry, FeatureEntry, Manifest, MapArtEntry, MapEntry,
-    MessagesEntry, PackInfo, ParamValue, PoseVariantEntry, SceneEntry, TablesEntry, TriggersEntry,
-    Version, valid_id,
+    MapPropEntry, MessagesEntry, PackInfo, ParamValue, PoseVariantEntry, SceneEntry, TablesEntry,
+    TriggersEntry, Version, valid_id,
 };
-pub use pack::Pack;
+pub use pack::{LeftArt, PICTURE_HEAD, Pack};
 
 /// Why a pack, a set of packs or its image is refused. Each names the pack, and the file or the
 /// value, where there is one.
@@ -91,6 +95,8 @@ pub enum PackError {
     Tables { pack: String, file: String, error: tables::TablesError },
     /// The HD art of a pack is refused: a `[[face]]` picture that does not derive, or a `[[map_art]]` that does not match its map.
     Art { pack: String, file: String, detail: String },
+    /// An entry's `chapters` names a chapter that no pack of the set offers (`entry` is the entry and what names it).
+    Scope { pack: String, entry: String, chapter: String },
     /// A `[[chapters]]` file is refused, or a chapter of the set is (an id given by two chapters, or a map that is not in the set).
     Chapter { pack: String, file: String, error: chapter::ChapterError },
     /// A `[[feature]]` entry is refused: the name is not one the game has, or a parameter is wrong (see [`feature`]).
@@ -175,6 +181,10 @@ impl fmt::Display for PackError {
             Self::Art { pack, file, detail } => {
                 write!(f, "pack `{pack}`: the HD art `{file}`: {detail}")
             }
+            Self::Scope { pack, entry, chapter } => write!(
+                f,
+                "pack `{pack}`: {entry} is limited to the chapter `{chapter}`, which no pack of the set offers"
+            ),
             Self::Chapter { pack, file, error } => {
                 write!(f, "pack `{pack}`: the chapters `{file}`: {error}")
             }
@@ -185,6 +195,18 @@ impl fmt::Display for PackError {
 
 impl std::error::Error for PackError {}
 
+/// Whether a manifest entry limited to `chapters` is part of the data of `session` (the id of the chapter a run plays,
+/// `None` for the main story): an entry without a scope always is, any other only in a session of a chapter it lists.
+#[must_use]
+pub fn applies(chapters: &[String], session: Option<&str>) -> bool {
+    chapters.is_empty() || session.is_some_and(|id| chapters.iter().any(|listed| listed == id))
+}
+
+/// Whether two scopes have a session in common (see [`applies`]).
+pub(crate) fn overlaps(a: &[String], b: &[String]) -> bool {
+    a.is_empty() || b.is_empty() || a.iter().any(|id| b.contains(id))
+}
+
 #[cfg(test)]
 pub(crate) mod testing {
     //! Synthetic packs and a synthetic ROM for the tests: never the real ROM.
@@ -193,6 +215,7 @@ pub(crate) mod testing {
         SceneEntry, TriggersEntry,
     };
     use std::collections::BTreeMap;
+    use std::fmt::Write as _;
 
     /// A 1 MiB ROM of a counter pattern (no run of it is in any pack the tests make).
     pub fn rom() -> Vec<u8> {
@@ -235,7 +258,11 @@ pub(crate) mod testing {
     pub fn face_pack(id: &str, version: &str, face: u8, hd: &str, png: Vec<u8>) -> Pack {
         let mut pack = pack(id, version, &[]);
         pack.manifest.pack.game = format!("{:08X}", ssd_rom::crc32(&rom_with_face_row()));
-        pack.manifest.face.push(crate::FaceEntry { id: face, hd: hd.to_owned() });
+        pack.manifest.face.push(crate::FaceEntry {
+            id: face,
+            hd: hd.to_owned(),
+            chapters: Vec::new(),
+        });
         pack.files.insert(hd.to_owned(), png);
         pack
     }
@@ -271,8 +298,9 @@ pub(crate) mod testing {
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            map_prop: Vec::new(),
         };
-        Pack { manifest, files }
+        Pack { manifest, files, art: crate::LeftArt::default() }
     }
 
     /// A pack `id` at `version`, with one `[[scene]]` entry per `(slot, text)`; the file of each is
@@ -306,8 +334,9 @@ pub(crate) mod testing {
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            map_prop: Vec::new(),
         };
-        Pack { manifest, files }
+        Pack { manifest, files, art: crate::LeftArt::default() }
     }
 
     /// A pack `id` at `version` whose messages file `text/messages.toml` holds `text`.
@@ -325,7 +354,7 @@ pub(crate) mod testing {
             depends: Vec::new(),
             data: Vec::new(),
             scene: Vec::new(),
-            messages: vec![MessagesEntry { file: file.clone() }],
+            messages: vec![MessagesEntry { file: file.clone(), chapters: Vec::new() }],
             map: Vec::new(),
             triggers: Vec::new(),
             map_art: Vec::new(),
@@ -334,9 +363,10 @@ pub(crate) mod testing {
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            map_prop: Vec::new(),
         };
         let files = BTreeMap::from([(file, text.as_bytes().to_vec())]);
-        Pack { manifest, files }
+        Pack { manifest, files, art: crate::LeftArt::default() }
     }
 
     /// A pack `id` at `version` whose Tiled map `maps/<id>.tmj` is pack map `map_id`, the file holding `text`.
@@ -363,9 +393,10 @@ pub(crate) mod testing {
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            map_prop: Vec::new(),
         };
         let files = BTreeMap::from([(file, text.as_bytes().to_vec())]);
-        Pack { manifest, files }
+        Pack { manifest, files, art: crate::LeftArt::default() }
     }
 
     /// A pack `id` at `version` whose triggers file `triggers.toml` holds `text`.
@@ -392,9 +423,30 @@ pub(crate) mod testing {
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            map_prop: Vec::new(),
         };
         let files = BTreeMap::from([(file, text.as_bytes().to_vec())]);
-        Pack { manifest, files }
+        Pack { manifest, files, art: crate::LeftArt::default() }
+    }
+
+    /// `pack` offering the chapters `ids` (a chapters file `chapters.toml` in it).
+    pub fn with_chapters(mut pack: Pack, ids: &[&str]) -> Pack {
+        let mut text = String::new();
+        for id in ids {
+            let _ = writeln!(
+                text,
+                "[[chapter]]
+id = \"{id}\"
+name = \"Test\"
+map = 0
+leader = [1, 2]
+                 follower = [1, 2]
+party = [{{ character = 0, level = 1 }}]"
+            );
+        }
+        pack.manifest.chapters.push(crate::ChaptersEntry { file: "chapters.toml".to_owned() });
+        pack.files.insert("chapters.toml".to_owned(), text.into_bytes());
+        pack
     }
 
     /// `pack` depending on `needs` at `version`.

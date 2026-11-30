@@ -228,6 +228,7 @@ mod tests {
             org,
             size,
             look: 0,
+            variant: None,
         }
     }
 

@@ -48,6 +48,9 @@ pub struct Args {
     /// Data packs (a folder or a `.ssdpack` each, repeatable): the machine runs the image of those packs with the
     /// redirectors installed (`ssd_game::mods`), as the Enhanced app does. A pack may hold the ROM's bytes (`--local`).
     pub mods: Vec<PathBuf>,
+    /// The chapter of the packs (`--mods`) whose session's image the run is made on: its scoped entries and its cast.
+    /// Without it the image is the main story's. The save is not made: `--sram` takes `chapter-save`'s.
+    pub chapter: Option<String>,
     /// Write the battery SRAM (8 KiB) at the end: a save the game wrote itself, when the script
     /// ended with the map menu's Save.
     pub sram_out: Option<PathBuf>,
@@ -73,7 +76,7 @@ pub struct Args {
 /// Parses `<script> [--frames a,b,c] [--every N] [--upto N] [--out dir] [--sheet COLS]
 /// [--no-png] [--peek a,b] [--watch a,b] [--watch-from N] [--state-in f] [--state-out f]
 /// [--wram-out f] [--sram f] [--sram-out f] [--hd-scale N] [--enhanced-look crisp|smooth|pixel] [--pack DIR]
-/// [--gaps DIR] [--mods PACK]...`.
+/// [--gaps DIR] [--mods PACK]... [--chapter ID]`.
 ///
 /// # Errors
 ///
@@ -103,6 +106,7 @@ pub fn parse_args(args: &[&str]) -> Result<Args, String> {
         box_map: None,
         wram: Vec::new(),
         mods: Vec::new(),
+        chapter: None,
     };
     let number = |flag: &str, v: Option<&&str>| -> Result<u64, String> {
         let v = v.ok_or(format!("{flag} needs a value"))?;
@@ -177,6 +181,9 @@ pub fn parse_args(args: &[&str]) -> Result<Args, String> {
             "--mods" => {
                 parsed.mods.push(PathBuf::from(it.next().ok_or("--mods needs a pack")?));
             }
+            "--chapter" => {
+                parsed.chapter = Some(it.next().ok_or("--chapter takes an id")?.to_string());
+            }
             "--wram" => {
                 parsed.wram.push(it.next().ok_or("--wram needs FRAME:ADDR=HEX")?.to_string());
             }
@@ -196,6 +203,9 @@ pub fn parse_args(args: &[&str]) -> Result<Args, String> {
             script if parsed.script.is_empty() => script.clone_into(&mut parsed.script),
             other => return Err(format!("one script only (`{other}` is a second one)")),
         }
+    }
+    if parsed.chapter.is_some() && parsed.mods.is_empty() {
+        return Err("--chapter goes with --mods".to_owned());
     }
     if parsed.script.is_empty() {
         return Err("needs a script name or a timeline file".to_owned());
@@ -403,15 +413,17 @@ fn rgba(machine: &Machine) -> (u32, u32, Vec<u8>) {
 fn pack_image(
     rom: &[u8],
     paths: &[PathBuf],
+    chapter: Option<&str>,
 ) -> anyhow::Result<(Vec<u8>, Vec<ssd_hd::pack::Overlay>)> {
     let packs =
         paths.iter().map(|path| ssd_mod::Pack::open(path)).collect::<Result<Vec<_>, _>>()?;
-    let options = ssd_mod::CheckOptions { allow_rom_bytes: true };
+    let options =
+        ssd_mod::CheckOptions { allow_rom_bytes: true, chapter: chapter.map(str::to_owned) };
     if let Err(errors) = ssd_mod::check_set(rom, &packs, options) {
         let refused: Vec<String> = errors.iter().map(ToString::to_string).collect();
         bail!("the packs are refused: {}", refused.join("; "));
     }
-    let image = ssd_mod::build(rom, &packs)?;
+    let image = ssd_mod::build(rom, &packs, chapter)?;
     let mut overlays = Vec::new();
     for (pack, path) in packs.iter().zip(paths) {
         let id = pack.manifest.pack.id.as_str();
@@ -456,18 +468,21 @@ fn halve(width: u32, height: u32, rgba: &[u8]) -> (u32, u32, Vec<u8>) {
     (w as u32, h as u32, out)
 }
 
-/// A contact sheet: the tiles in rows of `cols`, 2 pixels apart on a grey background.
+/// A contact sheet: the tiles in rows of `cols`, 2 pixels apart on a grey background. Each cell has the size of the
+/// widest and of the tallest tile (the game's frames differ between screens); a smaller tile leaves grey around it.
 fn sheet(tiles: &[(u32, u32, Vec<u8>)], cols: usize) -> (u32, u32, Vec<u8>) {
-    let (tw, th) = (tiles[0].0 as usize, tiles[0].1 as usize);
+    let largest = |side: fn(&(u32, u32, Vec<u8>)) -> u32| tiles.iter().map(side).max().unwrap_or(0);
+    let (tw, th) = (largest(|tile| tile.0) as usize, largest(|tile| tile.1) as usize);
     let rows = tiles.len().div_ceil(cols);
     let (w, h) = (cols * (tw + 2) + 2, rows * (th + 2) + 2);
     let mut out = vec![0x60_u8; w * h * 4];
-    for (i, (_, _, pixels)) in tiles.iter().enumerate() {
+    for (i, (width, height, pixels)) in tiles.iter().enumerate() {
         let (ox, oy) = (2 + (i % cols) * (tw + 2), 2 + (i / cols) * (th + 2));
-        for y in 0..th {
-            let from = y * tw * 4;
+        let row = *width as usize * 4;
+        for y in 0..*height as usize {
+            let from = y * row;
             let to = ((oy + y) * w + ox) * 4;
-            out[to..to + tw * 4].copy_from_slice(&pixels[from..from + tw * 4]);
+            out[to..to + row].copy_from_slice(&pixels[from..from + row]);
         }
     }
     (w as u32, h as u32, out)
@@ -567,7 +582,7 @@ pub fn run(
     let mut machine = if args.mods.is_empty() {
         Machine::new(rom.to_vec(), Box::new(saves))?
     } else {
-        let (image, found) = pack_image(rom, &args.mods)?;
+        let (image, found) = pack_image(rom, &args.mods, args.chapter.as_deref())?;
         world = Some(image.clone());
         overlays = found;
         let original = ssd_rom::crc32(rom);
@@ -610,10 +625,13 @@ pub fn run(
         None => None,
     };
     // `--gaps`: a second run that counts what each frame shows, to write the poses with no art.
+    // The pack it draws from names the art of each pose.
+    let mut gaps_pack = None;
     let mut gaps_run = match (&args.gaps, args.hd_scale) {
         (Some(_), Some(_)) => {
             let pack = with_overlays(crate::hd_art_run::open_pack(hd_pack)?, &overlays);
             let mut run = WideRun::new(world.as_deref().unwrap_or(rom));
+            gaps_pack = Some(Arc::clone(&pack));
             run.set_art(Some(pack));
             run.set_font(hd_font.clone());
             run.set_tally(true);
@@ -699,7 +717,7 @@ pub fn run(
             if let Some(tally) = gaps_run.as_mut() {
                 let shown = tally.note_hd(machine.wram(), machine.frame_log(), gaps_options);
                 if let Some(dir) = &args.gaps {
-                    if let Some(picture) = shown.as_ref() {
+                    if let Some(picture) = shown.as_ref().filter(|_| !args.no_png) {
                         let _ = std::fs::write(
                             dir.join(format!("gaps-run-{frame:06}.png")),
                             ssd_hd::png::encode_rgba(
@@ -728,17 +746,27 @@ pub fn run(
                         } else {
                             "effect"
                         };
+                        let name = p
+                            .art
+                            .zip(gaps_pack.as_ref())
+                            .and_then(|(at, pack)| pack.art.objects().get(at as usize))
+                            .map_or("-", |object| object.id.as_str());
                         writeln!(
                             out,
-                            "pose {:016x} {kind} {:<6} pal {} vis {:5} art {:?} src {:?} pic {} exc {:016x}",
+                            "pose {:016x} {kind} {:<6} pal {} vis {:5} at {},{} art {name} {:?} src {:?} pic {} exc {:016x} size {}x{} var {}",
                             p.key,
                             if p.matched { "art" } else { "NONE" },
                             p.palette,
                             p.visible,
+                            p.org.0,
+                            p.org.1,
                             p.art,
                             p.source,
                             if p.picture { "P" } else { "-" },
-                            p.excluded
+                            p.excluded,
+                            p.size.0,
+                            p.size.1,
+                            p.variant.as_deref().unwrap_or("-")
                         )?;
                     }
                     for p in tally.portrait_uses() {
@@ -1045,6 +1073,15 @@ mod tests {
     }
 
     #[test]
+    fn a_chapter_goes_with_mods() {
+        let with =
+            parse_args(&["x", "--frames", "1", "--mods", "p", "--chapter", "trunks"]).unwrap();
+        assert_eq!(with.chapter.as_deref(), Some("trunks"));
+        let alone = parse_args(&["x", "--frames", "1", "--chapter", "trunks"]).unwrap_err();
+        assert!(alone.contains("--chapter goes with --mods"), "{alone}");
+    }
+
+    #[test]
     fn mods_are_repeatable_and_need_a_pack() {
         let a = parse_args(&[
             "x.ssdreplay",
@@ -1094,6 +1131,20 @@ mod tests {
         let (hw, hh, half) = halve(4, 4, &[0x40_u8; 64]);
         assert_eq!((hw, hh, half.len()), (2, 2, 16));
         assert_eq!(&half[..4], &[0x40, 0x40, 0x40, 0xFF]);
+    }
+
+    #[test]
+    fn a_sheet_pads_frames_of_different_sizes_to_the_largest() {
+        // The game changes the frame's size between screens: a narrow tile and a short one.
+        let narrow = (2_u32, 4_u32, vec![0xFF_u8; 2 * 4 * 4]);
+        let short = (4_u32, 2_u32, vec![0x10_u8; 4 * 2 * 4]);
+        let (w, h, pixels) = sheet(&[narrow, short], 2);
+        assert_eq!((w, h), (2 * 6 + 2, 6 + 2));
+        let at = |x: u32, y: u32| pixels[((y * w + x) * 4) as usize];
+        assert_eq!((at(2, 2), at(3, 5)), (0xFF, 0xFF), "the narrow tile's pixels");
+        assert_eq!(at(4, 2), 0x60, "the grey past its width");
+        assert_eq!((at(8, 2), at(11, 3)), (0x10, 0x10), "the short tile's pixels");
+        assert_eq!(at(8, 4), 0x60, "the grey past its height");
     }
 
     #[test]

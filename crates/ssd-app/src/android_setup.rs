@@ -189,6 +189,10 @@ fn finish(args: &mut Vec<OsString>, flow: &Flow) {
         args.push(OsString::from("enhanced"));
     }
     let enhanced = flow.mode == Some(true) || has_value(args, "--mode", "enhanced");
+    if !enhanced {
+        // The mode page turned a chapter's run to Classic, which has no chapters.
+        crate::packs::drop_chapter(args);
+    }
     let art_missing = flow.rom.as_deref().is_some_and(|rom| !pack_installed(rom));
     if enhanced && flow.wants_art && art_missing {
         args.push(OsString::from("--no-hd-art"));
@@ -318,7 +322,7 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
                 }
                 Msg::Pack(Ok(Some(name))) => {
                     setup.set_status(Status::Note(format!(
-                        "The mod {name} is installed: switch it on in Options > Gameplay > Data packs."
+                        "The mod {name} is installed: on the title screen press Y (Data packs) to switch it on."
                     )));
                 }
                 Msg::Pack(Err(reason)) => {

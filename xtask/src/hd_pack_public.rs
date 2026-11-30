@@ -33,7 +33,7 @@ const MAPS_QUALITY: f32 = 92.0;
 
 /// How the art of a file is stored.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Codec {
+pub(crate) enum Codec {
     /// WebP lossless: the decoded pixels are the file's.
     Lossless,
     /// WebP lossy at this quality (0 to 100).
@@ -149,7 +149,7 @@ fn merge_masks(masks: &[PathBuf], into: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn webp_config(codec: Codec, has_alpha: bool) -> anyhow::Result<webp::WebPConfig> {
+pub(crate) fn webp_config(codec: Codec, has_alpha: bool) -> anyhow::Result<webp::WebPConfig> {
     let mut config = webp::WebPConfig::new().map_err(|()| anyhow::anyhow!("a WebP config"))?;
     config.method = 5;
     match codec {

@@ -1,0 +1,49 @@
+name: Chapter feedback
+description: Tell us how a story chapter played, and what you would change.
+labels: ["chapter feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Thank you for playing. For something that is broken, the bug report form asks the details we need. This one may
+        contain spoilers. Never attach the ROM or anything extracted from it.
+  - type: input
+    id: chapter
+    attributes:
+      label: Chapter and game version
+      description: For example "The Boy from the Future", 0.4.0.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - Android
+    validations:
+      required: true
+  - type: dropdown
+    id: start
+    attributes:
+      label: How you started
+      options:
+        - New start
+        - From a saved game
+    validations:
+      required: true
+  - type: input
+    id: levels
+    attributes:
+      label: Party levels, and how far you got
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What did you like, and what would you change?
+      description: Difficulty, pacing, dialogue, the map, the art.
+    validations:
+      required: true
+  - type: textarea
+    id: ideas
+    attributes:
+      label: Ideas for this or the next chapter

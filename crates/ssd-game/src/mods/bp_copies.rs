@@ -10,6 +10,13 @@
 //! - the copies back, side A to a party record and side B to an enemy record, are hooked at the `PLA` after each loop
 //!   (`05:9D68` and `05:9D86`).
 //!
+//! Two routines move whole party records between slots, and the high parts, which are kept by slot, move with them:
+//! - `03:EF29` (at a battle's start and between its rounds) closes the gaps the knocked-out members leave: a record with
+//!   bit 7 of its flags and not bit 6 is dropped and those after it move up. The hook is at `03:EF61`, before the loop that
+//!   moves them, with the records still in their old slots;
+//! - the Order screen's Yes (`01:9430`) copies the records in the order picked (`$7E:3800`) over the party's. Each new
+//!   slot takes the high part of the old slot of the same character.
+//!
 //! The side copies name their record by `$7E:14C3` (party) and `$7E:14C5` (enemy): the copy routines store their `Y` there
 //! at entry, and the copies back read the same words. The slot is the word over the record stride.
 
@@ -32,6 +39,18 @@ pub(super) const SIDE_B_COPY_KEY: u32 = 0x05_AE29;
 pub(super) const SIDE_A_COPY_BACK_KEY: u32 = 0x05_9D68;
 /// `05:9D86`: the `PLA` after the loop that copies side B to the enemy record named by `$7E:14C5`.
 pub(super) const SIDE_B_COPY_BACK_KEY: u32 = 0x05_9D86;
+
+/// `03:EF61`: the `STZ $10` of `03:EF29`, before its loop moves the records that stay.
+pub(super) const COMPACT_KEY: u32 = 0x03_EF61;
+/// `01:9430`: the `REP #$20` of the Order screen's Yes, before the picked records are copied over the party's.
+pub(super) const ORDER_KEY: u32 = 0x01_9430;
+/// `$7E:3800`: the Order screen's records in the order picked, and the party's size (`$7E:01BB`).
+const PICKED_RECORDS: u32 = 0x7E_3800;
+const PARTY_COUNT: u32 = 0x7E_01BB;
+/// The record's flags of a member knocked out, which `03:EF29` drops: bit 7 set and bit 6 clear.
+const DROPPED_MASK: u8 = 0xC0;
+const DROPPED: u8 = 0x80;
+const PARTY: usize = PARTY_SLOTS as usize;
 
 /// `$7E:14C3`: the offset of the party record the copy routines are at (a word; `battle_party_offset`).
 const PARTY_OFFSET_AT: u32 = 0x7E_14C3;
@@ -151,6 +170,63 @@ fn side_b_copy_back(ctx: &mut Ctx<'_>) {
     ctx.resume_at(SIDE_B_COPY_BACK_KEY);
 }
 
+/// The high parts of the nine party slots.
+fn party_highs(ctx: &mut Ctx<'_>) -> [u16; PARTY] {
+    std::array::from_fn(|slot| {
+        record_high(party_record(slot as u32)).map_or(0, |at| ctx.read16(BLOCK + at as u32))
+    })
+}
+
+fn set_party_highs(ctx: &mut Ctx<'_>, highs: [u16; PARTY]) {
+    for (slot, high) in highs.into_iter().enumerate() {
+        if let Some(at) = record_high(party_record(slot as u32)) {
+            ctx.write16(BLOCK + at as u32, high);
+        }
+    }
+}
+
+/// The high parts after `03:EF29` has dropped the knocked-out records (`flags` as before it) and moved the rest up.
+fn compacted(highs: [u16; PARTY], flags: [u8; PARTY]) -> [u16; PARTY] {
+    let mut kept = highs.into_iter().zip(flags).filter(|&(_, f)| f & DROPPED_MASK != DROPPED);
+    std::array::from_fn(|_| kept.next().map_or(0, |(high, _)| high))
+}
+
+/// The high parts of a party put in a new order: `old` is each slot's character and high part, `new` the character now
+/// in each of the first slots; the slots past them have none.
+fn reordered(old: &[(u8, u16)], new: &[u8]) -> [u16; PARTY] {
+    std::array::from_fn(|slot| {
+        new.get(slot)
+            .and_then(|id| old.iter().find(|(other, _)| other == id))
+            .map_or(0, |&(_, high)| high)
+    })
+}
+
+/// [`COMPACT_KEY`] (see [`compacted`]).
+fn compact(ctx: &mut Ctx<'_>) {
+    if live(ctx) {
+        let flags = std::array::from_fn(|slot| ctx.peek8(party_record(slot as u32)));
+        let highs = party_highs(ctx);
+        set_party_highs(ctx, compacted(highs, flags));
+    }
+    ctx.resume_at(COMPACT_KEY);
+}
+
+/// [`ORDER_KEY`] (see [`reordered`]).
+fn order(ctx: &mut Ctx<'_>) {
+    if live(ctx) {
+        let size = u32::from(ctx.peek8(PARTY_COUNT)).min(PARTY_SLOTS);
+        let highs = party_highs(ctx);
+        let old: Vec<(u8, u16)> = (0..size)
+            .map(|slot| (ctx.peek8(party_record(slot) + ID_AT), highs[slot as usize]))
+            .collect();
+        let new: Vec<u8> = (0..size)
+            .map(|slot| ctx.peek8(PICKED_RECORDS + RECORD_STRIDE * slot + ID_AT))
+            .collect();
+        set_party_highs(ctx, reordered(&old, &new));
+    }
+    ctx.resume_at(ORDER_KEY);
+}
+
 /// The hook entries of the snapshot and the side copies, all `Patch`: they cost nothing and never call the original.
 pub(super) fn hook_entries() -> Vec<HookEntry> {
     let patch = |name: &str, key: u32, func: ssd_oracle::RoutineFn| HookEntry {
@@ -173,6 +249,8 @@ pub(super) fn hook_entries() -> Vec<HookEntry> {
         patch("mod_side_b_copy", SIDE_B_COPY_KEY, side_b_copy),
         patch("mod_side_a_copy_back", SIDE_A_COPY_BACK_KEY, side_a_copy_back),
         patch("mod_side_b_copy_back", SIDE_B_COPY_BACK_KEY, side_b_copy_back),
+        patch("mod_party_compact", COMPACT_KEY, compact),
+        patch("mod_party_order", ORDER_KEY, order),
     ]
 }
 
@@ -193,7 +271,23 @@ mod tests {
     }
 
     #[test]
-    fn the_hooks_are_six_patches_in_the_order_of_the_copies_and_cost_nothing() {
+    fn the_high_parts_move_with_the_records_that_stay() {
+        // The knocked-out record of slot 0 goes, a free slot stays where it is, as the routine moves the records.
+        let flags = [0x80, 0xC0, 0xC8, 0x80, 0xC0, 0, 0, 0, 0];
+        let highs = [7, 1, 2, 9, 3, 0, 0, 0, 0];
+        assert_eq!(compacted(highs, flags), [1, 2, 3, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(compacted(highs, [0xC0; 9]), highs, "no one down: nothing moves");
+    }
+
+    #[test]
+    fn a_new_order_takes_each_members_high_part_along() {
+        let old = [(0, 2), (1, 0), (9, 5)];
+        assert_eq!(reordered(&old, &[9, 0, 1]), [5, 2, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!([COMPACT_KEY, ORDER_KEY], [0x03_EF61, 0x01_9430]);
+    }
+
+    #[test]
+    fn the_hooks_are_eight_patches_in_the_order_of_the_copies_and_cost_nothing() {
         let entries = hook_entries();
         let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
         assert_eq!(
@@ -205,6 +299,8 @@ mod tests {
                 "mod_side_b_copy",
                 "mod_side_a_copy_back",
                 "mod_side_b_copy_back",
+                "mod_party_compact",
+                "mod_party_order",
             ]
         );
         let keys: Vec<u32> = entries.iter().map(|entry| entry.key).collect();
@@ -217,6 +313,8 @@ mod tests {
                 SIDE_B_COPY_KEY,
                 SIDE_A_COPY_BACK_KEY,
                 SIDE_B_COPY_BACK_KEY,
+                COMPACT_KEY,
+                ORDER_KEY,
             ]
         );
         for entry in &entries {
@@ -299,7 +397,7 @@ mod round_trip_rom {
         let dir =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.work/m10/tables-pack");
         let pack = ssd_mod::Pack::from_dir(&dir).unwrap();
-        let image = ssd_mod::build(&rom, &[pack]).unwrap().bytes;
+        let image = ssd_mod::build(&rom, &[pack], None).unwrap().bytes;
         let mut machine = Machine::with_image(
             image,
             ssd_rom::crc32(&rom),

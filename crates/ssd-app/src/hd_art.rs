@@ -22,6 +22,12 @@ pub struct Config {
     pub overlays: Vec<Overlay>,
     /// The image the data packs run on (`--mods`): the field's maps of the packs are in its banks.
     pub image: Option<Vec<u8>>,
+    /// The faces of that image: the HD menus draw a pack's face instead of the ROM's.
+    pub faces: Vec<ssd_mod::FaceArt>,
+    /// The cast of the chapter session the image is built for: the HD menus' names, faces and levels of its slots.
+    pub cast: Vec<ssd_mod::ImageCast>,
+    /// The attacks and command lists of that image: the HD Status screen's techniques of the packs' units.
+    pub commands: ssd_mod::PackCommands,
 }
 
 static CONFIG: Mutex<Config> = Mutex::new(Config {
@@ -30,6 +36,9 @@ static CONFIG: Mutex<Config> = Mutex::new(Config {
     font_off: false,
     overlays: Vec::new(),
     image: None,
+    faces: Vec::new(),
+    cast: Vec::new(),
+    commands: ssd_mod::PackCommands { attacks: Vec::new(), lists: Vec::new() },
 });
 
 /// The bytes the field of the Enhanced picture is read from: the image the data packs run on, or else the ROM.
@@ -41,6 +50,17 @@ pub fn world(rom: &[u8]) -> Vec<u8> {
         .clone()
         .unwrap_or_else(|| rom.to_vec())
 }
+/// The attacks and command lists of the data packs of this run.
+pub fn pack_commands() -> ssd_mod::PackCommands {
+    CONFIG.lock().unwrap_or_else(std::sync::PoisonError::into_inner).commands.clone()
+}
+
+/// The faces and the cast of the data packs of this run.
+pub fn pack_faces_and_cast() -> (Vec<ssd_mod::FaceArt>, Vec<ssd_mod::ImageCast>) {
+    let config = CONFIG.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    (config.faces.clone(), config.cast.clone())
+}
+
 // Found on first use, and forgotten by [`configure`]: Android runs the game more than once in a process (the setup can
 // install a new pack between two runs).
 static PACK: Mutex<Option<Found<Pack>>> = Mutex::new(None);

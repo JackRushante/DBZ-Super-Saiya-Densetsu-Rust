@@ -17,6 +17,7 @@
 //! menu battle-cheats
 //! menu press <key>|esc|backspace|pad <button>
 //! menu tab all|allies|tools
+//! install <pack file>
 //! touch menu|options|edit|hidden|play|minimal|full|stick|dpad|gamepad|nogamepad|select <group>|press <buttons>|release
 //! touch pad up|down|left|right|a|b
 //! touch hold select+start <ms>
@@ -57,6 +58,9 @@ pub enum Command {
     Mode { routine: String, mode: HookMode },
     /// A line of the HD menu (Enhanced mode).
     Menu(MenuCommand),
+    /// What the file picker of "Install a pack..." answers: the pack file at this path (no spaces) is installed, as the
+    /// window installs it.
+    Install(String),
     /// A line of the touch controls (`--touch-ui`): see [`crate::touch::Touch::script`].
     Touch(String),
 }
@@ -196,11 +200,13 @@ fn parse_command(text: &str) -> Result<Command, String> {
         ("menu", ["press", name]) => menu_press_named(Device::Keyboard, name)
             .map(|capture| Command::Menu(MenuCommand::Press(capture))),
         ("menu", _) => Err(MENU_USAGE.to_owned()),
+        ("install", [path]) => Ok(Command::Install((*path).to_owned())),
+        ("install", _) => Err("install takes the path of a pack file".to_owned()),
         ("touch", rest) if !rest.is_empty() => Ok(Command::Touch(rest.join(" "))),
         ("touch", _) => Err("touch takes a word, such as menu, edit or press up,a".to_owned()),
         _ => Err(format!(
             "unknown action `{action}`: expected panel, tab, pause, step, frames, select, \
-             breakpoint, mode, menu or touch"
+             breakpoint, mode, menu, install or touch"
         )),
     }
 }
@@ -352,6 +358,11 @@ mod tests {
         assert_eq!(command("menu key b"), Command::Menu(MenuCommand::Key(Key::Cancel)));
         assert_eq!(command("menu key y"), Command::Menu(MenuCommand::Key(Key::ResetPage)));
         assert_eq!(command("menu key select"), Command::Menu(MenuCommand::Key(Key::ResetAll)));
+        assert_eq!(
+            command("install a/story.ssdpack"),
+            Command::Install("a/story.ssdpack".to_owned())
+        );
+        assert!(error("install").message.contains("install takes"));
         assert_eq!(command("menu key l"), Command::Menu(MenuCommand::Key(Key::TabBack)));
         assert_eq!(command("menu key r"), Command::Menu(MenuCommand::Key(Key::Tab)));
         assert_eq!(

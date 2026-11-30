@@ -50,15 +50,25 @@ pub fn scene(editor: &Editor) -> DrawList {
     list
 }
 
-/// The small strip over the title: where the editor lives.
+/// The hint bar over the title, with the keys the HD adds to it: where the save editor lives (`edit_saves`: only with a
+/// saved game to edit) and the Data packs.
 #[must_use]
-pub fn title_strip() -> DrawList {
+pub fn title_strip(edit_saves: bool) -> DrawList {
+    // Each hint: its width, its key and where its words start.
+    let editor = (254.0, "Select", 90.0, "Edit saves");
+    let packs = (190.0, "Y", 34.0, "Data packs");
+    let hints: &[(f32, &str, f32, &str)] = if edit_saves { &[editor, packs] } else { &[packs] };
+    let width: f32 = hints.iter().map(|hint| hint.0).sum::<f32>() + 26.0;
     let mut list = DrawList::new();
-    let rect = Rect::new(500.0, 650.0, 280.0, 46.0);
+    let rect = Rect::new((WIDTH - width) / 2.0, 650.0, width, 46.0);
     list.push(Op::Window { rect });
     let y = rect.middle_y();
-    list.text(rect.x + 24.0, y, "Select", 20.0, palette::DARK_RED, Align::Left);
-    list.text(rect.x + 114.0, y, "Edit saves", 22.0, palette::BLACK, Align::Left);
+    let mut x = rect.x + 24.0;
+    for &(step, key, words_at, words) in hints {
+        list.text(x, y, key, 20.0, palette::DARK_RED, Align::Left);
+        list.text(x + words_at, y, words, 22.0, palette::BLACK, Align::Left);
+        x += step;
+    }
     list
 }
 

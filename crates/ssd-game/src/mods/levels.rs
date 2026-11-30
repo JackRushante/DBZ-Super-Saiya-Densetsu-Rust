@@ -8,7 +8,8 @@
 //! EXP is 24 bits in the record (`+0F..+11`) and its bits 24 to 31 are in the state (`state::exp_high_at`): the EXP of level 999
 //! is 63 million. The BP is the wide BP of `state` (24 bits in the record, 16 in the block).
 //!
-//! **Hooks** (all `Patch`, all decline without the pack parameter, and for the characters that have no level table):
+//! **Hooks** (all `Patch`, all decline without the pack parameter, and for the characters that have no level table of the
+//! game's, a slot a chapter casts included):
 //! - `03:841E`, the level-up check after a fight: replaced; it raises the character while its EXP reaches the next level's
 //!   start, with the rows of the game up to the character's own cap (47 or 48) and the extension beyond;
 //! - `03:851B`, the raise by a number of levels (floors, gifts, the Porunga card): replaced, with the original's rule
@@ -27,7 +28,9 @@
 //! - `05:C8D5`, the Porunga card: its own cap (47, 48 for Gohan) gives way to the level cap, and a level comes with the EXP of the
 //!   next level on the extended rows and the level-up check.
 
+use super::cast::is_cast;
 use super::progression::level_cap;
+use super::redirect::overlay;
 use super::scaling::{Fighter, party_sixths};
 use super::state::{
     BLOCK, CHARACTERS, LEVELS_MARK, LEVELS_MARKER_AT, MARKER, MARKER_AT, PARTY_HIGH, PARTY_SLOTS,
@@ -36,6 +39,7 @@ use super::state::{
 };
 use ssd_menus::levels::{Anchor, HP_KI_MAX, RECORD_LEVEL_MAX};
 use ssd_menus::mods_state::LEVEL_BYTES;
+use ssd_mod::Family;
 use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind, RoutineFn};
 
 /// `03:841E`: the level-up check, entered with `Y` the party record's offset.
@@ -73,6 +77,7 @@ const GAME_CAPS: u32 = 0x03_850E;
 /// `02:C13B`: a word per character, the pointer of its level table in bank 2; the table is 48 rows of 11 bytes.
 const LEVEL_POINTERS: u32 = 0x02_C13B;
 const ROW_LEN: u32 = 11;
+const TABLE_ROWS: u16 = 48;
 /// The characters with a level table of 48 rows: Goku to Vegeta.
 const WITH_TABLE: u8 = 8;
 
@@ -159,16 +164,20 @@ fn game_row(ctx: &Ctx<'_>, id: u8, level: u16) -> Row {
 
 /// The curve of `id` past its game cap: the totals of its rows up to the cap, and the values of the cap's row.
 fn anchor(ctx: &Ctx<'_>, id: u8) -> Anchor {
-    let cap = u16::from(ctx.peek8(GAME_CAPS + u32::from(id)));
+    anchor_at(ctx, id, u16::from(ctx.peek8(GAME_CAPS + u32::from(id))))
+}
+
+/// A curve of `id` from the row of `from`: the totals of the rows up to it, and its values.
+fn anchor_at(ctx: &Ctx<'_>, id: u8, from: u16) -> Anchor {
     let (mut bp, mut ki) = (0_u64, 0_u64);
-    for level in 1..=cap {
+    for level in 1..=from {
         let row = game_row(ctx, id, level);
         bp += row.bp_gain;
         ki += u64::from(row.ki_gain);
     }
-    let last = game_row(ctx, id, cap);
+    let last = game_row(ctx, id, from);
     Anchor {
-        level: cap,
+        level: from,
         bp,
         ki,
         max_hp: u64::from(last.max_hp),
@@ -177,20 +186,38 @@ fn anchor(ctx: &Ctx<'_>, id: u8) -> Anchor {
     }
 }
 
-/// The row of `id` at `level`: the game's own up to its cap, the extension beyond it.
+/// In a chapter's session, for a character whose own cap is below the level the chapter starts at (`start`): the curve its
+/// BP, HP, KI and byte `$0E` go on with, from the table's row of `start`. `None` in the main story.
+fn chapter_anchor(ctx: &Ctx<'_>, id: u8) -> Option<Anchor> {
+    let item = overlay(ctx, Family::ChapterStart, 0)?;
+    let start = u16::from(ctx.peek8(item));
+    let cap = u16::from(ctx.peek8(GAME_CAPS + u32::from(id)));
+    (cap < start && start <= TABLE_ROWS).then(|| anchor_at(ctx, id, start))
+}
+
+/// The row of `id` at `level`: the game's own up to its cap, the extension beyond it. The EXP a level begins at is always
+/// the curve's from the cap; in a chapter the rest may go on from the row of the chapter's start ([`chapter_anchor`]).
 pub(super) fn row_at(ctx: &Ctx<'_>, id: u8, level: u16) -> Row {
     let cap = u16::from(ctx.peek8(GAME_CAPS + u32::from(id)));
     if level <= cap {
         return game_row(ctx, id, level);
     }
-    let anchor = anchor(ctx, id);
-    let point = anchor.at(level);
-    Row {
-        bp_gain: anchor.bp_gain(level),
-        exp_start: point.exp,
-        max_hp: point.max_hp,
-        ki_gain: anchor.ki_gain(level) as u32,
-        byte_0e: point.byte_0e,
+    let own = anchor(ctx, id);
+    let chapter = chapter_anchor(ctx, id);
+    let exp_start = own.at(level).exp;
+    match chapter {
+        Some(start) if level <= start.level => Row { exp_start, ..game_row(ctx, id, level) },
+        _ => {
+            let anchor = chapter.unwrap_or(own);
+            let point = anchor.at(level);
+            Row {
+                bp_gain: anchor.bp_gain(level),
+                exp_start,
+                max_hp: point.max_hp,
+                ki_gain: anchor.ki_gain(level) as u32,
+                byte_0e: point.byte_0e,
+            }
+        }
     }
 }
 
@@ -310,14 +337,16 @@ pub(super) fn set_wide_bp(ctx: &mut Ctx<'_>, record: u32, bp: u64) {
     set_bp(ctx, record, bp);
 }
 
-/// The bus address of the party record at offset `offset`, for a character with a table (`None` for any other record).
+/// The bus address of the party record at offset `offset`, for a character with a table of the game's (`None` for any
+/// other record). A slot a chapter casts is none of them: its table and cap are the cast's, which the original's routines
+/// read through the redirectors.
 fn record_of(ctx: &Ctx<'_>, offset: u16) -> Option<(u32, u8)> {
     if u32::from(offset) >= 0x20 * PARTY_SLOTS || !offset.is_multiple_of(0x20) {
         return None;
     }
     let record = party_record(0) + u32::from(offset);
     let id = ctx.peek8(record + CHARACTER);
-    (id < WITH_TABLE).then_some((record, id))
+    (id < WITH_TABLE && !is_cast(ctx, id)).then_some((record, id))
 }
 
 /// The gains of one level on the record: BP added, maximum HP set, KI added to the maximum, byte `$0E` set.
@@ -609,6 +638,7 @@ fn others_than_goku(ctx: &Ctx<'_>) -> Vec<Fighter> {
             unit: ctx.peek8(record + 1),
             level: effective_level(ctx, record),
             character: ctx.peek8(record + CHARACTER),
+            cast: is_cast(ctx, ctx.peek8(record + CHARACTER)),
         })
         .collect()
 }
@@ -640,6 +670,7 @@ pub(super) fn arriving_goku(ctx: &Ctx<'_>, fighters: &[Fighter]) -> Option<Fight
         unit: 0,
         level: arrival_level(sixths, current, cap),
         character: SUPER_SAIYAN_ID,
+        cast: false,
     })
 }
 

@@ -281,6 +281,8 @@ struct WindowState {
     /// The last frame run was one the Enhanced picture refuses with the PPU's pixels undrawn: the window keeps the
     /// picture it had, for that one frame.
     held_picture: bool,
+    /// What the last frame run started with, for the picture drawn after it (`--hd-scale`).
+    frame_start: Option<FrameStart>,
     /// The frames left in which the PPU draws its pixels whatever the run (see [`may_skip_pixels`]): a frame the
     /// Enhanced picture refused was seen lately.
     compose_hold: u32,
@@ -339,6 +341,7 @@ impl WindowState {
             continuous: false,
             ppu_stale: false,
             held_picture: false,
+            frame_start: None,
             compose_hold: 0,
         }
     }
@@ -432,13 +435,26 @@ fn hd_frame(
         }
         None => (frame.pad, frame.events),
     };
-    // The ending of the game (the event of `ssd_game::mods::chapter`): the `completed` file of the saves folder.
+    // The ending of the game (the event of `ssd_game::mods::chapter`): the `completed` file of the saves folder. The end
+    // of a chapter (`chapter.end`): the chapter's own.
     for event in &events {
-        if let HostEvent::App { tag, .. } = event
-            && *tag == ssd_game::mods::chapter::COMPLETED_TAG
-            && let Err(error) = crate::chapter::write_completed()
-        {
-            log::warn!("the completion of the game is not recorded: {error:#}");
+        let HostEvent::App { tag, .. } = event else { continue };
+        match *tag {
+            ssd_game::mods::chapter::COMPLETED_TAG => {
+                if let Err(error) = crate::chapter::write_completed() {
+                    log::warn!("the completion of the game is not recorded: {error:#}");
+                }
+            }
+            ssd_game::mods::chapter::CHAPTER_END_TAG => {
+                match crate::chapter::write_chapter_completed() {
+                    Ok(Some(id)) => hd.chapter_completed(&id),
+                    Ok(None) => log::warn!("a chapter ended in a run that plays none"),
+                    Err(error) => {
+                        log::warn!("the completion of the chapter is not recorded: {error:#}");
+                    }
+                }
+            }
+            _ => {}
         }
     }
     if write_bags && let Err(error) = hd.save_sidecar() {
@@ -526,6 +542,15 @@ fn forget_language(state: &mut WindowState) {
     }
 }
 
+/// A restart that is not the Data packs screen's (Restart, Change language, a setup page): in a chapter session the next
+/// run is this one again, so the game stays in the chapter. Only "Main game" leaves it.
+#[cfg(target_os = "android")]
+fn keep_chapter() {
+    if crate::chapter::id().is_some() {
+        crate::packs::ask_android_same_run();
+    }
+}
+
 /// Which sidecar files a frame writes, as (the bags, the cheats, the mod state): the files of the saves the frame
 /// wrote, and none while a replay plays (the replay's own events carry the bookkeeping, and the saves' sidecars stay
 /// as they are).
@@ -555,13 +580,14 @@ fn frame_layer<'a>(
     scene: Option<&'a ssd_menus::DrawList>,
     overlay: Option<&'a ssd_menus::DrawList>,
     art: Option<&'a mut hd::Art>,
+    clear_of_touch: bool,
 ) -> Option<ui::Layer<'a>> {
     let (list, menu) = match (scene, overlay) {
         (Some(list), _) => (list, true),
         (None, Some(list)) => (list, false),
         (None, None) => return None,
     };
-    art.map(|art| ui::Layer { list, art, menu })
+    art.map(|art| ui::Layer { list, art, menu, clear_of_touch })
 }
 
 /// What the windowed loop works with besides the machine and the window.
@@ -705,7 +731,14 @@ fn apply_controls(
                     }
                     log::info!("state loaded from slot {slot}");
                 }
-                Err(e) => log::warn!("loading state failed: {e:#}"),
+                Err(e) => {
+                    log::warn!("loading state failed: {e:#}");
+                    if crate::chapter::made_with_other_data(&format!("{e:#}"))
+                        && let Some(hd) = state.hd.as_mut()
+                    {
+                        hd.show_note(crate::hd::SLOT_STATE_NOTE);
+                    }
+                }
             }
         }
         Some(Effect::SetHooks(mode)) => {
@@ -1170,6 +1203,7 @@ fn run_frames(
             machine.set_audio_resampling(n == 0 || every_sound);
         }
         let driven = Instant::now();
+        state.frame_start = Some(FrameStart::before(machine.frame_count(), machine.wram()));
         let stopped = if n == 0 || every_sound {
             session.run(machine, pad, &events, audio, &stops)?
         } else {
@@ -1359,7 +1393,9 @@ fn fallback_picture(
 ) -> Option<HdFrame> {
     let hd_view = current_hd_view(state.hd_view.as_ref(), machine);
     match enhanced {
-        Some(enhanced) if !verifying && hd_view.is_none() => enhanced.picture(machine),
+        Some(enhanced) if !verifying && hd_view.is_none() => {
+            enhanced.picture(machine, state.frame_start.as_ref())
+        }
         _ => None,
     }
 }
@@ -1801,6 +1837,32 @@ fn open_state(row: usize, state: &mut WindowState, machine: &mut Machine) {
 
 /// Runs the windowed loop: the window, its event loop and the frame loop of [`run_windowed`],
 /// until the player quits.
+/// The pose variants' conditions a frame started with: read from the work RAM before the frame ran, which is what its
+/// picture shows ([`ssd_hd::Conditions`]), for [`Enhanced::picture`], drawn after the frame. (The 16:9 view carries
+/// them over itself, `ssd_hd::world::WideRun`.)
+#[derive(Debug, Clone, Copy)]
+struct FrameStart {
+    /// The frame count once the frame has run.
+    frame: u64,
+    conditions: ssd_hd::Conditions,
+}
+
+impl FrameStart {
+    /// What the frame about to run starts with: the machine is at frame `frame_count` with the work RAM `wram`.
+    fn before(frame_count: u64, wram: &[u8]) -> Self {
+        Self { frame: frame_count + 1, conditions: ssd_hd::Conditions::of_work_ram(wram) }
+    }
+
+    /// The conditions of the picture of the machine at frame `frame_count`: those noted before that frame, else (nothing
+    /// noted, or a state was loaded since) those of its work RAM `wram` as it is.
+    fn conditions(started: Option<&Self>, frame_count: u64, wram: &[u8]) -> ssd_hd::Conditions {
+        match started {
+            Some(started) if started.frame == frame_count => started.conditions,
+            _ => ssd_hd::Conditions::of_work_ram(wram),
+        }
+    }
+}
+
 /// The Enhanced picture of a run (`--hd-scale`): the renderer that draws it, and whether a frame it
 /// refused has been reported.
 struct Enhanced {
@@ -1820,12 +1882,15 @@ impl Enhanced {
     /// The Enhanced picture of the machine's last frame, or `None` when there is none to draw: the
     /// PPU's render log is switched on when it is off (its frames are logged from then on), and a
     /// frame the renderer refuses is reported once. The Classic picture is shown instead.
-    fn picture(&mut self, machine: &mut Machine) -> Option<HdFrame> {
+    ///
+    /// `started` is what was noted before that frame ran ([`FrameStart`]).
+    fn picture(&mut self, machine: &mut Machine, started: Option<&FrameStart>) -> Option<HdFrame> {
         if machine.frame_log().is_none() {
             machine.set_line_log(true);
             return None;
         }
-        self.renderer.set_conditions(ssd_hd::Conditions::of_work_ram(machine.wram()));
+        let conditions = FrameStart::conditions(started, machine.frame_count(), machine.wram());
+        self.renderer.set_conditions(conditions);
         let log = machine.frame_log()?;
         match self.renderer.render_hd(log, self.options) {
             Ok(picture) => Some(picture),
@@ -1957,17 +2022,23 @@ fn windowed_loop(
     // A launch after the system killed the app in the background continues from the state kept then.
     #[cfg(target_os = "android")]
     if paths::persists() && !session.is_active() {
+        use crate::android_lifecycle::Kept;
         let kept = read_session(&crate::android_lifecycle::path());
-        if crate::android_lifecycle::take(machine)
-            && let Some(hd) = state.hd.as_mut()
-        {
-            hd.reset();
-            if let Some(kept) = &kept
-                && let Err(e) = hd.restore_session(kept, machine)
-            {
-                log::warn!(
-                    "the bag and the cheats of the background state were not restored: {e:#}"
-                );
+        let taken = crate::android_lifecycle::take(machine);
+        if let Some(hd) = state.hd.as_mut() {
+            match taken {
+                Kept::Loaded => {
+                    hd.reset();
+                    if let Some(kept) = &kept
+                        && let Err(e) = hd.restore_session(kept, machine)
+                    {
+                        log::warn!(
+                            "the bag and the cheats of the background state were not restored: {e:#}"
+                        );
+                    }
+                }
+                Kept::Refused { other_data: true } => hd.show_note(crate::hd::KEPT_STATE_NOTE),
+                Kept::Refused { other_data: false } | Kept::None => {}
             }
         }
     }
@@ -2195,6 +2266,8 @@ fn windowed_loop(
                     && pad.has_button(sdl3::gamepad::Button::South)
             });
             state.touch.set_status(label, state.controls.slot, pad_here, battle);
+            state.touch.packs =
+                state.hd.as_ref().is_some_and(|hd| hd.can_open_packs(machine.wram()));
             for out in state.touch.take_out() {
                 match out {
                     touch::Out::Speed => actions.push(PanelAction::CycleSpeed),
@@ -2202,6 +2275,11 @@ fn windowed_loop(
                     touch::Out::Load => actions.push(PanelAction::LoadState),
                     touch::Out::Slot(slot) => actions.push(PanelAction::SelectSlot(slot)),
                     touch::Out::Cheats => actions.push(PanelAction::BattleCheats),
+                    touch::Out::Packs => {
+                        if let Some(hd) = state.hd.as_mut() {
+                            hd.open_packs(machine.wram());
+                        }
+                    }
                     touch::Out::Pause(true) => {
                         if !state.controls.paused && !touch_paused {
                             actions.push(PanelAction::TogglePause);
@@ -2227,6 +2305,7 @@ fn windowed_loop(
                         // and Change language there wait for the next start.
                         #[cfg(target_os = "android")]
                         {
+                            keep_chapter();
                             crate::android_setup::request(crate::android_setup::Forced::Relaunch);
                             break 'main;
                         }
@@ -2280,28 +2359,38 @@ fn windowed_loop(
         {
             match answer {
                 Ok(info) => {
-                    hd.set_mods_alert(format!(
-                        "{} is installed: switch it on and apply.",
-                        info.name
-                    ));
+                    hd.set_mods_alert(packs::installed_line(&info));
                     hd.add_pack(info);
                 }
                 Err(message) => hd.set_mods_alert(message),
             }
         }
-        if let Some(request) = state.hd.as_mut().and_then(hd::Hd::take_mods_request) {
-            if request == ssd_menus::packs::Request::Install {
-                packs::pick_install();
-            } else {
-                match packs::carry_out(request) {
-                    Ok(()) => break 'main,
-                    Err(message) => {
-                        if let Some(hd) = state.hd.as_mut() {
-                            hd.set_mods_alert(message);
-                        }
+        // While the host works on one request (a copy, a set being checked) the screen takes no other.
+        if let Some(request) = state.hd.as_mut().and_then(hd::Hd::take_mods_request)
+            && packs::busy().is_none()
+        {
+            match packs::take_up(request) {
+                // Under way: a file is picked, or a set checked and written (the answer comes below).
+                None => {}
+                Some(Ok(())) => break 'main,
+                Some(Err(message)) => {
+                    if let Some(hd) = state.hd.as_mut() {
+                        hd.set_mods_alert(message);
                     }
                 }
             }
+        }
+        match packs::poll_apply() {
+            Some(Ok(())) => break 'main,
+            Some(Err(message)) => {
+                if let Some(hd) = state.hd.as_mut() {
+                    hd.set_mods_alert(message);
+                }
+            }
+            None => {}
+        }
+        if let Some(hd) = state.hd.as_mut() {
+            hd.set_mods_busy(packs::busy());
         }
         // Android: the Options' Game page asks for the setup (Enhanced); in Classic, Select + Start held for two seconds
         // does (Classic has no Options). The game ends and the launch loop shows the page.
@@ -2321,6 +2410,7 @@ fn windowed_loop(
                 false
             };
             if let Some(forced) = asked.or(long_hold.then_some(Forced::Mode)) {
+                keep_chapter();
                 request(forced);
                 break 'main;
             }
@@ -2408,6 +2498,7 @@ fn windowed_loop(
         let overlay = state.hd.as_ref().and_then(|hd| hd.overlay(machine.wram(), machine.sram()));
         let history = &state.history;
         let touch_view = state.touch.enabled.then_some(&state.touch);
+        let on_packs = state.hd.as_ref().is_some_and(Hd::on_data_packs);
         let panel = &mut state.panel;
         let mut hd_art = state.hd.as_mut().map(Hd::art);
         let symbols = env.symbols();
@@ -2425,7 +2516,8 @@ fn windowed_loop(
                 history,
                 touch: touch_view,
             };
-            let layer = frame_layer(scene.as_ref(), overlay.as_ref(), hd_art.as_deref_mut());
+            let art = hd_art.as_deref_mut();
+            let layer = frame_layer(scene.as_ref(), overlay.as_ref(), art, on_packs);
             ui::draw(ui, &view, games, panel, &mut actions, layer);
         })?;
 
@@ -2479,7 +2571,8 @@ fn take_screenshot(
     let (width, height, rgba) = match kind {
         screenshot::Kind::Window => video
             .capture(views, |ui, games| {
-                ui::draw_game(ui, games, frame_layer(scene, overlay, art.as_deref_mut()));
+                // A screenshot has no touch controls to keep clear of.
+                ui::draw_game(ui, games, frame_layer(scene, overlay, art.as_deref_mut(), false));
             })
             .map_err(std::io::Error::other)?,
         screenshot::Kind::Frame => original_frame(machine, ppu_stale),
@@ -2600,6 +2693,7 @@ fn draw_snapshot(
         // The HD menu runs on every frame, and a replay's host events are made with the frame.
         let (pad, events) = hd_frame(&mut state, machine, session, Joypad::default());
         let stops = Stops { frame_end: true, ..Stops::default() };
+        state.frame_start = Some(FrameStart::before(machine.frame_count(), machine.wram()));
         session.run(machine, pad, &events, &mut NullAudio, &stops)?;
         observe(&mut state, machine);
     }
@@ -2615,7 +2709,9 @@ fn draw_snapshot(
 
     let hd_view = current_hd_view(state.hd_view.as_ref(), machine);
     let picture = match request.enhanced {
-        Some(options) if hd_view.is_none() => Enhanced::new(options, rom).picture(machine),
+        Some(options) if hd_view.is_none() => {
+            Enhanced::new(options, rom).picture(machine, state.frame_start.as_ref())
+        }
         _ => None,
     };
     let shown_picture = hd_view.map(|view| &view.picture.picture).or(picture.as_ref());
@@ -2631,8 +2727,10 @@ fn draw_snapshot(
     };
     let views = [filter::shape(views, state.video.shape(), &mut shape_buffer)];
     let mut actions = Vec::new();
+    state.touch.packs = state.hd.as_ref().is_some_and(|hd| hd.can_open_packs(machine.wram()));
     let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
     let overlay = state.hd.as_ref().and_then(|hd| hd.overlay(machine.wram(), machine.sram()));
+    let on_packs = state.hd.as_ref().is_some_and(Hd::on_data_packs);
     let mut hd_art = state.hd.as_mut().map(Hd::art);
     let view = View {
         status,
@@ -2646,7 +2744,8 @@ fn draw_snapshot(
         touch: state.touch.enabled.then_some(&state.touch),
     };
     let pixels = offscreen.draw(&views, |ui, games| {
-        let layer = frame_layer(scene.as_ref(), overlay.as_ref(), hd_art.as_deref_mut());
+        let art = hd_art.as_deref_mut();
+        let layer = frame_layer(scene.as_ref(), overlay.as_ref(), art, on_packs);
         ui::draw(ui, &view, games, &mut state.panel, &mut actions, layer);
     })?;
     // Without input the panel asks for nothing: an action here would be a bug in the drawing.
@@ -2704,6 +2803,17 @@ fn run_script_line(
         Command::Mode { routine, mode } => {
             let key = routine_key(routine, env.symbols())?;
             act(PanelAction::SetRoutineMode { key, mode: *mode }, state, machine, session, env);
+        }
+        Command::Install(path) => {
+            let answer = packs::install_picked(path);
+            let hd = state.hd.as_mut().context("install needs --mode enhanced")?;
+            match answer {
+                Ok(info) => {
+                    hd.set_mods_alert(packs::installed_line(&info));
+                    hd.add_pack(info);
+                }
+                Err(message) => hd.set_mods_alert(message),
+            }
         }
         Command::Touch(text) => {
             anyhow::ensure!(state.touch.enabled, "touch lines need --touch-ui");
@@ -2809,6 +2919,7 @@ fn run_hd_choice(
         }
         let (pad, events) = hd_frame(state, machine, session, Joypad::default());
         let stops = Stops { frame_end: true, ..Stops::default() };
+        state.frame_start = Some(FrameStart::before(machine.frame_count(), machine.wram()));
         session.run(machine, pad, &events, &mut NullAudio, &stops)?;
         observe(state, machine);
     }
@@ -2840,6 +2951,7 @@ fn snapshot_frames(
     for _ in 0..count {
         // The HD menu, when it has the curtain, presses for the frame; otherwise nothing is pressed.
         let (pad, events) = hd_frame(state, machine, session, Joypad::default());
+        state.frame_start = Some(FrameStart::before(machine.frame_count(), machine.wram()));
         let stopped = session.run(machine, pad, &events, &mut NullAudio, &stops)?;
         if let Stopped::Breakpoint { key } = stopped {
             breakpoint_stop(state, machine, env.symbols(), key);
@@ -2865,9 +2977,28 @@ fn routine_key(name: &str, symbols: Option<&Symbols>) -> anyhow::Result<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{SharedStore, sram_counter_machine, sram_counter_rom};
+    use crate::test_support::{
+        SharedStore, sram_counter_machine, sram_counter_rom, updated_pack_rom,
+    };
     use crate::ui_script;
     use ssd_oracle::{FrameStats, FsSaveStore, MemorySaveStore};
+
+    #[test]
+    fn the_fallback_pictures_conditions_are_those_of_the_work_ram_before_its_frame() {
+        let action = |unit: u8| {
+            let mut wram = vec![0_u8; 0x20000];
+            wram[0x24] = 0x04;
+            wram[0x1401] = unit;
+            wram
+        };
+        let of = ssd_hd::Conditions::of_work_ram;
+        // Noted before frame 8 ran, on the work RAM frame 7 ended with
+        let started = Some(FrameStart::before(7, &action(107)));
+        assert_eq!(FrameStart::conditions(started.as_ref(), 8, &action(80)), of(&action(107)));
+        // Another frame than the one noted (a state was loaded), or none noted: the work RAM as it is
+        assert_eq!(FrameStart::conditions(started.as_ref(), 20, &action(80)), of(&action(80)));
+        assert_eq!(FrameStart::conditions(None, 8, &action(80)), of(&action(80)));
+    }
 
     #[test]
     fn a_change_of_the_page_reaches_the_picture_and_the_window_but_a_flag_keeps_its_choice() {
@@ -3497,6 +3628,163 @@ mod tests {
         unsafe { std::env::remove_var("SSD_DATA_DIR") };
     }
 
+    #[test]
+    fn a_slot_state_loads_on_its_own_data_and_is_refused_after_the_packs_are_updated() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let dir = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", dir.path()) };
+        crate::chapter::configure(None);
+        let machine = |rom| Machine::new(rom, Box::new(SharedStore::default())).unwrap();
+        let mut old = machine(sram_counter_rom());
+        for _ in 0..30 {
+            old.run_frame(Joypad::default(), &mut NullAudio).unwrap();
+        }
+        save_state(&old, 1).unwrap();
+
+        let mut same = machine(sram_counter_rom());
+        load_state(&mut same, 1).unwrap();
+        assert_eq!(same.frame_count(), 30);
+        let mut updated = machine(updated_pack_rom());
+        let error = format!("{:#}", load_state(&mut updated, 1).unwrap_err());
+        assert!(crate::chapter::made_with_other_data(&error), "{error}");
+        assert_eq!(updated.frame_count(), 0, "the game is left as it was");
+        // A damaged file is not an older pack's state.
+        std::fs::write(hotkeys::state_path(2), [0xA5_u8; 64]).unwrap();
+        let error = format!("{:#}", load_state(&mut updated, 2).unwrap_err());
+        assert!(!crate::chapter::made_with_other_data(&error), "{error}");
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
+    }
+
+    /// A chapter as the Android Data packs screen starts it, through the launch loop's functions and the window's frames
+    /// (the HD menus' driver), with no input: "Start again" over a folder whose save holds another game in two slots goes
+    /// straight into the chapter's start and its first scene, and a Continue goes to the saved spot.
+    ///
+    /// Needs `SSD_ROM_PATH` (canonical ROM); run with `cargo test -p ssd-app -- --ignored`.
+    #[test]
+    #[ignore = "needs SSD_ROM_PATH"]
+    fn a_chapter_started_from_the_android_screen_plays_with_no_input() {
+        const SCENE_FLAG: u8 = 40;
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", data.path()) };
+        let rom = std::fs::read(std::env::var("SSD_ROM_PATH").expect("SSD_ROM_PATH")).unwrap();
+        let rom = ssd_rom::normalize(&rom, None).unwrap().bytes;
+        let pack = packs::mods_dir().join("start");
+        std::fs::create_dir_all(&pack).unwrap();
+        let manifest = format!(
+            "[pack]\nid = \"test.start\"\nname = \"Start\"\nversion = \"1.0.0\"\ngame = \"{:08X}\"\n\
+             [[chapters]]\nfile = \"chapters.toml\"\n[[triggers]]\nfile = \"triggers.toml\"\n\
+             [[scene]]\nid = 82\nfile = \"first.scene\"\n",
+            ssd_rom::crc32(&rom)
+        );
+        let files = [
+            ("pack.toml", manifest),
+            (
+                "chapters.toml",
+                "[[chapter]]\nid = \"start\"\nname = \"Start\"\nmap = 5\nleader = [1024, 768]\n\
+                 follower = [896, 648]\nparty = [{ character = 1 }, { character = 2 }]\n"
+                    .to_owned(),
+            ),
+            (
+                "triggers.toml",
+                format!(
+                    "[[trigger]]\nmap = 5\nrect = [992, 736, 64, 64]\nwhen = [\"not flag {SCENE_FLAG}\"]\n\
+                     scene = 82\n"
+                ),
+            ),
+            ("first.scene", format!("scene first:\n    setflag {SCENE_FLAG}\n    end\n")),
+        ];
+        for (name, text) in files {
+            std::fs::write(pack.join(name), text).unwrap();
+        }
+        packs::write_set(&[]).unwrap();
+        std::fs::write(
+            packs::mods_dir().join(ssd_mod::set::FILE),
+            ssd_mod::set::text(&["test.start".to_owned()]),
+        )
+        .unwrap();
+        // What a New Game saved in a chapter session leaves: another game in slots 1 and 2, and the files beside it.
+        let mut other = ssd_save::Slot::empty();
+        other.set_position(
+            ssd_save::Position { x: 2151, y: 2700 },
+            ssd_save::Position { x: 2023, y: 2560 },
+        );
+        let mut save = ssd_save::SaveFile::blank();
+        save.set_slot(0, &other).unwrap();
+        save.set_slot(1, &other).unwrap();
+        let dir = crate::chapter::folder("start");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ssd.sav"), save.as_bytes()).unwrap();
+        for name in ["ssd.mods", "ssd.bag", "background.ssdstate", "background.hd"] {
+            std::fs::write(dir.join(name), b"old").unwrap();
+        }
+
+        // The screen's "Start again", then the app again later: Continue.
+        for (again, spot) in [(true, (1024, 768)), (false, (1040, 784))] {
+            packs::ask_android_run(Some("start"), None, again);
+            let mut args = packs::android_run_args(&["ssd-recompiled".into()]);
+            // The setup adds the mode that was chosen (`android_setup::finish`).
+            args.extend(["--mode".into(), "enhanced".into()]);
+            let cli = <crate::Cli as clap::Parser>::parse_from(args);
+            crate::chapter::configure(None);
+            let loaded = crate::load_packs(&cli, &rom).expect("the set loads");
+            let mut session = Session::default();
+            session.set_packs(loaded.image);
+            paths::set_persistent(true);
+            crate::chapter::write_fresh().unwrap();
+            if again {
+                for name in ["ssd.bag", "background.ssdstate", "background.hd"] {
+                    assert!(!dir.join(name).exists(), "{name} goes with the old save");
+                }
+            }
+            enhanced_session(&mut session, Ruleset::enhanced()).unwrap();
+            let mut machine = new_machine(rom.clone(), None, &mut session).unwrap();
+            let mut state = WindowState::new(Controls::new(
+                HooksArg::Original,
+                HooksSwitch::Allowed,
+                true,
+                true,
+            ));
+            state.hd = hd_layer(&rom, Ruleset::enhanced()).unwrap();
+            for _ in 0..900 {
+                let (pad, events) = hd_frame(&mut state, &mut machine, &session, Joypad::default());
+                let stops = Stops { frame_end: true, ..Stops::default() };
+                session.run(&mut machine, pad, &events, &mut NullAudio, &stops).unwrap();
+            }
+            let wram = machine.wram();
+            let word = |at: usize| u16::from_le_bytes([wram[at], wram[at + 1]]);
+            assert_eq!((wram[0x24], wram[0x01A0]), (0, 5), "on the chapter's map, again {again}");
+            assert_eq!((word(0x01A2), word(0x01A4)), spot, "again {again}");
+            assert_eq!(wram[0x0190..0x0193], [1, 2, 0xFF], "the chapter's party");
+            let flag = wram[0x0170 + usize::from(SCENE_FLAG / 8)] & (1 << (SCENE_FLAG % 8));
+            assert_ne!(flag, 0, "the first scene ran (a Continue keeps its flag)");
+            machine.flush_saves().unwrap();
+            let kept = std::fs::read(dir.join("ssd.sav")).unwrap();
+            let mut kept = ssd_save::SaveFile::from_bytes(&kept).unwrap();
+            assert_eq!(
+                kept.status(1).unwrap(),
+                ssd_save::SlotStatus::Empty,
+                "the other game is gone"
+            );
+            if again {
+                // A later save of the chapter, at another spot.
+                let mut slot = kept.slot(0).unwrap();
+                slot.set_position(
+                    ssd_save::Position { x: 1040, y: 784 },
+                    ssd_save::Position { x: 912, y: 664 },
+                );
+                slot.set_flag(usize::from(SCENE_FLAG), true).unwrap();
+                kept.set_slot(0, &slot).unwrap();
+                std::fs::write(dir.join("ssd.sav"), kept.as_bytes()).unwrap();
+            }
+        }
+        crate::chapter::configure(None);
+        paths::set_persistent(false);
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
+    }
+
     /// Needs `SSD_ROM_PATH` (canonical ROM); run with `cargo test -p ssd-app -- --ignored`.
     #[test]
     #[ignore = "needs SSD_ROM_PATH"]
@@ -3525,6 +3813,22 @@ mod tests {
         std::fs::write(hotkeys::state_path(3), [0xA5_u8; 4096]).unwrap();
         assert!(load_state(&mut machine, 3).is_err(), "corrupt state is rejected");
         assert!(load_state(&mut machine, 4).is_err(), "missing state is an error, not a panic");
+        // A chapter's state, with its battery save, is the chapter's own: the main game never sees it, nor the reverse.
+        let dir = paths::saves_dir().join("chapters").join("c1");
+        crate::chapter::configure(Some(crate::chapter::Session {
+            id: "c1".to_owned(),
+            dir: dir.clone(),
+            sram: None,
+            mods: None,
+            replace: false,
+            returned: None,
+        }));
+        assert!(load_state(&mut machine, 2).is_err(), "the main game's state is not the chapter's");
+        let chapters = save_state(&machine, 5).unwrap();
+        assert_eq!(chapters, dir.join("states").join("slot5.ssdstate"));
+        crate::chapter::configure(None);
+        assert!(load_state(&mut machine, 5).is_err(), "a chapter's state is not the main game's");
+        assert!(!paths::states_dir().join("slot5.ssdstate").exists());
         machine.run_frame(Joypad::default(), &mut NullAudio).unwrap(); // machine still usable
         unsafe { std::env::remove_var("SSD_DATA_DIR") };
     }

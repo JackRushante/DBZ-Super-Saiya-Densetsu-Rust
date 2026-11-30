@@ -1,7 +1,8 @@
 //! Tiled import: a pack map written in Tiled, as JSON (`.tmj`, no XML). Its conventions are in `docs/mods/maps.md`; in short:
 //!
 //! - the map is orthogonal, 256 x 256 pixel tiles (one tile is one block), `width` and `height` in blocks;
-//! - its map properties `music_like` and `palette_like` (int, original map ids `0` to `47`);
+//! - its map properties `music_like` and `palette_like` (int, original map ids `0` to `47`), and optionally
+//!   `sprites_like` (the same range; without it, `palette_like`);
 //! - its tilesets are embedded (not `source`). An original block is a tile of a tileset with no tile carrying a
 //!   `metatiles` property: tile `t` is block `t` (the blocks `$00` to `$77`; `mod-tileset` writes one for painting);
 //! - a new block is a tile of the one tileset whose tiles carry a `metatiles` property (a string of 256 metatile
@@ -9,10 +10,11 @@
 //! - the layer `blocks` (tile layer, the map's size): each cell is a tile's global id (`firstgid` + the tile);
 //! - the layer `objects` (object layer): a point per NPC, with the int properties `object` (the original's record,
 //!   `0` to `71`) and `message` (the original's message id);
-//! - the layer `zones` (object layer): a rectangle per zone in pixels, with the int properties `level` and `group`;
+//! - the layer `zones` (object layer): a rectangle per zone in pixels, with the int property `level` and either the int
+//!   property `group` or the string property `groups` (one to eight group ids, separated by commas);
 //! - the layer `start` (object layer): exactly one point, the start in pixels.
 
-use crate::map::{BlockDef, MapError, MapObject, NEW_BLOCK_BASE, PackMap, Zone};
+use crate::map::{BlockDef, MapError, MapObject, NEW_BLOCK_BASE, PackMap, ZONE_PICKS, Zone};
 use serde::Deserialize;
 
 /// The size of a block in pixels: a Tiled tile.
@@ -116,6 +118,11 @@ pub fn parse(text: &str, id: u8) -> Result<PackMap, MapError> {
         .map_err(|_| MapError::Size { width: map.width, height: map.height })?;
     let music_like = int_property(&map.properties, "music_like", "the map")?;
     let palette_like = int_property(&map.properties, "palette_like", "the map")?;
+    let sprites_like = if map.properties.iter().any(|p| p.name == "sprites_like") {
+        int_property(&map.properties, "sprites_like", "the map")?
+    } else {
+        palette_like
+    };
 
     let (originals, news) = tilesets(&map.tilesets)?;
     let grid = blocks_layer(&map, &originals, news.as_ref())?;
@@ -131,6 +138,8 @@ pub fn parse(text: &str, id: u8) -> Result<PackMap, MapError> {
         blocks,
         music_like: music_like as u8,
         palette_like: palette_like as u8,
+        // A number that is no byte stays out of range (255), so that the check refuses it.
+        sprites_like: u8::try_from(sprites_like).unwrap_or(u8::MAX),
         start,
         objects,
         zones,
@@ -315,7 +324,7 @@ fn zones_layer(map: &Map) -> Result<Vec<Zone>, MapError> {
             )));
         }
         let level = int_property(&object.properties, "level", &at)?;
-        let group = int_property(&object.properties, "group", &at)?;
+        let groups = zone_groups(&object.properties, &at)?;
         let block = |px: u16| u32::from(px) / BLOCK_PX;
         let last = |px: u16, len: u16| (u32::from(px) + u32::from(len) - 1) / BLOCK_PX;
         zones.push(Zone {
@@ -324,10 +333,39 @@ fn zones_layer(map: &Map) -> Result<Vec<Zone>, MapError> {
             y0: block(y) as u8,
             y1: last(y, h) as u8,
             level: u8::try_from(level).map_err(|_| tiled(format!("{at}: `level` is {level}")))?,
-            group: u8::try_from(group).map_err(|_| tiled(format!("{at}: `group` is {group}")))?,
+            groups,
         });
     }
     Ok(zones)
+}
+
+/// The eight picks of a zone: its one `group`, or the list of `groups` repeated in order until the picks are full.
+fn zone_groups(properties: &[Property], at: &str) -> Result<[u8; ZONE_PICKS], MapError> {
+    let Some(list) = properties.iter().find(|p| p.name == "groups") else {
+        let group = int_property(properties, "group", at)?;
+        let group = u8::try_from(group).map_err(|_| tiled(format!("{at}: `group` is {group}")))?;
+        return Ok([group; ZONE_PICKS]);
+    };
+    if properties.iter().any(|p| p.name == "group") {
+        return Err(tiled(format!("{at} has both `group` and `groups`: it takes one of them")));
+    }
+    let bad = || {
+        tiled(format!(
+            "{at}: `groups` is a string of 1 to {ZONE_PICKS} group ids separated by commas"
+        ))
+    };
+    let ids = list
+        .value
+        .as_str()
+        .ok_or_else(bad)?
+        .split(',')
+        .map(|id| id.trim().parse::<u8>())
+        .collect::<Result<Vec<u8>, _>>()
+        .map_err(|_| bad())?;
+    if ids.is_empty() || ids.len() > ZONE_PICKS {
+        return Err(bad());
+    }
+    Ok(std::array::from_fn(|pick| ids[pick % ids.len()]))
 }
 
 /// The layer `start`: exactly one point.
@@ -427,7 +465,64 @@ mod tests {
         assert_eq!((pack.music_like, pack.palette_like), (34, 34));
         assert_eq!(pack.start, (256, 128));
         assert_eq!(pack.objects, [MapObject { object: 5, x: 300, y: 200, message: 290 }]);
-        assert_eq!(pack.zones, [Zone { x0: 1, x1: 1, y0: 0, y1: 1, level: 7, group: 3 }]);
+        assert_eq!(pack.zones, [Zone { x0: 1, x1: 1, y0: 0, y1: 1, level: 7, groups: [3; 8] }]);
+    }
+
+    #[test]
+    fn a_zone_with_a_list_of_groups_repeats_it_over_the_eight_picks() {
+        let list = |value: &str| {
+            map_text().replace(
+                "\"name\": \"group\", \"type\": \"int\", \"value\": 3",
+                &format!("\"name\": \"groups\", \"type\": \"string\", \"value\": \"{value}\""),
+            )
+        };
+        let pack = parse(&list("112, 113,114"), 64).unwrap();
+        assert_eq!(pack.zones[0].groups, [112, 113, 114, 112, 113, 114, 112, 113]);
+        let eight = parse(&list("1,2,3,4,5,6,7,8"), 64).unwrap();
+        assert_eq!(eight.zones[0].groups, [1, 2, 3, 4, 5, 6, 7, 8]);
+        for bad in ["", "1,2,3,4,5,6,7,8,9", "112,x", "300"] {
+            assert!(
+                matches!(parse(&list(bad), 64), Err(MapError::Tiled(text)) if text.contains("groups")),
+                "{bad:?}"
+            );
+        }
+        // Not both, and not neither.
+        let both = map_text().replace(
+            "{ \"name\": \"level\"",
+            "{ \"name\": \"groups\", \"type\": \"string\", \"value\": \"4\" }, { \"name\": \"level\"",
+        );
+        assert!(matches!(parse(&both, 64), Err(MapError::Tiled(text)) if text.contains("groups")));
+        let neither = map_text().replace("\"name\": \"group\"", "\"name\": \"other\"");
+        assert!(
+            matches!(parse(&neither, 64), Err(MapError::Tiled(text)) if text.contains("`group`"))
+        );
+    }
+
+    #[test]
+    fn sprites_like_is_the_palette_map_unless_the_map_names_one() {
+        assert_eq!(parse(&map_text(), 64).unwrap().sprites_like, 34, "the default");
+        let named = |value: &str| {
+            let property = format!(
+                "\"properties\": [ {{ \"name\": \"sprites_like\", \"type\": \"int\", \"value\": {value} }},"
+            );
+            map_text().replacen("\"properties\": [", &property, 1)
+        };
+        let pack = parse(&named("9"), 64).unwrap();
+        assert_eq!((pack.palette_like, pack.sprites_like), (34, 9));
+        // A value that does not fit is refused as itself, not cut to a byte (265 would be 9).
+        for value in ["48", "265", "-1"] {
+            assert!(
+                matches!(parse(&named(value), 64), Err(MapError::Tiled(text)) if text.contains("sprites_like"))
+                    || matches!(
+                        parse(&named(value), 64),
+                        Err(MapError::Like { name: "sprites_like", .. })
+                    ),
+                "{value}"
+            );
+        }
+        assert!(
+            matches!(parse(&named("\"nine\""), 64), Err(MapError::Tiled(text)) if text.contains("sprites_like"))
+        );
     }
 
     #[test]

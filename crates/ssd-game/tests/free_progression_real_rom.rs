@@ -70,11 +70,11 @@ fn pack_dir(arrival: Option<u8>) -> PathBuf {
 /// The image of the machine that runs the pack folder `dir`, checked as the game checks a pack at load.
 fn image(rom: &[u8], dir: &Path) -> Vec<u8> {
     let packs = [ssd_mod::Pack::open(dir).unwrap()];
-    let options = ssd_mod::CheckOptions { allow_rom_bytes: false };
+    let options = ssd_mod::CheckOptions { allow_rom_bytes: false, chapter: None };
     if let Err(errors) = ssd_mod::check_set(rom, &packs, options) {
         panic!("the pack is refused: {errors:?}");
     }
-    ssd_mod::build(rom, &packs).unwrap().bytes
+    ssd_mod::build(rom, &packs, None).unwrap().bytes
 }
 
 /// What runs the game.

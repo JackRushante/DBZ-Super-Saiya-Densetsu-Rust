@@ -1,8 +1,9 @@
 # Chapters in data packs
 
 A data pack can offer a chapter: a start of the story with its own party, levels, place, story flags, money and items. A
-chapter does not run new engine code. It is a save slot that the pack synthesizes, and the game's own Continue loads it. This
-page covers the chapters file, what a chapter's slot holds, the chapter session with its own saves, and the unlock.
+chapter does not run new engine code. It is a save slot that the pack synthesizes, which the chapter session loads as the
+game's own Continue does, with no title screen. This page covers the chapters file, what a chapter's slot holds, the chapter
+session with its own saves, and the unlock.
 
 ## The manifest
 
@@ -26,7 +27,8 @@ needs_completed = true          # waits for the game to be completed (see "The u
 map = 64                        # 0 to 47 (an original map) or 64 to 127 (a pack map of the set)
 leader = [1024, 768]            # the leader's position, in pixels of the map
 follower = [896, 648]           # the follower's position
-party = [{ character = 0, level = 30 }, { character = 1, level = 20 }]
+party = [{ character = 0 }, { character = 1, level = 20 }]
+roster = [3]                    # characters with a record in the slot who are not in the party yet
 flags = [3, 29]                 # story flags set at the start
 flagx = [1]                     # extended flags set at the start
 items = [{ object = 5, count = 3 }]
@@ -39,59 +41,319 @@ zeni = 200
 | `name` | yes | the name the title shows; not empty |
 | `description` | no, empty | a few lines the Data packs screen shows in the chapter's details |
 | `needs_completed` | no, `false` | the chapter waits for the game to be completed |
+| `needs_chapter` | no | the id of another chapter of the set: this one waits until that one is completed |
 | `map` | yes | the map the chapter starts on: `0` to `47`, or a pack map of the set (`64` to `127`); the town screens `48` to `63` are refused |
 | `leader`, `follower` | yes | two numbers each, `0` to `65535`: the positions in pixels of the map |
-| `party` | yes | one to nine members, the leader first; each character (`0` to `11`) once; a `level` from `1` to `100` |
+| `party` | yes | one to nine members, the leader first; each character (`0` to `11`) once; an optional `level` from `1` to `100`, the level of a new start (see "Where the levels come from") |
+| `roster` | no | characters (`0` to `11`), each once and none of the party's, whose records the slot holds although they are not in the party: a scene's `join` brings them in |
 | `flags` | no | story flags `0` to `127` set at the start |
 | `flagx` | no | extended flags `0` to `2047` set at the start |
-| `items` | no | entries of the item list: an `object` (`0` to `255`) and a `count` (`1` to `24`) of entries of it; at most 24 entries in all |
+| `items` | no | entries of the item list: an `object` (`0` to `255`; a new object of the set too, `tables.md`, "Objects") and a `count` (`1` to `24`) of entries of it; at most 24 entries in all. An object from `40` up that no pack of the set gives the chapter refuses the set |
 | `zeni` | no, `0` | the money, `0` to `999` |
+| `cast` | no | `[[chapter.cast]]` tables: who a character slot is in this chapter (see "The cast") |
 
-A key that is not in this table is refused, so a misspelt key is never a silent default. The levels must be in the game's level
-table for the character: a level the table does not have is refused when the chapter is built, and so is a character whose stats
-come from a unit row, given a level other than the unit's.
+A key that is not in this table is refused, so a misspelt key is never a silent default. A `level` the chapter gives must be
+one the set has for the character: any other is refused when the chapter is built, and so is a character whose stats come from
+a unit row, given a level other than the unit's.
+
+## Where the levels come from
+
+A chapter that has no save yet asks where the party's levels come from: **New start** or **From a saved game** (a slot of the
+main story's save).
+
+The **levels the set has** for a character are those of the image the chapter's packs make:
+
+| The set | The levels |
+|---|---|
+| nothing about the character | `1` to the end of the game's level table (48; 3 for Dende) |
+| a `[[character]]` row (`tables.md`) | `1` to its `cap`, on its rows |
+| `free_progression` with a `level_cap` | for Goku to Vegeta, `1` to the cap: the game's rows up to the character's own cap (47 or 48), and past it the curve of the level cap (`free-progression.md`) |
+| a character whose stats come from a unit row | the unit's level alone |
+
+- **New start.** A member starts at its `level`, else at **48** (or the nearest level the set has).
+- **From a saved game.** Each member takes the level, the EXP and the BP the slot has for the character, with its maximum HP
+  and KI (full) and the byte `$0E` of its record, the wide levels over 99 of that slot's `ssd.mods` included. The `level` of
+  the chapter is not used. A member under 48, or one who never joined that story, is raised to 48, with the set's values for
+  48. A member over the highest level the set has stops there, with the set's values for it: a save made with a level cap,
+  played by a set without one, gives 48. The BP's part past 24 bits is kept for the members of the save's party only, as in
+  the game. Everything else (the party, the place, the flags, the money, the items) is the chapter's. The main save and its
+  sidecar are only read.
+- **The characters capped below 48.** With a `level_cap`, the main story's curve of Goku, Piccolo and Vegeta (whose own
+  cap is 47) goes on from level 47, while their row of level 48 is a form's and far stronger; it is what a new start
+  without a level cap gives them. So **in a chapter** their curve of battle power, HP, KI and the byte `$0E` goes on from
+  the row of 48: at level `L` each is the row's value times the curve's law from 48 (`free-progression.md`, "The
+  extension", with 48 as the anchor). The EXP a level begins at stays the main story's. It is the law the chapter's
+  enemies follow, so a party of level 48 and one of a higher level get the same kind of fight: at 90 Goku has about
+  30 000 000 BP (5 300 000 at 48), where the main story's curve gives 1 600 000. It holds for a new start (at 48, the row
+  itself), for the levels from a save (a battle power, maximum HP or maximum KI below the chapter's curve is raised to
+  it; a value of the save above it stays) and for the levels gained in the chapter. The other characters' caps are 48 and
+  their curve goes on from that row. The main story is not changed.
+- **A slot of the cast** starts at the highest level of the rest of the party, up to the cast's cap, with the cast's own
+  table. In a party of the cast alone it starts at its `level` (48 without one, and from a saved game).
+
+What a record cannot hold (a level over 99, EXP and BP past 24 bits) goes to the chapter's `ssd.mods`, as the game's own
+saves keep it: the high part of a party member's BP by its place in the party, and of a `roster` member's as its
+character's snapshot (`state.md`), which a scene's `join` gives its slot. A cast slot's level-up carries past 24 bits
+into the high part too. A chapter's save made without these parts is read as before.
+
+## The cast
+
+The game has twelve character slots. A chapter that needs a character the game does not have gives it the slot of one it
+does not use, for that chapter only: the chapter's **cast**, one `[[chapter.cast]]` table for each slot it changes, after
+the chapter's own keys.
+
+```toml
+[[chapter.cast]]
+slot = 9                        # the character slot, 0 to 11
+name = "Trunks"                 # the slot's name in this chapter
+face = 107                      # the face index that portrays it
+unit = 107                      # its unit id: stats, commands and battle picture
+cap = 100                       # its level cap
+
+[chapter.cast.curve]            # its level table
+hp = { a = 80, b = 12, c = 1.0 }
+ki = { a = 4, b = 0, c = 1.0 }
+bp = { a = 0, b = 100, c = 1.2 }
+exp = { a = -10, b = 10, c = 2.0 }
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `slot` | yes | the character id, `0` to `11`; each once in a cast |
+| `name` | yes | plain text of the game's font, 1 to 15 tiles |
+| `face` | yes | `0` to `255`: the face drawn for the slot (a `[[face]]` of the chapter, or an original face) |
+| `unit` | yes | `0` to `127`, not `74` (the story's temporary record, which earns no EXP); each once in a cast. A fighter's portrait in a battle keeps only 7 bits of the unit id (`1D:85D1`), so a unit from `128` up would show another face. It is the unit id of the slot's record: its commands, its class and defence factor and, by the unit's `sprite_like`, its battle picture (`tables.md`) |
+| `cap` | yes | the level cap, `1` to `100`; a party member of the slot cannot start over it |
+| `curve` or `row` | yes | the level table, in the forms of a `[[character]]` (`tables.md`, "Characters: levels and caps"): `[chapter.cast.curve]` with optional `[[chapter.cast.row_override]]`, or 100 `[[chapter.cast.row]]` |
+
+The rules the pack is checked for:
+
+- The cast's levels are the only levels of the slot in its chapter: a `[[character]]` row for the same id that applies in
+  that chapter (without a scope, or scoped to it) is refused.
+- A `unit` from `105` up needs its `[[unit]]` row in the chapter, and a `face` from `105` up its `[[face]]`: the game's
+  tables have 105 rows of each. The entries may be global or scoped to the chapter.
+
+In a session of the chapter:
+
+- The slot's name is the cast's, wherever the game writes the name of a character from its string table, and in the HD
+  menus (a translation of the text does not rename a cast slot).
+- The record the game builds for the slot, and the one the chapter starts from, has the cast's unit id and the stats of
+  the cast's rows. The slots 8 to 10 are not given the stats of a unit row, as the original gives them, and slot 11 is not
+  held to Dende's three levels.
+- The slot gains levels after a fight like any character, also in the slots 8 to 10, which the original leaves out, up to
+  the cast's cap. It counts in the party's level the enemies follow (`enemy_scaling`). The `level_cap` of
+  `free_progression` does not extend a cast slot: its table and cap are the cast's.
+- The portrait the game draws for the face index `unit` (the party's corner portraits go by the record's unit id, and a
+  message's `{portrait N}` with the same number) is the face `face`. In a battle (its command window and its actions),
+  and for a message's portrait, a `[[face]]` of the set at the id `unit` itself is shown instead (`art.md`, "Faces"), so a
+  fighter may look different in battle than in the menus.
+- The party's portraits of the game's own screens (the field menu's corners, the status pages, a battle's windows) are
+  drawn in their face's colours. The game takes their palette row by the character slot, and gives the slots 2 and 8 to
+  12 the green row of the Namekians: a member whose face is the pack's is drawn in the row its tiles are derived in, and a
+  cast slot with an original face in that face's row.
+- The HD menus show the cast's name, face, class (of the chapter's `[[unit]]` row, else of the original unit) and levels.
+
+Outside a session of the chapter (the main story, any other chapter) nothing of the cast is in the game. A cast needs no
+`chapters` scope: it is the chapter's own. What the cast does not change: slot 7 keeps the game's lowest level of 17, and
+what the story's routines do to a slot by its number (slot 0's Super Saiyan, for one) they still do.
+
+### The registry
+
+A new character keeps **the same slot in every chapter**, so that a later version can carry its levels from one chapter to
+the next. A new chapter takes its characters from this table and adds to it.
+
+| Slot | Original | In the chapters |
+|---|---|---|
+| 0 | Goku | Goku |
+| 1 | Gohan | Gohan |
+| 2 to 7 | Piccolo to Vegeta | as in the original |
+| 8 | Nail | free |
+| 9 | Tsumuri | **Trunks** |
+| 10 | Maima | free (reserved: Goten) |
+| 11 | Dende | free |
+
+A new look of the same character (clothes, an older Gohan) is art, not a cast change.
+
+## Props on the map: `[[map_prop]]`
+
+A chapter's story places are best seen before the party reaches them: the player can choose to gain levels first. A
+**prop** is a picture the Enhanced picture draws on a pack map's HD art at a place, while its flags hold: a landed ship,
+the enemies who wait for the party.
+
+```toml
+[[map_prop]]
+map = 64
+at = [2040, 1138]               # where the middle of the picture's bottom edge stands, in map pixels
+file = "art/hd/props/captain.png"
+when = ["not flagx 2"]          # gone once the battle is won; without `when`, always shown
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `map` | yes | a pack map of the same pack that has a `[[map_art]]` |
+| `at` | yes | two numbers, inside the map: the middle of the picture's bottom edge (a figure's feet) |
+| `file` | yes | a PNG or WebP at 4 x the game's size, transparent around the figure; each side a multiple of 4, up to 2048 |
+| `when` | no | the conditions, all of which must hold, in the syntax of a trigger's (`triggers.md`), flags only: `flag N` or `flagx N`, each with an optional `not` |
+| `chapters` | no | the chapters the entry is limited to (`tables.md`, "The chapter scope") |
+
+- A figure that is still on the screen when a battle starts is best a prop. The game turns to its battle state while
+  the map is still fading out, and from that frame a map object is drawn as a fighter: it can show another unit's battle
+  art, or a field pose that has no variant. A prop fades with the map.
+- A prop is part of the map's layer: the party and the map's objects are drawn over it, and the fades and a menu's
+  darkening apply to it as to the map. It appears and goes on the frame its flags change, a scene's included. Props that
+  overlap are drawn in the order of the pack. A map has at most 64.
+- It is a picture only: it blocks nothing and starts nothing. The story starts from a trigger (`triggers.md`) whose
+  rectangle is where the party **walks into** the figure: tight around it, so that nothing starts before the player has
+  seen it, and across the whole path where the party must not walk past it.
+- A battle or a scene that a trigger starts does not redraw a prop: set its flag where the figure should leave.
+- The Classic picture, and an Enhanced picture without the HD art, do not draw props.
+- `mod-check` refuses a prop whose map is not the pack's or has no HD art, whose place is outside the map, whose picture
+  is missing or of another size, and a condition that is not a flag.
 
 ## What the slot holds
 
 The chapter's slot is slot 1 of its save. The game's builder makes the party's records, as it does for the same party in
-`xtask save-edit`: each member's record at its level, with its battle power, HP and KI, and its EXP. The party list and its size
-are set, and so are the leader's and the follower's positions and the map. The story flags, the money and the items are set as
+`xtask save-edit`: each member's record at its level, with its battle power, HP and KI, and its EXP. A member of a cast
+slot gets its record from the cast in the same way: the unit, and the sums of the cast's rows up to its level. The party list and its size
+are set, and so are the leader's and the follower's positions and the map. A character of the `roster` gets a record
+too, at the level a member would have (the new start's, or the save's with its floor; a cast slot takes the highest level
+of the party's other members), marked as not in use until a scene's `join`. The BP's part past 24 bits is kept by party
+position, so a character who is not in the party has at most the record's 24 bits. The story flags, the money and the items are set as
 the table gives them. The byte the map's set-up gives for the countdown is set too (`$01E4`): for a pack map it is `0`.
 
-The extended flags do not fit in the save. They go to the sidecar `ssd.mods` beside the slot, in the same form the
-game's mod state uses, keyed by the slot's checksum. A chapter without extended flags has no sidecar.
+The extended flags do not fit in the save, nor do a level, an EXP or a BP past the record's fields. They go to the sidecar
+`ssd.mods` beside the slot, in the same form the game's mod state uses, keyed by the slot's checksum
+(`ssd_mod::chapter::Synthesized::sidecar`). A chapter with none of them has no sidecar.
 
 The slot does not carry what the game keeps outside its save: the names the dialogue fills in, the scene in progress and the
 story-transition state (`docs/re/data/title-chapters.md`, section 12). The map's own triggers start a scene when the flags and the position say so.
 
 ## The chapter session
 
-A chapter starts from the Data packs screen (Options, Gameplay, Data packs): A on an open chapter asks "Start this chapter?",
-and Start restarts the game into the chapter. The chapters listed are those of the packs that are on in the list; a chapter
-starts from the set in use, so an applied set is needed first. The command line does the same, in an Enhanced run:
+A chapter starts from the Data packs screen (Y on the title; also Options, Gameplay, Data packs, and the Android touch
+MENU). A on an open chapter without a save asks "Start
+this chapter?": **New start**, **From a saved game** (then "Which saved game?", the three slots of the main save; an empty one
+cannot be chosen) or Cancel. A chapter with a save asks "Continue this chapter?": **Continue**, **Start again** or Cancel.
+Either start, and Continue, restarts the game straight into the chapter (see "Past the title"). The chapters listed are those of the packs that are on in the list. When the
+list is not the set in use, the chapter's start applies it first, in the same restart. The command line does the same, in an Enhanced run:
 
     ssd-recompiled --mode enhanced --chapter androids
+    ssd-recompiled --mode enhanced --chapter androids --chapter-from 2
+
+`--chapter-from <slot>` (1 to 3) is "From a saved game"; a chapter that has a save continues it and takes nothing from the slot.
 
 It takes the set `mods\mods.toml` enables, or the packs given with `--mods`. An unknown id, or a set that is not used, is an
-error that names the reason.
+error that names the reason: a chapter that cannot start ends the run, and a windowed run says why in a message box. On Android a chapter starts from the same screen; the app starts the game again in the same
+process, with the chapter for that run. Inside a chapter session, Restart, Change language and the setup pages start the same
+chapter again, on its own save (a setup that changes the mode to Classic leaves it: a chapter is Enhanced). Only "Main game"
+(or applying another set of packs) leaves the chapter.
 
 The chapter's save and its sidecars live in their own folder under the saves folder, `saves/chapters/<id>/`, and the main
 saves are never touched. A folder with a battery save already continues it. Only a run that persists writes the files (a
-windowed run does); any other run starts the chapter from the fresh slot in memory and writes nothing. A chapter that waits
+windowed run does); any other run starts the chapter from the fresh slot in memory and writes nothing. The options kept per
+save slot (`ssd.options`) and the save states (`states/`, and the state Android keeps in the background) are the chapter's
+own, in the same folder: a state holds the battery save, so a state of a chapter can never be loaded in the main game, nor one
+of the main game in a chapter. A chapter that waits
 is listed grey and says "locked" until the unlock below; the command line does not check it.
+
+A completed chapter (see "The end of a chapter") has a tick in the list. With a save, A on it asks "Chapter completed",
+with the same three choices. Start again, completed or not, asks "Start again?" ("The chapter's save will be replaced."), then
+where the levels come from, as a first start does. The command line's form is `--chapter-again`, which replaces the
+chapter's save, if it has one, with a fresh start; it holds for that one start, and no restart repeats it. The new start
+replaces the battery save and removes what belongs to it: `ssd.mods`, the bags (`ssd.bag`) and the state Android keeps in
+the background (with `background.hd` beside it). The chapter's completion, its options and cheats per save slot and the player's save states stay.
+
+### Past the title
+
+A chapter session shows no title: its GAME START would start the main story, and the game's Save, whose first slot is
+slot 1, would then write over the chapter. The game goes from the power-on into the chapter's save, with no button
+pressed:
+
+| The chapter's battery save holds | What the session does |
+|---|---|
+| one saved game (every fresh start) | loads it, as Continue, the slot and "Yes" do: the chapter's start, or the saved spot |
+| two or three (the player saved in another slot) | shows the game's "Which slot?" list; the chosen one is loaded as in the game |
+| none (a damaged save the boot cleared) | the game's own title, as the original |
+
+Every way back to the title goes the same way, since each goes through the game's boot: a button on the Game Over screen,
+a reset and the end of the chapter all lead back into the chapter's save. Only "Main game" leaves the chapter. The main
+story's title is the original's. The engine does this in an image built for a chapter's session
+(`ssd_game::mods::chapter`, the wrapper of `00:9D97`); a pack gives nothing for it. A save state, or the state Android keeps
+in the background, goes on from where it was made.
+
+A save that holds another game (a New Game saved into a chapter's folder by a version that showed the title) is a saved game
+like any other: "Start again" replaces it with the chapter's start.
+
+## When a pack is updated
+
+A player keeps saves and states across the versions of a pack. Nothing in them names the version; what the game checks
+is the data itself, so there is **no number a pack author must bump** for it. (Give each released change a new
+`version` all the same: it is how the player and the Data packs screen tell two releases apart.)
+
+- **Save states** (a slot of `states/`, and the state Android keeps in the background) hold the whole machine, which is
+  only right on the data it was made with. A state is keyed on the CRC32 of the game's image with the packs in it. A
+  change of anything that goes into the image (a map, a trigger, a scene, a text, a table, a cast, a feature) makes the
+  states of before refuse to load; a change of the version, the HD art or the props alone does not. A refused slot
+  leaves the game as it is and says "Not loaded: this state is from another version of the data packs." A refused
+  background state is dropped, the game starts from the battery save, and says "The data packs were updated: the game
+  goes on from your save."
+- **The battery save** holds the story: records, items, money, flags and the party's place, and it goes on with any
+  version. The place is the one part a new map can break, so a chapter's Continue checks it in each of the three slots
+  (`ssd_mod::home`). On a pack map, the leader must stand where the party can walk to from the start of the map (the
+  chapter's `leader` on the chapter's map; on another pack map, 128 right and 120 below the map's `start`), through the
+  walk attributes of the metatiles. A party that does not (outside the map, in a wall, on ground no path reaches, or on
+  a pack map the set no longer has) is put on the chapter's `map`, `leader` and `follower`. Everything else in the slot
+  stays, and the entries of the sidecar files follow the slot's new checksum word; the background state, which is of
+  the game before, is removed. The game says "The chapter was updated. The party is back at its start." A place that
+  can still be walked from is kept. A save on an original map is never moved.
+
+What a pack author must keep:
+
+- The chapter's `leader` on open ground: it is where a stranded party comes back to. With a `leader` that is not on
+  open ground nothing is checked.
+- A way from the `leader` to every place a player can have saved at. A place cut off from it (an area only a scene's
+  `gomap` reaches, say, on the chapter's own map) counts as stranded. Put such an area on a pack map of its own, with
+  its `start` in it.
+- A story that goes on from the start with any set of its flags: the party comes back to the start with its progress,
+  and walks from there.
+- The meaning of the extended flags and of the pack map ids: a saved flag keeps its number.
+
+## The end of a chapter
+
+A scene ends a chapter with `chapter.end` (`docs/re/data/scenes.md`, "The extension commands of the packs"). The game
+writes a marker in the mod state block, the driver reports it once as an application event, and the app writes the file
+`saves/chapters/<id>/completed`, one line with the date of the first completion (`YYYY-MM-DD`, UTC), then the game goes to
+the boot, which in a chapter session leads back into the chapter's save ("Past the title"). Once the game is back on the
+field, a note says for a few seconds that the chapter is completed and how to leave it (Data packs, then Main game). The
+chapter's save stays as its last save left it. The end of a chapter is not the completion of the game:
+the main saves' `completed` is not written. The same scene language has the chapter's other tools: `battle.with` (a
+battle of chosen characters: they enter with full HP and KI and keep what it gives them, and the party is put back
+after it) and `item.give` (a gift for the item list).
+A chapter's fresh start deals the party a hand of five cards, two of them Hitsu (the card that opens a fighter's list of
+moves). `fly.to x, y` flies the party over the map to a story place, with the original's own flight (`docs/re/data/scenes.md`,
+"The map flight").
+A chapter's story battles cannot be fled: no enemy runs away from a battle a pack's scene starts, unless the scene starts
+it with `battle.fleeable`. A `join` in a pack's scene also lists the member in the party's list.
 
 ## The unlock
 
 A chapter with `needs_completed = true` is offered once the game was completed. The completion is recorded by the endings of the
 game: the two mode inits that run once per ending write a marker in the mod state block; the driver reports it once as an
 application event; the app writes the file `completed` in the saves folder, one line with the date of the first completion
-(`YYYY-MM-DD`, UTC). The endings are recorded in Enhanced runs only. The unlock rule is `ssd_mod::chapter::unlocked`: a chapter
-is offered when it does not wait, or the `completed` file exists, or a cheat unlocks it. The cheat is the Cheats screen's
-row Unlock chapters (Story, Off or On), kept with the save's cheats like the other rows.
+(`YYYY-MM-DD`, UTC). The endings are recorded in Enhanced runs only.
+
+A chapter with `needs_chapter = "<id>"` is offered once that chapter's own `completed` file exists (see "The end of a
+chapter"); the list says "Locked: finish <name> first." until then. It may have `needs_completed` too: then it waits for
+both. The id must be another chapter that a pack of the set offers.
+
+The unlock rule is `ssd_mod::chapter::unlocked`: a chapter is offered when everything it waits for is done, or a cheat
+unlocks it. The cheat is the Cheats screen's row Unlock chapters (Story, Off or On), kept with the save's cheats like
+the other rows.
 
 ## The tool
 
-    cargo run --release -p xtask -- chapter-save <pack>... --chapter <id> --out <folder>
+    cargo run --release -p xtask -- chapter-save <pack>... --chapter <id> --out <folder> [--from <main.sav> [--slot N]]
 
-writes the slot a chapter starts from, as `<folder>/ssd.sav` and, for a chapter with extended flags, `<folder>/ssd.mods`. It is
+writes the slot a chapter starts from, as `<folder>/ssd.sav` and, when it needs one, `<folder>/ssd.mods`: a new start, or
+with `--from` one with the levels of slot `N` (1 to 3, default 1) of that save, whose `.mods` file beside it is read too. It is
 the same synthesis as the chapter session, and it refuses to overwrite a file. `save-dump <folder>/ssd.sav` reads the result back.

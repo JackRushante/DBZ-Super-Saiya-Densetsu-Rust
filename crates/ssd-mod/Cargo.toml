@@ -11,6 +11,7 @@ toml = { workspace = true }
 zip = { workspace = true }
 ssd-rom = { workspace = true }   # crc32: the ROM check, the image and the set id
 ssd-save = { workspace = true }   # chapter: the synthesized save slot a chapter session starts from
+ssd-menus = { workspace = true }   # chapter: the mod state of a slot (`ssd.mods`) and the save editor's wide levels
 png = { workspace = true }   # the HD picture of a face or a map tile, read at load (`derive`)
 
 [lints]

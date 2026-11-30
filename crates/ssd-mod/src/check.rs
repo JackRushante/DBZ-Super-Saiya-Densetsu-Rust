@@ -3,10 +3,13 @@
 
 use crate::chapter;
 use crate::derive::{self, MAP_ART_TILE};
+use crate::feature;
 use crate::image::{self, ROM_LEN};
-use crate::manifest::{Version, valid_id};
-use crate::{Family, Pack, PackError};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use crate::manifest::{Manifest, Version, valid_id};
+use crate::map::{self, MapError};
+use crate::tables;
+use crate::{Family, Pack, PackError, applies, overlaps};
+use std::collections::{BTreeMap, HashSet};
 
 /// The largest file a pack may carry: 32 768 bytes.
 pub const MAX_FILE_LEN: usize = 0x8000;
@@ -14,16 +17,156 @@ pub const MAX_FILE_LEN: usize = 0x8000;
 pub const RUN_LEN: usize = 16;
 
 /// What [`check_set`] allows.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CheckOptions {
     /// Lets a file hold runs of the ROM's bytes. Only for a local build, whose output is never
     /// tracked; the default refuses them.
     pub allow_rom_bytes: bool,
+    /// The chapter session whose data must fit the image; `None` for the main story. Every other check reads every
+    /// entry, whatever its scope.
+    pub chapter: Option<String>,
+}
+
+/// An entry that fills a slot: its pack (the place in the set, and the id) and its scope.
+type Filler<'a> = (usize, &'a str, Vec<String>);
+
+/// What fills each slot so far.
+#[derive(Default)]
+struct Slots<'a>(BTreeMap<(Family, u16), Vec<Filler<'a>>>);
+
+/// The objects of the game's own tables: ids 0 to 39.
+const GAME_OBJECTS: u8 = 40;
+
+/// The packs that give each object's pose variant for each condition so far, each with the scope of its entry.
+type Variants<'a> = BTreeMap<(&'a str, &'a str), Vec<(&'a str, &'a [String])>>;
+
+impl<'a> Slots<'a> {
+    /// Fills a slot for the sessions of `scope`. Refused: an entry of the same pack, or of another pack, that fills the
+    /// slot in one of those sessions already. But a pack's feature limited to chapters and another pack's global one do
+    /// not collide: in those chapters the limited one replaces the global one ([`crate::image::build`]).
+    fn fill(
+        &mut self,
+        (family, slot): (Family, u16),
+        (index, pack): (usize, &'a str),
+        scope: &[String],
+        errors: &mut Vec<PackError>,
+    ) {
+        let filled = self.0.entry((family, slot)).or_default();
+        let replaces = |at: usize, earlier: &[String]| {
+            family == Family::Feature && at != index && earlier.is_empty() != scope.is_empty()
+        };
+        let shared = || {
+            filled
+                .iter()
+                .filter(|(at, _, earlier)| overlaps(earlier, scope) && !replaces(*at, earlier))
+        };
+        if shared().any(|(at, _, _)| *at == index) {
+            errors.push(PackError::DuplicateEntry { pack: pack.to_owned(), family, id: slot });
+        } else if let Some(&(_, first, _)) = shared().find(|(_, first, _)| *first != pack) {
+            errors.push(PackError::Collision {
+                family,
+                id: slot,
+                first: first.to_owned(),
+                second: pack.to_owned(),
+            });
+        }
+        filled.push((index, pack, scope.to_vec()));
+    }
+
+    /// Whether an entry fills `slot` in the sessions of `chapter`.
+    fn filled_in(&self, slot: (Family, u16), chapter: &str) -> bool {
+        self.0
+            .get(&slot)
+            .is_some_and(|filled| filled.iter().any(|(_, _, scope)| applies(scope, Some(chapter))))
+    }
+}
+
+/// The most props of one map, and the longest side of a prop's picture (in its own pixels: 512 game pixels).
+const MAX_MAP_PROPS: usize = 64;
+const MAX_PROP_SIDE: usize = 2048;
+
+/// The props of a pack's maps: each on a map of the pack that has HD art, its picture in the pack and of a prop's size (its
+/// header says), its place inside the map, and its conditions flags.
+fn check_map_props(pack: &Pack) -> Vec<PackError> {
+    let id = pack.manifest.pack.id.as_str();
+    let mut errors = Vec::new();
+    for (index, entry) in pack.manifest.map_prop.iter().enumerate() {
+        let refused = |detail: String| PackError::Art {
+            pack: id.to_owned(),
+            file: entry.file.clone(),
+            detail,
+        };
+        let before = pack.manifest.map_prop[..index].iter().filter(|e| e.map == entry.map).count();
+        if before == MAX_MAP_PROPS {
+            errors.push(refused(format!("map {} has more than {MAX_MAP_PROPS} props", entry.map)));
+        }
+        if let Err(problem) = crate::trigger::flag_conditions(&entry.when) {
+            errors.push(refused(problem));
+        }
+        let Some(map) = pack.manifest.map.iter().find(|map| map.id == entry.map) else {
+            errors.push(refused(format!("map {} has no [[map]] entry in this pack", entry.map)));
+            continue;
+        };
+        if !pack.manifest.map_art.iter().any(|art| art.map == entry.map) {
+            errors.push(refused(format!(
+                "map {} has no [[map_art]]: a prop is drawn on the map's HD art",
+                entry.map
+            )));
+        }
+        // (a map that does not read is refused by its own entry)
+        if let Ok(Some(read)) = pack.map(map) {
+            let size = [u32::from(read.width) * 256, u32::from(read.height) * 256];
+            let [x, y] = entry.at.map(u32::from);
+            if x > size[0] || y > size[1] {
+                errors.push(refused(format!(
+                    "at [{x}, {y}] is outside the map's {} x {} pixels",
+                    size[0], size[1]
+                )));
+            }
+        }
+        let Some(head) = pack.picture_head(&entry.file) else {
+            errors.push(PackError::MissingFile { pack: id.to_owned(), file: entry.file.clone() });
+            continue;
+        };
+        match derive::picture_size(head) {
+            Ok((width, height))
+                if [width, height].iter().all(|&side| {
+                    side > 0 && side <= MAX_PROP_SIDE && side % derive::SCALE == 0
+                }) => {}
+            Ok((width, height)) => errors.push(refused(format!(
+                "the picture is {width} x {height} pixels: a prop's sides are multiples of {} up to {MAX_PROP_SIDE}",
+                derive::SCALE
+            ))),
+            Err(error) => errors.push(refused(error.to_string())),
+        }
+    }
+    errors
+}
+
+/// The entries of a manifest that a scope limits, each with the name a refusal gives it and its scope.
+fn scoped_entries(manifest: &Manifest) -> impl Iterator<Item = (String, &[String])> {
+    let named = |table: &str, name: &str| format!("the [[{table}]] entry `{name}`");
+    let tables = manifest.tables.iter().map(move |e| (named("tables", &e.file), &e.chapters[..]));
+    let messages =
+        manifest.messages.iter().map(move |e| (named("messages", &e.file), &e.chapters[..]));
+    let map_art =
+        manifest.map_art.iter().map(move |e| (named("map_art", &e.tiles), &e.chapters[..]));
+    let face = manifest.face.iter().map(move |e| (named("face", &e.hd), &e.chapters[..]));
+    let feature =
+        manifest.feature.iter().map(move |e| (named("feature", &e.name), &e.chapters[..]));
+    let pose = manifest
+        .pose_variant
+        .iter()
+        .map(move |e| (named("pose_variant", &e.file), &e.chapters[..]));
+    let prop = manifest.map_prop.iter().map(move |e| (named("map_prop", &e.file), &e.chapters[..]));
+    tables.chain(messages).chain(map_art).chain(face).chain(feature).chain(pose).chain(prop)
 }
 
 /// Checks `packs` for the ROM `rom`: the ids and versions, the game's CRC32, the file sizes, the
 /// slots (within a pack and across packs), the dependencies and their cycles, the ROM bytes in the
-/// files (unless `options` allows them) and whether the data fits the banks and the directory.
+/// files in memory (unless `options` allows them; [`art_rom_bytes`] looks at the pictures left in the packs) and
+/// whether the data fits the banks and the directory. No pixel of the pictures left in a pack is read, so that a pack
+/// with hundreds of megabytes of them is checked at once.
 ///
 /// # Errors
 ///
@@ -37,9 +180,11 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
     }
     let rom_crc32 = ssd_rom::crc32(rom);
     let mut first_by_id: BTreeMap<&str, usize> = BTreeMap::new();
-    let mut slots: BTreeMap<(Family, u16), &str> = BTreeMap::new();
-    let mut variants: BTreeMap<(&str, &str), &str> = BTreeMap::new();
+    let mut slots = Slots::default();
+    let mut variants = Variants::new();
     let mut all_chapters: Vec<(String, String, chapter::Chapter)> = Vec::new();
+    // The zones of the pack maps, checked against the groups of the whole set after the packs.
+    let mut zones: Vec<(&str, &str, usize, u8)> = Vec::new();
     for (index, pack) in packs.iter().enumerate() {
         let info = &pack.manifest.pack;
         let id = info.id.as_str();
@@ -103,7 +248,7 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
         for entry in &pack.manifest.map {
             entries.push((Family::MapHeader, u16::from(entry.id), entry.file.as_str()));
         }
-        let mut own: BTreeSet<(Family, u16)> = BTreeSet::new();
+        let owner = (index, id);
         for (family, slot, file) in entries {
             match pack.files.get(file) {
                 None => errors
@@ -115,19 +260,7 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
                 }),
                 Some(_) => {}
             }
-            if !own.insert((family, slot)) {
-                errors.push(PackError::DuplicateEntry { pack: id.to_owned(), family, id: slot });
-            }
-            if let Some(first) = slots.insert((family, slot), id)
-                && first != id
-            {
-                errors.push(PackError::Collision {
-                    family,
-                    id: slot,
-                    first: first.to_owned(),
-                    second: id.to_owned(),
-                });
-            }
+            slots.fill((family, slot), owner, &[], &mut errors);
         }
         for entry in &pack.manifest.scene {
             if let Err(error) = pack.scene(entry) {
@@ -135,8 +268,18 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
             }
         }
         for entry in &pack.manifest.map {
-            if let Err(error) = pack.map(entry) {
-                errors.push(error);
+            match pack.map(entry) {
+                Ok(Some(map)) => {
+                    zones.extend(map.zones.iter().enumerate().flat_map(|(index, zone)| {
+                        // Each group of the zone once.
+                        let mut groups = zone.groups.to_vec();
+                        groups.sort_unstable();
+                        groups.dedup();
+                        groups.into_iter().map(move |group| (id, entry.file.as_str(), index, group))
+                    }));
+                }
+                Ok(None) => {}
+                Err(error) => errors.push(error),
             }
         }
         // The messages: each message fills its message slot, like a data entry (the strings are placed by the image).
@@ -146,23 +289,8 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
                     .push(PackError::MissingFile { pack: id.to_owned(), file: entry.file.clone() }),
                 Ok(Some(messages)) => {
                     for message in messages {
-                        if !own.insert((Family::Message, message.id)) {
-                            errors.push(PackError::DuplicateEntry {
-                                pack: id.to_owned(),
-                                family: Family::Message,
-                                id: message.id,
-                            });
-                        }
-                        if let Some(first) = slots.insert((Family::Message, message.id), id)
-                            && first != id
-                        {
-                            errors.push(PackError::Collision {
-                                family: Family::Message,
-                                id: message.id,
-                                first: first.to_owned(),
-                                second: id.to_owned(),
-                            });
-                        }
+                        let slot = (Family::Message, message.id);
+                        slots.fill(slot, owner, &entry.chapters, &mut errors);
                     }
                 }
                 Err(error) => errors.push(error),
@@ -184,23 +312,8 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
                     .push(PackError::MissingFile { pack: id.to_owned(), file: entry.file.clone() }),
                 Ok(Some(items)) => {
                     for item in items {
-                        if !own.insert((item.family, item.id)) {
-                            errors.push(PackError::DuplicateEntry {
-                                pack: id.to_owned(),
-                                family: item.family,
-                                id: item.id,
-                            });
-                        }
-                        if let Some(first) = slots.insert((item.family, item.id), id)
-                            && first != id
-                        {
-                            errors.push(PackError::Collision {
-                                family: item.family,
-                                id: item.id,
-                                first: first.to_owned(),
-                                second: id.to_owned(),
-                            });
-                        }
+                        let slot = (item.family, item.id);
+                        slots.fill(slot, owner, &entry.chapters, &mut errors);
                     }
                 }
                 Err(error) => errors.push(error),
@@ -208,25 +321,11 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
         }
         // The features: each `[[feature]]` is a slot of the feature family, numbered by the feature; a name the game does not have,
         // or a parameter that is wrong, is refused. Two packs that enable one feature collide like two data entries.
-        match pack.features() {
-            Ok(items) => {
-                for item in items {
-                    if !own.insert((item.family, item.id)) {
-                        errors.push(PackError::DuplicateEntry {
-                            pack: id.to_owned(),
-                            family: item.family,
-                            id: item.id,
-                        });
-                    }
-                    if let Some(first) = slots.insert((item.family, item.id), id)
-                        && first != id
-                    {
-                        errors.push(PackError::Collision {
-                            family: item.family,
-                            id: item.id,
-                            first: first.to_owned(),
-                            second: id.to_owned(),
-                        });
+        match pack.check_features() {
+            Ok(()) => {
+                for entry in &pack.manifest.feature {
+                    for item in feature::compile(std::slice::from_ref(entry)).unwrap_or_default() {
+                        slots.fill((item.family, item.id), owner, &entry.chapters, &mut errors);
                     }
                 }
             }
@@ -250,31 +349,20 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
         // of the image names the picture and what is wrong with it).
         for entry in &pack.manifest.face {
             let slot = (Family::Face, u16::from(entry.id));
-            if !own.insert(slot) {
-                errors.push(PackError::DuplicateEntry {
-                    pack: id.to_owned(),
-                    family: slot.0,
-                    id: slot.1,
-                });
-            }
-            if let Some(first) = slots.insert(slot, id)
-                && first != id
-            {
-                errors.push(PackError::Collision {
-                    family: slot.0,
-                    id: slot.1,
-                    first: first.to_owned(),
-                    second: id.to_owned(),
-                });
-            }
+            slots.fill(slot, owner, &entry.chapters, &mut errors);
             if !pack.files.contains_key(&entry.hd) {
                 errors.push(PackError::MissingFile { pack: id.to_owned(), file: entry.hd.clone() });
             }
         }
-        if let Err(error) = image::faces(rom, std::slice::from_ref(pack)) {
+        if let Err(error) = image::faces(rom, std::slice::from_ref(pack), |_| true) {
             errors.push(error);
         }
-        // The HD tiles of the pack maps: the map must be the pack's, and each tile of it must be in the pack, a PNG of a tile's size.
+        // The new objects: each must fit its model, and its picture must derive.
+        if let Err(error) = image::object_art(rom, std::slice::from_ref(pack), |_| true) {
+            errors.push(error);
+        }
+        // The HD tiles of the pack maps: the map must be the pack's, and each tile of it must be in the pack, a PNG or a
+        // WebP of a tile's size (its header says).
         for entry in &pack.manifest.map_art {
             let refused = |detail: String| PackError::Art {
                 pack: id.to_owned(),
@@ -292,9 +380,9 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
             }
             // (a map that does not read is refused by its own entry above)
             for name in pack.map_art_tiles(entry).unwrap_or_default() {
-                match pack.files.get(&name) {
+                match pack.picture_head(&name) {
                     None => errors.push(PackError::MissingFile { pack: id.to_owned(), file: name }),
-                    Some(bytes) => match derive::png_size(bytes) {
+                    Some(head) => match derive::picture_size(head) {
                         Ok((width, height)) if (width, height) == (MAP_ART_TILE, MAP_ART_TILE) => {}
                         Ok((width, height)) => errors.push(refused(format!(
                             "{name} is {width} x {height} pixels: a tile is {MAP_ART_TILE} x {MAP_ART_TILE}"
@@ -304,11 +392,13 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
                 }
             }
         }
+        errors.extend(check_map_props(pack));
         // The pose variants: an object's variant for one condition is a slot, so two packs that give one collide like two data
         // entries (a pack's own variants are checked when it is read).
         for entry in &pack.manifest.pose_variant {
-            if let Some(first) = variants.insert((entry.art.as_str(), entry.when.as_str()), id)
-                && first != id
+            let given = variants.entry((entry.art.as_str(), entry.when.as_str())).or_default();
+            if let Some((first, _)) =
+                given.iter().find(|(first, scope)| *first != id && overlaps(scope, &entry.chapters))
             {
                 errors.push(PackError::Art {
                     pack: id.to_owned(),
@@ -319,22 +409,108 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
                     ),
                 });
             }
+            given.push((id, &entry.chapters));
         }
     }
+    for (pack, file, index, group) in zones {
+        if group >= map::GROUPS && !slots.0.contains_key(&(Family::Group, u16::from(group))) {
+            errors.push(PackError::Map {
+                pack: pack.to_owned(),
+                file: file.to_owned(),
+                error: MapError::ZoneGroupMissing { index, group },
+            });
+        }
+    }
+    scene_reference_errors(packs, &slots, &mut errors);
+    cast_errors(&all_chapters, &first_by_id, &mut slots, &mut errors);
+    start_item_errors(&all_chapters, &slots, &mut errors);
     let maps: Vec<u8> =
         packs.iter().flat_map(|pack| pack.manifest.map.iter().map(|map| map.id)).collect();
     for (pack, file, error) in chapter::set_refusals(&all_chapters, &maps) {
         errors.push(PackError::Chapter { pack, file, error });
+    }
+    for pack in packs {
+        for (entry, scope) in scoped_entries(&pack.manifest) {
+            for id in scope.iter().filter(|&id| all_chapters.iter().all(|(_, _, c)| c.id != *id)) {
+                errors.push(PackError::Scope {
+                    pack: pack.manifest.pack.id.clone(),
+                    entry: entry.clone(),
+                    chapter: id.clone(),
+                });
+            }
+        }
     }
     dependency_errors(packs, &first_by_id, &mut errors);
     cycle_errors(packs, &first_by_id, &mut errors);
     if !options.allow_rom_bytes && rom.len() == ROM_LEN {
         rom_byte_errors(rom, packs, &mut errors);
     }
-    if let Err(error) = image::fits(rom, packs) {
+    if let Err(error) = image::fits(rom, packs, options.chapter.as_deref()) {
         errors.push(error);
     }
     if errors.is_empty() { Ok(()) } else { Err(errors) }
+}
+
+/// The slots and the needs of the chapters' casts. A cast slot fills its character's level rows and cap in its chapter,
+/// so a `[[character]]` of that chapter for the same id clashes with it. A cast unit or face past the original tables needs
+/// its `[[unit]]` row or `[[face]]` in the chapter: without it the game would read past its table.
+fn cast_errors<'a>(
+    chapters: &'a [(String, String, chapter::Chapter)],
+    packs: &BTreeMap<&str, usize>,
+    slots: &mut Slots<'a>,
+    errors: &mut Vec<PackError>,
+) {
+    for (pack, file, found) in chapters {
+        let Some(&index) = packs.get(pack.as_str()) else { continue };
+        for cast in &found.cast {
+            for family in [Family::LevelRows, Family::LevelCap] {
+                let scope = std::slice::from_ref(&found.id);
+                slots.fill((family, u16::from(cast.slot)), (index, pack), scope, errors);
+            }
+            let needs = [
+                (Family::Unit, cast.unit, "unit", "[[unit]]"),
+                (Family::Face, cast.face, "face", "[[face]]"),
+            ];
+            for (family, id, what, table) in needs {
+                // The face table has as many rows as the unit table.
+                if i64::from(id) < tables::ORIGINAL_UNITS
+                    || slots.filled_in((family, u16::from(id)), &found.id)
+                {
+                    continue;
+                }
+                let problem = format!(
+                    "cast slot {}: {what} {id} is not an original one, so the chapter needs its {table} entry",
+                    cast.slot
+                );
+                let error = chapter::ChapterError::Cast { id: found.id.clone(), problem };
+                errors.push(PackError::Chapter { pack: pack.clone(), file: file.clone(), error });
+            }
+        }
+    }
+}
+
+/// A refusal for each object of a chapter's start items that neither the game nor a pack of the set gives the chapter:
+/// its start could not be built.
+fn start_item_errors(
+    chapters: &[(String, String, chapter::Chapter)],
+    slots: &Slots<'_>,
+    errors: &mut Vec<PackError>,
+) {
+    for (pack, file, found) in chapters {
+        for item in &found.items {
+            if item.object < GAME_OBJECTS
+                || slots.filled_in((Family::Object, u16::from(item.object)), &found.id)
+            {
+                continue;
+            }
+            let problem = format!(
+                "its start items name object {}, which no pack of the set gives it",
+                item.object
+            );
+            let error = chapter::ChapterError::Synthesis { id: found.id.clone(), problem };
+            errors.push(PackError::Chapter { pack: pack.clone(), file: file.clone(), error });
+        }
+    }
 }
 
 /// Each dependency that is not in the set, or is in it below its minimum version. A dependency whose
@@ -403,18 +579,87 @@ fn visit(
     state[at] = 2;
 }
 
-/// A refusal for each file that holds a run of [`RUN_LEN`] bytes of the ROM.
-fn rom_byte_errors(rom: &[u8], packs: &[Pack], errors: &mut Vec<PackError>) {
+/// The original's story fights that the engine scripts by the group's number.
+const SCRIPTED_GROUPS: [u8; 7] = [0x38, 0x51, 0x54, 0x56, 0x57, 0x6E, 0x6F];
+
+/// A refusal for each group a scene's `battle.with` names, and each object its `item.give` names, that neither the game
+/// nor a pack of the set has, and for each scripted story fight a `battle.with` names.
+fn scene_reference_errors(packs: &[Pack], slots: &Slots<'_>, errors: &mut Vec<PackError>) {
+    for pack in packs {
+        for entry in &pack.manifest.scene {
+            let Ok(Some(script)) = pack.scene(entry) else { continue };
+            for (op, operands) in script.commands() {
+                let refusal = match (op.keyword, operands) {
+                    // The group is the byte before the label's two.
+                    ("battle.with", [.., group, _, _]) if SCRIPTED_GROUPS.contains(group) => {
+                        Some(format!(
+                            "`battle.with` names group {group}, a story fight that the game scripts"
+                        ))
+                    }
+                    ("battle.with", [.., group, _, _]) => (*group >= map::GROUPS
+                        && !slots.0.contains_key(&(Family::Group, u16::from(*group))))
+                    .then(|| {
+                        format!("`battle.with` names group {group}, which no pack of the set gives")
+                    }),
+                    ("item.give", [object]) => (*object >= GAME_OBJECTS
+                        && !slots.0.contains_key(&(Family::Object, u16::from(*object))))
+                    .then(|| {
+                        format!("`item.give` names object {object}, which no pack of the set gives")
+                    }),
+                    _ => None,
+                };
+                if let Some(message) = refusal {
+                    errors.push(PackError::Manifest {
+                        path: format!("{}: {}", pack.manifest.pack.id, entry.file),
+                        message,
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// A refusal for each picture left in the folder or zip of a pack (see [`crate::pack::LeftArt`]) that holds a run of
+/// [`RUN_LEN`] bytes of the ROM. It reads every one of them, so it is the check of a pack's author (`xtask mod-check`
+/// and `mod-build`), not of the game's start.
+///
+/// # Errors
+///
+/// [`PackError::Read`] for a picture that cannot be read.
+pub fn art_rom_bytes(rom: &[u8], packs: &[Pack]) -> Result<Vec<PackError>, PackError> {
+    let windows = rom_windows(rom);
+    let mut errors = Vec::new();
+    for pack in packs {
+        pack.for_each_left_art(|file, bytes| {
+            if let Some((file_offset, rom_offset)) = rom_run(rom, &windows, bytes) {
+                errors.push(PackError::RomBytes {
+                    pack: pack.manifest.pack.id.clone(),
+                    file: file.to_owned(),
+                    file_offset,
+                    rom_offset,
+                });
+            }
+        })?;
+    }
+    Ok(errors)
+}
+
+/// The windows of [`RUN_LEN`] bytes of the ROM that [`rom_run`] looks for.
+fn rom_windows(rom: &[u8]) -> HashSet<[u8; RUN_LEN]> {
     // A window of one repeated byte (the ROM's fill of zeros or `$FF`) is not the game's data: a pack may hold it.
-    let windows: HashSet<[u8; RUN_LEN]> = rom
-        .windows(RUN_LEN)
+    rom.windows(RUN_LEN)
         .filter(|window| !is_fill(window))
         .map(|window| {
             let mut key = [0_u8; RUN_LEN];
             key.copy_from_slice(window);
             key
         })
-        .collect();
+        .collect()
+}
+
+/// A refusal for each file that holds a run of [`RUN_LEN`] bytes of the ROM.
+fn rom_byte_errors(rom: &[u8], packs: &[Pack], errors: &mut Vec<PackError>) {
+    let windows = rom_windows(rom);
     for pack in packs {
         for (file, bytes) in &pack.files {
             if let Some((file_offset, rom_offset)) = rom_run(rom, &windows, bytes) {
@@ -561,6 +806,7 @@ mod tests {
                 when: when.into(),
                 file: format!("art/hd/variants/{when}.png"),
                 margin: 24,
+                chapters: Vec::new(),
             });
             one
         };
@@ -603,10 +849,16 @@ factor = 4
     #[test]
     fn two_packs_that_give_one_unit_are_a_collision_and_a_tables_file_is_counted_as_its_slots() {
         let mut first = pack("first.pack", "1.0.0", &[]);
-        first.manifest.tables.push(crate::TablesEntry { file: "tables.toml".into() });
+        first
+            .manifest
+            .tables
+            .push(crate::TablesEntry { file: "tables.toml".into(), chapters: Vec::new() });
         first.files.insert("tables.toml".into(), unit_tables(105));
         let mut second = pack("second.pack", "1.0.0", &[]);
-        second.manifest.tables.push(crate::TablesEntry { file: "tables.toml".into() });
+        second
+            .manifest
+            .tables
+            .push(crate::TablesEntry { file: "tables.toml".into(), chapters: Vec::new() });
         second.files.insert("tables.toml".into(), unit_tables(105));
         let errors = refused(&rom(), &[first.clone(), second], CheckOptions::default());
         // The unit's row, its name and its command list: one collision for each family.
@@ -715,7 +967,7 @@ factor = 4
             }
             other => panic!("{other:?}"),
         }
-        let allowed = CheckOptions { allow_rom_bytes: true };
+        let allowed = CheckOptions { allow_rom_bytes: true, chapter: None };
         assert_eq!(check_set(&rom, &packs, allowed), Ok(()), "a local build may hold them");
         let short = [pack("example.room", "1.0.0", &[("face", 3, &rom[0x4321..0x4321 + 15])])];
         assert_eq!(
@@ -863,7 +1115,7 @@ factor = 4
             matches!(errors.as_slice(), [PackError::RomBytes { file, file_offset: 0, .. }] if file == "scenes/3.scene"),
             "{errors:?}"
         );
-        let allowed = CheckOptions { allow_rom_bytes: true };
+        let allowed = CheckOptions { allow_rom_bytes: true, chapter: None };
         assert_eq!(check_set(&rom, &[copied], allowed), Ok(()), "a local build may hold them");
     }
 
@@ -889,6 +1141,34 @@ factor = 4
     }
 
     #[test]
+    fn the_rom_bytes_of_a_picture_left_in_the_pack_are_the_authors_check_only() {
+        let rom = rom();
+        let dir = std::env::temp_dir().join(format!("ssd-mod-left-art-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut made = pack("example.room", "1.0.0", &[]);
+        made.manifest.pose_variant.push(crate::PoseVariantEntry {
+            art: "battle-goku-ssj-000".into(),
+            when: "kaioken".into(),
+            file: "pose.png".into(),
+            margin: 0,
+            chapters: Vec::new(),
+        });
+        let mut picture = NOT_ROM.to_vec();
+        picture.extend_from_slice(&rom[0x1234..0x1234 + RUN_LEN]);
+        made.files.insert("pose.png".into(), picture);
+        let zip = dir.join("left.ssdpack");
+        made.write_zip(&zip).unwrap();
+        let packs = [Pack::open(&zip).unwrap()];
+        assert_eq!(check_set(&rom, &packs, CheckOptions::default()), Ok(()), "the game's check");
+        let found = art_rom_bytes(&rom, &packs).unwrap();
+        assert!(
+            matches!(found.as_slice(), [PackError::RomBytes { file, .. }] if file == "pose.png"),
+            "{found:?}"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn map_art_needs_its_map_and_a_tile_per_block_of_the_right_size() {
         let rom = crate::testing::rom();
         let tiny = r#"{ "type": "map", "orientation": "orthogonal", "width": 2, "height": 1, "tilewidth": 256, "tileheight": 256,
@@ -899,18 +1179,24 @@ factor = 4
             { "type": "objectgroup", "name": "zones", "objects": [] },
             { "type": "objectgroup", "name": "start", "objects": [ { "name": "start", "x": 256, "y": 128 } ] } ] }"#;
         let mut pack = crate::testing::map_pack("example.room", "1.0.0", 64, tiny);
-        pack.manifest
-            .map_art
-            .push(crate::MapArtEntry { map: 64, tiles: "art/hd/maps/64/t{x}_{y}.png".into() });
-        pack.manifest
-            .map_art
-            .push(crate::MapArtEntry { map: 65, tiles: "art/hd/maps/65/t{x}_{y}.png".into() });
+        pack.manifest.map_art.push(crate::MapArtEntry {
+            map: 64,
+            tiles: "art/hd/maps/64/t{x}_{y}.png".into(),
+            chapters: Vec::new(),
+        });
+        pack.manifest.map_art.push(crate::MapArtEntry {
+            map: 65,
+            tiles: "art/hd/maps/65/t{x}_{y}.png".into(),
+            chapters: Vec::new(),
+        });
         // The tile of column 0 is 16 x 16, which is not the size of a tile; the tile of column 1 is not in the pack
         pack.files.insert(
             "art/hd/maps/64/t0_0.png".into(),
             crate::testing::png(16, 16, &crate::testing::flat(16, 16, [9; 3])),
         );
-        let errors = check_set(&rom, &[pack], CheckOptions { allow_rom_bytes: true }).unwrap_err();
+        let errors =
+            check_set(&rom, &[pack], CheckOptions { allow_rom_bytes: true, chapter: None })
+                .unwrap_err();
         assert!(
             errors.iter().any(|e| matches!(e, PackError::Art { file, detail, .. }
                 if file == "art/hd/maps/64/t{x}_{y}.png" && detail.contains("16 x 16"))),
@@ -926,6 +1212,162 @@ factor = 4
             ),
             "{errors:?}"
         );
+    }
+
+    #[test]
+    fn a_map_prop_needs_a_map_with_art_a_picture_a_place_in_the_map_and_flag_conditions() {
+        let rom = crate::testing::rom();
+        let tiny = r#"{ "type": "map", "orientation": "orthogonal", "width": 2, "height": 1, "tilewidth": 256, "tileheight": 256,
+          "properties": [ { "name": "music_like", "type": "int", "value": 34 }, { "name": "palette_like", "type": "int", "value": 34 } ],
+          "tilesets": [ { "firstgid": 1, "name": "blocks", "tilecount": 120 } ],
+          "layers": [ { "type": "tilelayer", "name": "blocks", "width": 2, "height": 1, "data": [1, 1] },
+            { "type": "objectgroup", "name": "objects", "objects": [] },
+            { "type": "objectgroup", "name": "zones", "objects": [] },
+            { "type": "objectgroup", "name": "start", "objects": [ { "name": "start", "x": 256, "y": 128 } ] } ] }"#;
+        let prop = |at, file: &str, when: &[&str]| crate::MapPropEntry {
+            map: 64,
+            at,
+            file: file.into(),
+            when: when.iter().map(|text| (*text).to_owned()).collect(),
+            chapters: Vec::new(),
+        };
+        let mut pack = crate::testing::map_pack("example.room", "1.0.0", 64, tiny);
+        pack.manifest.map_art.push(crate::MapArtEntry {
+            map: 64,
+            tiles: "t{x}_{y}.png".into(),
+            chapters: Vec::new(),
+        });
+        for (name, side) in [("good.png", 32), ("odd.png", 30)] {
+            let picture =
+                crate::testing::png(side, side, &crate::testing::flat(side, side, [9; 3]));
+            pack.files.insert(name.into(), picture);
+        }
+        let problems = |pack: &Pack, entry: crate::MapPropEntry| {
+            let mut made = pack.clone();
+            made.manifest.map_prop = vec![entry];
+            check_map_props(&made).iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
+        };
+        assert_eq!(problems(&pack, prop([512, 256], "good.png", &["flag 3", "not flagx 5"])), "");
+        for (entry, text) in [
+            (prop([513, 0], "good.png", &[]), "outside the map"),
+            (prop([0, 257], "good.png", &[]), "outside the map"),
+            (prop([0, 0], "odd.png", &[]), "30 x 30"),
+            (prop([0, 0], "none.png", &[]), "none.png"),
+            (prop([0, 0], "good.png", &["flying"]), "not a flag"),
+            (prop([0, 0], "good.png", &["flagx 5000"]), "above 2047"),
+            (crate::MapPropEntry { map: 65, ..prop([0, 0], "good.png", &[]) }, "no [[map]]"),
+        ] {
+            let found = problems(&pack, entry);
+            assert!(found.contains(text), "{text}: {found}");
+        }
+        // The image lists the props of the session, with their conditions read.
+        pack.manifest.map_prop = vec![crate::MapPropEntry {
+            chapters: vec!["c1".into()],
+            ..prop([9, 8], "good.png", &["not flagx 5"])
+        }];
+        let mut bare = pack.clone();
+        let packs = [pack];
+        assert_eq!(crate::build(&rom, &packs, None).unwrap().map_props, []);
+        let listed = crate::build(&rom, &packs, Some("c1")).unwrap().map_props;
+        assert_eq!((listed.len(), listed[0].at, listed[0].when.len()), (1, [9, 8], 1));
+        assert!(listed[0].when[0].negated);
+        bare.manifest.map_art.clear();
+        let found = problems(&bare, prop([0, 0], "good.png", &[]));
+        assert!(found.contains("no [[map_art]]"), "{found}");
+    }
+
+    /// A pack whose map 64 has one zone of `group`.
+    fn zone_pack(group: u8) -> Pack {
+        let map = format!(
+            r#"{{ "type": "map", "orientation": "orthogonal", "width": 2, "height": 1, "tilewidth": 256, "tileheight": 256,
+          "properties": [ {{ "name": "music_like", "type": "int", "value": 34 }}, {{ "name": "palette_like", "type": "int", "value": 34 }} ],
+          "tilesets": [ {{ "firstgid": 1, "name": "blocks", "tilecount": 120 }} ],
+          "layers": [ {{ "type": "tilelayer", "name": "blocks", "width": 2, "height": 1, "data": [1, 1] }},
+            {{ "type": "objectgroup", "name": "objects", "objects": [] }},
+            {{ "type": "objectgroup", "name": "zones", "objects": [ {{ "x": 0, "y": 0, "width": 256, "height": 256,
+              "properties": [ {{ "name": "level", "type": "int", "value": 7 }}, {{ "name": "group", "type": "int", "value": {group} }} ] }} ] }},
+            {{ "type": "objectgroup", "name": "start", "objects": [ {{ "name": "start", "x": 256, "y": 128 }} ] }} ] }}"#
+        );
+        crate::testing::map_pack("example.room", "1.0.0", 64, &map)
+    }
+
+    #[test]
+    fn a_zone_naming_a_missing_group_is_refused() {
+        let options = CheckOptions { allow_rom_bytes: true, chapter: None };
+        let errors = refused(&rom(), &[zone_pack(112)], options.clone());
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [PackError::Map { pack, error: MapError::ZoneGroupMissing { index: 0, group: 112 }, .. }]
+                    if pack == "example.room"
+            ),
+            "{errors:?}"
+        );
+        assert!(errors[0].to_string().contains("112"), "{}", errors[0]);
+        assert_eq!(
+            check_set(&rom(), &[zone_pack(111)], options.clone()),
+            Ok(()),
+            "an original group"
+        );
+
+        // The group may come from any pack of the set.
+        let mut groups = pack("example.groups", "1.0.0", &[]);
+        groups
+            .manifest
+            .tables
+            .push(crate::TablesEntry { file: "tables.toml".into(), chapters: Vec::new() });
+        groups.files.insert(
+            "tables.toml".into(),
+            b"[[group]]
+id = 112
+units = [1]
+"
+            .to_vec(),
+        );
+        assert_eq!(check_set(&rom(), &[zone_pack(112), groups], options), Ok(()));
+    }
+
+    #[test]
+    fn a_scene_naming_a_missing_group_or_item_is_refused() {
+        let text = "scene s:\n    battle.with 0, 112, done\n    item.give 40\ndone:\n    end\n";
+        let scenes = || scene_pack("example.scene", "1.0.0", &[(82, text)]);
+        let options = CheckOptions { allow_rom_bytes: true, chapter: None };
+        let errors = refused(&rom(), &[scenes()], options.clone());
+        let said: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        assert_eq!(errors.len(), 2, "{said:?}");
+        assert!(said[0].contains("scenes/82.scene") && said[0].contains("group 112"), "{said:?}");
+        assert!(said[1].contains("object 40"), "{said:?}");
+        // The game's own groups and objects need no row.
+        let original = "scene s:\n    battle.with 0, 109, done\n    item.give 39\ndone:\n    end\n";
+        let packs = [scene_pack("example.scene", "1.0.0", &[(82, original)])];
+        assert_eq!(check_set(&rom(), &packs, options), Ok(()));
+    }
+
+    #[test]
+    fn a_scene_fighting_a_story_group_with_chosen_fighters_is_refused() {
+        let options = CheckOptions { allow_rom_bytes: true, chapter: None };
+        for group in [0x38_u8, 0x51, 0x54, 0x56, 0x57, 0x6E, 0x6F] {
+            let text = format!("scene s:\n    battle.with 0, {group}, done\ndone:\n    end\n");
+            let packs = [scene_pack("example.scene", "1.0.0", &[(82, text.as_str())])];
+            let errors = refused(&rom(), &packs, options.clone());
+            let said: Vec<String> = errors.iter().map(ToString::to_string).collect();
+            assert_eq!(errors.len(), 1, "{said:?}");
+            assert!(
+                said[0].contains("scenes/82.scene") && said[0].contains(&format!("group {group}")),
+                "{said:?}"
+            );
+        }
+        // The groups beside them, and the original `battle` command with one of them, are taken.
+        let text = "scene s:\n    battle.with 0, 55, done\n    battle.with 0, 112, done\n    \
+                    battle $38, 4, done\ndone:\n    end\n";
+        let mut groups = pack("example.groups", "1.0.0", &[]);
+        groups
+            .manifest
+            .tables
+            .push(crate::TablesEntry { file: "tables.toml".into(), chapters: Vec::new() });
+        groups.files.insert("tables.toml".into(), b"[[group]]\nid = 112\nunits = [1]\n".to_vec());
+        let packs = [scene_pack("example.scene", "1.0.0", &[(82, text)]), groups];
+        assert_eq!(check_set(&rom(), &packs, options), Ok(()));
     }
 
     #[test]
@@ -1024,5 +1466,104 @@ factor = 4
             )),
             "{errors:?}"
         );
+    }
+
+    /// A pack that offers chapter `c1` with one cast slot (9, unit `unit`, face `face`) and chapter `c2` without one.
+    fn cast_pack(unit: u8, face: u8) -> Pack {
+        let chapter = |id: &str| {
+            format!(
+                "[[chapter]]\nid = \"{id}\"\nname = \"x\"\nmap = 0\nleader = [1, 1]\nfollower = [1, 1]\n\
+                 party = [{{ character = 0, level = 1 }}]\n"
+            )
+        };
+        let text = format!(
+            "{}[[chapter.cast]]\nslot = 9\nname = \"Trunks\"\nface = {face}\nunit = {unit}\ncap = 60\n\
+             [chapter.cast.curve]\nhp = {{ a = 80, b = 10, c = 1 }}\nki = {{ a = 4, b = 0, c = 1 }}\n\
+             bp = {{ a = 0, b = 100, c = 1 }}\nexp = {{ a = -10, b = 10, c = 1 }}\n{}",
+            chapter("c1"),
+            chapter("c2")
+        );
+        let mut found = pack("cast.pack", "1.0.0", &[]);
+        found.manifest.chapters.push(crate::ChaptersEntry { file: "chapters.toml".into() });
+        found.files.insert("chapters.toml".into(), text.into_bytes());
+        found
+    }
+
+    /// `found` with a tables file `text`, scoped to `chapters`.
+    fn with_tables(mut found: Pack, text: &str, chapters: &[&str]) -> Pack {
+        found.manifest.tables.push(crate::TablesEntry {
+            file: "tables.toml".into(),
+            chapters: chapters.iter().map(|&id| id.to_owned()).collect(),
+        });
+        found.files.insert("tables.toml".into(), text.as_bytes().to_vec());
+        found
+    }
+
+    const LEVELS_9: &str = "[[character]]\nid = 9\ncap = 48\n[character.curve]\n\
+        hp = { a = 80, b = 10, c = 1 }\nki = { a = 4, b = 0, c = 1 }\n\
+        bp = { a = 0, b = 100, c = 1 }\nexp = { a = -10, b = 10, c = 1 }\n";
+
+    const UNIT_107: &str = "[[unit]]\nid = 107\nname = \"Trunks\"\nclass = 2\nlevel = 5\nhp = 300\nbp = 1000\nki = 50\n\
+        defence = 30\ntie = 7\nexp = 1\nsprite_like = 80\n[[unit.command]]\nid = 0\nattr = 16\nfactor = 4\n";
+
+    fn local() -> CheckOptions {
+        CheckOptions { allow_rom_bytes: true, chapter: Some("c1".into()) }
+    }
+
+    fn messages_of(packs: &[Pack]) -> String {
+        match check_set(&rom(), packs, local()) {
+            Ok(()) => String::new(),
+            Err(errors) => errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"),
+        }
+    }
+
+    #[test]
+    fn a_chapters_start_item_that_no_pack_gives_is_refused() {
+        let object = "[[object]]\nid = 77\nname = \"A\"\nattributes = 0\nhelp = [\"a\"]\n\
+                      portrait = \"a.png\"\neffect_like = 0\n";
+        let with_item = |object: u8| {
+            let mut found = cast_pack(35, 35);
+            let text = String::from_utf8(found.files["chapters.toml"].clone()).unwrap();
+            let items = format!("items = [{{ object = {object}, count = 1 }}]\nparty =");
+            let text = text.replacen("party =", &items, 1);
+            found.files.insert("chapters.toml".into(), text.into_bytes());
+            found
+        };
+        assert_eq!(messages_of(&[with_item(39)]), "", "the game's own");
+        let text = messages_of(&[with_item(77)]);
+        assert!(text.contains("chapter `c1`") && text.contains("object 77"), "{text}");
+        // A pack of the set gives it, but only to another chapter's session.
+        let text = messages_of(&[with_tables(with_item(77), object, &["c2"])]);
+        assert!(text.contains("object 77, which no pack of the set gives it"), "{text}");
+        // (the made-up object has no picture, which is its own refusal)
+        let text = messages_of(&[with_tables(with_item(77), object, &["c1"])]);
+        assert!(!text.contains("which no pack of the set gives"), "{text}");
+    }
+
+    #[test]
+    fn a_cast_on_original_ids_passes() {
+        assert_eq!(messages_of(&[cast_pack(35, 35)]), "");
+    }
+
+    #[test]
+    fn a_cast_slot_with_a_character_row_in_its_chapter_is_refused() {
+        // Unscoped (in every chapter) and scoped to the cast's chapter: both clash. A row for another chapter does not.
+        for scope in [&[][..], &["c1"][..]] {
+            let text = messages_of(&[with_tables(cast_pack(35, 35), LEVELS_9, scope)]);
+            assert!(text.contains("level_rows 9"), "{scope:?}: {text}");
+        }
+        assert_eq!(messages_of(&[with_tables(cast_pack(35, 35), LEVELS_9, &["c2"])]), "");
+    }
+
+    #[test]
+    fn a_new_unit_or_face_of_a_cast_slot_must_be_in_its_chapter() {
+        let text = messages_of(&[cast_pack(107, 35)]);
+        assert!(text.contains("unit 107") && text.contains("[[unit]]"), "{text}");
+        let text = messages_of(&[with_tables(cast_pack(107, 35), UNIT_107, &["c2"])]);
+        assert!(text.contains("unit 107"), "a row for another chapter does not do: {text}");
+        assert_eq!(messages_of(&[with_tables(cast_pack(107, 35), UNIT_107, &["c1"])]), "");
+        assert_eq!(messages_of(&[with_tables(cast_pack(107, 35), UNIT_107, &[])]), "");
+        let text = messages_of(&[cast_pack(35, 105)]);
+        assert!(text.contains("face 105") && text.contains("[[face]]"), "{text}");
     }
 }

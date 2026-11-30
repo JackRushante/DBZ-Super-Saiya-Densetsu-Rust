@@ -466,11 +466,14 @@ fn group_of(wram: &[u8]) -> u8 {
 }
 
 /// Whether work RAM holds a list the game could have made: a count of at most 24 entries, each of
-/// a known object. Work RAM is random until the game loads something, so a fresh bind waits for this.
+/// a known object: one of the game's, or a new object of the run's data packs (its label has a name). Work RAM is random until the game loads something, so a fresh bind waits for this.
 fn list_is_sane(wram: &[u8], labels: &Labels) -> bool {
     let count = usize::from(wram.get(d::ITEM_COUNT as usize - 0x7E_0000).copied().unwrap_or(0));
-    let objects = labels.objects.len().max(OBJECTS);
-    count <= LIST_FULL && read_list(wram).iter().all(|&(object, _)| usize::from(object) < objects)
+    let known = |object: u8| {
+        let object = usize::from(object);
+        object < OBJECTS || labels.objects.get(object).is_some_and(|label| !label.name.is_empty())
+    };
+    count <= LIST_FULL && read_list(wram).iter().all(|&(object, _)| known(object))
 }
 
 /// The list's entries in work RAM: the count (at most 24) and each entry's object and state word.
@@ -670,6 +673,18 @@ mod tests {
         objects[26] =
             ObjectLabel { attribute: 0x25, story: true, fixed: true, ..ObjectLabel::default() };
         Labels { objects, ..Labels::default() }
+    }
+
+    #[test]
+    fn the_bag_keeps_a_pack_object_and_only_one_the_set_has() {
+        // The set gives object 41 alone: 40 is a gap with no label of its own.
+        let mut labels = Labels { objects: vec![ObjectLabel::default(); 42], ..Labels::default() };
+        labels.objects[41] = ObjectLabel { name: "Senzu".into(), ..ObjectLabel::default() };
+        assert!(list_is_sane(&wram_with(&[2, 41], 0), &labels));
+        assert!(!list_is_sane(&wram_with(&[40], 0), &labels), "a gap is no object");
+        assert!(!list_is_sane(&wram_with(&[42], 0), &labels), "past the set");
+        let plain = Labels { objects: vec![ObjectLabel::default(); OBJECTS], ..Labels::default() };
+        assert!(!list_is_sane(&wram_with(&[41], 0), &plain), "without the pack");
     }
 
     /// The attribute byte the keeper writes for each object of a fresh bind of the list `objects`, with the

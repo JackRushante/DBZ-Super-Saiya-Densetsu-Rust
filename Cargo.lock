@@ -2330,6 +2330,7 @@ dependencies = [
  "ssd-oracle",
  "ssd-rom",
  "ssd-save",
+ "tempfile",
  "thiserror",
 ]
 
@@ -2338,7 +2339,9 @@ name = "ssd-game"
 version = "0.1.0"
 dependencies = [
  "log",
+ "png",
  "serde",
+ "ssd-catalogue",
  "ssd-menus",
  "ssd-mod",
  "ssd-oracle",
@@ -2404,6 +2407,7 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+ "ssd-menus",
  "ssd-rom",
  "ssd-save",
  "toml",

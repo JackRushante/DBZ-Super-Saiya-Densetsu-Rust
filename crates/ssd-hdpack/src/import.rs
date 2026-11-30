@@ -608,10 +608,10 @@ fn import_mode7(mode7: &Path, pack_dir: &Path) -> anyhow::Result<usize> {
 }
 
 /// The name of a pose variant's picture, and its `id` in the art store's index: the art's name for `always`, else the art's name
-/// and the condition.
+/// and the condition, its space as a hyphen (`unit-107`).
 #[must_use]
 pub fn variant_id(art: &str, when: &str) -> String {
-    if when == "always" { art.to_owned() } else { format!("{art}-{when}") }
+    if when == "always" { art.to_owned() } else { format!("{art}-{}", when.replace(' ', "-")) }
 }
 
 /// Puts the pose variants of `<art>/variants/index.json` into `<pack>/art/variants` and lists them in
@@ -1198,6 +1198,10 @@ mod tests {
         write(entry("battle-a-000", "kaioken", 8, "a.png"));
         assert_eq!(import_variants(&art, &pack, &objects, &mut report).unwrap(), 1);
         assert!(pack.join("art/variants/battle-a-000-kaioken.png").is_file());
+        // A unit's condition has a space, its file's name has none
+        write(entry("battle-a-000", "unit 107", 8, "a.png"));
+        assert_eq!(import_variants(&art, &pack, &objects, &mut report).unwrap(), 1);
+        assert!(pack.join("art/variants/battle-a-000-unit-107.png").is_file());
         // No folder, no variants; an entry with no file, or of art the pack has no pose of, is skipped
         assert_eq!(
             import_variants(&dir.path().join("none"), &pack, &objects, &mut report).unwrap(),

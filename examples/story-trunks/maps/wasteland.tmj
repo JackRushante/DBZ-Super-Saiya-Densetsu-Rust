@@ -1,0 +1,175 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.10",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "compressionlevel": -1,
+ "width": 10,
+ "height": 9,
+ "tilewidth": 256,
+ "tileheight": 256,
+ "nextlayerid": 5,
+ "nextobjectid": 5,
+ "properties": [
+  {
+   "name": "music_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "palette_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "sprites_like",
+   "type": "int",
+   "value": 9
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "blocks",
+   "image": "blocks.png",
+   "imagewidth": 3072,
+   "imageheight": 2560,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tilecount": 120,
+   "columns": 12,
+   "margin": 0,
+   "spacing": 0
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "blocks",
+   "type": "tilelayer",
+   "width": 10,
+   "height": 9,
+   "data": [
+    3, 37, 37, 37, 37, 37, 37, 37, 37, 41,
+    3, 24, 2, 2, 25, 2, 2, 2, 2, 35,
+    3, 29, 2, 18, 2, 2, 25, 2, 18, 35,
+    3, 37, 37, 37, 37, 37, 41, 2, 2, 35,
+    3, 24, 24, 24, 24, 24, 35, 25, 2, 35,
+    3, 37, 37, 37, 37, 37, 36, 2, 19, 35,
+    3, 24, 2, 2, 2, 18, 2, 2, 2, 35,
+    3, 29, 2, 19, 2, 2, 2, 25, 2, 35,
+    3, 37, 37, 37, 37, 37, 37, 37, 37, 36
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 2,
+   "name": "objects",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 3,
+   "name": "zones",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 2,
+     "name": "south-west",
+     "x": 0,
+     "y": 1024,
+     "width": 1024,
+     "height": 1280,
+     "properties": [
+      {
+       "name": "level",
+       "type": "int",
+       "value": 1
+      },
+      {
+       "name": "groups",
+       "type": "string",
+       "value": "112,112,112,113"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "south-east",
+     "x": 1024,
+     "y": 1024,
+     "width": 1536,
+     "height": 1280,
+     "properties": [
+      {
+       "name": "level",
+       "type": "int",
+       "value": 1
+      },
+      {
+       "name": "groups",
+       "type": "string",
+       "value": "112,113,113,114"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "north",
+     "x": 0,
+     "y": 0,
+     "width": 2560,
+     "height": 1024,
+     "properties": [
+      {
+       "name": "level",
+       "type": "int",
+       "value": 1
+      },
+      {
+       "name": "groups",
+       "type": "string",
+       "value": "113,114,114,114"
+      }
+     ]
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 4,
+   "name": "start",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 1,
+     "name": "",
+     "point": true,
+     "x": 576,
+     "y": 1672,
+     "width": 0,
+     "height": 0
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ]
+}

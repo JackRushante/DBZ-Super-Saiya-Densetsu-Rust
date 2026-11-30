@@ -46,7 +46,7 @@ pub struct LevelRow {
 }
 
 impl LevelRow {
-    fn parse(level: u8, row: &[u8; LEVEL_ROW]) -> Self {
+    pub(crate) fn parse(level: u8, row: &[u8; LEVEL_ROW]) -> Self {
         Self {
             level,
             bp_gain: le(&row[0..3]),

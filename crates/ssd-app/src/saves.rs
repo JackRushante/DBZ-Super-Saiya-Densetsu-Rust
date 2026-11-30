@@ -20,7 +20,7 @@ pub fn battery_saves() -> anyhow::Result<Box<dyn SaveStore>> {
     // A run that does not persist starts a chapter from its fresh slot in memory, and writes nothing.
     let mut written = MemorySaveStore::default();
     if let Some(sram) = crate::chapter::fresh("ssd.sav") {
-        written.persist("sav", sram)?;
+        written.persist("sav", &sram)?;
     }
     Ok(Box::new(RunSaves { dir, stem: "ssd", written }))
 }

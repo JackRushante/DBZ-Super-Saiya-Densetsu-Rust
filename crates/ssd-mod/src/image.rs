@@ -4,14 +4,16 @@
 //! The image is built in memory and never written to disk. A set without data is the ROM padded
 //! with zeros to 2 MiB (the empty set), and it has no directory.
 
+use crate::chapter::CastSlot;
 use crate::check::MAX_FILE_LEN;
 use crate::derive;
 use crate::family::{DIRECTORY_MAGIC, DIRECTORY_VERSION};
 use crate::manifest::Version;
 use crate::scene::relocate;
+use crate::tables::ObjectRow;
 use crate::text::{self, Window};
 use crate::trigger;
-use crate::{Family, Pack, PackError};
+use crate::{Family, Pack, PackError, applies};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -47,10 +49,190 @@ pub struct Image {
     pub placements: Vec<Placement>,
     /// The HD tiles of the pack maps (`[[map_art]]`), in the order of the packs; for the Enhanced picture only.
     pub map_art: Vec<MapArt>,
+    /// The props of the pack maps (`[[map_prop]]`), in the order of the packs; for the Enhanced picture only.
+    pub map_props: Vec<MapProp>,
     /// The faces of the packs (`[[face]]`), in the order of the packs: the SNES art the image holds for each.
     pub faces: Vec<FaceArt>,
     /// The pose variants of the packs (`[[pose_variant]]`), in the order of the packs; for the Enhanced picture only.
     pub pose_variants: Vec<PoseArt>,
+    /// The cast of the session's chapter, in the order its file gives it; empty without one.
+    pub cast: Vec<ImageCast>,
+    /// The pictures of the packs' new objects (`[[object]]`), in the order of the packs: the SNES art the image holds.
+    pub objects: Vec<ObjectArt>,
+}
+
+/// The attacks and the command lists the packs give in an image, as the game reads them, each by its id: what the HD menus
+/// need to list the techniques of a pack's units.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PackCommands {
+    /// An attack's slot ([`Family::Attack`]): its KI cost, its animation, then its name.
+    pub attacks: Vec<(u16, Vec<u8>)>,
+    /// A unit's command list ([`Family::CommandList`]).
+    pub lists: Vec<(u16, Vec<u8>)>,
+}
+
+impl Image {
+    /// The attacks and command lists of the packs in this image.
+    #[must_use]
+    pub fn commands(&self) -> PackCommands {
+        let slots = |family: Family| {
+            let given = self.placements.iter().filter(|placement| placement.family == family);
+            given
+                .map(|placement| {
+                    let at = file_offset(placement.address);
+                    (placement.id, self.bytes[at..at + placement.len as usize].to_vec())
+                })
+                .collect()
+        };
+        PackCommands { attacks: slots(Family::Attack), lists: slots(Family::CommandList) }
+    }
+}
+
+/// A slot of the cast of the session's chapter, as the application shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageCast {
+    pub slot: CastSlot,
+    /// The class of the slot's unit from the session's pack row of it; `None` for a unit the set gives no row.
+    pub class: Option<u8>,
+}
+
+/// The picture of a new object (the `portrait` of its `[[object]]` row): the HD picture and the SNES art derived from it, as
+/// a face's is, in a palette of its own colours.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObjectArt {
+    /// The pack the object is in.
+    pub pack: String,
+    /// The object id.
+    pub id: u16,
+    /// The HD picture, relative to the pack.
+    pub picture: String,
+    /// The 32 tiles of the record in the SNES layout: the 16 tiles of the picture, in both pictures of the record.
+    pub tiles: Vec<[u8; 32]>,
+    /// The palette of the picture: the game gives each object its own.
+    pub palette: [u16; 16],
+    /// The record the image holds after the palette: the LZ stream the game's portrait routine decodes.
+    pub record: Vec<u8>,
+}
+
+impl ObjectArt {
+    /// The bytes of the object's [`Family::ObjectPortrait`] slot: the 16 words of the palette, then the record.
+    fn data(&self) -> Vec<u8> {
+        self.palette.iter().flat_map(|word| word.to_le_bytes()).chain(self.record.clone()).collect()
+    }
+}
+
+/// A new object of a pack in a session: its row, and the bytes of its HD picture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackObject {
+    /// The pack the object is in.
+    pub pack: String,
+    pub row: ObjectRow,
+    /// The PNG of the row's `portrait`.
+    pub picture: Vec<u8>,
+}
+
+/// The new objects of `packs` in the session of `chapter` (`None`: the main story), in the order of the packs: what the HD
+/// menus and a chapter's start need of them.
+///
+/// # Errors
+///
+/// [`PackError::MissingFile`] for a picture the pack does not hold.
+pub fn pack_objects(packs: &[Pack], chapter: Option<&str>) -> Result<Vec<PackObject>, PackError> {
+    objects_where(packs, |scope| applies(scope, chapter))
+}
+
+/// The objects of the tables files of `packs` whose scope `keep` takes. A tables file that is missing or does not compile
+/// gives none: the checks refuse it by its own error, and so does the build.
+fn objects_where(
+    packs: &[Pack],
+    keep: impl Fn(&[String]) -> bool,
+) -> Result<Vec<PackObject>, PackError> {
+    let mut objects = Vec::new();
+    for pack in packs {
+        for entry in pack.manifest.tables.iter().filter(|entry| keep(&entry.chapters)) {
+            let rows = pack
+                .files
+                .get(&entry.file)
+                .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                .and_then(|text| crate::tables::objects(text).ok())
+                .unwrap_or_default();
+            for row in rows {
+                let picture =
+                    pack.files.get(&row.portrait).ok_or_else(|| PackError::MissingFile {
+                        pack: pack.manifest.pack.id.clone(),
+                        file: row.portrait.clone(),
+                    })?;
+                objects.push(PackObject {
+                    pack: pack.manifest.pack.id.clone(),
+                    picture: picture.clone(),
+                    row,
+                });
+            }
+        }
+    }
+    Ok(objects)
+}
+
+/// The attribute table of the objects (`item_attributes`, `01:C584`), as an offset in the ROM.
+const ATTRIBUTES_AT: usize = 0x8000 + (0xC584 - 0x8000);
+/// The attribute bits that say how a use asks for its target (1: everyone or the enemy; 3: a party member; 4: a card). The
+/// effect of the model runs by them, so an object has its model's.
+const TARGET_BITS: u8 = 0x1A;
+/// The attribute bits that say where an object can be used (INT, a battle; EXT, the map).
+const USE_BITS: u8 = 0xC0;
+
+/// The art of the objects of `packs` whose scope `keep` takes, each checked against its model in `rom` and derived from its
+/// picture.
+pub(crate) fn object_art(
+    rom: &[u8],
+    packs: &[Pack],
+    keep: impl Fn(&[String]) -> bool,
+) -> Result<Vec<ObjectArt>, PackError> {
+    objects_where(packs, keep)?
+        .into_iter()
+        .map(|object| {
+            let row = &object.row;
+            let refused = |detail: String| PackError::Art {
+                pack: object.pack.clone(),
+                file: row.portrait.clone(),
+                detail: format!("object {}: {detail}", row.id),
+            };
+            let model = rom
+                .get(ATTRIBUTES_AT + usize::from(row.effect_like))
+                .copied()
+                .ok_or_else(|| refused("the ROM has no attribute table".to_owned()))?;
+            let extra_use = row.attributes & USE_BITS & !model;
+            if row.attributes & TARGET_BITS != model & TARGET_BITS || extra_use != 0 {
+                return Err(refused(format!(
+                    "its attributes {:#04X} do not fit its effect_like {} ({model:#04X}): bits 1, 3 and 4 must be the \
+                     model's, and bits 6 and 7 only where the model has them",
+                    row.attributes, row.effect_like
+                )));
+            }
+            let picture =
+                derive::read_png(&object.picture).map_err(|error| refused(error.to_string()))?;
+            let side = derive::FACE_SIDE * derive::SCALE;
+            if (picture.width, picture.height) != (side, side) {
+                return Err(refused(format!(
+                    "the picture is {} x {} pixels: it is {side} x {side}",
+                    picture.width, picture.height
+                )));
+            }
+            let palette = derive::choose_palette(&derive::downsample(&picture));
+            let face = derive::derive_face(&picture, palette)
+                .map_err(|error| refused(error.to_string()))?;
+            let record = derive::face_record(&face.tiles)
+                .ok_or_else(|| refused("the picture's record is empty".to_owned()))?;
+            Ok(ObjectArt {
+                id: u16::from(row.id),
+                picture: row.portrait.clone(),
+                tiles: derive::record_tiles(&face.tiles),
+                palette: face.palette,
+                record,
+                pack: object.pack,
+            })
+        })
+        .collect()
 }
 
 /// A pose variant of a pack (its `[[pose_variant]]` entry): the picture the Enhanced picture draws in place of the art of the
@@ -83,6 +265,21 @@ pub struct MapArt {
     pub grid: u32,
     /// The tiles' file name, relative to the pack, with `{x}` and `{y}` (see [`crate::MapArtEntry::tile_file`]).
     pub tiles: String,
+}
+
+/// A prop of a pack map (its `[[map_prop]]` entry, [`crate::MapPropEntry`]), with its conditions read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MapProp {
+    /// The pack the entry is in.
+    pub pack: String,
+    /// The pack map's id.
+    pub map: u8,
+    /// Where the middle of the picture's bottom edge stands, in map pixels.
+    pub at: [u16; 2],
+    /// The picture, relative to the pack.
+    pub file: String,
+    /// The conditions, all of which must hold: flags only.
+    pub when: Vec<crate::trigger::Condition>,
 }
 
 /// A face of a pack (its `[[face]]` entry): the HD picture and the SNES art derived from it (see [`crate::derive`]).
@@ -125,7 +322,8 @@ struct Item<'a> {
     align: usize,
 }
 
-/// The image of `packs` on `rom`. The packs must have passed [`crate::check_set`].
+/// The image of `packs` on `rom` for the session of `chapter` (`None`: the main story): the entries a scope limits to other
+/// sessions are left out ([`applies`]). The packs must have passed [`crate::check_set`].
 ///
 /// The data is sorted by size, largest first (ties: family, then id), and placed by first fit into
 /// the banks in order; a file never crosses a bank. A scene script is relocated to the low 16 bits of
@@ -133,19 +331,31 @@ struct Item<'a> {
 /// `$7D`). A face's record is derived from its HD picture in the palette row of the ROM that the game
 /// draws the faces in ([`derive::face_palette`]). The set id is the FNV-1a 64 of the text
 /// `"{id}@{version}:{crc32 of the pack's data in [[data]], [[scene]], [[messages]], [[map]], [[triggers]], [[tables]],
-/// [[face]] and [[feature]] order};"` for each pack, sorted by id.
+/// [[face]], [[feature]] and `[[chapter.cast]]` order};"` for each pack, sorted by id.
 ///
 /// # Errors
 ///
 /// [`PackError::RomSize`] if `rom` is not 1 MiB, [`PackError::Scene`] if a scene does not assemble,
 /// [`PackError::DoesNotFit`] if the data does not fit the banks or the directory, [`PackError::Art`] if a
 /// face's picture does not derive.
-pub fn build(rom: &[u8], packs: &[Pack]) -> Result<Image, PackError> {
+pub fn build(rom: &[u8], packs: &[Pack], chapter: Option<&str>) -> Result<Image, PackError> {
     if rom.len() != ROM_LEN {
         return Err(PackError::RomSize { len: rom.len() });
     }
-    let faces = faces(rom, packs)?;
-    let items = items(rom, packs, &faces)?;
+    let faces = faces(rom, packs, |scope| applies(scope, chapter))?;
+    let cast = cast(packs, chapter)?;
+    let objects = object_art(rom, packs, |scope| applies(scope, chapter))?;
+    let items = items(rom, packs, &faces, &objects, chapter)?;
+    let cast = cast
+        .into_iter()
+        .map(|slot| {
+            let unit = items
+                .iter()
+                .find(|item| item.family == Family::Unit && item.id == u16::from(slot.unit));
+            let class = unit.and_then(|item| item.data.first().copied());
+            ImageCast { slot, class }
+        })
+        .collect();
     let (len, addresses) = layout(&items)?;
     let mut bytes = padded(rom, len);
     for (item, &address) in items.iter().zip(&addresses) {
@@ -170,25 +380,58 @@ pub fn build(rom: &[u8], packs: &[Pack]) -> Result<Image, PackError> {
         })
         .collect();
     placements.sort_by_key(|placement| (placement.family, placement.id));
-    let map_art = map_arts(packs, &items, &addresses);
+    let map_art = map_arts(packs, chapter, &items, &addresses);
+    drop(items);
     Ok(Image {
         crc32: ssd_rom::crc32(&bytes),
         bytes,
+        // The id names the set of packs, not the session: every entry counts.
         set_id: set_id(packs),
         placements,
         map_art,
+        map_props: map_props(packs, chapter),
         faces,
-        pose_variants: pose_variants(packs),
+        pose_variants: pose_variants(packs, chapter),
+        cast,
+        objects,
     })
+}
+
+/// Whether `packs` give the chapter `chapter` (never the main story, `None`).
+fn has_chapter(packs: &[Pack], chapter: Option<&str>) -> Result<bool, PackError> {
+    let Some(session) = chapter else { return Ok(false) };
+    for pack in packs {
+        for entry in &pack.manifest.chapters {
+            if pack.chapters(entry)?.unwrap_or_default().iter().any(|one| one.id == session) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// The cast of the chapter `chapter` of `packs`: none for the main story (`None`) and for a chapter without a cast.
+fn cast(packs: &[Pack], chapter: Option<&str>) -> Result<Vec<CastSlot>, PackError> {
+    let Some(session) = chapter else { return Ok(Vec::new()) };
+    for pack in packs {
+        for entry in &pack.manifest.chapters {
+            let chapters = pack.chapters(entry)?.unwrap_or_default();
+            if let Some(found) = chapters.into_iter().find(|one| one.id == session) {
+                return Ok(found.cast);
+            }
+        }
+    }
+    Ok(Vec::new())
 }
 
 /// The pose variants of `packs`, in the order of the packs: each `[[pose_variant]]` entry with its condition. An entry whose
 /// condition is not known is left out (the pack is refused at load).
-fn pose_variants(packs: &[Pack]) -> Vec<PoseArt> {
+fn pose_variants(packs: &[Pack], chapter: Option<&str>) -> Vec<PoseArt> {
     packs
         .iter()
         .flat_map(|pack| {
-            pack.manifest.pose_variant.iter().filter_map(|entry| {
+            let entries = pack.manifest.pose_variant.iter();
+            entries.filter(move |entry| applies(&entry.chapters, chapter)).filter_map(|entry| {
                 Some(PoseArt {
                     pack: pack.manifest.pack.id.clone(),
                     art: entry.art.clone(),
@@ -201,16 +444,20 @@ fn pose_variants(packs: &[Pack]) -> Vec<PoseArt> {
         .collect()
 }
 
-/// The faces of `packs`: each `[[face]]` picture read and derived in the palette row of `rom` that the game draws the faces
+/// The faces of `packs` whose scope `keep` takes: each `[[face]]` picture read and derived in the palette row of `rom` that the game draws the faces
 /// in, and its record made. A face whose file the pack does not hold is left out (the checks refuse it).
 ///
 /// # Errors
 ///
 /// [`PackError::Art`], naming the pack and the picture, if a picture is not a PNG or not 128 x 128 pixels.
-pub(crate) fn faces(rom: &[u8], packs: &[Pack]) -> Result<Vec<FaceArt>, PackError> {
+pub(crate) fn faces(
+    rom: &[u8],
+    packs: &[Pack],
+    keep: impl Fn(&[String]) -> bool,
+) -> Result<Vec<FaceArt>, PackError> {
     let mut faces = Vec::new();
     for pack in packs {
-        for entry in &pack.manifest.face {
+        for entry in pack.manifest.face.iter().filter(|entry| keep(&entry.chapters)) {
             let Some(bytes) = pack.files.get(&entry.hd) else { continue };
             let pack_id = pack.manifest.pack.id.clone();
             let refused = |detail: String| PackError::Art {
@@ -239,7 +486,12 @@ pub(crate) fn faces(rom: &[u8], packs: &[Pack]) -> Result<Vec<FaceArt>, PackErro
 
 /// The HD tiles of the pack maps of `packs`: for each `[[map_art]]` entry, the size and the grid address of its map (the
 /// header and grid slots of the image). An entry whose map has no slots is left out (the checks refuse it).
-fn map_arts(packs: &[Pack], items: &[Item<'_>], addresses: &[u32]) -> Vec<MapArt> {
+fn map_arts(
+    packs: &[Pack],
+    chapter: Option<&str>,
+    items: &[Item<'_>],
+    addresses: &[u32],
+) -> Vec<MapArt> {
     let slot = |family: Family, id: u16| {
         items
             .iter()
@@ -249,7 +501,8 @@ fn map_arts(packs: &[Pack], items: &[Item<'_>], addresses: &[u32]) -> Vec<MapArt
     };
     let mut arts = Vec::new();
     for pack in packs {
-        for entry in &pack.manifest.map_art {
+        let entries = pack.manifest.map_art.iter();
+        for entry in entries.filter(|entry| applies(&entry.chapters, chapter)) {
             let id = u16::from(entry.map);
             let header = slot(Family::MapHeader, id);
             let grid = slot(Family::MapBlocks, id);
@@ -269,6 +522,25 @@ fn map_arts(packs: &[Pack], items: &[Item<'_>], addresses: &[u32]) -> Vec<MapArt
     arts
 }
 
+/// The props of the pack maps of `packs` in the session of `chapter` (the checks refuse a condition that does not read).
+fn map_props(packs: &[Pack], chapter: Option<&str>) -> Vec<MapProp> {
+    let mut props = Vec::new();
+    for pack in packs {
+        let entries = pack.manifest.map_prop.iter();
+        for entry in entries.filter(|entry| applies(&entry.chapters, chapter)) {
+            let Ok(when) = crate::trigger::flag_conditions(&entry.when) else { continue };
+            props.push(MapProp {
+                pack: pack.manifest.pack.id.clone(),
+                map: entry.map,
+                at: entry.at,
+                file: entry.file.clone(),
+                when,
+            });
+        }
+    }
+    props
+}
+
 /// `rom` followed by zeros, `len` bytes in all.
 #[must_use]
 pub fn padded(rom: &[u8], len: usize) -> Vec<u8> {
@@ -277,11 +549,14 @@ pub fn padded(rom: &[u8], len: usize) -> Vec<u8> {
     bytes
 }
 
-/// Whether the data of `packs` fits the banks and the directory (see [`build`]). A scene that does not
+/// Whether the data of `packs` in the session of `chapter` fits the banks and the directory (see [`build`]). A scene that does not
 /// assemble, or a face that does not derive, is not counted here: [`crate::check_set`] refuses it, with its line.
-pub(crate) fn fits(rom: &[u8], packs: &[Pack]) -> Result<(), PackError> {
-    let Ok(faces) = faces(rom, packs) else { return Ok(()) };
-    match items(rom, packs, &faces) {
+pub(crate) fn fits(rom: &[u8], packs: &[Pack], chapter: Option<&str>) -> Result<(), PackError> {
+    let Ok(faces) = faces(rom, packs, |scope| applies(scope, chapter)) else { return Ok(()) };
+    let Ok(objects) = object_art(rom, packs, |scope| applies(scope, chapter)) else {
+        return Ok(());
+    };
+    match items(rom, packs, &faces, &objects, chapter) {
         Ok(items) => layout(&items).map(|_| ()),
         Err(error @ PackError::DoesNotFit { .. }) => Err(error),
         Err(_) => Ok(()),
@@ -300,8 +575,17 @@ fn items<'a>(
     rom: &[u8],
     packs: &'a [Pack],
     faces: &'a [FaceArt],
+    objects: &[ObjectArt],
+    chapter: Option<&str>,
 ) -> Result<Vec<Item<'a>>, PackError> {
     let mut items: Vec<Item<'_>> = Vec::new();
+    // The features the session's own entries give: they replace another pack's global entry (the checks refuse any
+    // other pair).
+    let mut replaced = std::collections::BTreeSet::new();
+    for pack in packs {
+        let slots = pack.features_where(chapter, |_, entry| !entry.chapters.is_empty())?;
+        replaced.extend(slots.iter().map(|slot| slot.id));
+    }
     for pack in packs {
         for entry in &pack.manifest.data {
             let Some(family) = Family::from_name(&entry.family) else { continue };
@@ -331,9 +615,14 @@ fn items<'a>(
                 });
             }
         }
-        for entry in &pack.manifest.tables {
+        let tables = pack.manifest.tables.iter();
+        for entry in tables.filter(|entry| applies(&entry.chapters, chapter)) {
             let Some(slots) = pack.tables(entry)? else { continue };
             for mut slot in slots {
+                // The tables give the picture's path: the derived art takes its place below.
+                if slot.family == Family::ObjectPortrait {
+                    continue;
+                }
                 if slot.family == Family::CommandAppend {
                     slot.bytes = crate::tables::appended_command_list(rom, slot.id, &slot.bytes).ok_or_else(|| {
                         PackError::Manifest {
@@ -355,7 +644,9 @@ fn items<'a>(
                 });
             }
         }
-        for slot in pack.features()? {
+        for slot in pack.features_where(chapter, |id, entry| {
+            !entry.chapters.is_empty() || !replaced.contains(&id)
+        })? {
             items.push(Item {
                 family: slot.family,
                 id: slot.id,
@@ -412,13 +703,42 @@ fn items<'a>(
             });
         }
     }
+    // A chapter's session says so, with the level its party starts at.
+    if has_chapter(packs, chapter)? {
+        items.push(Item {
+            family: Family::ChapterStart,
+            id: 0,
+            data: Cow::Owned(vec![crate::chapter::START_LEVEL as u8]),
+            relocs: Vec::new(),
+            align: 1,
+        });
+    }
+    // The cast of the session's chapter. A name that does not encode was refused when its file was read.
+    for slot in cast(packs, chapter)? {
+        items.extend(slot.compiled().unwrap_or_default().into_iter().map(|item| Item {
+            family: item.family,
+            id: item.id,
+            data: Cow::Owned(item.bytes),
+            relocs: Vec::new(),
+            align: 1,
+        }));
+    }
     items.extend(trigger_item(packs)?);
-    items.extend(text_items(packs)?);
+    items.extend(text_items(packs, chapter)?);
     for face in faces {
         items.push(Item {
             family: Family::Face,
             id: face.id,
             data: Cow::Borrowed(&face.record),
+            relocs: Vec::new(),
+            align: 1,
+        });
+    }
+    for object in objects {
+        items.push(Item {
+            family: Family::ObjectPortrait,
+            id: object.id,
+            data: Cow::Owned(object.data()),
             relocs: Vec::new(),
             align: 1,
         });
@@ -471,13 +791,13 @@ fn trigger_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
 ///
 /// As [`items`]: the messages that do not compile, and [`PackError::DoesNotFit`] for an index past the table's
 /// reach ([`text::MAX_INDEX`]).
-fn text_items(packs: &[Pack]) -> Result<Vec<Item<'static>>, PackError> {
+fn text_items(packs: &[Pack], chapter: Option<&str>) -> Result<Vec<Item<'static>>, PackError> {
     let mut by_id: Vec<&Pack> = packs.iter().collect();
     by_id.sort_by(|a, b| a.manifest.pack.id.cmp(&b.manifest.pack.id));
     let mut next = [Window::Dialogue.first_index(), Window::Narration.first_index()];
     let mut items = Vec::new();
     for pack in by_id {
-        for message in pack.compiled_messages()? {
+        for message in pack.compiled_messages(chapter)? {
             let slot = match message.window {
                 Window::Dialogue => 0,
                 Window::Narration => 1,
@@ -621,9 +941,23 @@ fn set_id(packs: &[Pack]) -> u64 {
                 data.extend_from_slice(bytes);
             }
         }
+        // The pictures of the objects, which the tables files name.
+        for object in objects_where(std::slice::from_ref(pack), |_| true).unwrap_or_default() {
+            data.extend_from_slice(&object.picture);
+        }
         // A feature is no file: its name and parameters are the pack's data too (another parameter is another image).
         for entry in &pack.manifest.feature {
             data.extend_from_slice(format!("{}{:?};", entry.name, entry.params).as_bytes());
+        }
+        // A chapter's cast is in the image of its sessions: its slots are data of the pack too.
+        for entry in &pack.manifest.chapters {
+            for chapter in pack.chapters(entry).ok().flatten().unwrap_or_default() {
+                for slot in chapter.cast.iter().flat_map(|slot| slot.compiled().unwrap_or_default())
+                {
+                    data.extend_from_slice(format!("{}:{};", chapter.id, slot.id).as_bytes());
+                    data.extend_from_slice(&slot.bytes);
+                }
+            }
         }
         let version = Version::parse(&pack.manifest.pack.version)
             .map_or_else(|| pack.manifest.pack.version.clone(), |version| version.to_string());
@@ -637,7 +971,10 @@ fn set_id(packs: &[Pack]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{map_pack, messages_pack, pack, rom, triggers_pack};
+    use crate::testing::{
+        face_pack, flat, map_pack, messages_pack, pack, png, rom, rom_with_face_row, triggers_pack,
+        with_chapters,
+    };
 
     /// The bytes at a bus address of the image (`$BB:AAAA`, `AAAA` at least `$8000`).
     fn at(bytes: &[u8], bus: u32, len: usize) -> &[u8] {
@@ -655,8 +992,8 @@ mod tests {
     #[test]
     fn placement_never_crosses_a_bank_and_is_deterministic() {
         let rom = rom();
-        let first = build(&rom, &sample_packs()).unwrap();
-        let second = build(&rom, &sample_packs()).unwrap();
+        let first = build(&rom, &sample_packs(), None).unwrap();
+        let second = build(&rom, &sample_packs(), None).unwrap();
         assert_eq!(first, second, "the same packs give the same image");
         assert_eq!(first.placements.len(), 4);
         for placement in &first.placements {
@@ -675,7 +1012,7 @@ mod tests {
     #[test]
     fn the_image_is_the_rom_then_the_directory_and_the_data() {
         let rom = rom();
-        let image = build(&rom, &sample_packs()).unwrap();
+        let image = build(&rom, &sample_packs(), None).unwrap();
         assert_eq!(&image.bytes[..ROM_LEN], &rom[..], "the ROM first");
         assert_eq!(at(&image.bytes, DIRECTORY_BUS, 4), b"SSDP", "the directory at $20:8000");
         assert_eq!(image.crc32, ssd_rom::crc32(&image.bytes));
@@ -692,7 +1029,7 @@ mod tests {
             "1.0.0",
             &(0..31).map(|s| ("script", s as u16, &[9_u8; 0x8000][..])).collect::<Vec<_>>(),
         )];
-        let image = build(&rom, &fits).unwrap();
+        let image = build(&rom, &fits, None).unwrap();
         assert_eq!(image.bytes.len(), 0x20_0000, "two MiB");
         assert!(image.placements.iter().all(|p| (p.address >> 16) <= 0x3F));
         let more: Vec<Pack> = vec![pack(
@@ -700,7 +1037,7 @@ mod tests {
             "1.0.0",
             &(0..32).map(|s| ("script", s as u16, &[9_u8; 0x8000][..])).collect::<Vec<_>>(),
         )];
-        let image = build(&rom, &more).unwrap();
+        let image = build(&rom, &more, None).unwrap();
         assert_eq!(image.bytes.len(), 0x40_0000, "four MiB");
         assert!(image.placements.iter().any(|p| (p.address >> 16) >= 0x40));
     }
@@ -708,7 +1045,7 @@ mod tests {
     #[test]
     fn the_empty_set_is_the_rom_padded_to_two_mebibytes_without_a_directory() {
         let rom = rom();
-        let image = build(&rom, &[]).unwrap();
+        let image = build(&rom, &[], None).unwrap();
         assert_eq!(image.bytes, padded(&rom, 0x20_0000));
         assert_eq!(image.placements, []);
         assert_eq!(
@@ -721,14 +1058,14 @@ mod tests {
     #[test]
     fn the_set_id_changes_with_a_version_and_with_a_data_byte() {
         let rom = rom();
-        let base = build(&rom, &sample_packs()).unwrap().set_id;
-        assert_eq!(build(&rom, &sample_packs()).unwrap().set_id, base, "stable");
+        let base = build(&rom, &sample_packs(), None).unwrap().set_id;
+        assert_eq!(build(&rom, &sample_packs(), None).unwrap().set_id, base, "stable");
         let mut bumped = sample_packs();
         bumped[1].manifest.pack.version = "2.1.1".into();
-        assert_ne!(build(&rom, &bumped).unwrap().set_id, base, "a version");
+        assert_ne!(build(&rom, &bumped, None).unwrap().set_id, base, "a version");
         let mut changed = sample_packs();
         changed[0].files.get_mut("data/face-9.bin").unwrap()[17] ^= 1;
-        assert_ne!(build(&rom, &changed).unwrap().set_id, base, "one data byte");
+        assert_ne!(build(&rom, &changed, None).unwrap().set_id, base, "one data byte");
     }
 
     #[test]
@@ -736,7 +1073,7 @@ mod tests {
         let rom = rom();
         let text = "scene loop_once:\ntop:\n    wait $02\n    jump top\n";
         let packs = vec![crate::testing::scene_pack("scene.pack", "1.0.0", &[(82, text)])];
-        let image = build(&rom, &packs).unwrap();
+        let image = build(&rom, &packs, None).unwrap();
         let placement = image
             .placements
             .iter()
@@ -752,7 +1089,7 @@ mod tests {
         );
         let broken =
             crate::testing::scene_pack("scene.pack", "1.0.0", &[(82, "scene s:\n    jmp 1\n")]);
-        assert!(matches!(build(&rom, &[broken]), Err(PackError::Scene { .. })));
+        assert!(matches!(build(&rom, &[broken], None), Err(PackError::Scene { .. })));
     }
 
     #[test]
@@ -769,7 +1106,7 @@ mod tests {
             .unwrap();
             features
         };
-        let image = build(&rom, &[pack_with(text)]).unwrap();
+        let image = build(&rom, &[pack_with(text)], None).unwrap();
         let slot = image
             .placements
             .iter()
@@ -778,9 +1115,10 @@ mod tests {
         assert_eq!(slot.len, 2, "two bytes: max_factor and hp_cost_percent");
         assert_eq!(at(&image.bytes, slot.address, 2), [10, 10], "the parameters, one byte each");
         let other =
-            build(&rom, &[pack_with(&text.replace("max_factor = 10", "max_factor = 9"))]).unwrap();
+            build(&rom, &[pack_with(&text.replace("max_factor = 10", "max_factor = 9"))], None)
+                .unwrap();
         assert_ne!(image.set_id, other.set_id, "another parameter is another set");
-        let plain = build(&rom, &[pack("plain.pack", "1.0.0", &[])]).unwrap();
+        let plain = build(&rom, &[pack("plain.pack", "1.0.0", &[])], None).unwrap();
         assert!(
             plain.placements.iter().all(|placement| placement.family != Family::Feature),
             "a pack without features places none"
@@ -790,7 +1128,7 @@ mod tests {
     #[test]
     fn a_rom_that_is_not_one_mebibyte_is_refused_by_build() {
         let short = &rom()[..ROM_LEN - 2];
-        assert_eq!(build(short, &[]).unwrap_err(), PackError::RomSize { len: ROM_LEN - 2 });
+        assert_eq!(build(short, &[], None).unwrap_err(), PackError::RomSize { len: ROM_LEN - 2 });
     }
 
     /// A messages file of one message in `window`, one line `line`, one page.
@@ -815,9 +1153,12 @@ attr = 16
 factor = 4
 ";
         let mut tables = pack("tables.pack", "1.0.0", &[]);
-        tables.manifest.tables.push(crate::TablesEntry { file: "tables.toml".into() });
+        tables
+            .manifest
+            .tables
+            .push(crate::TablesEntry { file: "tables.toml".into(), chapters: Vec::new() });
         tables.files.insert("tables.toml".into(), text.as_bytes().to_vec());
-        let image = build(&rom, &[tables]).unwrap();
+        let image = build(&rom, &[tables], None).unwrap();
         let place = |family: Family| {
             image.placements.iter().find(|p| p.family == family && p.id == 105).unwrap()
         };
@@ -831,6 +1172,10 @@ factor = 4
         assert_eq!(at(&image.bytes, commands.address, 5), [1, 0, 16, 4, 0], "one slot");
         let name = place(Family::UnitName);
         assert_eq!(at(&image.bytes, name.address, 6)[0], 5, "a length of five tiles");
+        let given = image.commands();
+        assert_eq!(given.lists, [(105, vec![1, 0, 16, 4, 0])], "the unit's command list");
+        assert!(given.attacks.is_empty(), "the file gives no attack");
+        assert_eq!(build(&rom, &[], None).unwrap().commands(), PackCommands::default());
     }
 
     fn message(id: u16, window: &str, line: &str) -> String {
@@ -849,7 +1194,7 @@ factor = 4
             ),
             messages_pack("alpha.pack", "1.0.0", &message(402, "dialogue", "ok.")),
         ];
-        let image = build(&rom, &packs).unwrap();
+        let image = build(&rom, &packs, None).unwrap();
         let place = |family: Family, id: u16| {
             *image
                 .placements
@@ -882,12 +1227,14 @@ factor = 4
         let base = build(
             &rom,
             &[messages_pack("example.room", "1.0.0", &message(400, "dialogue", "ok."))],
+            None,
         )
         .unwrap()
         .set_id;
         let changed = build(
             &rom,
             &[messages_pack("example.room", "1.0.0", &message(400, "dialogue", "no."))],
+            None,
         )
         .unwrap()
         .set_id;
@@ -899,7 +1246,7 @@ factor = 4
         let rom = rom();
         let bad = messages_pack("example.room", "1.0.0", &message(400, "dialogue", "a;b"));
         assert!(matches!(
-            build(&rom, &[bad]),
+            build(&rom, &[bad], None),
             Err(PackError::Message {
                 error: crate::text::MessageError::Character { id: 400, .. },
                 ..
@@ -924,7 +1271,8 @@ factor = 4
     #[test]
     fn a_pack_map_is_four_families_and_its_block_definitions_are_aligned() {
         let rom = rom();
-        let image = build(&rom, &[map_pack("example.room", "1.0.0", 64, &tiny_map())]).unwrap();
+        let image =
+            build(&rom, &[map_pack("example.room", "1.0.0", 64, &tiny_map())], None).unwrap();
         let place = |family: Family| {
             *image
                 .placements
@@ -933,7 +1281,7 @@ factor = 4
                 .unwrap_or_else(|| panic!("{family:?} 64 is placed"))
         };
         let header = place(Family::MapHeader);
-        assert_eq!(at(&image.bytes, header.address, 8), [2, 1, 34, 34, 0, 1, 128, 0]);
+        assert_eq!(at(&image.bytes, header.address, 9), [2, 1, 34, 34, 0, 1, 128, 0, 34]);
         let blocks = place(Family::MapBlocks);
         assert_eq!(blocks.address & 0xFF, 0, "the block definitions start a multiple of 256");
         assert_eq!(blocks.len, 256 + 512, "the grid padded to 256, one definition");
@@ -950,10 +1298,12 @@ factor = 4
     #[test]
     fn the_set_id_changes_with_a_map_file() {
         let rom = rom();
-        let base =
-            build(&rom, &[map_pack("example.room", "1.0.0", 64, &tiny_map())]).unwrap().set_id;
+        let base = build(&rom, &[map_pack("example.room", "1.0.0", 64, &tiny_map())], None)
+            .unwrap()
+            .set_id;
         let changed = tiny_map().replace("\"x\": 256", "\"x\": 257");
-        let other = build(&rom, &[map_pack("example.room", "1.0.0", 64, &changed)]).unwrap().set_id;
+        let other =
+            build(&rom, &[map_pack("example.room", "1.0.0", 64, &changed)], None).unwrap().set_id;
         assert_ne!(base, other, "a map file is data of the set");
     }
 
@@ -971,7 +1321,7 @@ factor = 4
             "[[trigger]]\nmap = 64\nrect = [8, 8, 16, 16]\nwhen = [\"flag 3\"]\nscene = 82\n\
              [[trigger]]\nmap = 70\nrect = [1, 1, 1, 1]\nscene = 4\n",
         );
-        let image = build(&rom, &[two.clone(), one]).unwrap();
+        let image = build(&rom, &[two.clone(), one], None).unwrap();
         let placed: Vec<&Placement> =
             image.placements.iter().filter(|p| p.family == Family::Triggers).collect();
         assert_eq!(placed.len(), 1, "one item for the set");
@@ -985,9 +1335,9 @@ factor = 4
             "1.0.0",
             "[[trigger]]\nmap = 70\nrect = [0, 0, 8, 8]\nscene = 5\n",
         );
-        let changed = build(&rom, &[two, other]).unwrap();
+        let changed = build(&rom, &[two, other], None).unwrap();
         assert_ne!(image.set_id, changed.set_id, "the set id follows a triggers file");
-        let none = build(&rom, &[pack("c.room", "1.0.0", &[])]).unwrap();
+        let none = build(&rom, &[pack("c.room", "1.0.0", &[])], None).unwrap();
         assert!(
             none.placements.iter().all(|p| p.family != Family::Triggers),
             "no triggers, no item"
@@ -999,7 +1349,7 @@ factor = 4
         let rom = crate::testing::rom_with_face_row();
         let hd = crate::testing::png(128, 128, &crate::testing::flat(128, 128, [200, 30, 30]));
         let packs = [crate::testing::face_pack("face.pack", "1.0.0", 3, "art/hd/faces/a.png", hd)];
-        let image = build(&rom, &packs).unwrap();
+        let image = build(&rom, &packs, None).unwrap();
         assert_eq!(image.faces.len(), 1);
         let face = &image.faces[0];
         assert_eq!(
@@ -1018,10 +1368,12 @@ factor = 4
     fn a_map_art_entry_is_listed_with_the_size_and_the_grid_of_its_map() {
         let rom = rom();
         let mut pack = map_pack("example.room", "1.0.0", 64, &tiny_map());
-        pack.manifest
-            .map_art
-            .push(crate::MapArtEntry { map: 64, tiles: "art/hd/maps/64/t{x}_{y}.png".into() });
-        let image = build(&rom, &[pack]).unwrap();
+        pack.manifest.map_art.push(crate::MapArtEntry {
+            map: 64,
+            tiles: "art/hd/maps/64/t{x}_{y}.png".into(),
+            chapters: Vec::new(),
+        });
+        let image = build(&rom, &[pack], None).unwrap();
         let grid = image
             .placements
             .iter()
@@ -1049,11 +1401,12 @@ factor = 4
             when: "kaioken".into(),
             file: "art/hd/variants/battle-goku-ssj-000.png".into(),
             margin: 24,
+            chapters: Vec::new(),
         });
         let packs = [pack];
-        let options = crate::CheckOptions { allow_rom_bytes: true };
+        let options = crate::CheckOptions { allow_rom_bytes: true, chapter: None };
         assert!(crate::check_set(&rom, &packs, options).is_ok(), "a variant whose file is missing");
-        let image = build(&rom, &packs).unwrap();
+        let image = build(&rom, &packs, None).unwrap();
         assert_eq!(
             image.pose_variants,
             [PoseArt {
@@ -1076,12 +1429,13 @@ factor = 4
                 when: when.into(),
                 file: format!("art/hd/variants/{when}.png"),
                 margin: 8,
+                chapters: Vec::new(),
             });
         }
         let packs = [pack];
-        let options = crate::CheckOptions { allow_rom_bytes: true };
+        let options = crate::CheckOptions { allow_rom_bytes: true, chapter: None };
         assert!(crate::check_set(&rom, &packs, options).is_ok());
-        let image = build(&rom, &packs).unwrap();
+        let image = build(&rom, &packs, None).unwrap();
         let conditions: Vec<_> = image.pose_variants.iter().map(|variant| variant.when).collect();
         assert_eq!(conditions, [crate::pose::Condition::Always, crate::pose::Condition::Kaioken]);
     }
@@ -1089,10 +1443,339 @@ factor = 4
     #[test]
     fn a_map_that_is_not_valid_stops_the_build_with_its_part() {
         let rom = rom();
-        let refused = build(&rom, &[map_pack("example.room", "1.0.0", 63, &tiny_map())]);
+        let refused = build(&rom, &[map_pack("example.room", "1.0.0", 63, &tiny_map())], None);
         assert!(matches!(
             refused,
             Err(PackError::Map { error: crate::map::MapError::Id { id: 63 }, .. })
         ));
+    }
+
+    /// `chapters = [..]` of a manifest entry.
+    fn scope(ids: &[&str]) -> Vec<String> {
+        ids.iter().map(|&id| id.to_owned()).collect()
+    }
+
+    /// A pack with face 9, scoped to `chapters`, that offers the chapters `c1` and `c2`.
+    fn scoped_face(chapters: &[&str]) -> Pack {
+        let picture = png(128, 128, &flat(128, 128, [255, 0, 0]));
+        let mut pack = face_pack("face.pack", "1.0.0", 9, "face.png", picture);
+        pack.manifest.face[0].chapters = scope(chapters);
+        with_chapters(pack, &["c1", "c2"])
+    }
+
+    fn face_ids(image: &Image) -> Vec<u16> {
+        let slots = image.placements.iter().filter(|p| p.family == Family::Face);
+        slots.map(|p| p.id).collect()
+    }
+
+    /// The options of the scope tests (their synthetic ROMs are no source of ROM bytes).
+    fn local() -> crate::CheckOptions {
+        crate::CheckOptions { allow_rom_bytes: true, chapter: None }
+    }
+
+    /// A ROM whose attribute table (`01:C584`) gives object 0 the healing object's byte.
+    fn rom_with_object_attributes() -> Vec<u8> {
+        let mut rom = rom();
+        rom[0x8000 + 0x4584] = 0xC8;
+        rom
+    }
+
+    /// A pack with object 40, modelled on object 0, in a tables entry limited to `chapters`; its picture is flat red.
+    fn object_pack(attributes: u8, chapters: &[&str]) -> Pack {
+        let mut pack = pack("things.pack", "1.0.0", &[]);
+        pack.manifest.pack.game = format!("{:08X}", ssd_rom::crc32(&rom_with_object_attributes()));
+        pack.manifest
+            .tables
+            .push(crate::TablesEntry { file: "tables.toml".into(), chapters: scope(chapters) });
+        let text = format!(
+            "[[object]]\nid = 40\nname = \"Senzu\"\nattributes = {attributes}\nprice = 5\n\
+             help = [\"Heals\"]\nportrait = \"senzu.png\"\neffect_like = 0\n"
+        );
+        pack.files.insert("tables.toml".into(), text.into_bytes());
+        pack.files.insert("senzu.png".into(), png(128, 128, &flat(128, 128, [255, 0, 0])));
+        pack
+    }
+
+    #[test]
+    fn a_pack_object_is_placed_with_its_row_help_and_derived_picture() {
+        let rom = rom_with_object_attributes();
+        let image = build(&rom, &[object_pack(0xC8, &[])], None).unwrap();
+        let read = |family| {
+            let placement = image.placements.iter().find(|p| p.family == family && p.id == 40);
+            let placement = placement.unwrap_or_else(|| panic!("no {family:?}"));
+            at(&image.bytes, placement.address, placement.len as usize).to_vec()
+        };
+        assert_eq!(read(Family::Object)[..3], [0xC8, 5, 0]);
+        assert_eq!(read(Family::ObjectHelp).last(), Some(&0xFF));
+        let art = &image.objects[0];
+        assert_eq!((art.id, art.picture.as_str()), (40, "senzu.png"));
+        let mut expected: Vec<u8> =
+            art.palette.iter().flat_map(|word| word.to_le_bytes()).collect();
+        expected.extend(&art.record);
+        assert_eq!(read(Family::ObjectPortrait), expected, "the palette, then the record");
+        assert_eq!(art.palette[1], 0x001F, "the picture's own colour, red");
+        assert_eq!(art.tiles.len(), derive::RECORD_TILES);
+        let described = crate::pack_objects(&[object_pack(0xC8, &[])], None).unwrap();
+        assert_eq!((described[0].row.id, described[0].row.name.as_str()), (40, "Senzu"));
+        assert_eq!(derive::png_size(&described[0].picture), Ok((128, 128)));
+    }
+
+    #[test]
+    fn an_object_in_a_scoped_tables_file_is_only_in_its_chapter() {
+        let rom = rom_with_object_attributes();
+        let packs = [object_pack(0xC8, &["c1"])];
+        for (session, there) in [(None, false), (Some("c1"), true), (Some("c2"), false)] {
+            let image = build(&rom, &packs, session).unwrap();
+            assert_eq!(image.objects.len(), usize::from(there), "{session:?}");
+            assert_eq!(image.placements.iter().any(|p| p.id == 40), there, "{session:?}");
+            assert_eq!(crate::pack_objects(&packs, session).unwrap().len(), usize::from(there));
+        }
+    }
+
+    #[test]
+    fn an_object_whose_attributes_do_not_fit_its_model_or_whose_picture_is_bad_is_refused() {
+        let rom = rom_with_object_attributes();
+        let check = |pack: Pack| crate::check_set(&rom, &[pack], crate::CheckOptions::default());
+        let options =
+            || crate::CheckOptions { allow_rom_bytes: true, ..crate::CheckOptions::default() };
+        let accepted = crate::check_set(&rom, &[object_pack(0xC8, &[])], options());
+        assert_eq!(accepted, Ok(()));
+        // The model needs a party member (bit 3): without it the effect would act on whatever record was chosen last.
+        for attributes in [0xC0, 0xD8] {
+            let errors = check(object_pack(attributes, &[])).unwrap_err();
+            assert!(errors.iter().any(|e| e.to_string().contains("effect_like")), "{errors:?}");
+        }
+        let mut small = object_pack(0xC8, &[]);
+        small.files.insert("senzu.png".into(), png(64, 64, &flat(64, 64, [1, 2, 3])));
+        let errors = check(small).unwrap_err();
+        assert!(errors.iter().any(|e| e.to_string().contains("128 x 128")), "{errors:?}");
+        let mut missing = object_pack(0xC8, &[]);
+        missing.files.remove("senzu.png");
+        let errors = check(missing).unwrap_err();
+        assert!(
+            errors
+                .iter()
+                .any(|e| matches!(e, PackError::MissingFile { file, .. } if file == "senzu.png")),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn a_chapter_scoped_face_is_only_in_its_chapter() {
+        let rom = rom_with_face_row();
+        let packs = [scoped_face(&["c1"])];
+        for (session, there) in [(None, false), (Some("c1"), true), (Some("c2"), false)] {
+            let image = build(&rom, &packs, session).unwrap();
+            assert_eq!(face_ids(&image) == [9], there, "{session:?}");
+            assert_eq!(image.faces.len(), usize::from(there), "{session:?}");
+        }
+    }
+
+    #[test]
+    fn an_unscoped_entry_is_in_every_session() {
+        let rom = rom_with_face_row();
+        let packs = [scoped_face(&[])];
+        for session in [None, Some("c1"), Some("c2")] {
+            assert_eq!(face_ids(&build(&rom, &packs, session).unwrap()), [9], "{session:?}");
+        }
+    }
+
+    #[test]
+    fn every_scoped_kind_of_entry_is_left_out_outside_its_chapter() {
+        let rom = rom();
+        let mut pack = messages_pack("scoped.pack", "1.0.0", &message(368, "dialogue", "ok."));
+        pack.manifest.messages[0].chapters = scope(&["c1"]);
+        pack.manifest
+            .tables
+            .push(crate::TablesEntry { file: "tables.toml".into(), chapters: scope(&["c1"]) });
+        pack.files.insert("tables.toml".into(), b"[[group]]\nid = 112\nunits = [1]\n".to_vec());
+        let mut feature = crate::FeatureEntry {
+            name: "ssj_kaioken".into(),
+            params: [("max_factor", 10), ("hp_cost_percent", 10)]
+                .map(|(name, value)| (name.to_owned(), crate::ParamValue::from(value)))
+                .into(),
+            chapters: scope(&["c1"]),
+        };
+        pack.manifest.feature.push(feature.clone());
+        pack.manifest.pose_variant.push(crate::PoseVariantEntry {
+            art: "battle-goku-ssj-000".into(),
+            when: "always".into(),
+            file: "variant.png".into(),
+            margin: 0,
+            chapters: scope(&["c1"]),
+        });
+        let packs = [with_chapters(pack, &["c1", "c2"])];
+        let outside = build(&rom, &packs, None).unwrap();
+        assert!(outside.placements.is_empty(), "{:?}", outside.placements);
+        assert_eq!(outside.pose_variants, []);
+        let inside = build(&rom, &packs, Some("c1")).unwrap();
+        let families: std::collections::BTreeSet<Family> =
+            inside.placements.iter().map(|p| p.family).collect();
+        for family in [Family::Message, Family::String2, Family::Group, Family::Feature] {
+            assert!(families.contains(&family), "{family:?} in {families:?}");
+        }
+        assert_eq!(inside.pose_variants.len(), 1);
+        assert_eq!(inside.set_id, outside.set_id, "the id names the set, not the session");
+        // One feature may have other parameters in another chapter, never two values in one session.
+        feature.chapters = scope(&["c2"]);
+        let mut both = packs[0].clone();
+        both.manifest.feature.push(feature);
+        assert_eq!(crate::check_set(&rom, std::slice::from_ref(&both), local()), Ok(()));
+        both.manifest.feature[1].chapters.clear();
+        assert!(crate::check_set(&rom, &[both], local()).is_err());
+    }
+
+    #[test]
+    fn a_chapters_feature_replaces_another_packs_global_one_in_its_chapter() {
+        use crate::feature::ENEMY_SCALING;
+        let rom = rom();
+        let scaling = |id: &str, difficulty: &str, chapters: &[&str]| {
+            let mut found = pack(id, "1.0.0", &[]);
+            found.manifest.feature.push(crate::FeatureEntry {
+                name: "enemy_scaling".into(),
+                params: [("difficulty".to_owned(), crate::ParamValue::from(difficulty))].into(),
+                chapters: scope(chapters),
+            });
+            found
+        };
+        let global = scaling("global.pack", "easy", &[]);
+        let chapter = with_chapters(scaling("story.pack", "hard", &["c1"]), &["c1", "c2"]);
+        for packs in [[global.clone(), chapter.clone()], [chapter, global]] {
+            assert_eq!(crate::check_set(&rom, &packs, local()), Ok(()));
+            for (session, byte) in [(None, 0_u8), (Some("c1"), 2), (Some("c2"), 0)] {
+                let image = build(&rom, &packs, session).unwrap();
+                let slots: Vec<_> = image
+                    .placements
+                    .iter()
+                    .filter(|p| p.family == Family::Feature && p.id == ENEMY_SCALING)
+                    .collect();
+                let [one] = slots.as_slice() else { panic!("{session:?}: one slot, {slots:?}") };
+                assert_eq!(at(&image.bytes, one.address, 1), [byte], "{session:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_scoped_map_art_is_only_in_its_chapter() {
+        let rom = rom();
+        let mut pack = map_pack("example.room", "1.0.0", 64, &tiny_map());
+        pack.manifest.map_art.push(crate::MapArtEntry {
+            map: 64,
+            tiles: "t{x}_{y}.png".into(),
+            chapters: scope(&["c1"]),
+        });
+        let packs = [with_chapters(pack, &["c1"])];
+        assert_eq!(build(&rom, &packs, None).unwrap().map_art, []);
+        assert_eq!(build(&rom, &packs, Some("c1")).unwrap().map_art.len(), 1);
+    }
+
+    #[test]
+    fn two_chapters_may_fill_one_slot_but_overlapping_scopes_collide() {
+        let rom = rom_with_face_row();
+        let mut pack = scoped_face(&["c1"]);
+        let mut second = pack.manifest.face[0].clone();
+        second.chapters = scope(&["c2"]);
+        pack.manifest.face.push(second);
+        assert_eq!(crate::check_set(&rom, std::slice::from_ref(&pack), local()), Ok(()));
+        for session in ["c1", "c2"] {
+            let image = build(&rom, std::slice::from_ref(&pack), Some(session)).unwrap();
+            assert_eq!(face_ids(&image), [9]);
+        }
+        for overlapping in [Vec::new(), scope(&["c1", "c2"])] {
+            pack.manifest.face[1].chapters = overlapping;
+            let errors = crate::check_set(&rom, std::slice::from_ref(&pack), local()).unwrap_err();
+            assert!(
+                errors.iter().any(|e| matches!(e, PackError::DuplicateEntry { .. })),
+                "{errors:?}"
+            );
+        }
+        // Two packs: the same rule.
+        let first = scoped_face(&["c1"]);
+        let mut other = scoped_face(&["c2"]);
+        other.manifest.pack.id = "other.pack".into();
+        other.manifest.chapters.clear();
+        assert_eq!(crate::check_set(&rom, &[first.clone(), other.clone()], local()), Ok(()));
+        other.manifest.face[0].chapters = scope(&["c1"]);
+        let errors = crate::check_set(&rom, &[first, other], local()).unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, PackError::Collision { .. })), "{errors:?}");
+    }
+
+    #[test]
+    fn a_scope_naming_no_chapter_is_refused() {
+        let rom = rom_with_face_row();
+        let errors = crate::check_set(&rom, &[scoped_face(&["c9"])], local()).unwrap_err();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let text = errors[0].to_string();
+        assert!(text.contains("c9") && text.contains("[[face]]"), "{text}");
+        assert!(text.contains("face.png"), "{text}");
+    }
+
+    #[test]
+    fn the_set_id_follows_the_cast_and_a_chapter_without_one_does_not_count() {
+        let rom = rom_with_face_row();
+        let plain = with_chapters(crate::testing::pack("cast.pack", "1.0.0", &[]), &["c1"]);
+        let id = |pack: &Pack| build(&rom, std::slice::from_ref(pack), None).unwrap().set_id;
+        let bare = id(&crate::testing::pack("cast.pack", "1.0.0", &[]));
+        assert_eq!(id(&plain), bare, "a chapters file without a cast is not data of the set");
+        let cast = |name: &str| {
+            let mut found = plain.clone();
+            let text = String::from_utf8(found.files["chapters.toml"].clone()).unwrap();
+            let text = format!(
+                "{text}[[chapter.cast]]
+slot = 9
+name = \"{name}\"
+face = 1
+unit = 35
+cap = 2
+                 [chapter.cast.curve]
+hp = {{ a = 1, b = 0, c = 1 }}
+ki = {{ a = 1, b = 0, c = 1 }}
+                 bp = {{ a = 1, b = 0, c = 1 }}
+exp = {{ a = -1, b = 1, c = 1 }}
+"
+            );
+            found.files.insert("chapters.toml".into(), text.into_bytes());
+            found
+        };
+        assert_ne!(id(&cast("Trunks")), bare);
+        assert_ne!(id(&cast("Trunks")), id(&cast("Goten")));
+    }
+
+    #[test]
+    fn a_cast_is_only_in_the_session_of_its_chapter() {
+        let rom = rom_with_face_row();
+        let text = "[[chapter]]\nid = \"c1\"\nname = \"x\"\nmap = 0\nleader = [1, 1]\nfollower = [1, 1]\n\
+            party = [{ character = 0, level = 1 }]\n[[chapter.cast]]\nslot = 9\nname = \"Trunks\"\nface = 80\n\
+            unit = 35\ncap = 60\n[chapter.cast.curve]\nhp = { a = 80, b = 10, c = 1 }\n\
+            ki = { a = 4, b = 0, c = 1 }\nbp = { a = 0, b = 100, c = 1 }\nexp = { a = -10, b = 10, c = 1 }\n";
+        let mut found = crate::testing::pack("cast.pack", "1.0.0", &[]);
+        found.manifest.chapters.push(crate::ChaptersEntry { file: "chapters.toml".into() });
+        found.files.insert("chapters.toml".into(), text.as_bytes().to_vec());
+        let packs = [found];
+        let families = [Family::LevelRows, Family::LevelCap, Family::Cast, Family::CastFace];
+        for session in [None, Some("c2")] {
+            let image = build(&rom, &packs, session).unwrap();
+            assert!(image.cast.is_empty(), "{session:?}");
+            assert!(image.placements.iter().all(|p| !families.contains(&p.family)), "{session:?}");
+        }
+        let image = build(&rom, &packs, Some("c1")).unwrap();
+        for (session, expected) in [(None, 0), (Some("c2"), 0), (Some("c1"), 1)] {
+            let marked = build(&rom, &packs, session).unwrap();
+            let starts = marked.placements.iter().filter(|p| p.family == Family::ChapterStart);
+            assert_eq!(starts.count(), expected, "{session:?}");
+        }
+        let read = |family: Family, id: u16| {
+            let slot = image.placements.iter().find(|p| p.family == family && p.id == id)?;
+            let offset = file_offset(slot.address);
+            Some(image.bytes[offset..offset + slot.len as usize].to_vec())
+        };
+        // The cast item: the unit id, then the name as the game reads one (a length byte and its tiles).
+        let cast = read(Family::Cast, 9).unwrap();
+        assert_eq!((cast[0], cast[1], cast.len()), (35, 6, 2 + 6));
+        assert_eq!(read(Family::CastFace, 35), Some(vec![80]), "the unit's portrait is face 80");
+        assert_eq!(read(Family::LevelCap, 9), Some(vec![60]));
+        assert_eq!(read(Family::LevelRows, 9).map(|rows| rows.len()), Some(100 * 11));
+        let [one] = image.cast.as_slice() else { panic!("one cast slot in the image") };
+        assert_eq!((one.slot.slot, one.slot.face, one.class), (9, 80, None));
     }
 }

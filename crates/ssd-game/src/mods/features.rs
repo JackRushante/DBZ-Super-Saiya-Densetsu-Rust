@@ -18,11 +18,28 @@
 //!
 //! **`party_boosts`**: Guru, Porunga's level wish and Launch act on every member of the party; its hooks are
 //! [`super::party_boosts`]'s.
+//!
+//! **`vegeta_obeys`**: the party's Vegeta never refuses a command. The original's rule is of the unit, not of the story: at
+//! the start of a turn, `05:ACDE` finds the party's first Vegeta (a unit of the kind `$0F`) and, when his unit is 80
+//! and the turn's bit of his record is set, draws from a table by the frame counter: two draws of three are on the way to
+//! "I don't want to!", the third sets another member to act. No flag of the story turns it off, so the feature leaves the
+//! routine at its comparison of the unit ([`OBEY_KEY`]).
+//!
+//! **`super_saiyan_card`**: a command with which the player turns Goku into a Super Saiyan. The original has no such
+//! command: its transformation is a step of the last fight (`docs/re/data/kaioken-bp.md`, section 6). A pack puts an
+//! attack in Goku's command list and names it here. When the battle copies the record of a Goku who has chosen it into
+//! the side record for his turn (`05:AE81`, [`CARD_KEY`]), the record first takes unit `$3B`, full HP and KI, the BP
+//! times `bp_percent` (40 bits where the mod state block is live) and the plain attack as its command, so that the turn
+//! is the Super Saiyan's strike with the card he picked: the attack's own animation and factor are kept. The victory's
+//! BP restore (`05:8DDA`, from the snapshot at `$7E:4C00`) takes the boost away; the unit stays until a scene or the
+//! game gives another.
 
 use super::redirect::overlay;
-use super::state::{PARTY_SLOTS, party_record, side_record};
+use super::state::{self, BLOCK, PARTY_SLOTS, party_record, side_record};
 use ssd_mod::Family;
-use ssd_mod::feature::{ENEMY_SCALING, FREE_PROGRESSION, PARTY_BOOSTS, SSJ_KAIOKEN};
+use ssd_mod::feature::{
+    ENEMY_SCALING, FREE_PROGRESSION, PARTY_BOOSTS, SSJ_KAIOKEN, SUPER_SAIYAN_CARD, VEGETA_OBEYS,
+};
 use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind, RoutineFn};
 
 /// The unit id of the Super Saiyan Goku (`$3B`).
@@ -168,19 +185,6 @@ fn unit_store<const N: usize>(ctx: &mut Ctx<'_>) {
 
 /// The hook entries of `ssj_kaioken`: the multiplier, the HP cost and the eight unit stores, all `Patch`.
 fn ssj_kaioken_hooks() -> Vec<HookEntry> {
-    let patch = |name: &str, key: u32, func: RoutineFn| HookEntry {
-        name: name.to_owned(),
-        key,
-        mode: HookMode::Patch,
-        action: HookAction::Routine { func, ret: ReturnKind::Rtl },
-        entry_m8: None,
-        entry_x8: None,
-        flags_mask: 0,
-        verify_sample: 1,
-        cycles: Some(0),
-        bound: None,
-        budget_frames: None,
-    };
     vec![
         patch("mod_ssj_kaioken_multiplier", SSJ_MULTIPLIER_KEY, multiplier_wrapper),
         patch("mod_ssj_kaioken_hp_cost", SSJ_HP_COST_KEY, hp_cost_wrapper),
@@ -196,7 +200,93 @@ fn ssj_kaioken_hooks() -> Vec<HookEntry> {
 }
 
 /// The features the game has, by id (the ids of `ssd_mod::feature`).
-const REGISTERED: &[u16] = &[SSJ_KAIOKEN, FREE_PROGRESSION, ENEMY_SCALING, PARTY_BOOSTS];
+const REGISTERED: &[u16] =
+    &[SSJ_KAIOKEN, FREE_PROGRESSION, ENEMY_SCALING, PARTY_BOOSTS, VEGETA_OBEYS, SUPER_SAIYAN_CARD];
+
+/// `05:ACEB` (M8 X16): the `CMP #$50` of the unit of the party's Vegeta, in A, before the draw of a refusal.
+pub(super) const OBEY_KEY: u32 = 0x05_ACEB;
+
+/// [`OBEY_KEY`]: with `vegeta_obeys` on, the comparison does not see unit 80, so the routine returns without a draw.
+fn obey_wrapper(ctx: &mut Ctx<'_>) {
+    if overlay(ctx, Family::Feature, VEGETA_OBEYS).is_some_and(|at| ctx.peek8(at) != 0) {
+        ctx.set_al(0);
+    }
+    ctx.resume_at(OBEY_KEY);
+}
+
+/// `05:AE81`: the copy of the party record at offset Y into side record A (`STY $14C3`, then 32 bytes).
+pub(super) const CARD_KEY: u32 = 0x05_AE81;
+/// The units of Goku before he is a Super Saiyan: plain, with the Kaioken learned, and with the Kaioken on.
+const GOKU_UNITS: [u8; 3] = [0x00, 0x39, 0x3A];
+/// A record's unit, HP, KI, BP (24 bits), maximum HP, chosen command and that command's slot.
+const REC_UNIT: u32 = 0x01;
+const REC_HP: u32 = 0x03;
+const REC_BP: u32 = 0x07;
+const REC_MAXIMA: u32 = 0x0A;
+const REC_COMMAND: u32 = 0x12;
+const REC_SLOT: u32 = 0x1F;
+/// The largest BP a record alone holds.
+const NARROW_BP: u64 = 0xFF_FFFF;
+
+/// The BP of the Super Saiyan: `percent` hundredths of `bp`, at most what the record holds, with the high part when
+/// `wide`.
+#[must_use]
+fn super_saiyan_bp(bp: u64, percent: u16, wide: bool) -> u64 {
+    let boosted = bp.saturating_mul(u64::from(percent)) / 100;
+    if wide { boosted } else { boosted.min(NARROW_BP) }
+}
+
+/// [`CARD_KEY`]: a Goku who has chosen the card turns Super Saiyan before his record is copied for the turn.
+fn card_wrapper(ctx: &mut Ctx<'_>) {
+    if let Some(at) = overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD) {
+        let offset = u32::from(ctx.y());
+        let record = party_record(0) + offset;
+        if offset < 0x20 * PARTY_SLOTS
+            && ctx.peek8(record + REC_COMMAND) == ctx.peek8(at)
+            && GOKU_UNITS.contains(&ctx.peek8(record + REC_UNIT))
+        {
+            let percent = ctx.peek16(at + 1);
+            let wide = (0..4).all(|k| ctx.peek8(state::MARKER_AT + k) == state::MARKER[k as usize]);
+            let high_at = BLOCK + state::PARTY_HIGH as u32 + 2 * (offset / 0x20);
+            let low = u32::from(ctx.peek16(record + REC_BP))
+                | u32::from(ctx.peek8(record + REC_BP + 2)) << 16;
+            let high = if wide { ctx.peek16(high_at) } else { 0 };
+            let (low, high) = state::split(super_saiyan_bp(state::wide(low, high), percent, wide));
+            ctx.write16(record + REC_BP, low as u16);
+            ctx.write8(record + REC_BP + 2, (low >> 16) as u8);
+            if wide {
+                ctx.write16(high_at, high);
+            }
+            ctx.write8(record + REC_UNIT, SUPER_SAIYAN);
+            // Full HP and KI, as the original's transformation gives: the maxima (`+0A`, `+0C`) over `+03`, `+05`.
+            for k in 0..4 {
+                let byte = ctx.peek8(record + REC_MAXIMA + k);
+                ctx.write8(record + REC_HP + k, byte);
+            }
+            // The turn goes on as the plain attack of the new form.
+            ctx.write8(record + REC_COMMAND, 0);
+            ctx.write8(record + REC_SLOT, 0);
+        }
+    }
+    ctx.resume_at(CARD_KEY);
+}
+
+/// A `Patch` entry at `key`: it costs nothing and never calls the original.
+fn patch(name: &str, key: u32, func: RoutineFn) -> HookEntry {
+    HookEntry {
+        name: name.to_owned(),
+        key,
+        mode: HookMode::Patch,
+        action: HookAction::Routine { func, ret: ReturnKind::Rtl },
+        entry_m8: None,
+        entry_x8: None,
+        flags_mask: 0,
+        verify_sample: 1,
+        cycles: Some(0),
+        bound: None,
+        budget_frames: None,
+    }
+}
 
 /// The hooks of the feature `id`: a match on the id, the registry of the named features.
 fn hooks_of(id: u16) -> Vec<HookEntry> {
@@ -209,6 +299,8 @@ fn hooks_of(id: u16) -> Vec<HookEntry> {
         }
         ENEMY_SCALING => super::scaling::hooks(),
         PARTY_BOOSTS => super::party_boosts::hooks(),
+        VEGETA_OBEYS => vec![patch("mod_vegeta_obeys", OBEY_KEY, obey_wrapper)],
+        SUPER_SAIYAN_CARD => vec![patch("mod_super_saiyan_card", CARD_KEY, card_wrapper)],
         _ => Vec::new(),
     }
 }
@@ -259,11 +351,24 @@ mod tests {
                 "mod_party_pick_effect",
             ]
         );
+        let obeys: Vec<String> =
+            hooks_of(VEGETA_OBEYS).into_iter().map(|entry| entry.name).collect();
+        assert_eq!(obeys, ["mod_vegeta_obeys"]);
+        let card: Vec<String> =
+            hooks_of(SUPER_SAIYAN_CARD).into_iter().map(|entry| entry.name).collect();
+        assert_eq!(card, ["mod_super_saiyan_card"]);
         assert_eq!(
             hook_entries().len(),
-            names.len() + progression.len() + scaling + boosts.len(),
-            "the registry is the four"
+            names.len() + progression.len() + scaling + boosts.len() + obeys.len() + card.len(),
+            "the registry is the six"
         );
+    }
+
+    #[test]
+    fn the_super_saiyans_bp_is_a_percentage_and_stops_at_the_record_without_the_wide_part() {
+        assert_eq!(super_saiyan_bp(5_000_000, 150, false), 7_500_000);
+        assert_eq!(super_saiyan_bp(15_000_000, 200, false), 0xFF_FFFF);
+        assert_eq!(super_saiyan_bp(15_000_000, 200, true), 30_000_000);
     }
 
     #[test]

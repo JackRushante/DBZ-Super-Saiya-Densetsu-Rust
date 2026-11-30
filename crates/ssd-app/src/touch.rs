@@ -27,6 +27,8 @@ pub enum Out {
     Slot(u8),
     /// MENU, in a battle: the Cheats screen over the battle.
     Cheats,
+    /// MENU, on the title and the free field in Enhanced: the Data packs screen over the game.
+    Packs,
     /// Pause (true) or let the game go (false); the host pauses only if the player had not.
     Pause(bool),
     /// A light tick under the finger.
@@ -59,6 +61,7 @@ pub enum PBtn {
     Load,
     Slot,
     Cheats,
+    Packs,
     Options,
     Edit,
     HideControls,
@@ -146,6 +149,8 @@ pub struct Touch {
     pub speed_label: &'static str,
     pub slot: u8,
     in_battle: bool,
+    /// The Data packs can open now (the MENU offers them): told by the host.
+    pub packs: bool,
     /// The line of the frame rate and the sound buffer, told by the host; drawn while Show FPS is on.
     pub stats: Option<String>,
     geo: Geometry,
@@ -238,6 +243,7 @@ impl Touch {
             speed_label: "x1",
             slot: 1,
             in_battle: false,
+            packs: false,
             stats: None,
             geo,
             fingers: Vec::new(),
@@ -447,7 +453,7 @@ impl Touch {
         match self.mode {
             Mode::Play => None,
             Mode::Menu => {
-                let mut p = make(338.0, "PAUSED");
+                let mut p = make(if self.packs { 394.0 } else { 338.0 }, "PAUSED");
                 cell(
                     &mut p,
                     PBtn::Save,
@@ -475,6 +481,9 @@ impl Touch {
                 cell(&mut p, PBtn::Game, "Game: restart, quit".into(), 1.0, 2.0, false);
                 cell(&mut p, PBtn::Slot, format!("State slot: {}", self.slot), 0.0, 3.0, false);
                 cell(&mut p, PBtn::Resume, "Resume".into(), 1.0, 3.0, true);
+                if self.packs {
+                    cell(&mut p, PBtn::Packs, "Data packs".into(), 0.0, 4.0, false);
+                }
                 p.note =
                     "Menu pauses the game. State slot picks the slot of Save and Load (1 to 4).";
                 Some(p)
@@ -847,6 +856,10 @@ impl Touch {
                 self.emit(Out::Cheats);
                 self.close_menu();
             }
+            PBtn::Packs => {
+                self.close_menu();
+                self.emit(Out::Packs);
+            }
             PBtn::Slot => {
                 // The next slot, shown at once; the host takes it from the message.
                 self.slot = self.slot % 4 + 1;
@@ -1154,6 +1167,35 @@ impl Touch {
         self.visible().then_some(self.geo.picture)
     }
 
+    /// The part of the picture's area no control is over, for a screen whose choices all have to be seen (the Data
+    /// packs): between the controls of the two sides and over Start and Select in landscape, over every control in
+    /// portrait. `None` while no control is on screen.
+    #[must_use]
+    pub fn clear_area(&self) -> Option<Rect> {
+        const MARGIN: f32 = 4.0;
+        if !self.visible() || self.hidden {
+            return None;
+        }
+        let screen = self.geo.screen;
+        let mut area = self.geo.picture;
+        let portrait = self.orient() == Orient::Portrait;
+        for item in &self.geo.items {
+            let at = item.shape.bounds();
+            if !area.intersects(at.expand(MARGIN)) {
+                continue;
+            }
+            let across = (at.center().x - screen.min.x) / screen.width();
+            if !portrait && across < 1.0 / 3.0 {
+                area.min.x = area.min.x.max(at.max.x + MARGIN);
+            } else if !portrait && across > 2.0 / 3.0 {
+                area.max.x = area.max.x.min(at.min.x - MARGIN);
+            } else {
+                area.max.y = area.max.y.min(at.min.y - MARGIN);
+            }
+        }
+        Some(area)
+    }
+
     /// The orientation of the layout.
     #[must_use]
     pub fn orient(&self) -> Orient {
@@ -1210,6 +1252,59 @@ mod tests {
         assert!(t.pressed()[4]);
         t.finger_motion(1, centre(&t, Btn::B));
         assert!(t.pressed()[5] && !t.pressed()[4]);
+    }
+
+    #[test]
+    fn the_clear_area_is_under_no_control_on_phones_tablets_and_every_picture_size() {
+        use settings::Picture;
+        for (w, h) in
+            [(932.0, 430.0), (800.0, 360.0), (1280.0, 720.0), (1280.0, 800.0), (430.0, 932.0)]
+        {
+            for picture in [Picture::Standard, Picture::Large, Picture::Full] {
+                let settings = Settings { picture, ..Settings::default() };
+                let screen = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
+                let t = Touch::new(true, settings, screen);
+                let clear = t.clear_area().expect("controls on screen");
+                for item in &t.geometry().items {
+                    assert!(
+                        !clear.intersects(item.shape.bounds()),
+                        "{w}x{h} {picture:?}: {:?} covers {clear:?}",
+                        item.btn
+                    );
+                }
+                assert!(t.geometry().picture.contains_rect(clear), "inside the picture's area");
+                // Room enough to read: not under two fifths of the short side's 16:9.
+                assert!(
+                    clear.width() >= 0.4 * w.min(h * 16.0 / 9.0),
+                    "{w}x{h} {picture:?}: {clear:?}"
+                );
+            }
+        }
+        let mut hidden = touch();
+        hidden.hidden = true;
+        assert_eq!(hidden.clear_area(), None, "nothing to keep clear of");
+    }
+
+    #[test]
+    fn the_menu_offers_the_data_packs_when_the_host_says_they_can_open() {
+        let mut t = touch();
+        t.mode = Mode::Menu;
+        let ids = |t: &Touch| t.panel().unwrap().buttons.iter().map(|b| b.id).collect::<Vec<_>>();
+        assert!(!ids(&t).contains(&PBtn::Packs));
+        t.packs = true;
+        assert!(ids(&t).contains(&PBtn::Packs));
+        let panel = t.panel().unwrap();
+        let packs = panel.buttons.iter().find(|b| b.id == PBtn::Packs).unwrap().rect;
+        assert!(panel.rect.contains_rect(packs), "inside the window");
+        assert!(
+            panel.buttons.iter().all(|b| b.id == PBtn::Packs || !b.rect.intersects(packs)),
+            "over no other button"
+        );
+        t.finger_down(1, packs.center());
+        t.finger_up(1, false);
+        let out = t.take_out();
+        assert!(out.contains(&Out::Packs) && out.contains(&Out::Pause(false)), "{out:?}");
+        assert_eq!(t.mode, Mode::Play);
     }
 
     #[test]

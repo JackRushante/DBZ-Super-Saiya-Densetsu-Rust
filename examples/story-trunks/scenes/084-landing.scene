@@ -1,0 +1,55 @@
+# The landing: Mecha Frieza and King Cold step out, a young man gets there first. He beats Mecha Frieza alone, then the
+# whole party, with him, fights King Cold.
+#
+# After each won battle the scene loads the map again (`gomap`): coming back from a battle, a scene that has moved the
+# party does not get the field drawn as it was. The first byte of a `gomap` says whether the party's walking figure is
+# seen on the map it loads: `$00` leaves it out (the figures' scenes), `$80` shows it (the last load, after which the
+# player walks on).
+#
+# Mecha Frieza and King Cold stand by their ship as props of the map (pack.toml, "Props"): flagx 5 takes Mecha
+# Frieza away once he is beaten, flagx 3 King Cold. Trunks's figure is a map object the scene writes into the map's
+# object table ($1180, 7 bytes an object: $80 | the record's type, the record + $30, x, y, 0; record 11). `rmobj` takes
+# the type. A map load, and the end of a battle, clear the table.
+#
+# The scene goes on into Goku's return (scene 85), at the same place.
+scene landing:
+    # The party goes to the spot the figures are seen from.
+    gomap $00, 64, 896, 392
+    text 420
+    wait $30
+    text 421
+    text 422
+    text 423
+    # Trunks (record 11) at (1028, 496): object 0 of the map's table.
+    poke $1180, $8e
+    poke $1181, $3b
+    poke $1182, $04
+    poke $1183, $04
+    poke $1184, $f0
+    poke $1185, $01
+    poke $1186, $00
+    wait $30
+    text 424
+    text 425
+    rmobj $0e
+    join 9
+    battle.with 9, 116, frieza_beaten
+    end
+frieza_beaten:
+    flagx.set 5
+    gomap $00, 64, 896, 392
+    wait $20
+    text 426
+    text 427
+    text 428
+    battle 117, $00, cold_beaten
+    end
+cold_beaten:
+    flagx.set 3
+    gomap $80, 64, 896, 392
+    text 429
+    text 430
+    item.give 40
+    text 431
+    scene 85
+    end

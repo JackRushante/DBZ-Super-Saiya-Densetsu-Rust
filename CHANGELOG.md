@@ -1,5 +1,87 @@
 # Changelog
 
+## 0.4.0 (2026-11-30)
+
+### The first story chapter: The Boy from the Future
+
+- **The story goes on after Namek.** About a year has passed when a huge ki falls toward Earth. This short chapter has its own
+  wasteland map, random battles, forced story fights, new dialogue, items and moves, HD art for its new fighters, and a young
+  man called Trunks. It is a fan story made as a data pack, played in Remastered; Classic is never changed.
+- **Open to everyone.** You do not need to finish the game: the chapter is offered as soon as its pack is on.
+- **What you need:** Remastered, `hd-pack.zip` installed, and **`story-trunks.ssdpack`** from the release (do not unzip
+  it). On the Windows keyboard the game's **A** is the `X` key, **B** is `Z`, **X** is `S`, **Y** is `A`, **R** is `W` and **Start** is
+  `Enter`; on Android use the touch buttons.
+- **Data packs on the title screen.** In Remastered, press **Y** on the title (the strip at the foot says *Y Data packs*).
+  On Android that is the **Y** touch button, or the touch **MENU**, then **Data packs**. No game has to be started.
+- **Install and start it:**
+  1. On the title, open **Data packs** (**Y**).
+  2. The cursor is on **Install a pack...**: press **A** and pick the file. **On Windows**, pick it in the file window.
+     **On Android**, pick it from **Download** in the system's file picker. The pack comes switched on, with the cursor on
+     its chapter.
+  3. Press **A** on the chapter, then **A** again on **New start** (everyone at level 48). Or move **Right** to **From a
+     saved game** and pick one of your main saves: its levels, EXP and battle power, at least 48; items and money are the
+     chapter's own; levels above 48 need the Free progression mod too. The game restarts once, straight into the story.
+     There is nothing to apply first.
+- **Coming back.** The game opens on the main story, also after Android closed it during the chapter: on the title,
+  **Y** (*Data packs*), **A** on the chapter, **A** on **Continue**. It resumes from your last save in the chapter, or from
+  its beginning if you never saved there. **Start again** replaces the chapter's save, after a confirmation. **Main game**,
+  at the top of the chapter list, takes you back to the main story; in the chapter, open **Data packs** with **A**,
+  **Menu**, **Options**, **R**, **Up**, **A** on the map, or on Android with the touch **MENU**.
+- **Its own saves.** The chapter keeps its battery save, save states and per-slot options and cheats in its own folder
+  (`saves\chapters\trunks\`). **Your main-story saves are never touched**; "From a saved game" only reads one.
+- **At the end** the game goes back to the chapter's last save (to its start if you never saved), and a note says that the
+  chapter is completed and how to leave it. The chapter gets a tick in the list. While a chapter reloads, its title offers
+  neither **Edit saves** nor **Data packs**.
+- **Tell us how it plays**: bugs, difficulty and ideas are welcome as
+  [issues](https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/issues).
+
+### Other changes
+
+- **HD art:** the two fighters at the ends of a group of five enemies, when other fighters or a window cover part of them, are
+  now drawn in HD instead of with the original pixels.
+- **Questions on the Data packs screen:** the button under the cursor is the one drawn as selected. A chapter's questions
+  start on their first choice; the ones that lose data (Start again, Apply, Main game) start on Cancel. With the touch
+  controls the screen is drawn between them, so no button lies over a choice.
+- **Data packs screen:** a pack of up to 2 GiB can be installed (the limit was 256 MB), the screen says "Installing..." and
+  "Applying..." while it works, a refused file says why, and large packs open without reading all their pictures first.
+- **Chapters on Android** start from the Data packs screen, and Restart, Change language and the setup pages stay in the
+  chapter being played.
+- **After a pack update**, Continue puts a party that a changed chapter map would strand back at the chapter's start, keeping
+  its progress. A save state made with other pack data is not loaded, and the game says why.
+- **Battle power above 16 777 215** (Free progression's level cap): it now stays with its character when knocked-out members
+  are dropped or the Order screen sorts the party, and the hit and counter-attack chances no longer count such a fighter as
+  the weaker one.
+
+### Packs and downloads
+
+- **`hd-pack.zip` is the one of 0.3.17**: nothing to download again if you have it.
+- **Super Saiyan Goku HD** 1.0.0, **Super Saiyan Kaioken** 1.1.0, **Free progression** 0.4.1 and **Party-wide boosts** 1.1.1
+  are unchanged since 0.3.16.
+
+### Modding and development
+
+New in the pack format. Start from [Writing a story chapter](docs/mods/writing-a-chapter.md), which uses
+[`examples/story-trunks`](examples/story-trunks) as its worked example.
+
+- **Chapters** ([chapters.md](docs/mods/chapters.md)): a cast that gives a character slot a new name, face, unit and level
+  table; a `roster` for those who join later; levels from a main save; `needs_chapter`; map props (`[[map_prop]]`); the end of a
+  chapter. A `chapters` list limits tables, messages, faces, map art, features and pose variants to chapters
+  ([README.md](docs/mods/README.md)).
+- **Scenes** ([scenes.md](docs/mods/scenes.md), a new page): the new commands `battle.with`, `item.give`, `chapter.end`,
+  `battle.fleeable`, `unit.set` and `fly.to`. Enemies no longer flee a battle started by a pack's scene, a `join` puts the
+  member in the party list, and a battle in a pack's scene no longer crashes the game.
+- **Data** ([tables.md](docs/mods/tables.md), [maps.md](docs/mods/maps.md)): new objects, with a battle-only defence effect;
+  a new unit's own class, defence, EXP and portrait; encounter zones with up to eight groups, picked at random; the map
+  property `sprites_like`. Fixed: battles with new units, attacks, groups and pack maps run to their end, a party member of a
+  unit with a borrowed sprite is drawn correctly, and `animation_like` accepts attacks 0 to 64 only.
+- **Features** ([features.md](docs/mods/features.md)): `vegeta_obeys` and `super_saiyan_card`; a chapter's feature replaces
+  another pack's global one while the chapter is played.
+- **Art** ([art.md](docs/mods/art.md)): pose variants for one unit (`unit N`) and for the Mode 7 close-up of a special attack
+  (`closeup`). New tools: `mod-map-art` (a map's HD tiles), `mod-pose-cuts` (art for poses cut by the screen's edge),
+  `mod-art-audit` (missing poses and close-ups, and pictures drawn in another pose) and `mod-object-art` (placeholders).
+- **Recompiled build:** there are new hooks, so run `recompile` again (the build scripts do it).
+- GitHub issue forms for bug reports, chapter feedback and art contributions.
+
 ## 0.3.17 (2026-11-27)
 
 ### HD art

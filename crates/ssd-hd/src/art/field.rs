@@ -65,6 +65,7 @@ impl ArtState {
             }
         }
         self.stats.field_map.bound = Some(entry as u32);
+        self.field_map_id = field.map_or(0, |field| field.map_id);
         let (width, height) = self.pack.maps.layer[entry].size();
         self.lookup.bg_slots.push(Slot {
             entry: entry as u32,
@@ -146,7 +147,16 @@ impl ArtState {
                 bounds = [bounds[0].min(x), bounds[1].min(y), bounds[2].max(x), bounds[3].max(y)];
             }
         }
-        let tiles = self.field_tiles(slot.entry, &needed, bounds);
+        let mut tiles = self.field_tiles(slot.entry, &needed, bounds);
+        self.props.draw(
+            &self.pack.props,
+            self.field_map_id,
+            &self.conditions,
+            slot.entry,
+            mapart::TILE,
+            self.scale,
+            &mut tiles,
+        );
         let base = crate::bgart::parse_palette(&self.pack.maps.layer[slot.entry as usize].palette)
             .map(Arc::new);
         Some(Arc::new(BgImage { art: BgArt::Tiled(tiles), base, source }))

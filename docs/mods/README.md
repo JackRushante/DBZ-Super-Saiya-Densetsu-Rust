@@ -28,6 +28,40 @@ version = "1.0.0"
 A pack that the checks refuse is not used. The checks read the ROM's CRC32 and size, the ids and versions, the files, the
 slots every part fills, the data's fit in the image, and the dependencies; a refusal names the pack and the reason.
 
+## Chapter scope
+
+Some parts of a pack change what the main story shares: rows of the tables that replace original ones, faces, messages,
+features and pose variants. Their entries can be limited to chapters (`chapters.md`) with `chapters`, a list of chapter ids:
+
+```toml
+[[face]]
+id = 9
+hd = "art/hd/faces/trunks.png"
+chapters = ["trunks"]                        # only in a session of the chapter `trunks`
+```
+
+An entry without `chapters` (or with an empty list) is part of every session. An entry with the list is part of a session of a
+listed chapter only: in the main story, and in any other chapter, the game runs as if the pack did not have it. A chapter
+session starts the game again, so its data and its HD art are built at its start.
+
+| Entry | Takes `chapters` |
+|---|---|
+| `[[tables]]` (the whole file), `[[messages]]` (the whole file) | yes |
+| `[[face]]`, `[[feature]]`, `[[pose_variant]]`, `[[map_art]]`, `[[map_prop]]` | yes |
+| `[[data]]`, `[[scene]]`, `[[map]]`, `[[triggers]]`, `[[chapters]]` | no |
+
+- Two entries, of one pack or of two, may fill the same slot (a face index, a table row, a feature, an object's pose variant
+  for one condition) when no session takes both: one for `trunks` and one for another chapter. Entries that share a session
+  collide, and so does an entry without a scope with any other of its slot. One exception: a `[[feature]]` limited to
+  chapters and another pack's global entry of the same feature do not collide; in those chapters the limited one replaces
+  the global one.
+- A scope names chapters that a pack of the set offers; any other id is refused, with the entry that names it.
+- The checks read every entry, whatever its scope. The fit in the image is checked for the main story, or for the chapter a
+  run starts (`--chapter`, `mod-check --chapter <id>`).
+- The strings of the messages are numbered for each session's own image.
+- The set's id, which a replay records, is the same in every session.
+- A chapter's cast (`chapters.md`, "The cast") is part of that chapter's sessions only; it takes no `chapters` list.
+
 ## Installing a pack
 
 Packs live in the `mods` folder of the data folder, `%LOCALAPPDATA%\dbz-ssd-recompiled\mods\` (the `SSD_DATA_DIR` variable
@@ -39,21 +73,28 @@ overrides the folder). Put a pack there as a folder or as a `.ssdpack` file:
 A `.ssdpack` with HD art (faces, map tiles, pose variants) is unpacked once into `cache\mods\` of the data folder, where
 the Enhanced picture reads it.
 
+A large map's art is hundreds of pictures, so opening and checking a pack reads no map tile and no pose variant: only the
+start of each file, which gives its size. The pictures are read when they are unpacked or drawn. The game's check looks
+for runs of the ROM's bytes in the other files only; `xtask mod-check` and `mod-build` look in these pictures too.
+
 The Data packs screen's **Install a pack...** line installs a pack without opening the folder: A opens the system's file
 picker (on Android the Storage Access Framework, where the mods folder is private to the app), and a file that is a pack is
-copied into the mods folder as `<id>.ssdpack` (a file of the same id is replaced). The pack joins the list, off; a file that
-is not a pack is refused and the screen says so.
+copied into the mods folder as `<id>.ssdpack` (a file of the same id is replaced; at most 2 GiB). The screen says
+"Installing..." while the file is copied. The pack joins the list, switched on unless the checks refuse it (the game takes
+it when the set is applied, or when a chapter starts), with the cursor on its first open chapter, else on its line; a file
+that is not a pack is refused and the screen says why.
 
-Then, in Enhanced mode (`ssd-recompiled --mode enhanced`), open Options, then Gameplay, then Data packs. The screen lists
-every pack of the folder:
+In Enhanced mode (`ssd-recompiled --mode enhanced`) the Data packs screen opens from the title (Y), from the Android touch
+MENU (on the title and the free field), and from Options, then Gameplay, then Data packs on the map. It lists every pack of
+the folder:
 
 - a filled box is a pack in use, an empty box one that is off, and a red cross one the checks refuse (its details say why;
   it stays off);
 - the details window shows the pack's name, version, author, description, what it needs and its size;
 - A switches the pack under the cursor on or off;
 - Y held with Up or Down moves the pack in the order, which is the order the packs load in;
-- X asks to apply the set. Apply writes it and restarts the game to the title: save first, unsaved progress is lost. B goes
-  back to the Options.
+- X asks to apply the set. Apply checks it ("Applying..." on the screen), writes it and restarts the game to the title:
+  save first, unsaved progress is lost. B goes back to where the screen was opened from.
 
 The set is kept in `mods\mods.toml`, which names the enabled packs by id, in their load order:
 
@@ -66,13 +107,15 @@ snapshot, a benchmark or a replay) reads no set file.
 
 ## The parts of a pack
 
-Each part has its own page. Its file is named in the manifest by a `[[...]]` entry.
+Each part has its own page. Its file is named in the manifest by a `[[...]]` entry. To make a chapter from nothing,
+start with `writing-a-chapter.md`.
 
 - `chapters.md`: the chapters a pack offers, the chapter session with its own saves, and the unlock;
 - `tables.md`: the units, attacks, encounter groups and the characters' levels;
 - `features.md`: the named features a pack selects, and their parameters;
 - `free-progression.md`: the enemies that follow the party's level, with the design and its numbers;
 - `maps.md`: the maps, made in Tiled, and their collision;
+- `scenes.md`: the scene language: cutscenes, forced battles and the chapter's flags;
 - `triggers.md`: the triggers that start a pack's scenes, and the talk of the pack's maps;
 - `text.md`: the messages and names;
 - `art.md`: the HD art of the pack's faces and maps, and its pose variants;

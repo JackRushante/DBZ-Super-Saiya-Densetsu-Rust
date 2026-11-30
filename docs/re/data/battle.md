@@ -42,6 +42,51 @@ writes the side records. Fields used (offset in the record):
 | `enemy_count` | `$0EA0` | enemies still standing |
 | `enemy_formation` | `$0EA5` | which screen formation the group uses (computed by 01:B8DE from the count) |
 
+## Which fighter a palette shows
+
+A unit that borrows a battle picture (`sprite_like`) has the same sprites and the same colours as the unit it borrows
+from; only its record keeps its own id (`+01`). What tells the two apart on screen is the OBJ palette of the sprites,
+read with the work RAM. Certainty: "seen" (the 27 reference and `secret-*` replays, frame by frame, and a crafted
+group holding unit 15 and a unit 105 that borrows its picture); the code that assigns the palettes was not read.
+
+**Which frame of work RAM.** A frame is drawn from the sprites as they stood at its start, so it goes with the work RAM
+as it stood **before** the frame ran (the end of the frame before). The work RAM at the end of the same frame is one
+frame ahead: at a change of turn the new side records are already there while the last picture of the old fighter is
+still shown (the game takes the sprites off the screen on the next frame).
+
+With `mode` = `$0024` without bit 7 (the fade bit), all read from that work RAM:
+
+| View | OBJ palette | The fighter drawn |
+|---|---|---|
+| Formation (`mode` 2: the opening and the command screen of every round) | `k` = 1, 2, 3 | the enemy of slot `k - 1`: the id at `$0E01 + $20 x (k - 1)`, when bit 6 of the slot's flags is set |
+| Action (`mode` 4), `$1422` not `$42` | 1 | the party fighter, `$1401` |
+| Action (`mode` 4) | 2 | the enemy, `$1441` (also after the knock-out, when the flags at `$1440` have lost bit 6) |
+| Action (`mode` 4), `$1422` = `$42` | 1 | **not named**: see below |
+| Any other mode, or a fighter drawn as BG tiles | any | **not named** |
+
+- **The formation view shows only enemies**, and the side records do not describe it: they are zero in the first
+  opening and keep the last turn's fighters in later rounds and battles (a command screen of `story-1` has the party's
+  unit 0 in `$1401` while palette 1 draws the enemy of slot 0). So a lone enemy (slot 0) is drawn with palette 1; the
+  two of a group of two (slots 1 and 2) with palettes 2 and 3. Slots 3 and 4 (groups of three to five) have no OBJ
+  palette: they are BG tiles, and this rule does not say which of the two such a picture is.
+- **`$1422` = `$42`** held on every frame of Vegeta's "I don't want to!" (about 85 frames, four replays), and on no
+  other action frame with palette 1 on screen. Vegeta is drawn with palette 1 before any record names him: `$1401` is
+  zero or an old value. The other values seen on those frames are `$02` and
+  `$C2` (so no single bit of the byte tells); the byte is not decoded.
+- Match with the rule, in palette-frames, comparing the colours of the palette with the colours the named unit is
+  otherwise drawn in: formation 13 148 of 13 193; palette 2 in action 34 556 of 34 556; palette 1 in action with `$1422`
+  not `$42` 34 433 of 34 615.
+- **Exceptions.** The other 45 formation frames are a scripted picture before the last fight against Frieza
+  (`secret-ssj-frieza` and the two endings): Goku is drawn with palette 1 in mode 2 while slot 0 already holds Frieza.
+  The other 182 action frames are Goku turning Super Saiyan (new colours, `$1401` still 0; the same fighter). In a run of
+  a crafted group of five whose recorded input left the battle, the formation faded out in mode 0, where the rule names
+  no one.
+- **Effects** may use palettes 1 and 2 too (a beam was seen on palette 2); the rule is about sprites already known to be
+  a fighter's.
+- **One fighter a palette.** No frame had two figure-sized groups of sprites (24 x 32 pixels or more, over 12 pixels
+  apart) on palette 1 or on palette 2, so no replay shows two party members at once. The code was not read for a joint
+  attack; if one drew two members with palette 1, both would get the name in `$1401`.
+
 ## The damage (party to enemy and enemy to party)
 
 One routine computes it for both directions: **05:B7FC** (entry with `Y` = 3) and **05:B801** (`Y` = 2) share the body at

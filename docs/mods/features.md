@@ -21,6 +21,47 @@ and the parameter.
 
 ## Known features
 
+### `vegeta_obeys`
+
+The party's Vegeta carries out every command. The Vegeta who is in the party on Namek (unit 80) sometimes refuses one and
+says "I don't want to!". That is a rule of the unit, which no flag of the story turns off, so a chapter whose story has
+him fight along switches it off with this feature. Nothing else of his battles changes.
+
+| Parameter | Range | Meaning |
+|---|---|---|
+| `on` | 0 or 1 | `1` has Vegeta always obey, `0` leaves him the original's refusals. |
+
+```toml
+[[feature]]
+name = "vegeta_obeys"
+on = 1
+chapters = ["trunks"]
+```
+
+### `super_saiyan_card`
+
+A command with which the player turns Goku into a Super Saiyan. The original has none: Goku turns by himself in the last
+fight of the story. The pack puts an attack in Goku's command list (unit 0, `tables.md`, `commands_append`) and names it
+here. When Goku's turn comes with that command, before the move he becomes the Super Saiyan (unit 59), with full HP and
+KI and his battle power times `bp_percent`; the move itself is then the Super Saiyan's blow with the card the player
+picked, with the animation and the factor the command list gives the card. His other commands and his picture are those of
+unit 59 from then on. A win takes the battle power back, as the game does after every battle; the unit stays, so a scene
+that wants him back as he was gives it with `unit.set` after the battle. Over 16 777 215 the battle power needs the
+packs' wide battle power; without it, it stops there.
+
+| Parameter | Range | Meaning |
+|---|---|---|
+| `attack` | 1 to 254 | The attack of the command that transforms. |
+| `bp_percent` | 100 to 1000 | The Super Saiyan's battle power, in hundredths of what Goku has when he turns. |
+
+```toml
+[[feature]]
+name = "super_saiyan_card"
+attack = 74
+bp_percent = 200
+chapters = ["trunks"]
+```
+
 ### `ssj_kaioken`
 
 The Kaioken for Goku in the Super Saiyan form. The pack's command list for that form (`tables.md`, unit 59, with

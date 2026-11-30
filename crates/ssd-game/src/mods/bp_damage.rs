@@ -16,7 +16,14 @@
 //! zero except between the entry and the exit of a call that shifted the sides: the exit acts only on that shift. A neutral
 //! block is written by neither hook, so a run without state is the original's.
 //!
-//! Both hooks use bus addresses only, so they do not depend on the widths of M and X or on D and DBR, and they change no
+//! **The comparisons.** Two other routines load both sides' BPs through the same loader and compare them: `05:B740`, whose
+//! carry says which side is the stronger and which the hit and counter-attack chances take (`05:B618`, `05:BC38`,
+//! `05:A961`), and `05:BA04`. Each is bracketed in the same way, from its first instruction to the one after its second
+//! load (`05:B74E`, `05:BA14`): without it a side past 24 bits would be compared by its low part alone, and the stronger
+//! could count as the weaker. A comparison inside the damage body (`05:B807`) finds the sides shifted already and leaves
+//! them to the damage's restore: the scratch's shift of a comparison has [`COMPARE`] set, which tells the two apart.
+//!
+//! All the hooks use bus addresses only, so they do not depend on the widths of M and X or on D and DBR, and they change no
 //! register. The damage word `$14CF..$14D1` is written by the body after the exit.
 
 use super::state::{
@@ -30,6 +37,12 @@ pub(super) const ENTRY_KEY: u32 = 0x05_B804;
 /// `05:B8DC`: the instruction after the last read of a side record (the `JSL` at `05:B8D8`), where they are restored (see
 /// [`restore_wrapper`]).
 pub(super) const EXIT_KEY: u32 = 0x05_B8DC;
+
+/// `05:B740` and `05:B74E`, `05:BA04` and `05:BA14`: the first instruction of each comparison of the sides' BPs, and the one
+/// after its second load of a side.
+pub(super) const COMPARE_KEYS: [(u32, u32); 2] = [(0x05_B740, 0x05_B74E), (0x05_BA04, 0x05_BA14)];
+/// The bit of the scratch's shift byte that marks a comparison's shift. A damage's shift is at most 17.
+const COMPARE: u8 = 0x80;
 
 /// The offset of a side record's 24-bit BP (`+07..+09`).
 const BP_OFFSET: u32 = 0x07;
@@ -49,9 +62,18 @@ pub(super) fn hook_entries() -> Vec<HookEntry> {
         bound: None,
         budget_frames: None,
     };
+    let [(strength, strength_end), (class, class_end)] = COMPARE_KEYS;
     vec![
         patch("mod_damage_shift", ENTRY_KEY, shift_wrapper),
         patch("mod_damage_restore", EXIT_KEY, restore_wrapper),
+        patch("mod_compare_shift", strength, |ctx| compare_shift_wrapper(ctx, COMPARE_KEYS[0].0)),
+        patch("mod_compare_restore", strength_end, |ctx| {
+            compare_restore_wrapper(ctx, COMPARE_KEYS[0].1);
+        }),
+        patch("mod_class_shift", class, |ctx| compare_shift_wrapper(ctx, COMPARE_KEYS[1].0)),
+        patch("mod_class_restore", class_end, |ctx| {
+            compare_restore_wrapper(ctx, COMPARE_KEYS[1].1);
+        }),
     ]
 }
 
@@ -96,20 +118,50 @@ fn write24(ctx: &mut Ctx<'_>, at: u32, value: u32) {
 /// wide BPs, and the originals and the shift are kept in the scratch for [`restore_wrapper`]. Otherwise nothing is written.
 /// The shift is at most 17, as a 40-bit BP shifts into 24 bits by that much, so it fits the scratch byte.
 fn shift_wrapper(ctx: &mut Ctx<'_>) {
+    shift_sides(ctx, 0);
+    ctx.resume_at(ENTRY_KEY);
+}
+
+/// The sides shifted for a damage or, with `mark` [`COMPARE`], a comparison (see [`shift_wrapper`]).
+fn shift_sides(ctx: &mut Ctx<'_>, mark: u8) {
     if block_is_live(ctx) {
         let (a, d) = (side_record(false), side_record(true));
         let (a_low, d_low) = (read24(ctx, a + BP_OFFSET), read24(ctx, d + BP_OFFSET));
         let (a_high, d_high) =
             (ctx.read16(block_at(SIDE_HIGH)), ctx.read16(block_at(SIDE_HIGH + 2)));
         if let Some(shift) = shift_for(a_low, a_high, d_low, d_high) {
-            ctx.write8(block_at(SCRATCH_SHIFT), shift as u8);
+            ctx.write8(block_at(SCRATCH_SHIFT), shift as u8 | mark);
             write24(ctx, block_at(SCRATCH_SIDE_A_LOW), a_low);
             write24(ctx, block_at(SCRATCH_SIDE_B_LOW), d_low);
             write24(ctx, a + BP_OFFSET, shifted_low(a_low, a_high, shift));
             write24(ctx, d + BP_OFFSET, shifted_low(d_low, d_high, shift));
         }
     }
-    ctx.resume_at(ENTRY_KEY);
+}
+
+/// The sides' own low parts back from the scratch, which is cleared.
+fn restore_sides(ctx: &mut Ctx<'_>) {
+    let a_low = read24(ctx, block_at(SCRATCH_SIDE_A_LOW));
+    let d_low = read24(ctx, block_at(SCRATCH_SIDE_B_LOW));
+    write24(ctx, side_record(false) + BP_OFFSET, a_low);
+    write24(ctx, side_record(true) + BP_OFFSET, d_low);
+    ctx.write8(block_at(SCRATCH_SHIFT), 0);
+}
+
+/// The entry of a comparison: the sides are shifted, unless the damage body that runs it has them shifted already.
+fn compare_shift_wrapper(ctx: &mut Ctx<'_>, key: u32) {
+    if block_is_live(ctx) && ctx.read8(block_at(SCRATCH_SHIFT)) == 0 {
+        shift_sides(ctx, COMPARE);
+    }
+    ctx.resume_at(key);
+}
+
+/// The end of a comparison's loads: the sides come back when the comparison shifted them.
+fn compare_restore_wrapper(ctx: &mut Ctx<'_>, key: u32) {
+    if block_is_live(ctx) && ctx.read8(block_at(SCRATCH_SHIFT)) & COMPARE != 0 {
+        restore_sides(ctx);
+    }
+    ctx.resume_at(key);
 }
 
 /// `05:B8DC` (`REP #$20`, after the last read of a side record): when the block is live and [`shift_wrapper`] shifted the
@@ -117,11 +169,7 @@ fn shift_wrapper(ctx: &mut Ctx<'_>) {
 /// damage word are not touched.
 fn restore_wrapper(ctx: &mut Ctx<'_>) {
     if block_is_live(ctx) && ctx.read8(block_at(SCRATCH_SHIFT)) != 0 {
-        let a_low = read24(ctx, block_at(SCRATCH_SIDE_A_LOW));
-        let d_low = read24(ctx, block_at(SCRATCH_SIDE_B_LOW));
-        write24(ctx, side_record(false) + BP_OFFSET, a_low);
-        write24(ctx, side_record(true) + BP_OFFSET, d_low);
-        ctx.write8(block_at(SCRATCH_SHIFT), 0);
+        restore_sides(ctx);
     }
     ctx.resume_at(EXIT_KEY);
 }
@@ -211,7 +259,10 @@ mod tests {
         assert_eq!(ENTRY_KEY, 0x05_B804);
         assert_eq!(EXIT_KEY, 0x05_B8DC);
         let keys: Vec<u32> = hook_entries().iter().map(|entry| entry.key).collect();
-        assert_eq!(keys, [ENTRY_KEY, EXIT_KEY]);
+        assert_eq!(COMPARE_KEYS, [(0x05_B740, 0x05_B74E), (0x05_BA04, 0x05_BA14)]);
+        let compared = COMPARE_KEYS.into_iter().flat_map(|(entry, exit)| [entry, exit]);
+        let expected: Vec<u32> = [ENTRY_KEY, EXIT_KEY].into_iter().chain(compared).collect();
+        assert_eq!(keys, expected);
         let cheats = crate::cheats::entry_points();
         for key in keys {
             assert!(!cheats.contains(&key), "${key:06X} is a cheat's key");
@@ -258,7 +309,7 @@ mod tests {
         fn call(a_low: u32, b_low: u32, high: Option<(u16, u16)>) -> Outcome {
             let raw = std::fs::read(std::env::var("SSD_ROM_PATH").expect("SSD_ROM_PATH")).unwrap();
             let rom = ssd_rom::normalize(&raw, None).unwrap().bytes;
-            let image = ssd_mod::build(&rom, &[]).unwrap().bytes;
+            let image = ssd_mod::build(&rom, &[], None).unwrap().bytes;
             let mut machine = Machine::with_image(
                 image,
                 ssd_rom::crc32(&rom),

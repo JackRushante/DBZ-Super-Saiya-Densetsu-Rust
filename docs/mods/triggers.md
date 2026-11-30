@@ -1,7 +1,7 @@
 # Triggers and talk in data packs
 
 A data pack can start one of its own scenes when the party reaches a place on a map, and it can give the objects of a
-pack map their own messages. The scenes are written in the scene language, the messages in the messages format
+pack map their own messages. The scenes are written in the scene language (`scenes.md`), the messages in the messages format
 (`text.md`), the maps in the Tiled format (`maps.md`). This page covers the triggers and the talk.
 
 ## The manifest
@@ -74,13 +74,34 @@ scene command `gomap`:
 scene fly_in:
     text 403
     zero $01a1
-    gomap 0, 64, 896, 648
+    gomap $80, 64, 896, 648
     end
 ```
 
-The `gomap` command takes the byte `$164B` (`0` here), the map, and the position the original's `go to map` takes: the
+The `gomap` command takes the byte `$164B`, the map, and the position the original's `go to map` takes: the
 party's leader is placed 128 pixels to the right and 120 pixels down from that position, as the original does.
+The byte says whether the walking figure is seen on the map the command loads: with bit 7 set (`$80`) it is where the
+leader is; with it clear (`$00`) the original puts it 256 pixels to the right, off the screen, which leaves the party out
+of a scene's picture. It stays there after the scene ends, until another map load (a `gomap`, a battle's return, a Save
+and Continue). A scene after which the player walks therefore loads its last map with `$80`.
 A point of interest has no marker on the world map in this version.
+
+## The walking figure
+
+The field's walking figure is Goku, Gohan or Piccolo. A map loads its own (a pack map that of its `sprites_like` map,
+`maps.md`). A scene names another one with the original's `poke` of the byte `$01D4`:
+
+| Command | From the next map load on |
+|---|---|
+| `poke $01d4, $80` | Goku walks |
+| `poke $01d4, $81` | Gohan walks |
+| `poke $01d4, $82` | Piccolo walks |
+| `poke $01d4, 0` | each map loads its own figure again |
+
+The picture changes when a map loads, not at the `poke`: a scene that must show the change at once goes on with a `gomap`
+to the place the party is at. The byte is part of the save, so the figure stays after a Save and a Continue until a
+scene writes the byte again (the original's own scenes write it too). It changes the figure alone, not the objects'
+sprites, and not the party or its leader.
 
 ## Talk on pack maps
 
@@ -101,7 +122,6 @@ A triggers file that is refused stops the pack from loading, and the checks say 
 
 ## What this version does not do
 
-- The extended flags are not written to the save: a new start of the game clears them.
 - The state that keeps a trigger from starting again is not saved either. After a load, the trigger the party stood in last
   stays quiet until the party leaves its rectangle.
 - A point of interest has no marker on the world map.

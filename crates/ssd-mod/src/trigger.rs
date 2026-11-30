@@ -219,7 +219,7 @@ fn within(value: i64, low: i64, high: i64) -> bool {
 }
 
 /// One condition written as text: `flag N`, `flagx N`, `member C` or `flying`, each with an optional `not` before it.
-fn condition(text: &str) -> Result<Condition, String> {
+pub(crate) fn condition(text: &str) -> Result<Condition, String> {
     let words: Vec<&str> = text.split_whitespace().collect();
     let (negated, rest) = match words.as_slice() {
         ["not", rest @ ..] => (true, rest),
@@ -237,6 +237,23 @@ fn condition(text: &str) -> Result<Condition, String> {
         }
     };
     Ok(Condition { test, negated })
+}
+
+/// The conditions of a `[[map_prop]]`: flags only, which are what the Enhanced picture reads.
+///
+/// # Errors
+///
+/// The text of the first condition that is not `flag N` or `flagx N`, with an optional `not`.
+pub(crate) fn flag_conditions(texts: &[String]) -> Result<Vec<Condition>, String> {
+    texts
+        .iter()
+        .map(|text| match condition(text)? {
+            found @ Condition { test: Test::Flag(_) | Test::FlagX(_), .. } => Ok(found),
+            _ => Err(format!(
+                "the condition \"{text}\" is not a flag: a prop takes `flag N` or `flagx N`, with an optional `not`"
+            )),
+        })
+        .collect()
 }
 
 /// A decimal number of a condition, at most `high`.

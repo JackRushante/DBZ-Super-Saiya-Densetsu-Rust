@@ -1,0 +1,45 @@
+name: Art contribution
+description: Offer a character pose, a portrait or map art.
+labels: ["art"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Pictures made with fal.ai or any other image generation tool are very welcome, as is art drawn by hand. The formats
+        and sizes are in [docs/mods/art.md](https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/blob/main/docs/mods/art.md).
+        Never attach the ROM or anything extracted from it, the game's own graphics included.
+  - type: input
+    id: subject
+    attributes:
+      label: What the pictures show
+      description: Character or place, and the kind (portrait, battle pose, close-up, field figure, map tile, prop).
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: What they replace or add
+      description: The name of the picture in the HD art, or the chapter and the place, if you know it.
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures
+      description: >-
+        PNG (WebP for map art) at 4 times the game's resolution, transparent around a figure. Drag the files here, in a
+        .zip to keep them unchanged.
+    validations:
+      required: true
+  - type: textarea
+    id: credit
+    attributes:
+      label: Credit and notes
+      description: The name to credit you by, and anything we should know.
+  - type: checkboxes
+    id: licence
+    attributes:
+      label: Licence
+      options:
+        - label: These pictures are mine to share, and nothing in these files was extracted from the game.
+          required: true
+        - label: I release them under CC BY-NC-SA 4.0, the licence of the project's art (LICENSE-ART.md).
+          required: true

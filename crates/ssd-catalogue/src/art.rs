@@ -164,6 +164,36 @@ pub fn face_portrait(rom: RomView<'_>, face: u8) -> Result<Portrait, CatalogueEr
     picture(rom, &set, ("face_portrait_pointers", face), palette, cells, half)
 }
 
+/// The corner face a data pack gives a face index (`[[face]]`): the first picture of its record's tiles, which are in the
+/// layout of video memory (`ssd_mod::FaceArt::tiles`), in `palette`. `None` when `tiles` are not a whole set.
+#[must_use]
+pub fn pack_portrait(tiles: &[[u8; TILE_BYTES]], palette: [u16; COLOURS]) -> Option<Portrait> {
+    if tiles.len() < TILES {
+        return None;
+    }
+    let mut pixels = vec![0_u8; SIDE * SIDE];
+    let mut characters = Vec::with_capacity(PICTURE.len());
+    for (cell, &number) in PICTURE.iter().enumerate() {
+        let tile = &tiles[number];
+        // A word of video memory holds two planes of a row, the lower one in its low byte: the first eight words hold
+        // planes 0 and 1, the last eight planes 2 and 3.
+        let words: [u16; 16] =
+            std::array::from_fn(|word| u16::from_le_bytes([tile[2 * word], tile[2 * word + 1]]));
+        characters.push(words);
+        for row in 0..8 {
+            for column in 0..8 {
+                let bit = 7 - column;
+                let index = (0..4).fold(0_u8, |index, plane| {
+                    let byte = tile[plane / 2 * 16 + 2 * row + plane % 2];
+                    index | (((byte >> bit) & 1) << plane)
+                });
+                pixels[((cell / 4) * 8 + row) * SIDE + (cell % 4) * 8 + column] = index;
+            }
+        }
+    }
+    Some(Portrait { half: 0, characters, pixels, palette })
+}
+
 /// A picture laid out from a decoded set by `cells` (tile numbers of the set, row by row of the 4 by 4 grid), in the
 /// sixteen colours at `palette`. `source` names the table and the index the set came from, for the errors.
 fn picture(
@@ -274,6 +304,28 @@ mod tests {
         }
         assert_eq!(pixels[0], 9);
         assert_eq!(pixels[8], 1);
+    }
+
+    #[test]
+    fn the_picture_of_a_pack_face_is_the_first_picture_of_its_tiles_in_its_palette() {
+        // Tile n has plane 0 full in its first row only, and its number in the byte of plane 1 of that row.
+        let tiles: Vec<[u8; TILE_BYTES]> = (0..TILES)
+            .map(|n| {
+                let mut tile = [0_u8; TILE_BYTES];
+                tile[0] = 0xFF;
+                tile[1] = n as u8;
+                tile
+            })
+            .collect();
+        let palette = std::array::from_fn(|k| k as u16);
+        let portrait = pack_portrait(&tiles, palette).unwrap();
+        assert_eq!(portrait.palette, palette);
+        assert_eq!(portrait.characters.len(), 16);
+        // Cell 4 is the first cell of the second row: tile 16 of the set (`PICTURE`). A tile of video memory holds
+        // planes 0 and 1 of a row in one word, plane 0 low.
+        assert_eq!(portrait.characters[4][0], 0x10FF);
+        assert_eq!(&portrait.pixels[8 * SIDE..8 * SIDE + 8], [1, 1, 1, 3, 1, 1, 1, 1]);
+        assert!(pack_portrait(&tiles[..8], palette).is_none(), "a set has 32 tiles");
     }
 
     #[test]

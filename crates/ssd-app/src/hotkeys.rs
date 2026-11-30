@@ -60,7 +60,7 @@ impl Speed {
 }
 
 pub(crate) fn state_path(slot: u8) -> PathBuf {
-    crate::paths::states_dir().join(format!("slot{slot}.ssdstate"))
+    crate::chapter::states_dir().join(format!("slot{slot}.ssdstate"))
 }
 
 #[cfg(test)]

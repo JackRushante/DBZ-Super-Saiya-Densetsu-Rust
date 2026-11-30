@@ -572,6 +572,37 @@ fn a_write_rekeys_every_sidecar_to_the_new_checksum_and_drops_the_wide_bp_of_the
 }
 
 #[test]
+fn a_slot_that_moves_to_a_new_checksum_takes_its_sidecar_entries_unchanged() {
+    let mut bag = Bag::new(Rules::default());
+    bag.add(40, 0, Class::of(40, false)).unwrap();
+    bag.add(40, 0, Class::of(40, false)).unwrap();
+    let mut bags = Sidecar::empty();
+    bags.store(1, 7, &bag);
+    let mut cheats = CheatSidecar::empty();
+    cheats.store(1, 7, Cheats::default());
+    let mut mods = ModsSidecar::empty();
+    let state = ModState {
+        flags: Some(vec![1; crate::mods_state::FLAG_BYTES]),
+        high: Some(vec![5; HIGH_BYTES]),
+        levels: None,
+    };
+    mods.store(1, 7, state.clone());
+    let mut options = SlotOptions::empty();
+    let mut values = Values::new();
+    values.set("difficulty.preset", 2);
+    options.store(1, 7, values.clone());
+    let mut sidecars =
+        Sidecars { bags: &mut bags, cheats: &mut cheats, mods: &mut mods, options: &mut options };
+    sidecars.follow(1, 7, 8);
+    sidecars.follow(1, 7, 8); // again: nothing under the old word, nothing changes
+    assert_eq!(bags.bag_for(1, 8).map(Bag::units), Some(2));
+    assert_eq!(mods.entry_for(1, 8), Some(&state), "flags and wide BP as they were");
+    assert!(cheats.entry_for(1, 8).is_some() && !cheats.marked(1, 8), "no badge is added");
+    assert_eq!(options.entry_for(1, 8), Some(&values));
+    assert!(bags.bag_for(1, 7).is_none() && mods.entry_for(1, 7).is_none());
+}
+
+#[test]
 fn a_slot_that_changed_under_the_editor_is_not_written_over() {
     let mut e = on_gohan();
     e.key(Key::Right);
@@ -642,7 +673,8 @@ fn every_screen_draws_inside_the_space_with_the_texts_of_the_design() {
             assert!((0.0..=WIDTH).contains(x) && (0.0..=HEIGHT).contains(y), "{x} {y}");
         }
     }
-    assert_eq!(title_strip().texts().count(), 2);
+    assert_eq!(title_strip(true).texts().count(), 4);
+    assert_eq!(title_strip(false).texts().count(), 2);
 }
 
 /// The horizontal extent of each text run: (left, right, y, text).

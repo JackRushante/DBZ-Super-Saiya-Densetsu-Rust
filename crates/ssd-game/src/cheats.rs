@@ -580,7 +580,9 @@ fn sale_wrapper(ctx: &mut Ctx<'_>) {
     ctx.mark_gated();
     let gain = block_pair(ctx, GAIN);
     let object = ctx.read8(SALE_OBJECT);
-    let price = ctx.read8(ITEM_PRICES + u32::from(object));
+    // A pack object's price is its row's: the original table ends at object 39.
+    let price = crate::mods::objects::price(ctx, object)
+        .unwrap_or_else(|| ctx.read8(ITEM_PRICES + u32::from(object)));
     if is_on(gain) && price != 0xFF {
         let price = u32::from(price);
         let extra = gain.scale(price, u32::MAX).saturating_sub(price);
@@ -622,7 +624,9 @@ fn group_wrapper(ctx: &mut Ctx<'_>) {
 /// Rebuilds the enemies of `group` with `multiplier` times as many (at least one, at most five),
 /// repeating the group's units in order, and sets the formation for the new count.
 fn rebuild_group(ctx: &mut Ctx<'_>, group: u8, multiplier: Multiplier) {
-    let row = d::ENCOUNTER_GROUPS + u32::from(group) * 5;
+    // A pack's group (a new one, or a replaced one) is read as the battle's own setup reads it (`mods::tables`).
+    let row = ssd_mod::find(|address| ctx.peek8(address), ssd_mod::Family::Group, u16::from(group))
+        .unwrap_or(d::ENCOUNTER_GROUPS + u32::from(group) * 5);
     let units: Vec<u8> = (0..5).map(|k| ctx.peek8(row + k)).filter(|&id| id != 0xFF).collect();
     if units.is_empty() {
         return;
@@ -835,7 +839,9 @@ fn item_wrapper(ctx: &mut Ctx<'_>) {
     }
     let entry = u32::from(ctx.x());
     let object = ctx.read8(MENU_ITEM_ID);
-    let attribute = ctx.read8(ITEM_ATTRIBUTES + u32::from(object));
+    // A pack object's attribute byte is its row's: the original table has the game's 40 objects only.
+    let attribute = crate::mods::objects::attribute_byte(ctx, u16::from(object))
+        .unwrap_or_else(|| ctx.read8(ITEM_ATTRIBUTES + u32::from(object)));
     let count = ctx.read8(ITEM_COUNT);
     ctx.write8(ITEM_LIST + entry, object);
     ctx.write8(ITEM_LIST + entry + 1, attribute);

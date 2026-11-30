@@ -6,7 +6,7 @@ use super::SceneError;
 use super::ast::{Declaration, DeclarationKind, Item, Operand, Source};
 use super::lexer::{Spanned, Token, tokens};
 use super::names::valid;
-use super::ops::{self, Op};
+use super::ops::{self, Kind, Op};
 
 /// Parses the scene file `text`.
 ///
@@ -187,15 +187,29 @@ fn command(
     let mut operands = Vec::new();
     let mut expecting_operand = true;
     for item in &spanned[1..] {
+        let value = match &item.token {
+            Token::Number(value) => Some(Operand::Number { value: *value, column: item.column }),
+            Token::Word(name) => Some(Operand::Name { name: name.clone(), column: item.column }),
+            _ => None,
+        };
+        if let Some(value) = value {
+            if expecting_operand {
+                let list = op.operands.get(operands.len()) == Some(&Kind::Characters);
+                operands.push(if list {
+                    Operand::List { items: vec![value], column: item.column }
+                } else {
+                    value
+                });
+                expecting_operand = false;
+                continue;
+            }
+            // A list of characters goes on without a comma.
+            if let Some(Operand::List { items, .. }) = operands.last_mut() {
+                items.push(value);
+                continue;
+            }
+        }
         match (&item.token, expecting_operand) {
-            (Token::Number(value), true) => {
-                operands.push(Operand::Number { value: *value, column: item.column });
-                expecting_operand = false;
-            }
-            (Token::Word(name), true) => {
-                operands.push(Operand::Name { name: name.clone(), column: item.column });
-                expecting_operand = false;
-            }
             (Token::Comma, false) => expecting_operand = true,
             (_, true) => return Err(SceneError::at(line, item.column, "expected an operand here")),
             (_, false) => {

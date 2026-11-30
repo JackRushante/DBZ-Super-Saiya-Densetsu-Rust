@@ -1,0 +1,9 @@
+# The start: the party feels a huge ki coming.
+scene intro:
+    wait $20
+    text 400
+    text 401
+    text 402
+    text 403
+    flagx.set 1
+    end

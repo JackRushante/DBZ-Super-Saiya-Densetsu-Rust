@@ -308,6 +308,25 @@ pub struct Sidecars<'a> {
     pub options: &'a mut SlotOptions,
 }
 
+impl Sidecars<'_> {
+    /// The checksum word of `slot` went from `old` to `new` with the game in it unchanged (a party that was moved):
+    /// each file's entry of the slot follows it as it is.
+    pub fn follow(&mut self, slot: u8, old: u16, new: u16) {
+        if let Some(bag) = self.bags.bag_for(slot, old).cloned() {
+            self.bags.store(slot, new, &bag);
+        }
+        if let Some(cheats) = self.cheats.entry_for(slot, old).map(|saved| saved.cheats) {
+            self.cheats.store(slot, new, cheats);
+        }
+        if let Some(state) = self.mods.entry_for(slot, old).cloned() {
+            self.mods.store(slot, new, state);
+        }
+        if let Some(values) = self.options.entry_for(slot, old).cloned() {
+            self.options.store(slot, new, values);
+        }
+    }
+}
+
 impl Commit {
     /// Re-keys the slot's entries of the sidecar files from its old checksum word to the new one: the bag is the edited
     /// one, the cheats get the CHEATS badge (as the item spawner marks a save), the options and the mod state follow the slot

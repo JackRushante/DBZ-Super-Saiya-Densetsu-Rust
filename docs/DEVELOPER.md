@@ -256,7 +256,8 @@ check names each gap).
 
 ### Save editor
 
-On the title screen (Enhanced mode, not while a replay plays or records) a small strip at the foot says "Select  Edit saves". Select
+On the title screen (Enhanced mode, not while a replay plays or records, and not in a chapter session) a small strip at the
+foot says "Select  Edit saves" (only when a slot holds a game) and "Y  Data packs" (see "Data packs (M10)"). Select
 opens the three save slots as the Save screen shows them; A opens a slot that holds a game (an empty slot has nothing to edit, a damaged
 one is refused), B goes back to the title. A slot opens on its pages, walked with L and R: **Party** (the party's members, then the characters who joined and are not in the party,
 marked "not in the party", whose BP stops at 16 777 215), then the bag's **All**, **Ally cards** and **Tools**.
@@ -436,14 +437,26 @@ A data pack adds or replaces game data in Enhanced mode: maps, scenes, text, tab
 never changed by packs, and a pack holds no code. The pack format and its pages are in `docs/mods/README.md`.
 
 To install a pack, put it in the `mods` folder of the data folder: a folder with a `pack.toml` in it, or a `.ssdpack` file.
-In Enhanced mode, Options > Gameplay > Data packs (A opens it) lists every pack of that folder with its version, and a
+In Enhanced mode the Data packs screen lists every pack of that folder with its version, and a
 box that is filled when the pack is on. A pack the checks refuse (made for another ROM, a file that does not read) is in
 red with a cross, stays off, and its details say why.
 
 On the Data packs screen, A switches a pack on or off, and on "Install a pack..." (the line after the packs) opens the system's
-file picker and copies the pack chosen into the mods folder (`packs::pick_install`; the pack joins the list, off); Y held with Up or Down moves the pack in the order (the packs load in
+file picker and copies the pack chosen into the mods folder (`packs::pick_install`; "Installing..." shows while it is copied,
+and the pack joins the list, switched on unless the checks refuse it; the cursor goes to its first open chapter, else to its
+line); Y held with Up or Down moves the pack in the order (the packs load in
 that order); X asks to apply the set, and Apply writes it to `mods\mods.toml` and restarts the game to the title: save first,
-unsaved progress is lost. A set the checks refuse is not applied, and the screen says why. B goes back to the Options.
+unsaved progress is lost. The set is checked and written on a thread of its own ("Applying..." shows meanwhile;
+`packs::start_apply`). A set the checks refuse is not applied, and the screen says why. B goes back to where the screen was
+opened from.
+
+The screen opens in three places: from Options > Gameplay > Data packs on the map; from the title with Y ("Y  Data packs"
+in the strip at its foot); and from the touch MENU's "Data packs" on the title and on the free field. From the last two it
+lies over the game with no menu of the game under it (`Driver::open_packs_over`): the cursor starts on the first chapter
+that can start, the game gets no buttons, B closes it, and opening it starts nothing. It does not open in a battle, over a
+menu or a message of the game, while a replay plays or records, or on the title of a chapter session (which only passes by
+while the chapter reloads). With the touch controls, the screen and its questions are drawn between the controls, so none
+lies over a choice (`Touch::clear_area`).
 
     enabled = ["super.kaioken", "free.progression"]
 
@@ -453,12 +466,31 @@ the folder, is not loaded: the game starts without packs, and the screen says wh
 `--mods <folder-or-.ssdpack>` (repeatable) runs the given packs and `--no-mods` none. A run that does not persist (a headless
 run, a UI snapshot, a benchmark or a `--replay` run) reads no set file.
 
-A pack that offers chapters lists them under "-- Chapters --" when the pack is on. A chapter that waits for the game to be
-finished is grey and says "locked", until the game is completed or the cheat Unlock chapters is on. An open chapter asks
-"Start this chapter?" with the cursor on Cancel; Start restarts the game into the chapter's own saves, under
-`saves\chapters\<id>\`, and the main saves are not touched. In a chapter session the top of that list is "Main game", which
-goes back to the main saves. A chapter starts from the set in use: when the list has changed and is not applied, the screen
-says "Apply the packs first". The command line does the same: `ssd-recompiled --mode enhanced --chapter <id>`.
+**Story chapters (new in 0.4.0).** The first story chapter, "The Boy from the Future", is the pack
+`examples/story-trunks` (released as `story-trunks.ssdpack`; its art is not tracked, see its `pack.toml`).
+`docs/mods/writing-a-chapter.md` explains how a chapter is made, with it as the example. The public front's sections for
+players and contributors are in `tools/public/README.md`.
+
+A pack that offers chapters lists them under "-- Chapters --" when the pack is on. "The Boy from the Future" is open at
+once. A chapter whose pack asks for it waits for the game to be finished, or for an earlier chapter: it is grey and says
+"locked", until that is done or the cheat Unlock chapters is on. From a fresh install the way is: Y on the title, "Install a
+pack...", A on the chapter, A on New start. The players' steps, for Windows and Android, are in `tools/public/README.md`,
+"Story chapters". A completed chapter has a tick. An open chapter without a save asks "Start this chapter?": New start, or
+From a saved game (then a slot of the main save, which is only read, for the party's levels), or Cancel; one with a save
+asks "Continue this chapter?" ("Chapter completed" for a completed one): Continue, Start again (which replaces the
+chapter's save, after a confirmation) or Cancel. The button under the cursor is the one drawn as selected. A chapter's
+questions start on their first choice; "Start again?", "Apply the packs?" and "Back to the main game?" lose data, and start
+on Cancel. Unless the screen was opened from the title, a question adds "Save first: unsaved progress is lost." A chapter
+of a pack that is on but not applied starts all the same: the set is checked and written, and the one restart goes straight
+into the chapter (`packs::take_up`). After a pack update, Continue puts a party the new maps would strand back on the
+chapter's start, and a save state made with other pack data is not loaded (`docs/mods/chapters.md`, "When a pack is
+updated"). The game restarts straight into the chapter, with no title screen (with saves in more than one slot it asks
+"Which slot?"; `docs/mods/chapters.md`, "Past the title"), with the chapter's own saves, under `saves\chapters\<id>\` (its
+save states and per-slot options too), and the main saves are not touched. In a chapter session the top of that list is
+"Main game", which goes back to the main saves; it waits for the set in use: when the list has changed and is not applied,
+the screen says "Apply the packs first". A game that Android closed during a chapter opens on the main story again: Y on the
+title, A on the chapter, Continue. The command line does the same: `ssd-recompiled --mode enhanced --chapter <id> [--chapter-from <slot>] [--chapter-again]`. On Android
+the launch loop starts the game again instead (see "Android").
 
 In a UI snapshot, `menu show mods` checks the screen, and `menu key x` is X (see the list above).
 
@@ -551,6 +583,13 @@ first (Gradle packages over it and keeps the room of a bigger old library).
 the command line (`--mode enhanced --install-hd-pack /data/data/io.github.dbz_ssd_recompiled/files/hd-pack.zip`).
 Errors and the log go to `adb logcat -s ssd`.
 
+Chapters and Main game (`packs::carry_out`): the game ends and the launch loop of `SDL_main` starts it again in the same
+process. That one run has the arguments of `android-args.txt` without `--mods`, `--no-mods`, `--chapter`,
+`--chapter-from` and `--chapter-again`, plus `--chapter <id>` (and the slot its levels come from) for a chapter (`packs::android_run_args`); a set applied on the Data packs screen starts the same way, with no
+chapter. The file is not rewritten. A later restart (the touch MENU's GAME page, the setup pages) inside a chapter session is
+the same run again without `--chapter-from` and `--chapter-again`, so it stays in the chapter (a setup that ends in Classic drops the chapter);
+outside one it is back on the file's arguments.
+
 Graphics backend (`canvas::backends_to_try`, `video::open_gpu`): `WGPU_BACKEND` (for example `ENV:WGPU_BACKEND=gl` in the
 arguments file) wins; otherwise an emulator (system properties `ro.hardware`, `ro.kernel.qemu`) gets OpenGL ES alone, because its
 Vulkan is SwiftShader, which crashes the emulator; any other device tries Vulkan first and falls back to OpenGL ES when the
@@ -567,13 +606,16 @@ sound's health (samples made per second, flushes that found the queue dry, the l
 Lifecycle: the activity follows the sensor (landscape and portrait), keeps the screen on and hides the system bars (immersive, sticky;
 the `WindowInsetsController` on Android 11+). When the window loses
 the focus (home button, another app, screen off, the notification shade) the game stops running, the wgpu surface is dropped, the
-battery save is flushed and the whole machine state is written to `states/background.ssdstate` (not in a run that does not
-persist, a recording or a replay); SDL then blocks the event pump until the app is back, which also pauses the audio. On
+battery save is flushed and the whole machine state is written to `states/background.ssdstate` (in a chapter,
+`saves/chapters/<id>/background.ssdstate`; not in a run that does not persist, a recording or a replay); SDL then blocks the
+event pump until the app is back, which also pauses the audio. On
 `FocusGained` the surface is made again on the window's new native surface (retried every frame until the window has one), the
 pacing clock starts over and the state file is deleted, so the game continues exactly where it was. If the system kills the
 process while it is in the background, the next launch loads that file once and deletes it, so nothing is lost beyond what the
 game itself would lose; the file can never replace a newer battery save, since it only exists between a background and the next
-start. Tested on the emulator: five home/return cycles and two screen off/on cycles with the same process alive and the intro
+start of the same game: the main game, or that chapter. A launch opens the main game, so a chapter's state is loaded when the
+chapter is started again. Tested on the emulator: five home/return cycles and two screen off/on cycles with the same process
+alive and the intro
 continuing, and a kill in the background followed by a launch that resumed.
 
 Touch controls (`crates/ssd-app/src/touch/`): on Android (and with `--touch-ui` on a desktop, for UI snapshots) an overlay of
@@ -600,7 +642,7 @@ controls' alone.
   controls floating over it at their opacity). With the touch controls an Enhanced picture fills its area at any scale
   (`layout::fit_any`); the Classic frame and the desktop keep whole scales.
 - MENU pauses: Save state and Load state (the current slot; State slot picks it, 1 to 4), Options (the touch options), Edit layout, Hide controls (a chip
-  at the top right brings them back), Resume, and a GAME page with Restart game and Quit, each on a second tap (the play
+  at the top right brings them back), Data packs (Enhanced, on the title and the free field; see "Data packs (M10)"), Resume, and a GAME page with Restart game and Quit, each on a second tap (the play
   since the last save is lost; on Android the launch loop starts the game again, `android_setup::Forced::Relaunch`). The
   Android back key opens it too, and so does Select + Start held for two seconds in Enhanced (`touch/chord.rs`; Classic keeps
   its own Select + Start, the Mode page): while the two are held together the game sees neither, and a press of one alone
@@ -641,7 +683,7 @@ Next: a gamepad-aware first launch, a check of the touch controls on a phone
 Saves, save states and the ROM cache live in `%LOCALAPPDATA%\dbz-ssd-recompiled\`:
 
 - `saves\` — battery saves (and `saves\chapters\<id>\`, the saves of a chapter of a data pack)
-- `states\slotN.ssdstate` — save states, one file per slot (N = 1–4)
+- `states\slotN.ssdstate` — save states, one file per slot (N = 1–4); a chapter has its own, `saves\chapters\<id>\states\`
 - `cache\rom\canonical.sfc` — the identified, normalised ROM
 - `mods\` — the data packs, each a folder with `pack.toml` or a `.ssdpack` zip, and `mods\mods.toml`, which names the enabled
   packs (see "Data packs (M10)")
@@ -692,6 +734,8 @@ skipped, and a line that is not an action is a usage error (exit 2) that names i
   `--mode enhanced` only. A menu line plays its choice to its
   end before the next line; a replay still playing stops there, and the menu presses live (`--replay` with
   `--headless-frames` to the field first)
+- `install <pack file>` (a path with no spaces): what the file picker of "Install a pack..." answers; the pack is copied
+  into the mods folder of the run's data folder (set `SSD_DATA_DIR` to a scratch one) and joins the screen's list
 
 The twelve reference frames of M6 task 3 (title, flight, field, a message, the command menu, two menu screens, the
 battle command screen, an attack, three of the ending) are drawn at 4x from the reference replays and written to
@@ -813,20 +857,44 @@ run on a pack image without packs is the original's. `--cheats-identity` and `--
 takes the same two flags, with the same meaning for its machine B.
 
     cargo run --release -p xtask -- mod-build <dir> <out.ssdpack> [--local]
-    cargo run --release -p xtask -- mod-check <pack>... [--local]
+    cargo run --release -p xtask -- mod-check <pack>... [--local] [--chapter <id>]
 
 check data packs, each a folder with `pack.toml` (and the files its `[[data]]` entries name) or a `.ssdpack` zip of the
 same layout. `mod-check` runs the checks of the set against the cached ROM (the ROM's CRC32 and size, the ids and the
 versions, the file sizes, the slots and the dependencies, the data's fit in the image's banks and directory, and that no
 file holds 16 bytes of the ROM) and prints each refusal, exit 1; else the placement of each slot, the image's size and
 CRC32 and the set id. `mod-build` runs the same checks on one pack and writes it as a `.ssdpack` zip. `--local` allows
-the runs of the ROM's bytes, for a pack that is not tracked.
+the runs of the ROM's bytes, for a pack that is not tracked. `mod-check --chapter <id>` checks the fit of, and lists,
+the data of that chapter's session instead of the main story's (`docs/mods/README.md`, "Chapter scope").
 
     cargo run --release -p xtask -- art-derive <hd.png> <face|tiles> <out dir> [--palette <file>]
 
 the SNES art of one HD picture (`ssd_mod::derive`, the code the packs use for their faces): a face (128 x 128 pixels)
 or a map sheet (multiples of 32 pixels). It writes `palette.toml`, `tiles.bin`, `tiles.lz` and `map.toml` into the
 folder, which is under `.work/` when it is in the repository. The HD art of a pack is in `docs/mods/art.md`.
+
+    cargo run --release -p xtask -- mod-map-art <pack> --map <id> --from-map <n>... --store <art store> [--feather <px>] [--ground <RRGGBB>] [--variety] [--allow-cuts]
+
+writes the HD tiles of a pack map's `[[map_art]]` entry from the art store's tiles of the same blocks on the original
+maps `<n>`, with the seams between them blended (`--feather`) and, with `--ground`, the grass repainted in another
+colour. `--variety` varies the open ground from cell to cell (other places of the same block, mirrored, small rocks
+scattered, a slight change of light), so a large field does not look tiled. The tiles are derived from the game and are
+never tracked: inside a repository they are written only where git ignores them. See `docs/mods/art.md`.
+
+    cargo run --release -p xtask -- mod-pose-cuts <art folder> --pack <installed HD pack> [--likes <file>]
+    cargo run --release -p xtask -- mod-art-audit <pack folder> --pack <installed HD pack> [--planes <dir>]
+
+adds to a chapter's art folder (`variants/index.json` and its pictures, as `tools/mods/story-art.py` reads them) the pose
+variants of the poses that are a cut of a covered one, as the game shows a fighter crossing the screen's edge, and of
+the poses a `--likes` file draws as a covered one. See
+`docs/mods/art.md`, "Cut poses". `mod-art-audit` then fails on a unit's missing pose or close-up and on a picture drawn in
+another pose than the one it replaces (`docs/mods/art.md`, "Every pose has its art").
+
+    cargo run --release -p xtask -- mod-object-art <pack>
+
+writes a placeholder picture (a plain disc) for each `[[object]]` of a pack folder whose portrait is missing, so that the
+pack can be checked and played before its art is made. A picture that exists is kept, and inside a repository one is
+written only where git ignores it.
 
     cargo run --release -p xtask -- kaioken-art <pack dir>
 
@@ -1477,7 +1545,7 @@ matched, 1 on a divergence or a cost problem, 2 when no replay called the routin
 
     cargo run --release -p xtask -- shots <script|timeline.txt|replay> [--frames a,b,c | --every N] [--upto N] [--sheet COLS]
         [--peek name,addr,...] [--watch name,addr,... [--watch-from N]] [--sram f.sav] [--sram-out f.sav]
-        [--state-in f] [--state-out f] [--wram-out f] [--mesen-inputs f] [--mods PACK]... [--wram FRAME:ADDR=HEX]... [--out dir] [--no-png]
+        [--state-in f] [--state-out f] [--wram-out f] [--mesen-inputs f] [--mods PACK]... [--chapter ID] [--wram FRAME:ADDR=HEX]... [--out dir] [--no-png]
 
 plays a script from power-on, headless, and writes the screen at the chosen frames as PNGs in `.work/shots/<script>/`
 (or all of them in one half-size contact sheet with `--sheet COLS`, which costs one image to look at instead of
@@ -1496,13 +1564,15 @@ the map menu's Save it is a save the game wrote itself, a consistent start for t
 at the frame before it, and sheets of the frames in between. A timeline that is good goes into
 `crates/ssd-game/scripts/` and gets an entry in `ssd_game::scripts::REPLAYS`, which `make-replays` records.
 With `--hd-scale N` (and `--pack DIR`, else the cached pack) the frames are drawn as the Enhanced picture (`--enhanced-look crisp|smooth|pixel` picks its look, crisp by default), so a moment
-saved with F12 (`--state-in`) is seen in HD with no window. `--gaps DIR` then prints, per frame, each pose with its art
-and where the art comes from, the background slots and the line registers, writes the poses with no art into `DIR`,
+saved with F12 (`--state-in`) is seen in HD with no window. `--gaps DIR` then prints, per frame, each pose with its place, the name of its art,
+where the art comes from, its size and the pose variant that draws it, the background slots and the line registers, writes the poses with no art into `DIR`,
 and for a frame that shows a Mode 7 plane prints the plane's key and writes what `hd-art m7dump` writes into
 `DIR/m7-<key>/` (the plane's art in `mode7\` is made from it). `--box x,y,w,h` maps a box of the picture, a letter per
 pixel for the layer on top or the picture that draws it. `--wram FRAME:ADDR=HEX` (repeatable) is a host write: the bytes
 HEX go into work RAM at the bus address ADDR (`7E0C36=80`, or `$7E:0C36`) before frame FRAME runs, as the Enhanced app's
 host writes do; it stages a state, such as the Kaioken's (`docs/mods/art.md`). FRAME must be before the last frame of the run.
+`--mods PACK` runs the image of the packs, and `--chapter ID` the image of that chapter's session (its scoped entries and
+its cast); the chapter's save is not made by it: give `--sram` the file `chapter-save` writes.
 
     cargo run --release -p xtask -- catalogue [--kind characters|cards|enemies|items|attacks|encounters]
 
@@ -1544,9 +1614,9 @@ own data and is never tracked (`*.sav` is on the forbidden list of `publish-chec
     cargo run --release -p xtask -- save-dump <file.sav>
     cargo run --release -p xtask -- save-edit <in.sav> <out.sav> [--slot N] [--to-slot N] [--set field=value ...]
     cargo run --release -p xtask -- replay-from-save <save.sav> <script.txt> <out.ssdreplay> [--slot N] [--title] [--cheats]
-    cargo run --release -p xtask -- chapter-save <pack>... --chapter <id> --out <folder>
+    cargo run --release -p xtask -- chapter-save <pack>... --chapter <id> --out <folder> [--from <main.sav> [--slot N]]
 
-`chapter-save` writes the save slot a chapter of the packs starts from (`<folder>/ssd.sav`, and `<folder>/ssd.mods` when the chapter sets extended flags): the same two files a chapter session starts from, see `docs/mods/chapters.md`. It refuses to overwrite a file.
+`chapter-save` writes the save slot a chapter of the packs starts from (`<folder>/ssd.sav`, and `<folder>/ssd.mods` when the chapter sets extended flags or a level is past what a record holds; a new start, or with `--from` one with the levels of a slot of that save): the same two files a chapter session starts from, see `docs/mods/chapters.md`. It refuses to overwrite a file.
 
 `save-dump` prints the status of each slot (empty, good, good from the backup, corrupt) and, with the ROM cached,
 the party with names and stats, the items, the zeni, the map and the positions. `save-edit` copies the file and

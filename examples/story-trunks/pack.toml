@@ -1,0 +1,6814 @@
+# The Boy from the Future: a story chapter after the return from Namek (Enhanced mode only).
+[pack]
+id = "story.trunks"
+name = "The Boy from the Future"
+version = "0.7.0"
+game = "A8CF4F2A"
+author = "The project"
+
+# The chapter's party, place and cast (chapters.toml), the story's places, the scenes and the lines.
+[[chapters]]
+file = "chapters.toml"
+
+[[triggers]]
+file = "triggers.toml"
+
+[[messages]]
+file = "text/messages.toml"
+
+[[scene]]
+id = 82
+file = "scenes/082-intro.scene"
+
+[[scene]]
+id = 83
+file = "scenes/083-vanguard.scene"
+
+[[scene]]
+id = 84
+file = "scenes/084-landing.scene"
+
+[[scene]]
+id = 85
+file = "scenes/085-goku.scene"
+
+[[scene]]
+id = 86
+file = "scenes/086-warning.scene"
+
+# The chapter's own art: the faces, the objects' pictures and the pose variants (below, and at the end of this file). It
+# is derived from the game's art, so it is not tracked: bring it in before the pack is checked or used (it is refused
+# without the faces and the objects' pictures):
+#   python tools/mods/story-art.py <art folder>
+# After new battle poses are drawn, add to the art folder the poses that are a cut of them (a fighter crossing the
+# screen's edge), and the ones pose-likes.toml draws as a covered one:
+#   cargo run --release -p xtask -- mod-pose-cuts <art folder> --pack <installed HD pack> #       --likes examples/story-trunks/pose-likes.toml
+# Without the chapter's art, `cargo run --release -p xtask -- mod-object-art examples/story-trunks` makes placeholders for
+# the objects' pictures; the faces have none.
+
+# The fighters, moves, groups and objects, for the chapter alone.
+[[tables]]
+file = "tables.toml"
+chapters = ["trunks"]
+
+# In the chapter the enemies follow the party's level, by Free progression's rule: random battles 3 levels below it, every
+# other battle 3 above it. While the chapter is played it replaces another pack's enemy scaling (Free progression's). A
+# level over 48 needs Free progression's level cap, as in the main story.
+[[feature]]
+name = "enemy_scaling"
+random_offset = -3
+boss_offset = 3
+chapters = ["trunks"]
+
+# In this chapter Vegeta fights with the others: he never says "I don't want to!" (the original's Namek Vegeta does).
+[[feature]]
+name = "vegeta_obeys"
+on = 1
+chapters = ["trunks"]
+
+# Trunks' test is played: Goku begins as he is, and turns into a Super Saiyan when the player picks his card of that
+# name (tables.toml, attack 74).
+[[feature]]
+name = "super_saiyan_card"
+attack = 74
+bp_percent = 150
+chapters = ["trunks"]
+
+# Map 64, "Earth, the wasteland": 10 x 9 blocks of the original's maps 0 and 5 (the two Earth fields), closed by rock
+# formations and cliff ridges. Its HD art turns their grass into bare ground (below).
+# It is one path round a central wall: the start in the south-west, east along the south corridor with its random
+# battles, north through the pass at the east end (the vanguard), then west along the north corridor to the landing
+# site, where Goku arrives too (triggers.toml). Walls stand only as they do on the original maps, so that no rock is cut
+# at a block edge (`mod-map-art` refuses a layout that cuts one).
+# Music and SNES palette are map 5's (`music_like`, `palette_like`): the other songs of the field belong to maps whose
+# flags change more than the music.
+# The zones' battles are mixes of the groups 112 to 114, harder towards the landing site (maps/wasteland.tmj).
+# Its sprites are map 9's: Gohan walks, and the scenes' figures are drawn from that set.
+[[map]]
+id = 64
+file = "maps/wasteland.tmj"
+
+# The map's HD tiles are made from the HD art of the blocks on maps 5 and 0. They are derived from the game, so they are
+# not tracked.
+# Make them before the pack is checked or used (it is refused without them):
+#   cargo run --release -p xtask -- mod-map-art examples/story-trunks --map 64 --from-map 5 --from-map 0 --ground B08260 --variety --store <art store>
+[[map_art]]
+map = 64
+tiles = "art/hd/maps/64/t{x}_{y}.webp"
+
+# Props: the story's places, seen on the map before the party gets there (drawn on the map's HD art). King Cold's ship
+# stays; his soldiers hold the pass until the vanguard is beaten; Mecha Frieza and King Cold stand by the ship until each
+# is beaten (flags of triggers.toml and of scene 84). The soldiers are poses of the units they borrow, from the HD battle
+# art; the pictures are part of the chapter's art (below, `tools/mods/story-art.py`).
+[[map_prop]]
+map = 64
+at = [984, 450]
+file = "art/hd/props/ship.png"
+
+[[map_prop]]
+map = 64
+at = [1000, 490]
+file = "art/hd/props/mecha-frieza.png"
+when = ["not flagx 3", "not flagx 5"]
+
+[[map_prop]]
+map = 64
+at = [1056, 490]
+file = "art/hd/props/king-cold.png"
+when = ["not flagx 3"]
+
+[[map_prop]]
+map = 64
+at = [1832, 1134]
+file = "art/hd/props/trooper.png"
+when = ["not flagx 2"]
+
+[[map_prop]]
+map = 64
+at = [1936, 1122]
+file = "art/hd/props/elite.png"
+when = ["not flagx 2"]
+
+[[map_prop]]
+map = 64
+at = [2040, 1138]
+file = "art/hd/props/captain.png"
+when = ["not flagx 2"]
+
+[[map_prop]]
+map = 64
+at = [2144, 1122]
+file = "art/hd/props/elite.png"
+when = ["not flagx 2"]
+
+[[map_prop]]
+map = 64
+at = [2248, 1134]
+file = "art/hd/props/soldier.png"
+when = ["not flagx 2"]
+
+# Faces. 150 Trunks (the cast's slot 9, chapters.toml), 151 Super Saiyan Trunks, 152 Goku in Yardrat clothes, 153 Mecha
+# Frieza, 154 King Cold, 155 the captain, 159 Super Saiyan Goku in Yardrat clothes; 150 to 155 are the messages'. A
+# battle shows a fighter by the face of his unit: 105 and 106 (Trunks, in battle always a Super Saiyan; the menus show
+# the cast's 150), 107, 108 and 112 take the pictures above, and the soldiers keep the faces of the units they borrow.
+# 0 and 59 are Goku and Super Saiyan Goku, in this chapter in Yardrat clothes.
+
+[[face]]
+id = 150
+hd = "art/hd/faces/150.png"
+chapters = ["trunks"]
+
+[[face]]
+id = 151
+hd = "art/hd/faces/151.png"
+chapters = ["trunks"]
+
+[[face]]
+id = 152
+hd = "art/hd/faces/152.png"
+chapters = ["trunks"]
+
+[[face]]
+id = 153
+hd = "art/hd/faces/153.png"
+chapters = ["trunks"]
+
+[[face]]
+id = 154
+hd = "art/hd/faces/154.png"
+chapters = ["trunks"]
+
+[[face]]
+id = 155
+hd = "art/hd/faces/155.png"
+chapters = ["trunks"]
+
+[[face]]
+id = 159
+hd = "art/hd/faces/159.png"
+chapters = ["trunks"]
+
+[[face]]
+id = 105
+hd = "art/hd/faces/151.png"
+chapters = ["trunks"]
+
+[[face]]
+id = 106
+hd = "art/hd/faces/151.png"
+chapters = ["trunks"]
+
+[[face]]
+id = 107
+hd = "art/hd/faces/153.png"
+chapters = ["trunks"]
+
+[[face]]
+id = 108
+hd = "art/hd/faces/154.png"
+chapters = ["trunks"]
+
+[[face]]
+id = 112
+hd = "art/hd/faces/155.png"
+chapters = ["trunks"]
+
+[[face]]
+id = 0
+hd = "art/hd/faces/152.png"
+chapters = ["trunks"]
+
+[[face]]
+id = 59
+hd = "art/hd/faces/159.png"
+chapters = ["trunks"]
+
+# BEGIN pose variants (tools/mods/story-art.py)
+# closeups
+
+[[pose_variant]]
+art = "closeup"
+when = "unit 105"
+file = "art/hd/variants/closeup-u105.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "closeup"
+when = "unit 106"
+file = "art/hd/variants/closeup-u106.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "closeup"
+when = "unit 107"
+file = "art/hd/variants/closeup-u107.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "closeup"
+when = "unit 108"
+file = "art/hd/variants/closeup-u108.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "closeup"
+when = "unit 0"
+file = "art/hd/variants/closeup-u0.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "closeup"
+when = "unit 59"
+file = "art/hd/variants/closeup-u59.png"
+margin = 0
+chapters = ["trunks"]
+
+# field-goku-yardrat
+
+[[pose_variant]]
+art = "field-goku-000"
+when = "always"
+file = "art/hd/variants/field-goku-000.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-000m0"
+when = "always"
+file = "art/hd/variants/field-goku-000m0.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-001"
+when = "always"
+file = "art/hd/variants/field-goku-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-002"
+when = "always"
+file = "art/hd/variants/field-goku-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-003"
+when = "always"
+file = "art/hd/variants/field-goku-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-006"
+when = "always"
+file = "art/hd/variants/field-goku-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-006m0"
+when = "always"
+file = "art/hd/variants/field-goku-006m0.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-009"
+when = "always"
+file = "art/hd/variants/field-goku-009.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-012"
+when = "always"
+file = "art/hd/variants/field-goku-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-013"
+when = "always"
+file = "art/hd/variants/field-goku-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-016"
+when = "always"
+file = "art/hd/variants/field-goku-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-018"
+when = "always"
+file = "art/hd/variants/field-goku-018.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-namekians-003"
+when = "always"
+file = "art/hd/variants/field-namekians-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-namekians-004"
+when = "always"
+file = "art/hd/variants/field-namekians-004.png"
+margin = 0
+chapters = ["trunks"]
+
+# field-king-cold
+
+[[pose_variant]]
+art = "field-frieza-force-010"
+when = "always"
+file = "art/hd/variants/field-frieza-force-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-frieza-force-011"
+when = "always"
+file = "art/hd/variants/field-frieza-force-011.png"
+margin = 0
+chapters = ["trunks"]
+
+# field-mecha-frieza
+
+[[pose_variant]]
+art = "field-frieza-force-001"
+when = "always"
+file = "art/hd/variants/field-frieza-force-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-frieza-force-002"
+when = "always"
+file = "art/hd/variants/field-frieza-force-002.png"
+margin = 0
+chapters = ["trunks"]
+
+# field-trunks
+
+[[pose_variant]]
+art = "field-bulma-000"
+when = "always"
+file = "art/hd/variants/field-bulma-000.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-bulma-001"
+when = "always"
+file = "art/hd/variants/field-bulma-001.png"
+margin = 0
+chapters = ["trunks"]
+
+# goku-ssj-yardrat
+
+[[pose_variant]]
+art = "battle-goku-902"
+when = "always"
+file = "art/hd/variants/battle-goku-902.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-904"
+when = "always"
+file = "art/hd/variants/battle-goku-904.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-905"
+when = "always"
+file = "art/hd/variants/battle-goku-905.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-916"
+when = "always"
+file = "art/hd/variants/battle-goku-916.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-917"
+when = "always"
+file = "art/hd/variants/battle-goku-917.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-918"
+when = "always"
+file = "art/hd/variants/battle-goku-918.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-919"
+when = "always"
+file = "art/hd/variants/battle-goku-919.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-920"
+when = "always"
+file = "art/hd/variants/battle-goku-920.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-921"
+when = "always"
+file = "art/hd/variants/battle-goku-921.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-922"
+when = "always"
+file = "art/hd/variants/battle-goku-922.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-923"
+when = "always"
+file = "art/hd/variants/battle-goku-923.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-924"
+when = "always"
+file = "art/hd/variants/battle-goku-924.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-925"
+when = "always"
+file = "art/hd/variants/battle-goku-925.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-000"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-000.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-001"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-002"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-003"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-004"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-004.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-005"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-005.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-006"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-007"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-008"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-009"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-009.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-010"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-011"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-012"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-013"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-014"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-015"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-015.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-016"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-017"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-018"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-018.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-019"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-019.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-020"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-020.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-021"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-022"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-023"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-023.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-024"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-024.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-025"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-025.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-026"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-026.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-027"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-027.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-028"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-028.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-029"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-029.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-030"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-030.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-031"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-031.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-032"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-033"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-033.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-034"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-035"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-035.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-036"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-036.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-037"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-037.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-038"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-038.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-039"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-039.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-040"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-040.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-041"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-041.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-042"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-042.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-043"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-043.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-044"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-044.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-045"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-045.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-046"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-046.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-047"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-047.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-048"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-048.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-049"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-049.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-050"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-050.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-051"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-051.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-052"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-052.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-053"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-053.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-054"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-054.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-055"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-055.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-056"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-056.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-057"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-057.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-058"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-058.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-059"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-059.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-060"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-060.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-061"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-061.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-062"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-062.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-063"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-063.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-064"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-064.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-065"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-065.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-066"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-066.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-067"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-067.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-068"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-068.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-069"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-battle-goku-ssj-069.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-070"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-070.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-071"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-071.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-900"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-900.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-901"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-901.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-902"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-902.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-903"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-903.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-904"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-904.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-905"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-905.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-906"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-906.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-907"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-907.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-908"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-908.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-909"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-909.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-910"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-910.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-911"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-911.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-912"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-912.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-913"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-913.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-ssj-914"
+when = "always"
+file = "art/hd/variants/battle-goku-ssj-914.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-003"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-022"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-034"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-053"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-053.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-056"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-056.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-070"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-gallery-party-goku-ssj-070.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-071"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-071.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-088"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-088.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-093"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-093.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-098"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-098.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-107"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-107.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-110"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-110.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-113"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-113.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-117"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-117.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-121"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-gallery-party-goku-ssj-121.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-128"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-128.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-141"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-141.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-158"
+when = "always"
+file = "art/hd/variants/cut-goku-ssj-yardrat-gallery-party-goku-ssj-158.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-171"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-171.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-177"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-177.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-900"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-900.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-901"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-901.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-902"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-902.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-903"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-903.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-904"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-904.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-905"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-905.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-906"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-906.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-907"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-907.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-908"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-908.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-909"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-909.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-910"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-910.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-911"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-911.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-912"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-912.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-913"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-913.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-ssj-914"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-ssj-914.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-902"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-902.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-904"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-904.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-905"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-905.png"
+margin = 0
+chapters = ["trunks"]
+
+# goku-yardrat
+
+[[pose_variant]]
+art = "battle-goku-000"
+when = "always"
+file = "art/hd/variants/battle-goku-000.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-001"
+when = "always"
+file = "art/hd/variants/battle-goku-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-002"
+when = "always"
+file = "art/hd/variants/battle-goku-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-003"
+when = "always"
+file = "art/hd/variants/battle-goku-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-004"
+when = "always"
+file = "art/hd/variants/battle-goku-004.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-005"
+when = "always"
+file = "art/hd/variants/battle-goku-005.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-006"
+when = "always"
+file = "art/hd/variants/battle-goku-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-007"
+when = "always"
+file = "art/hd/variants/battle-goku-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-008"
+when = "always"
+file = "art/hd/variants/battle-goku-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-009"
+when = "always"
+file = "art/hd/variants/battle-goku-009.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-010"
+when = "always"
+file = "art/hd/variants/battle-goku-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-011"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-012"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-013"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-014"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-015"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-015.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-016"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-017"
+when = "always"
+file = "art/hd/variants/battle-goku-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-018"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-018.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-019"
+when = "always"
+file = "art/hd/variants/battle-goku-019.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-020"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-020.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-021"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-022"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-023"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-023.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-024"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-024.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-025"
+when = "always"
+file = "art/hd/variants/battle-goku-025.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-026"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-026.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-027"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-027.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-028"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-028.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-029"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-029.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-030"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-030.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-031"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-031.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-032"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-033"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-033.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-034"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-035"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-035.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-036"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-036.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-037"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-037.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-038"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-038.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-039"
+when = "always"
+file = "art/hd/variants/battle-goku-039.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-040"
+when = "always"
+file = "art/hd/variants/battle-goku-040.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-041"
+when = "always"
+file = "art/hd/variants/battle-goku-041.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-042"
+when = "always"
+file = "art/hd/variants/battle-goku-042.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-043"
+when = "always"
+file = "art/hd/variants/battle-goku-043.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-044"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-044.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-045"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-045.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-046"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-046.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-047"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-047.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-048"
+when = "always"
+file = "art/hd/variants/battle-goku-048.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-049"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-049.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-050"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-050.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-051"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-051.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-052"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-052.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-053"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-053.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-054"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-054.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-055"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-055.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-056"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-056.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-057"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-057.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-058"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-058.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-059"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-059.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-060"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-060.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-061"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-061.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-062"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-062.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-063"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-063.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-064"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-064.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-065"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-065.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-066"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-066.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-067"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-battle-goku-067.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-068"
+when = "always"
+file = "art/hd/variants/battle-goku-068.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-069"
+when = "always"
+file = "art/hd/variants/battle-goku-069.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-900"
+when = "always"
+file = "art/hd/variants/battle-goku-900.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-901"
+when = "always"
+file = "art/hd/variants/battle-goku-901.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-903"
+when = "always"
+file = "art/hd/variants/battle-goku-903.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-906"
+when = "always"
+file = "art/hd/variants/battle-goku-906.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-907"
+when = "always"
+file = "art/hd/variants/battle-goku-907.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-908"
+when = "always"
+file = "art/hd/variants/battle-goku-908.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-909"
+when = "always"
+file = "art/hd/variants/battle-goku-909.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-910"
+when = "always"
+file = "art/hd/variants/battle-goku-910.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-911"
+when = "always"
+file = "art/hd/variants/battle-goku-911.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-912"
+when = "always"
+file = "art/hd/variants/battle-goku-912.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-913"
+when = "always"
+file = "art/hd/variants/battle-goku-913.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-914"
+when = "always"
+file = "art/hd/variants/battle-goku-914.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-goku-915"
+when = "always"
+file = "art/hd/variants/battle-goku-915.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-001"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-003"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-004"
+when = "always"
+file = "art/hd/variants/gallery-enemy-ginyu-u98-004.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-005"
+when = "always"
+file = "art/hd/variants/gallery-enemy-ginyu-u98-005.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-006"
+when = "always"
+file = "art/hd/variants/gallery-enemy-ginyu-u98-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-007"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-008"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-009"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-009.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-010"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-011"
+when = "always"
+file = "art/hd/variants/gallery-enemy-ginyu-u98-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-012"
+when = "always"
+file = "art/hd/variants/gallery-enemy-ginyu-u98-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-013"
+when = "always"
+file = "art/hd/variants/gallery-enemy-ginyu-u98-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-014"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-016"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-017"
+when = "always"
+file = "art/hd/variants/gallery-enemy-ginyu-u98-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-019"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-019.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-021"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-022"
+when = "always"
+file = "art/hd/variants/gallery-enemy-ginyu-u98-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-023"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-023.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-024"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-024.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-025"
+when = "always"
+file = "art/hd/variants/gallery-enemy-ginyu-u98-025.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-027"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-027.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-028"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-028.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-029"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-029.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-030"
+when = "always"
+file = "art/hd/variants/gallery-enemy-ginyu-u98-030.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-031"
+when = "always"
+file = "art/hd/variants/gallery-enemy-ginyu-u98-031.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-032"
+when = "always"
+file = "art/hd/variants/gallery-enemy-ginyu-u98-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-033"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-033.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-034"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-037"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-037.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-038"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-038.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-039"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-039.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-ginyu-u98-040"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-enemy-ginyu-u98-040.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-goku-u00-004"
+when = "always"
+file = "art/hd/variants/gallery-enemy-goku-u00-004.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-003"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-022"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-034"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-049"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-049.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-053"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-053.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-056"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-056.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-070"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-party-goku-u00-070.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-071"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-071.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-088"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-088.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-093"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-093.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-098"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-098.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-107"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-107.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-110"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-110.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-113"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-113.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-117"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-117.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-121"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-party-goku-u00-121.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-128"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-128.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-141"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-141.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-158"
+when = "always"
+file = "art/hd/variants/cut-goku-yardrat-gallery-party-goku-u00-158.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-171"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-171.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-177"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-177.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-900"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-900.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-901"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-901.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-903"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u00-903.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u60-020"
+when = "always"
+file = "art/hd/variants/gallery-party-goku-u60-020.png"
+margin = 0
+chapters = ["trunks"]
+
+# king-cold
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u100-001"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u100-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u100-013"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u100-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u100-022"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u100-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u100-029"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u100-029.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u100-039"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u100-039.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u100-042"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u100-042.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u100-049"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u100-049.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u100-078"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u100-078.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u53-044"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u53-044.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u53-045"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u53-045.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-002"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-003"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-004"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-004.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-005"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-005.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-006"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-007"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-008"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-009"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-009.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-010"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-011"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-012"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-013"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-014"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-015"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-015.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-016"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-017"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-018"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-018.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-022"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-023"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-023.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-024"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-024.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-025"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-025.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-026"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-026.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-027"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-027.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-028"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-028.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-029"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-029.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-030"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-030.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-031"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-031.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-032"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-035"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-035.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-036"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-036.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-037"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-037.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-039"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-039.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-042"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-042.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-043"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-043.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-044"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-044.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-045"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-045.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-046"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-046.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-047"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-047.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-048"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-048.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-051"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-051.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-052"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-052.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-053"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-053.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-054"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-054.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-055"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-055.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-056"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-056.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-057"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-057.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-058"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-058.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-059"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-059.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-061"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-061.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-062"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-062.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-801"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-801.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-802"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-802.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-803"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-803.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-804"
+when = "unit 108"
+file = "art/hd/variants/cut-king-cold-gallery-enemy-frieza-u54-804.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-900"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-900.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-901"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-901.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-902"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-902.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-903"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-903.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-904"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-904.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-905"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-905.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u54-906"
+when = "unit 108"
+file = "art/hd/variants/gallery-enemy-frieza-u54-906.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gapfill-fighter-8e282eaf"
+when = "unit 108"
+file = "art/hd/variants/gapfill-fighter-8e282eaf.png"
+margin = 0
+chapters = ["trunks"]
+
+# mecha-frieza
+
+[[pose_variant]]
+art = "battle-frieza4-000"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-000.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-001"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-002"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-003"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-004"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-004.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-005"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-005.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-006"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-007"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-008"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-009"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-009.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-010"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-011"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-012"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-013"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-014"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-015"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-015.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-016"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-017"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-018"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-018.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-019"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-019.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-020"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-020.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-021"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-022"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-023"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-023.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-024"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-024.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-025"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-025.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-026"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-026.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-027"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-027.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-028"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-028.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-029"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-029.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-030"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-030.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-031"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-031.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-032"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-033"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-033.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-034"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-035"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-035.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-036"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-036.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-037"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-037.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-038"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-038.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-039"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-039.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-040"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-040.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-041"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-041.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-042"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-042.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-043"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-043.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-044"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-044.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-045"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-045.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-046"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-046.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-047"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-047.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-048"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-048.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-049"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-049.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-050"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-050.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-051"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-051.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-052"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-052.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-053"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-053.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-054"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-054.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-055"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-055.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-056"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-056.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-057"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-057.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-058"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-058.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-059"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-059.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-060"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-060.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-061"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-061.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-062"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-062.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-063"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-063.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-064"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-battle-frieza4-064.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-900"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-900.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-901"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-901.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-902"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-902.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-903"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-903.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-904"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-904.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-905"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-905.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-906"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-906.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-907"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-907.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-frieza4-908"
+when = "unit 107"
+file = "art/hd/variants/battle-frieza4-908.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-003"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-006"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-008"
+when = "unit 107"
+file = "art/hd/variants/gallery-enemy-frieza-u104-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-010"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-012"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-014"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-015"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-015.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-021"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-022"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-024"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-024.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-025"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-025.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-033"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-033.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-037"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-037.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-042"
+when = "unit 107"
+file = "art/hd/variants/gallery-enemy-frieza-u104-042.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-043"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-043.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-045"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-045.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-055"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-055.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-056"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-056.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-061"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-061.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-063"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-063.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-064"
+when = "unit 107"
+file = "art/hd/variants/gallery-enemy-frieza-u104-064.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-066"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-066.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-072"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-072.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-073"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-073.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-074"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-074.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-075"
+when = "unit 107"
+file = "art/hd/variants/gallery-enemy-frieza-u104-075.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-076"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-076.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-080"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-080.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-081"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-081.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u104-082"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u104-082.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u56-001"
+when = "unit 107"
+file = "art/hd/variants/gallery-enemy-frieza-u56-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u56-002"
+when = "unit 107"
+file = "art/hd/variants/gallery-enemy-frieza-u56-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u56-003"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u56-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u56-005"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u56-005.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u56-016"
+when = "unit 107"
+file = "art/hd/variants/gallery-enemy-frieza-u56-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u56-020"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-gallery-enemy-frieza-u56-020.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u56-021"
+when = "unit 107"
+file = "art/hd/variants/gallery-enemy-frieza-u56-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u56-025"
+when = "unit 107"
+file = "art/hd/variants/gallery-enemy-frieza-u56-025.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-frieza-u56-027"
+when = "unit 107"
+file = "art/hd/variants/gallery-enemy-frieza-u56-027.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "noartfix-3e980b7260"
+when = "unit 107"
+file = "art/hd/variants/cut-mecha-frieza-noartfix-3e980b7260.png"
+margin = 0
+chapters = ["trunks"]
+
+# trunks-ssj-enemy
+
+[[pose_variant]]
+art = "battle-super-vegeta-000"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-000.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-001"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-002"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-003"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-004"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-004.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-005"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-005.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-006"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-007"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-008"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-009"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-super-vegeta-009.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-010"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-super-vegeta-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-011"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-super-vegeta-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-012"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-super-vegeta-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-013"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-014"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-super-vegeta-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-015"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-super-vegeta-015.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-016"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-super-vegeta-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-017"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-018"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-018.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-019"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-super-vegeta-019.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-020"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-super-vegeta-020.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-021"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-super-vegeta-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-022"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-super-vegeta-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-023"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-023.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-024"
+when = "unit 106"
+file = "art/hd/variants/battle-super-vegeta-024.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-000"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-000.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-001"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-002"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-003"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-004"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-004.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-005"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-005.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-006"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-007"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-008"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-009"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-009.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-010"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-011"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-012"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-013"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-014"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-015"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-015.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-016"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-017"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-018"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-018.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-019"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-019.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-020"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-020.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-021"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-022"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-023"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-023.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-024"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-024.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-025"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-025.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-026"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-026.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-027"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-027.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-028"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-028.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-029"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-029.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-030"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-030.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-031"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-031.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-032"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-033"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-033.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-034"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-801"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-801.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-802"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-802.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-803"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-803.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-804"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-battle-vegeta-804.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-900"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-900.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-901"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-901.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-902"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-902.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-903"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-903.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-904"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-904.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-905"
+when = "unit 106"
+file = "art/hd/variants/battle-vegeta-905.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-002"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-003"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-004"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-004.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-006"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-010"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-011"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-012"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-013"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-018"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-018.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-019"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-019.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-020"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-020.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-021"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-022"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-026"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-026.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-028"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-028.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-031"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-031.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-032"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-035"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-035.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-048"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-048.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-051"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-051.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-052"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-052.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-055"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-055.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-056"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-056.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-057"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-057.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-061"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-061.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-063"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-063.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-066"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-066.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-067"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-067.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-068"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-068.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-069"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-069.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-070"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-070.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-073"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-073.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-075"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-075.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-076"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-076.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-078"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-078.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-081"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-081.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-082"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-082.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-083"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-083.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-085"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-085.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-086"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-086.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-087"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-087.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-089"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-089.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-090"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-090.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-092"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-092.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-093"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-093.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-098"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-098.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-099"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u15-099.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-102"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-102.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-900"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-900.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-951"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-951.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-952"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-952.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-001"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-002"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-005"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-005.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-007"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-008"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-012"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-014"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-016"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-017"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-026"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-026.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-027"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-027.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-029"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-029.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-032"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-033"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-033.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-034"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-035"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-035.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-036"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-036.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-039"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-039.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-041"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-041.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-045"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-045.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-046"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-046.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-047"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-047.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-048"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-enemy-vegeta-u75-048.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-900"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-900.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-901"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-901.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-902"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-902.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-903"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-903.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-904"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-904.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-905"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-905.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-906"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-906.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-907"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-907.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-908"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-908.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-909"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-909.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-910"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-910.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-911"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-911.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-912"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-912.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-913"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-913.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-914"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-914.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-915"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-915.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-916"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-916.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-917"
+when = "unit 106"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-917.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-075"
+when = "unit 106"
+file = "art/hd/variants/gallery-party-goku-u00-075.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-piccolo-u01-055"
+when = "unit 106"
+file = "art/hd/variants/gallery-party-piccolo-u01-055.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u74-002"
+when = "unit 106"
+file = "art/hd/variants/gallery-party-vegeta-u74-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u74-003"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u74-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-001"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u75-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-006"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u75-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-008"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u75-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-013"
+when = "unit 106"
+file = "art/hd/variants/gallery-party-vegeta-u75-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-016"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u75-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-022"
+when = "unit 106"
+file = "art/hd/variants/gallery-party-vegeta-u75-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-032"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u75-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-033"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u75-033.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-034"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u75-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-036"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u75-036.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-038"
+when = "unit 106"
+file = "art/hd/variants/gallery-party-vegeta-u75-038.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-041"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u75-041.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-001"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-002"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-006"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-007"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-010"
+when = "unit 106"
+file = "art/hd/variants/gallery-party-vegeta-u80-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-011"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-013"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-014"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-017"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-021"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-022"
+when = "unit 106"
+file = "art/hd/variants/gallery-party-vegeta-u80-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-025"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-025.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-026"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-026.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-027"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-027.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-029"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-029.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-034"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-035"
+when = "unit 106"
+file = "art/hd/variants/gallery-party-vegeta-u80-035.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-036"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-036.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-037"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-037.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-038"
+when = "unit 106"
+file = "art/hd/variants/gallery-party-vegeta-u80-038.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-039"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-039.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-042"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-042.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-043"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-043.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-049"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-049.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-051"
+when = "unit 106"
+file = "art/hd/variants/gallery-party-vegeta-u80-051.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-055"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-055.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-056"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-056.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-057"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-057.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-058"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-058.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-059"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-059.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-060"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-060.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-062"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-062.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-063"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-063.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-064"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-064.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-065"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-065.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-067"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-067.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-070"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-070.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-072"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gallery-party-vegeta-u80-072.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gapfill-fighter-2a09506b"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gapfill-fighter-2a09506b.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gapfill-fighter-3e6c8d44"
+when = "unit 106"
+file = "art/hd/variants/gapfill-fighter-3e6c8d44.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gapfill-fighter-47bc7ec8"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gapfill-fighter-47bc7ec8.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gapfill-fighter-e16d757a"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-gapfill-fighter-e16d757a.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "noart-unit-803"
+when = "unit 106"
+file = "art/hd/variants/noart-unit-803.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "noartfix-149e2cf054"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-noartfix-149e2cf054.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "noartfix-fa63592292"
+when = "unit 106"
+file = "art/hd/variants/cut-trunks-ssj-enemy-noartfix-fa63592292.png"
+margin = 0
+chapters = ["trunks"]
+
+# trunks-ssj-party
+
+[[pose_variant]]
+art = "battle-super-vegeta-000"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-000.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-001"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-002"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-003"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-004"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-004.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-005"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-005.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-006"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-007"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-008"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-009"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-super-vegeta-009.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-010"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-super-vegeta-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-011"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-super-vegeta-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-012"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-super-vegeta-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-013"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-014"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-super-vegeta-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-015"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-super-vegeta-015.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-016"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-super-vegeta-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-017"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-018"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-018.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-019"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-super-vegeta-019.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-020"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-super-vegeta-020.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-021"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-super-vegeta-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-022"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-super-vegeta-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-023"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-023.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-super-vegeta-024"
+when = "unit 105"
+file = "art/hd/variants/battle-super-vegeta-024.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-000"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-000.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-001"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-002"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-003"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-004"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-004.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-005"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-005.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-006"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-007"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-008"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-009"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-009.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-010"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-011"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-012"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-013"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-014"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-015"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-015.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-016"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-017"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-018"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-018.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-019"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-019.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-020"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-020.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-021"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-022"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-023"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-023.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-024"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-024.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-025"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-025.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-026"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-026.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-027"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-027.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-028"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-028.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-029"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-029.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-030"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-030.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-031"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-031.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-032"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-033"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-033.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-034"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-801"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-801.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-802"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-802.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-803"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-803.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-804"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-battle-vegeta-804.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-900"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-900.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-901"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-901.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-902"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-902.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-903"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-903.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-904"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-904.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "battle-vegeta-905"
+when = "unit 105"
+file = "art/hd/variants/battle-vegeta-905.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-002"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-003"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-004"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-004.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-006"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-010"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-011"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-012"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-013"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-018"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-018.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-019"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-019.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-020"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-020.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-021"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-022"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-026"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-026.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-028"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-028.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-031"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-031.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-032"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-035"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-035.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-048"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-048.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-051"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-051.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-052"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-052.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-055"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-055.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-056"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-056.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-057"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-057.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-061"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-061.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-063"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-063.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-066"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-066.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-067"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-067.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-068"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-068.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-069"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-069.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-070"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-070.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-073"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-073.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-075"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-075.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-076"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-076.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-078"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-078.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-081"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-081.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-082"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-082.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-083"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-083.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-085"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-085.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-086"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-086.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-087"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-087.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-089"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-089.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-090"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-090.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-092"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-092.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-093"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-093.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-098"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-098.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-099"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-099.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-102"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u15-102.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-900"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-900.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-951"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-951.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u15-952"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u15-952.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-001"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-002"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-005"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-005.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-007"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-008"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-012"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-012.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-014"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-016"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-017"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-026"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-026.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-027"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-027.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-029"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-029.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-032"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-033"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-033.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-034"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-035"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-035.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-036"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-036.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-039"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-039.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-041"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-041.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-045"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-045.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-046"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-046.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-047"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-047.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-048"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-enemy-vegeta-u75-048.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-900"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-900.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-901"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-901.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-902"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-902.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-903"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-903.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-904"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-904.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-905"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-905.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-906"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-906.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-907"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-907.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-908"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-908.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-909"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-909.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-910"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-910.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-911"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-911.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-912"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-912.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-913"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-913.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-914"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-914.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-915"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-915.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-916"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-916.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-enemy-vegeta-u75-917"
+when = "unit 105"
+file = "art/hd/variants/gallery-enemy-vegeta-u75-917.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-goku-u00-075"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-goku-u00-075.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-piccolo-u01-055"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-piccolo-u01-055.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u74-002"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u74-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u74-003"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u74-003.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-001"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u75-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-006"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u75-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-008"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u75-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-013"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u75-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-016"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u75-016.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-022"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u75-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-032"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u75-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-033"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u75-033.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-034"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u75-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-036"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u75-036.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-038"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u75-038.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u75-041"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u75-041.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-001"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u80-001.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-002"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-002.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-006"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-006.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-007"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-010"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u80-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-011"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u80-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-013"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-013.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-014"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-017"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-021"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-022"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u80-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-025"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u80-025.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-026"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-026.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-027"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-027.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-029"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-029.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-034"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-035"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u80-035.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-036"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-036.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-037"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u80-037.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-038"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u80-038.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-039"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-039.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-042"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-042.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-043"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-043.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-049"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-049.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-051"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u80-051.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-055"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-055.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-056"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u80-056.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-057"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-057.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-058"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-058.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-059"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-059.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-060"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-060.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-062"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-062.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-063"
+when = "unit 105"
+file = "art/hd/variants/gallery-party-vegeta-u80-063.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-064"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-064.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-065"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-065.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-067"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-067.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-070"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-070.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gallery-party-vegeta-u80-072"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gallery-party-vegeta-u80-072.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gapfill-fighter-2a09506b"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gapfill-fighter-2a09506b.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gapfill-fighter-3e6c8d44"
+when = "unit 105"
+file = "art/hd/variants/gapfill-fighter-3e6c8d44.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gapfill-fighter-47bc7ec8"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gapfill-fighter-47bc7ec8.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "gapfill-fighter-e16d757a"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-gapfill-fighter-e16d757a.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "noart-unit-803"
+when = "unit 105"
+file = "art/hd/variants/noart-unit-803.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "noartfix-149e2cf054"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-noartfix-149e2cf054.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "noartfix-fa63592292"
+when = "unit 105"
+file = "art/hd/variants/cut-trunks-ssj-party-noartfix-fa63592292.png"
+margin = 0
+chapters = ["trunks"]
+# END pose variants

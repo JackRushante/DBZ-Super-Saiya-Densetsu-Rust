@@ -46,6 +46,9 @@ pub(super) const MESSAGE_KEY: u32 = 0x01_D3D5;
 /// `01:CF63`, the `SEP #$20` that follows the store of a string's pointer (`01:CF3A`: `$00-$01` the pointer, `$02`
 /// its bank, A 16-bit from `REP #$20` at `01:CF58`). The traces read M = 0, X = 0, `D = 0000`, `DBR = 00` here.
 pub(super) const STRING_KEY: u32 = 0x01_CF63;
+/// `message_state` (`$7E:071B`), and its bit of the Item screen's help.
+const MESSAGE_STATE: u32 = 0x7E_071B;
+const HELP_STATE: u8 = 0x40;
 /// `$7E:0000`: the 24-bit pointer the engine reads a message's list and a string through, with `D = 0` (the low
 /// word at `$00`, the bank at `$02`).
 const POINTER: u32 = 0x7E_0000;
@@ -72,16 +75,29 @@ pub(super) fn message_wrapper(ctx: &mut Ctx<'_>) {
     ctx.resume_at(MESSAGE_KEY);
 }
 
-/// The string address routine's store of the string pointer ([`STRING_KEY`]): a string of table 2 or 3 with a
+/// The string address routine's store of the string pointer ([`STRING_KEY`]): the help of a pack object ([`item_help`])
+/// reads the object's, and a string of table 2 or 3 with a
 /// pack string (the table is `message_table`, `$0733`, the index `message_string`, `$0723`) reads its tiles from
 /// the pack's data. Every other string is left to the original.
 pub(super) fn string_wrapper(ctx: &mut Ctx<'_>) {
     let table = ctx.peek8(d::MESSAGE_TABLE);
     let string = ctx.peek16(d::MESSAGE_STRING);
-    if let Some(address) = string_family(table).and_then(|family| overlay(ctx, family, string)) {
+    let family = if item_help(table, ctx.peek8(MESSAGE_STATE), string, ctx.peek8(d::MENU_ITEM_ID)) {
+        Some(Family::ObjectHelp)
+    } else {
+        string_family(table)
+    };
+    if let Some(address) = family.and_then(|family| overlay(ctx, family, string)) {
         store_pointer(ctx, address);
     }
     ctx.resume_at(STRING_KEY);
+}
+
+/// Whether the string is the help the Item screen shows for the object in use: table 0, the instant message of the help
+/// (`message_state` bit 6, with which `01:CC43` takes the object id as the string). The other strings of table 0 are not
+/// an object's: the messages 9 and 10 use its strings 40 and 41.
+fn item_help(table: u8, state: u8, string: u16, item: u8) -> bool {
+    table == 0 && state & HELP_STATE != 0 && string == u16::from(item)
 }
 
 /// The family of the strings of table `table` that the packs fill: 2 (dialogue) and 3 (narration).
@@ -145,6 +161,14 @@ mod tests {
         for table in [0, 1, 4, 5, 6, 7, 8, 0xFF] {
             assert_eq!(string_family(table), None, "table {table}");
         }
+    }
+
+    #[test]
+    fn the_help_of_an_object_is_the_item_screens_instant_string_of_the_object_in_use() {
+        assert!(item_help(0, 0x40, 40, 40));
+        assert!(!item_help(0, 0x00, 40, 40), "a message's own string 40 of table 0");
+        assert!(!item_help(0, 0x40, 41, 40), "not the object in use");
+        assert!(!item_help(2, 0x40, 40, 40), "a dialogue string");
     }
 
     #[test]

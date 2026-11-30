@@ -148,6 +148,7 @@ mod tests {
             mode7: crate::mode7art::Index::default(),
             variants: Vec::new(),
             pose_art: Vec::new(),
+            props: Vec::new(),
         }
     }
 

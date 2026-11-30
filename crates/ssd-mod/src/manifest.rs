@@ -51,6 +51,10 @@ pub struct Manifest {
     /// [`crate::pose`]; drawn by Enhanced only).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pose_variant: Vec<PoseVariantEntry>,
+    /// The `[[map_prop]]` entries: a picture drawn on a pack map's HD art while its conditions hold (see [`MapPropEntry`];
+    /// drawn by Enhanced only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub map_prop: Vec<MapPropEntry>,
 }
 
 /// A `[[pose_variant]]` entry: the picture `file` (a PNG, relative to the pack) is drawn in place of the art of the battle pose
@@ -60,12 +64,15 @@ pub struct Manifest {
 pub struct PoseVariantEntry {
     /// The name of the object's art the variant replaces: its file's stem in the HD art (`battle-goku-ssj-000`).
     pub art: String,
-    /// The condition the game has, by name (`kaioken`, or `always`).
+    /// The condition the game has, by name (`kaioken`, `unit N`, or `always`).
     pub when: String,
     /// The picture, relative to the pack: the object's picture grown by `margin` on each side.
     pub file: String,
     /// The margin, in art pixels on each side of the object's picture: a multiple of 4 (a whole game pixel), at most 96.
     pub margin: u32,
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
 }
 
 /// A `[[feature]]` entry: the behaviour the game has under `name`, with its parameters as the other keys of the table. The
@@ -75,6 +82,9 @@ pub struct FeatureEntry {
     /// The feature's name (`ssj_kaioken`).
     pub name: String,
     /// The parameters: every key but `name`, each a whole number or a name the feature gives to a number.
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
     #[serde(flatten)]
     pub params: BTreeMap<String, ParamValue>,
 }
@@ -114,6 +124,27 @@ impl fmt::Debug for ParamValue {
     }
 }
 
+/// A `[[map_prop]]` entry: the picture `file` (a PNG or WebP at 4 x the game's size, relative to the pack) drawn on the HD
+/// art of pack map `map` with the middle of its bottom edge at `at` (map pixels), while every condition of `when` holds
+/// (`flag N` or `flagx N`, each with an optional `not`; none: always). It is part of the map's layer: the sprites are drawn
+/// over it, and it blocks nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapPropEntry {
+    /// The pack map's id (its `[[map]]` entry, which needs a `[[map_art]]`).
+    pub map: u8,
+    /// Where the middle of the picture's bottom edge stands, in map pixels.
+    pub at: [u16; 2],
+    /// The picture, relative to the pack.
+    pub file: String,
+    /// The conditions, all of which must hold.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub when: Vec<String>,
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
+}
+
 /// A `[[map_art]]` entry: the HD picture tiles of pack map `map`. `tiles` is a file name relative to the pack, with `{x}`
 /// and `{y}` for the tile's column and row: one tile per 256 x 256 pixels of the map (1024 x 1024 pixels each, at 4x).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +154,9 @@ pub struct MapArtEntry {
     pub map: u8,
     /// The tiles' file name, with `{x}` and `{y}`.
     pub tiles: String,
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
 }
 
 impl MapArtEntry {
@@ -142,6 +176,9 @@ pub struct FaceEntry {
     pub id: u8,
     /// The HD picture, relative to the pack.
     pub hd: String,
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
 }
 
 /// A `[[triggers]]` entry: the file `file` (relative to the pack) holds the triggers of the pack, in the `[[trigger]]` form of
@@ -159,6 +196,9 @@ pub struct TriggersEntry {
 pub struct TablesEntry {
     /// The file of the tables, relative to the pack's folder or zip root.
     pub file: String,
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
 }
 
 /// A `[[chapters]]` entry: the file `file` (relative to the pack) holds the chapters of the pack, in the `[[chapter]]` form
@@ -188,6 +228,9 @@ pub struct MapEntry {
 pub struct MessagesEntry {
     /// The file of the messages, relative to the pack's folder or zip root.
     pub file: String,
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
 }
 
 /// The `[pack]` table.
@@ -326,7 +369,10 @@ file = "data/script-082.bin"
     fn a_messages_entry_parses_and_a_misspelt_key_in_it_is_refused() {
         let text = format!("{EXAMPLE}\n[[messages]]\nfile = \"text/messages.toml\"\n");
         let manifest: Manifest = toml::from_str(&text).unwrap();
-        assert_eq!(manifest.messages, [MessagesEntry { file: "text/messages.toml".into() }]);
+        assert_eq!(
+            manifest.messages,
+            [MessagesEntry { file: "text/messages.toml".into(), chapters: Vec::new() }]
+        );
         let misspelt = text.replace("file =", "fiel =");
         assert!(toml::from_str::<Manifest>(&misspelt).is_err(), "an unknown key in [[messages]]");
         let plain: Manifest = toml::from_str(EXAMPLE).unwrap();
@@ -348,7 +394,10 @@ file = "data/script-082.bin"
     fn a_tables_entry_parses_and_a_misspelt_key_in_it_is_refused() {
         let text = format!("{EXAMPLE}\n[[tables]]\nfile = \"tables.toml\"\n");
         let manifest: Manifest = toml::from_str(&text).unwrap();
-        assert_eq!(manifest.tables, [TablesEntry { file: "tables.toml".into() }]);
+        assert_eq!(
+            manifest.tables,
+            [TablesEntry { file: "tables.toml".into(), chapters: Vec::new() }]
+        );
         let misspelt = text.replace("file =", "fiel =");
         assert!(toml::from_str::<Manifest>(&misspelt).is_err(), "an unknown key in [[tables]]");
         let plain: Manifest = toml::from_str(EXAMPLE).unwrap();
@@ -379,6 +428,7 @@ file = "data/script-082.bin"
                 when: "kaioken".into(),
                 file: "art/hd/variants/battle-goku-ssj-000.png".into(),
                 margin: 24,
+                chapters: Vec::new(),
             }]
         );
         let always: Manifest =
@@ -394,6 +444,36 @@ file = "data/script-082.bin"
     }
 
     #[test]
+    fn a_chapter_scope_parses_on_each_kind_of_entry_that_takes_one() {
+        let text = format!(
+            "{EXAMPLE}\n[[tables]]\nfile = \"t\"\nchapters = [\"c1\"]\n\
+             [[messages]]\nfile = \"m\"\nchapters = [\"c1\"]\n\
+             [[map_art]]\nmap = 64\ntiles = \"a\"\nchapters = [\"c1\"]\n\
+             [[face]]\nid = 1\nhd = \"f\"\nchapters = [\"c1\"]\n\
+             [[feature]]\nname = \"x\"\nlevel = 1\nchapters = [\"c1\"]\n\
+             [[pose_variant]]\nart = \"a\"\nwhen = \"always\"\nfile = \"v\"\nmargin = 0\nchapters = [\"c1\"]\n"
+        );
+        let manifest: Manifest = toml::from_str(&text).unwrap();
+        let scopes = [
+            &manifest.tables[0].chapters,
+            &manifest.messages[0].chapters,
+            &manifest.map_art[0].chapters,
+            &manifest.face[0].chapters,
+            &manifest.feature[0].chapters,
+            &manifest.pose_variant[0].chapters,
+        ];
+        assert!(scopes.iter().all(|scope| **scope == ["c1"]), "{scopes:?}");
+        assert!(
+            !manifest.feature[0].params.contains_key("chapters"),
+            "no parameter of the feature"
+        );
+        let written = toml::to_string(&manifest).unwrap();
+        assert_eq!(toml::from_str::<Manifest>(&written).unwrap(), manifest);
+        let elsewhere = format!("{EXAMPLE}\n[[triggers]]\nfile = \"t\"\nchapters = [\"c1\"]\n");
+        assert!(toml::from_str::<Manifest>(&elsewhere).is_err(), "triggers take no scope");
+    }
+
+    #[test]
     fn a_feature_entry_parses_with_its_parameters_as_keys_each_a_number_or_a_name() {
         let text = format!(
             "{EXAMPLE}\n[[feature]]\nname = \"ssj_kaioken\"\nmax_factor = 10\nhp_cost_percent = 10\n"
@@ -403,7 +483,10 @@ file = "data/script-082.bin"
             ("max_factor".to_owned(), ParamValue::Number(10)),
             ("hp_cost_percent".to_owned(), ParamValue::Number(10)),
         ]);
-        assert_eq!(manifest.feature, [FeatureEntry { name: "ssj_kaioken".into(), params }]);
+        assert_eq!(
+            manifest.feature,
+            [FeatureEntry { name: "ssj_kaioken".into(), params, chapters: Vec::new() }]
+        );
         let plain: Manifest = toml::from_str(EXAMPLE).unwrap();
         assert!(plain.feature.is_empty(), "no feature entries by default");
         // A name parses as a name: whether the feature takes it is the feature's rule (`feature::compile`).

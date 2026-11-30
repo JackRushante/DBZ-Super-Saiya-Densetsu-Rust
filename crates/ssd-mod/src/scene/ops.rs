@@ -2,13 +2,16 @@
 //!
 //! Opcodes `$00` to `$32` are the original engine's 51 commands (`docs/re/data/scenes.md`). The keyword
 //! of each is its name in `tools/re/scenes.py`, except three that share a name there: `$08`, `$09` and
-//! `$0A` are `nop`, `nop9` and `nopa`, and `$32` is `start2`. Opcodes `$33` to `$35` are the extension
+//! `$0A` are `nop`, `nop9` and `nopa`, and `$32` is `start2`. Opcodes `$33` to `$3B` are the extension
 //! commands of the packs (`extension` is set): the original engine does not have them, and the game runs
 //! them from a Rust wrapper (`ssd_game::mods`). The operand kinds are the ones `scenes.md` gives a
-//! command; a command whose operands it does not name is given plain bytes or words.
+//! command; a command whose operands it does not name is given plain bytes or words. Opcodes `$36` to `$38`
+//! are extension commands too: the battle of chosen fighters, a gift of an item, and the end of a chapter; `$39` is the
+//! battle whose enemies may flee, `$3A` gives a party member another unit, and `$3B` flies the party to a place.
 
 use Kind::{
-    Address, Byte, Character, ExtFlag, Flag, Group, Label, Map, Message, Object, Sound, Word,
+    Address, Byte, Character, Characters, ExtFlag, Flag, Group, Item, Label, Map, Message, Object,
+    Sound, Word,
 };
 
 /// What an operand is: its size, its largest value and what it names.
@@ -35,6 +38,11 @@ pub enum Kind {
     Group,
     /// A character id: one byte.
     Character,
+    /// The fighters of `battle.with`: 1 to [`MAX_FIGHTERS`] character ids, a byte each, in the party's order,
+    /// then the byte [`CHARACTERS_END`]. The text writes them with spaces between.
+    Characters,
+    /// An object of the item list: one byte.
+    Item,
     /// A sound or music number: one byte.
     Sound,
     /// A bank 0 work-RAM address, as `poke`, `zero` and `inc` take it: a word.
@@ -42,7 +50,8 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The size of an operand of this kind, in bytes.
+    /// The size of an operand of this kind, in bytes; for [`Kind::Characters`], whose size is its list's, the
+    /// smallest (one character and the end byte).
     #[must_use]
     pub const fn size(self) -> usize {
         match self {
@@ -52,8 +61,14 @@ impl Kind {
             | Self::Map
             | Self::Group
             | Self::Character
+            | Self::Item
             | Self::Sound => 1,
-            Self::Word | Self::ExtFlag | Self::Label | Self::Message | Self::Address => 2,
+            Self::Characters
+            | Self::Word
+            | Self::ExtFlag
+            | Self::Label
+            | Self::Message
+            | Self::Address => 2,
         }
     }
 
@@ -80,7 +95,8 @@ impl Kind {
             Self::Object => "an object",
             Self::Map => "a map",
             Self::Group => "a group",
-            Self::Character => "a character",
+            Self::Character | Self::Characters => "a character",
+            Self::Item => "an item",
             Self::Sound => "a sound",
             Self::Address => "an address",
         }
@@ -101,7 +117,8 @@ pub struct Op {
 }
 
 impl Op {
-    /// The length of the command in bytes: the opcode and its operands.
+    /// The length of the command in bytes: the opcode and its operands (the smallest one for `battle.with`, whose
+    /// list of characters grows it).
     #[must_use]
     pub fn length(&self) -> usize {
         1 + self.operands.iter().map(|kind| kind.size()).sum::<usize>()
@@ -116,7 +133,14 @@ const fn extension(code: u8, keyword: &'static str, operands: &'static [Kind]) -
     Op { code, keyword, operands, extension: true }
 }
 
-/// Every command, in opcode order: `$00` to `$35`.
+/// The most fighters a list of characters holds: the party's records.
+pub const MAX_FIGHTERS: usize = 9;
+/// The byte that ends a list of characters.
+pub const CHARACTERS_END: u8 = 0xFF;
+/// The highest character id of a list of characters.
+pub const LAST_CHARACTER: u32 = 11;
+
+/// Every command, in opcode order: `$00` to `$3B`.
 pub const OPS: &[Op] = &[
     op(0x00, "start", &[]),
     op(0x01, "end", &[]),
@@ -172,9 +196,15 @@ pub const OPS: &[Op] = &[
     extension(0x33, "flagx.set", &[ExtFlag]),
     extension(0x34, "flagx.clear", &[ExtFlag]),
     extension(0x35, "flagx.if", &[ExtFlag, Label]),
+    extension(0x36, "battle.with", &[Characters, Group, Label]),
+    extension(0x37, "item.give", &[Item]),
+    extension(0x38, "chapter.end", &[]),
+    extension(0x39, "battle.fleeable", &[Group, Byte, Label]),
+    extension(0x3A, "unit.set", &[Character, Byte]),
+    extension(0x3B, "fly.to", &[Word, Word]),
 ];
 
-/// The command with opcode `code`, `None` above `$35`.
+/// The command with opcode `code`, `None` above `$3B`.
 #[must_use]
 pub fn by_code(code: u8) -> Option<&'static Op> {
     OPS.iter().find(|op| op.code == code)
@@ -198,13 +228,13 @@ mod tests {
 
     #[test]
     fn every_opcode_is_in_the_table_once_and_the_extensions_come_last() {
-        for code in 0..=0x35_u8 {
+        for code in 0..=0x3B_u8 {
             let op = by_code(code).unwrap_or_else(|| panic!("opcode {code:02X}"));
             assert_eq!(op.code, code);
             assert_eq!(op.extension, code >= 0x33, "opcode {code:02X}");
         }
-        assert!(by_code(0x36).is_none());
-        assert_eq!(OPS.len(), 0x36);
+        assert!(by_code(0x3C).is_none());
+        assert_eq!(OPS.len(), 0x3C);
     }
 
     #[test]
@@ -231,9 +261,25 @@ mod tests {
     }
 
     #[test]
+    fn the_chapter_commands_are_the_three_after_the_extended_flags() {
+        let named = |word| by_keyword(word).map(|op| (op.code, op.operands, op.extension));
+        assert_eq!(named("battle.with"), Some((0x36, &[Characters, Group, Label][..], true)));
+        assert_eq!(named("item.give"), Some((0x37, &[Item][..], true)));
+        assert_eq!(named("chapter.end"), Some((0x38, &[][..], true)));
+        // A list of characters is at least one and its end byte.
+        assert_eq!(by_keyword("battle.with").map(Op::length), Some(6));
+        assert_eq!(by_keyword("item.give").map(Op::length), Some(2));
+    }
+
+    #[test]
     fn the_battle_commands_end_in_their_won_label() {
         assert_eq!(by_code(0x11).unwrap().operands, [Group, Byte, Label]);
         assert_eq!(by_code(0x30).unwrap().operands, [Label]);
+        // The battle whose enemies may flee takes `battle`'s operands: the game reads them as its own.
+        assert_eq!(
+            by_keyword("battle.fleeable").unwrap().operands,
+            by_code(0x11).unwrap().operands
+        );
         assert_eq!(by_code(0x0B).unwrap().operands, [Flag, Label]);
     }
 }

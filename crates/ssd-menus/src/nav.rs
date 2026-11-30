@@ -10,7 +10,7 @@ use crate::options::controls::{self, Device};
 use crate::options::{Category, Kind, Opens};
 use crate::screens::cards::HAND;
 use crate::screens::{PAGE_SIZE, SaveNav, TextNav};
-use crate::view::{Screen, Sheet, Tab};
+use crate::view::{Labels, Screen, Sheet, Tab};
 
 /// The line A shows on a tab with no stack: there is nothing under the cursor to use or drop.
 const EMPTY_TAB: &str = "Nothing on this tab.";
@@ -200,21 +200,46 @@ pub enum Action {
     PacksApply,
     /// On the Data packs screen, "Install a pack..." was chosen: the host opens the file picker.
     PacksInstall,
-    /// On the Data packs screen, the chapter on the line `line` of the list is started (the question was confirmed).
+    /// On the Data packs screen, the chapter on the line `line` of the list is started (the question was confirmed): a new
+    /// start, or on with its own save.
     ChapterStart(usize),
+    /// The same, with the levels of the main save's slot `slot` (0 to 2).
+    ChapterStartFrom { line: usize, slot: u8 },
     /// On the Data packs screen, "Main game" was confirmed: the main saves are back.
     ChapterMain,
 }
 
-/// A question the Data packs screen asks. Its choice is 0 for the confirm button and 1 for Cancel.
+/// A question the Data packs screen asks. Its last choice is Cancel (see [`ModsAsk::choices`]); where there is one other
+/// choice, 0 is the confirm button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModsAsk {
     /// "Apply the packs?"
     Apply,
-    /// "Start this chapter?", for the chapter on the list's line with this index.
+    /// "Start this chapter?" for a chapter without a save, on the list's line with this index: where the levels come from
+    /// (0 a new start, 1 a saved game, 2 Cancel).
     Chapter(usize),
+    /// "Which saved game?" for that chapter: choices 0 to 2 are the main save's slots, 3 is Cancel.
+    Slot(usize),
+    /// "Continue this chapter?", for a chapter that has its save: 0 Continue, 1 Start again, 2 Cancel.
+    Continue(usize),
+    /// A completed chapter with its save: 0 Continue, 1 Start again, 2 Cancel.
+    Completed(usize),
+    /// "Start again?": the chapter's save is replaced (0 Start again, 1 Cancel).
+    Again(usize),
     /// "Back to the main game?"
     Main,
+}
+
+impl ModsAsk {
+    /// The number of choices of the question; the last one is Cancel.
+    #[must_use]
+    pub fn choices(self) -> u8 {
+        match self {
+            Self::Chapter(_) | Self::Continue(_) | Self::Completed(_) => 3,
+            Self::Slot(_) => 4,
+            Self::Apply | Self::Again(_) | Self::Main => 2,
+        }
+    }
 }
 
 /// A line of the Data packs screen's list, as the cursor moves through it: the packs first, then "Install a pack...", then
@@ -227,8 +252,9 @@ pub enum ModsLine {
     Install,
     /// "Main game": the main saves, from a chapter session.
     Main,
-    /// A chapter: locked until its condition holds.
-    Chapter { locked: bool },
+    /// A chapter: locked until its conditions hold (`after`: only an earlier chapter is missing); `started` when it has a
+    /// save of its own to continue; `completed` when it was completed.
+    Chapter { locked: bool, after: bool, started: bool, completed: bool },
 }
 
 /// The cursor, the question and the held Y of the Data packs screen (see [`Nav::key_mods`]).
@@ -240,6 +266,8 @@ pub struct ModsNav {
     ask: Option<(ModsAsk, u8)>,
     /// Y is held: Up and Down move the pack under the cursor in the order, instead of the cursor.
     moving: bool,
+    /// "Start again" was confirmed: the start that the questions lead to replaces the chapter's save.
+    again: bool,
 }
 
 /// The cursors of the HD screens: the command window, the Menu list, the bag and the cheats.
@@ -271,6 +299,8 @@ pub struct Nav {
 const REFUSED_PACK: &str = "A refused pack stays off.";
 /// The line A shows on a locked chapter.
 const LOCKED_CHAPTER: &str = "Locked: the game must be finished first.";
+/// The same for a chapter that waits for an earlier one.
+const LOCKED_AFTER: &str = "Locked: an earlier chapter comes first.";
 
 /// A key the Controls page refused: where the cursor was, the action that holds the key, and the frames the
 /// row still flashes.
@@ -286,6 +316,16 @@ pub const REFUSAL_FLASH: u16 = 60;
 
 /// The objects of the game the item spawner lists (ids 0 to 39).
 pub const SPAWNER_OBJECTS: u8 = 40;
+
+/// The objects the item spawner lists, in the order of their ids: the game's, then the new objects of the data packs of
+/// the run (the ids past them that `labels` has a name for).
+#[must_use]
+pub fn spawner_objects(labels: &Labels) -> Vec<u8> {
+    let of_packs = (SPAWNER_OBJECTS..=u8::MAX).filter(|&id| {
+        labels.objects.get(usize::from(id)).is_some_and(|label| !label.name.is_empty())
+    });
+    (0..SPAWNER_OBJECTS).chain(of_packs).collect()
+}
 /// The rows of a page of the item spawner's list.
 pub const SPAWNER_PAGE: u8 = 11;
 /// The most units the spawner adds at once (a stack of the bag); a story object is added one at a time.
@@ -416,10 +456,21 @@ impl Nav {
         self.text.open(speed);
     }
 
+    /// Whether the chapter start the questions lead to replaces the chapter's save ("Start again").
+    #[must_use]
+    pub const fn mods_again(&self) -> bool {
+        self.mods.again
+    }
+
     /// The cursor of the Data packs screen: an index of its lines (see [`ModsLine`]).
     #[must_use]
     pub const fn mods_cursor(&self) -> usize {
         self.mods.cursor
+    }
+
+    /// Puts the Data packs screen's cursor on the line `line` of its list.
+    pub fn set_mods_cursor(&mut self, line: usize) {
+        self.mods.cursor = line;
     }
 
     /// The question the Data packs screen shows, and the choice under its cursor.
@@ -432,6 +483,11 @@ impl Nav {
     #[must_use]
     pub const fn mods_moving(&self) -> bool {
         self.mods.moving
+    }
+
+    /// Puts the question `ask` on the Data packs screen, the cursor on `choice`.
+    pub fn ask_mods(&mut self, ask: ModsAsk, choice: u8) {
+        self.mods.ask = Some((ask, choice));
     }
 
     /// The host tells the Data packs screen whether Y is held this frame.
@@ -465,8 +521,9 @@ impl Nav {
 
     /// What `key` does on the item spawner: Up and Down move through the objects, L and R by a page, Left and Right
     /// change how many (a story object stays at 1), Y puts it back to 1, A adds (a story object asks first, with the
-    /// cursor on Cancel), B closes the spawner. `story` says whether an object is one the story checks.
-    pub fn key_spawner(&mut self, key: Key, story: &dyn Fn(u8) -> bool) -> Action {
+    /// cursor on Cancel), B closes the spawner. `objects` are the ids it lists ([`spawner_objects`]); `story` says whether
+    /// an object is one the story checks.
+    pub fn key_spawner(&mut self, key: Key, objects: &[u8], story: &dyn Fn(u8) -> bool) -> Action {
         let spawner = &mut self.spawner;
         if let Some(choice) = spawner.confirm {
             return match key {
@@ -485,15 +542,16 @@ impl Nav {
                 Key::ResetPage | Key::ResetAll | Key::Apply => Action::None,
             };
         }
-        let objects = u16::from(SPAWNER_OBJECTS);
-        let page = u16::from(SPAWNER_PAGE);
-        let at = u16::from(spawner.object);
+        let page = usize::from(SPAWNER_PAGE);
+        let at = objects.iter().position(|&id| id == spawner.object).unwrap_or(0);
+        let count = objects.len().max(1);
+        let listed = |at: usize| objects.get(at).copied().unwrap_or(0);
         let max = |object: u8| if story(object) { 1 } else { SPAWN_MAX };
         match key {
-            Key::Up => spawner.object = ((at + objects - 1) % objects) as u8,
-            Key::Down => spawner.object = ((at + 1) % objects) as u8,
-            Key::TabBack => spawner.object = at.saturating_sub(page) as u8,
-            Key::Tab => spawner.object = (at + page).min(objects - 1) as u8,
+            Key::Up => spawner.object = listed((at + count - 1) % count),
+            Key::Down => spawner.object = listed((at + 1) % count),
+            Key::TabBack => spawner.object = listed(at.saturating_sub(page)),
+            Key::Tab => spawner.object = listed((at + page).min(count - 1)),
             Key::Left => {
                 let count = spawner.count.max(1);
                 spawner.count = if count <= 1 { max(spawner.object) } else { count - 1 };
@@ -813,20 +871,48 @@ impl Nav {
     /// order. Left and Right do nothing. A switches a pack on or off (a refused pack says why it stays off), asks for the file
     /// picker on "Install a pack...", asks to start a
     /// chapter or to go back to the main game (a locked chapter says why it cannot start), and X asks to apply the set.
-    /// B goes back. A question takes the keys: Left, Right, Up and Down change its choice, A chooses (the confirm button,
-    /// choice 0, does the question; Cancel, choice 1, only closes it), and B closes it.
+    /// B goes back. A question takes the keys: Left, Right, Up and Down change its choice, A chooses (choice 0 does the
+    /// question; its last choice, Cancel, only closes it), and B closes it. A chapter's questions start on their first
+    /// choice; the questions that lose data (Apply, Main game: what was not saved; Start again: the chapter's save) start
+    /// on Cancel.
     pub fn key_mods(&mut self, key: Key, lines: &[ModsLine]) -> Action {
         if let Some((ask, choice)) = self.mods.ask {
             return match key {
-                Key::Up | Key::Down | Key::Left | Key::Right | Key::Tab | Key::TabBack => {
-                    self.mods.ask = Some((ask, choice ^ 1));
+                Key::Up | Key::Left | Key::TabBack => {
+                    let back = (choice + ask.choices() - 1) % ask.choices();
+                    self.mods.ask = Some((ask, back));
+                    Action::None
+                }
+                Key::Down | Key::Right | Key::Tab => {
+                    self.mods.ask = Some((ask, (choice + 1) % ask.choices()));
                     Action::None
                 }
                 Key::Confirm => {
                     self.mods.ask = None;
                     match (choice, ask) {
                         (0, ModsAsk::Apply) => Action::PacksApply,
-                        (0, ModsAsk::Chapter(line)) => Action::ChapterStart(line),
+                        (
+                            0,
+                            ModsAsk::Chapter(line)
+                            | ModsAsk::Continue(line)
+                            | ModsAsk::Completed(line),
+                        ) => Action::ChapterStart(line),
+                        (1, ModsAsk::Continue(line) | ModsAsk::Completed(line)) => {
+                            self.mods.ask = Some((ModsAsk::Again(line), 1));
+                            Action::None
+                        }
+                        (0, ModsAsk::Again(line)) => {
+                            self.mods.again = true;
+                            self.mods.ask = Some((ModsAsk::Chapter(line), 0));
+                            Action::None
+                        }
+                        (1, ModsAsk::Chapter(line)) => {
+                            self.mods.ask = Some((ModsAsk::Slot(line), 0));
+                            Action::None
+                        }
+                        (slot @ 0..=2, ModsAsk::Slot(line)) => {
+                            Action::ChapterStartFrom { line, slot }
+                        }
                         (0, ModsAsk::Main) => Action::ChapterMain,
                         _ => Action::None,
                     }
@@ -869,9 +955,17 @@ impl Nav {
                     self.mods.ask = Some((ModsAsk::Main, 1));
                     Action::None
                 }
-                Some(ModsLine::Chapter { locked: true }) => Action::Notice(LOCKED_CHAPTER),
-                Some(ModsLine::Chapter { locked: false }) => {
-                    self.mods.ask = Some((ModsAsk::Chapter(at), 1));
+                Some(&ModsLine::Chapter { locked: true, after, .. }) => {
+                    Action::Notice(if after { LOCKED_AFTER } else { LOCKED_CHAPTER })
+                }
+                Some(&ModsLine::Chapter { locked: false, started, completed, .. }) => {
+                    let ask = match (started, completed) {
+                        (true, true) => ModsAsk::Completed(at),
+                        (true, false) => ModsAsk::Continue(at),
+                        (false, _) => ModsAsk::Chapter(at),
+                    };
+                    self.mods.again = false;
+                    self.mods.ask = Some((ask, 0));
                     Action::None
                 }
                 None => Action::None,
@@ -1658,6 +1752,7 @@ mod tests {
     #[test]
     fn the_item_spawner_moves_counts_and_asks_before_a_story_object() {
         let story = |object: u8| (33..=39).contains(&object);
+        let all: Vec<u8> = (0..SPAWNER_OBJECTS).collect();
         let mut nav = Nav::default();
         nav.enter(Screen::Cheats);
         while nav.cheats_row() != Row::ItemSpawner {
@@ -1666,37 +1761,82 @@ mod tests {
         nav.key(Key::Confirm, false, false, 0);
         let at = |nav: &Nav| nav.spawner().unwrap();
         assert_eq!((at(&nav).object(), at(&nav).count()), (0, 1));
-        nav.key_spawner(Key::Right, &story);
-        nav.key_spawner(Key::Right, &story);
-        assert_eq!(nav.key_spawner(Key::Confirm, &story), Action::Spawn { object: 0, count: 3 });
-        nav.key_spawner(Key::Left, &story);
-        nav.key_spawner(Key::Left, &story);
-        nav.key_spawner(Key::Left, &story);
+        nav.key_spawner(Key::Right, &all, &story);
+        nav.key_spawner(Key::Right, &all, &story);
+        assert_eq!(
+            nav.key_spawner(Key::Confirm, &all, &story),
+            Action::Spawn { object: 0, count: 3 }
+        );
+        nav.key_spawner(Key::Left, &all, &story);
+        nav.key_spawner(Key::Left, &all, &story);
+        nav.key_spawner(Key::Left, &all, &story);
         assert_eq!(at(&nav).count(), SPAWN_MAX, "Left from 1 wraps to the most");
-        nav.key_spawner(Key::ResetPage, &story);
+        nav.key_spawner(Key::ResetPage, &all, &story);
         assert_eq!(at(&nav).count(), 1, "Y puts it back to 1");
-        nav.key_spawner(Key::Up, &story);
+        nav.key_spawner(Key::Up, &all, &story);
         assert_eq!(at(&nav).object(), SPAWNER_OBJECTS - 1, "Up from the first wraps to the last");
-        nav.key_spawner(Key::TabBack, &story);
+        nav.key_spawner(Key::TabBack, &all, &story);
         assert_eq!(at(&nav).object(), SPAWNER_OBJECTS - 1 - SPAWNER_PAGE, "L goes a page up");
-        nav.key_spawner(Key::Tab, &story);
-        nav.key_spawner(Key::Tab, &story);
+        nav.key_spawner(Key::Tab, &all, &story);
+        nav.key_spawner(Key::Tab, &all, &story);
         assert_eq!(at(&nav).object(), SPAWNER_OBJECTS - 1, "R stops at the last");
         // A Dragon Ball: one at a time, and A asks first with the cursor on Cancel.
-        nav.key_spawner(Key::Right, &story);
+        nav.key_spawner(Key::Right, &all, &story);
         assert_eq!(at(&nav).count(), 1, "a story object stays at 1");
-        assert_eq!(nav.key_spawner(Key::Confirm, &story), Action::None);
+        assert_eq!(nav.key_spawner(Key::Confirm, &all, &story), Action::None);
         assert_eq!(at(&nav).confirm(), Some(1));
-        assert_eq!(nav.key_spawner(Key::Confirm, &story), Action::None, "Cancel adds nothing");
-        assert_eq!(at(&nav).confirm(), None);
-        nav.key_spawner(Key::Confirm, &story);
-        nav.key_spawner(Key::Left, &story);
         assert_eq!(
-            nav.key_spawner(Key::Confirm, &story),
+            nav.key_spawner(Key::Confirm, &all, &story),
+            Action::None,
+            "Cancel adds nothing"
+        );
+        assert_eq!(at(&nav).confirm(), None);
+        nav.key_spawner(Key::Confirm, &all, &story);
+        nav.key_spawner(Key::Left, &all, &story);
+        assert_eq!(
+            nav.key_spawner(Key::Confirm, &all, &story),
             Action::Spawn { object: SPAWNER_OBJECTS - 1, count: 1 },
             "Add anyway adds one"
         );
         assert!(nav.spawner().is_some(), "the spawner stays open for the next object");
+    }
+
+    #[test]
+    fn the_item_spawner_lists_the_packs_objects_after_the_games() {
+        let mut labels = crate::Labels {
+            objects: vec![crate::ObjectLabel::default(); 43],
+            ..crate::Labels::default()
+        };
+        // Object 42 is a pack's; 40 and 41 are the gap before it.
+        labels.objects[42].name = "Senzu".to_owned();
+        let objects = spawner_objects(&labels);
+        let mut expected: Vec<u8> = (0..SPAWNER_OBJECTS).collect();
+        expected.push(42);
+        assert_eq!(objects, expected);
+        assert_eq!(
+            spawner_objects(&crate::Labels::default()).len(),
+            40,
+            "the game's, without a pack"
+        );
+        let story = |_: u8| false;
+        let mut nav = Nav::default();
+        nav.enter(Screen::Cheats);
+        while nav.cheats_row() != Row::ItemSpawner {
+            nav.key(Key::Down, false, false, 0);
+        }
+        nav.key(Key::Confirm, false, false, 0);
+        let at = |nav: &Nav| nav.spawner().unwrap().object();
+        nav.key_spawner(Key::Up, &objects, &story);
+        assert_eq!(at(&nav), 42, "Up from the first wraps to the last");
+        nav.key_spawner(Key::Up, &objects, &story);
+        assert_eq!(at(&nav), 39, "over the gap");
+        nav.key_spawner(Key::Down, &objects, &story);
+        assert_eq!(
+            nav.key_spawner(Key::Confirm, &objects, &story),
+            Action::Spawn { object: 42, count: 1 }
+        );
+        nav.key_spawner(Key::TabBack, &objects, &story);
+        assert_eq!(at(&nav), 29, "L goes a page of the list up");
     }
 
     #[test]
@@ -1741,7 +1881,7 @@ mod tests {
             if nav.cheats_row() == Row::ItemSpawner {
                 assert_eq!(nav.key(Key::Confirm, false, false, 0), Action::None);
                 assert!(nav.spawner().is_some(), "A opens the item spawner");
-                assert_eq!(nav.key_spawner(Key::Cancel, &|_| false), Action::None);
+                assert_eq!(nav.key_spawner(Key::Cancel, &[0], &|_| false), Action::None);
                 assert!(nav.spawner().is_none(), "B closes it");
                 assert_eq!(nav.key(Key::Cancel, false, false, 0), Action::Back);
                 continue;
@@ -1827,8 +1967,8 @@ mod tests {
             ModsLine::Pack { refused: true },
             ModsLine::Install,
             ModsLine::Main,
-            ModsLine::Chapter { locked: false },
-            ModsLine::Chapter { locked: true },
+            ModsLine::Chapter { locked: false, after: false, started: true, completed: false },
+            ModsLine::Chapter { locked: true, after: false, started: false, completed: false },
         ];
         let mut nav = Nav::default();
         nav.enter(Screen::Mods);
@@ -1851,7 +1991,7 @@ mod tests {
         assert_eq!(nav.mods_ask(), None, "the question is over");
         nav.key_mods(Key::Down, &lines);
         assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::None);
-        assert_eq!(nav.mods_ask(), Some((ModsAsk::Chapter(4), 1)), "the open chapter asks");
+        assert_eq!(nav.mods_ask(), Some((ModsAsk::Continue(4), 0)), "the open chapter asks");
         assert_eq!(nav.key_mods(Key::Cancel, &lines), Action::None, "B closes the question only");
         assert_eq!(nav.mods_ask(), None);
         nav.key_mods(Key::Down, &lines);
@@ -1859,6 +1999,62 @@ mod tests {
         nav.key_mods(Key::Down, &lines);
         assert_eq!(nav.mods_cursor(), 0, "down from the last line wraps to the first");
         assert_eq!(nav.key_mods(Key::Cancel, &lines), Action::Back);
+    }
+
+    #[test]
+    fn a_chapter_with_a_save_can_always_start_again() {
+        let lines =
+            [ModsLine::Chapter { locked: false, after: false, started: true, completed: false }];
+        let mut nav = Nav::default();
+        nav.enter(Screen::Mods);
+        nav.key_mods(Key::Confirm, &lines);
+        assert_eq!(nav.mods_ask(), Some((ModsAsk::Continue(0), 0)), "the cursor on Continue");
+        assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::ChapterStart(0));
+        assert!(!nav.mods_again());
+        nav.key_mods(Key::Confirm, &lines);
+        nav.key_mods(Key::Right, &lines);
+        assert_eq!(nav.mods_ask(), Some((ModsAsk::Continue(0), 1)), "Start again");
+        assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::None);
+        assert_eq!(nav.mods_ask(), Some((ModsAsk::Again(0), 1)), "it destroys data: on Cancel");
+        nav.key_mods(Key::Left, &lines);
+        assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::None);
+        assert_eq!(nav.mods_ask(), Some((ModsAsk::Chapter(0), 0)), "then the cursor on New start");
+    }
+
+    #[test]
+    fn a_chapter_without_a_save_asks_where_the_levels_come_from() {
+        let lines =
+            [ModsLine::Chapter { locked: false, after: false, started: false, completed: false }];
+        let mut nav = Nav::default();
+        nav.enter(Screen::Mods);
+        assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::None);
+        assert_eq!(nav.mods_ask(), Some((ModsAsk::Chapter(0), 0)), "the cursor on New start");
+        // A on the chapter, then A: a new start.
+        assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::ChapterStart(0));
+        assert_eq!(nav.mods_ask(), None);
+        // Cancel is the last choice.
+        nav.key_mods(Key::Confirm, &lines);
+        nav.key_mods(Key::Left, &lines);
+        assert_eq!(nav.mods_ask(), Some((ModsAsk::Chapter(0), 2)), "Left wraps to Cancel");
+        assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::None, "Cancel closes it");
+        assert_eq!(nav.mods_ask(), None);
+        // From a saved game: the three slots, then Cancel.
+        nav.key_mods(Key::Confirm, &lines);
+        nav.key_mods(Key::Right, &lines);
+        assert_eq!(nav.mods_ask(), Some((ModsAsk::Chapter(0), 1)));
+        assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::None);
+        assert_eq!(nav.mods_ask(), Some((ModsAsk::Slot(0), 0)), "the first slot");
+        nav.key_mods(Key::Down, &lines);
+        nav.key_mods(Key::Down, &lines);
+        assert_eq!(
+            nav.key_mods(Key::Confirm, &lines),
+            Action::ChapterStartFrom { line: 0, slot: 2 }
+        );
+        nav.ask_mods(ModsAsk::Slot(0), 0);
+        nav.key_mods(Key::Up, &lines);
+        assert_eq!(nav.mods_ask(), Some((ModsAsk::Slot(0), 3)), "Up wraps to Cancel");
+        assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::None);
+        assert_eq!(nav.mods_ask(), None);
     }
 
     #[test]
@@ -1885,7 +2081,7 @@ mod tests {
             ModsLine::Pack { refused: false },
             ModsLine::Pack { refused: false },
             ModsLine::Install,
-            ModsLine::Chapter { locked: false },
+            ModsLine::Chapter { locked: false, after: false, started: true, completed: false },
         ];
         let mut nav = Nav::default();
         nav.enter(Screen::Mods);

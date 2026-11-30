@@ -10,7 +10,8 @@ not change: with no state, every route below is the original's.
 - 2048 flags in 256 bytes at `$7F:FD00`. They are valid only with the marker `SSDf` at `$7F:FCFC`. Without the marker
   every flag reads clear, and the first set writes the marker and clears the bytes.
 - The scene language sets, clears and tests them with `flagx.set <n>`, `flagx.clear <n>` and `flagx.if <n>, <label>`
-  (opcodes `$33` to `$35`). `flagx.if` jumps when the flag is set.
+  (opcodes `$33` to `$35`). `flagx.if` jumps when the flag is set. The other extension commands of the scene language
+  (`$36` to `$3B`) are in `scenes.md`.
 
 ## The mod state block
 
@@ -23,6 +24,8 @@ block reads as zero, whatever its bytes are, because work RAM starts with random
 | `+12` to `+1B` | the same for the 5 enemy records (enemy slot `j` at `+12 + 2j`) |
 | `+1C` to `+1F` | the same for the side records `$7E:1400` (side A) and `$7E:1440` (side B) |
 | `+20` to `+37` | the high 16 bits of the BP snapshot `$7E:4C00 + 3 * id`, for characters 0 to 11 (2 bytes each) |
+| `+38` to `+3B` | the marker `SSDc` of a completed game, until the driver reports it; not saved |
+| `+3C` to `+3F` | the marker `SSDh` of a chapter's end (`chapter.end`), until the driver reports it; not saved |
 | `+40` to `+49` | scratch of the battle hooks, zeroed when a state is applied; no save keeps it |
 | `+4A` to `+4F` | free, zero |
 | `+50` to `+55` | the kind of the battle (`enemy_scaling`): the marker `SSDe`, the pending mark and the kind |
@@ -42,7 +45,16 @@ The routines that keep the high part consistent are:
 - **Damage** (`05:B804` to `05:B8DC`): when a side has a high part, both sides are shifted right by one common amount until
   the larger, with its class bonus, fits 24 bits. The body computes the damage from the shifted pair, which keeps the ratio
   up to rounding, and the original low parts go back into the records after the last read of the BP.
+- **Comparisons** (`05:B740`, the stronger side of the hit and counter-attack chances, and `05:BA04`): shifted the same
+  way while the two routines load the sides.
 - **Snapshot** (`01:FE4B` and `01:FE7E`): the high parts are saved with the 24-bit snapshot and restored with it.
+- **A chapter's party**: a `join` in a pack's scene gives the member's slot the high part of its character's snapshot, and
+  the carry of a cast slot's level-up (`00:8A22`) goes to the slot's high part (`chapters.md`).
+- **Battle of chosen fighters** (`battle.with`): a fighter who is not in the party takes the high part of its snapshot,
+  and its high part after the battle goes back there.
+- **Records that move slot**: the high part of a party record goes with it when the game drops the knocked-out members
+  and moves the others up (`03:EF29`, at a battle's start and between its rounds) and when the Order screen puts the
+  party in a new order (`01:9430`).
 - **Side copies**: the high part follows a record's copy to and from a battle side (`05:AE81`, `05:AE16`, `05:9D5B`
   and `05:9D79`, through their ends).
 - **Kaioken boost** (`05:AB60`): the boost is computed in 40 bits, `BP + BP * m / 2`, and the pre-boost high part is kept

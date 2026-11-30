@@ -561,7 +561,7 @@ mod tests {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../re/symbols.toml");
         let symbols = Symbols::load(path).unwrap();
         let rom = vec![0_u8; ssd_mod::ROM_LEN];
-        let image = ssd_mod::build(&rom, &[]).unwrap();
+        let image = ssd_mod::build(&rom, &[], None).unwrap();
         let config = config(&symbols, Hooks::Rust, false, Some(&image)).unwrap();
         let table = config.table.unwrap();
         assert!(ssd_game::mods::installed_in(Some(&table)), "the redirectors are on B");

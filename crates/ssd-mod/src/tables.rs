@@ -1,5 +1,5 @@
 //! The data tables of a pack (M10, Task 7): `tables.toml`, which holds the units with their names and command lists, the
-//! attacks, the encounter groups, and the characters' level rows and caps. A pack's `[[tables]]` entry names the file.
+//! attacks, the encounter groups, the characters' level rows and caps, and the new objects. A pack's `[[tables]]` entry names the file.
 //! Each row is checked here and laid out as one slot of a data family (`Family::Unit` to `Family::LevelCap`), in the bytes
 //! the game reads (`docs/re/data/units.md`, `characters.md`, `kaioken-bp.md` section 3). The redirectors of
 //! `ssd-game::mods::tables` give the game those bytes at the addresses it reads them from.
@@ -26,7 +26,7 @@
 //! id = 69
 //! name = "Guard Blow"
 //! ki = 10                           # the KI cost, 0 to 255
-//! animation_like = 0                # an original attack (0 to 68) whose effect and animation the attack uses
+//! animation_like = 0                # an original attack (0 to 64) whose effect and animation the attack uses
 //!
 //! [[group]]                         # id 0 to 111 replaces the original group, 112 to 254 is a new one
 //! id = 112
@@ -44,6 +44,17 @@
 //! [[character.row_override]]        # with a curve only: a level whose values change
 //! level = 48
 //! hp = 900
+//!
+//! [[object]]                        # a new object (item), id 40 to 127
+//! id = 40
+//! name = "Senzu"                    # plain text, at most 15 tiles
+//! attributes = 0xC8                 # the attribute byte of the item list (`menus.md`); bit 0 is the game's
+//! price = 50                        # 0 to 254, bought and sold at this figure; left out: no price
+//! help = ["Restores all HP"]        # 1 to 3 lines of at most 16 cells
+//! portrait = "art/hd/senzu.png"     # the HD picture, 128 x 128, a file of the pack
+//! effect_like = 0                   # an original object (0 to 32, but not 15) whose effect runs
+//! # or, in its place, an effect of the engine's own: `effect = "defence"` with `amount = 20` (1 to 255), a battle object
+//! # that asks for a member (`attributes = 0x88`)
 //! ```
 
 use crate::Family;
@@ -56,10 +67,40 @@ use std::fmt;
 pub const ORIGINAL_UNITS: i64 = 105;
 /// The original attacks: ids `0..=68` replace theirs, `69` and up are new.
 pub const ORIGINAL_ATTACKS: i64 = 69;
+/// The original attacks that have an entry in the effect table `1D:8E3A` (65 bytes, `docs/re/data/kaioken-bp.md`):
+/// the ones a pack's attack can borrow from (`animation_like`).
+const EFFECT_ENTRIES: i64 = 65;
 /// The original encounter groups: ids `0..=111` replace theirs, `112` and up are new.
 pub const ORIGINAL_GROUPS: i64 = 112;
 /// The levels a character has rows for: 1 to 100.
 pub const LEVELS: usize = 100;
+/// The original objects: ids `0..=39`. A pack's `[[object]]` rows are new ones.
+pub const ORIGINAL_OBJECTS: i64 = 40;
+/// The highest id of a new object: the game doubles an object's id in 8 bits to find the name a message writes (`01:D0F4`).
+pub const MAX_OBJECT: i64 = 127;
+/// The last original object that has an effect (`item_effect_table`, 33 words): the models of `effect_like`.
+const MAX_EFFECT: i64 = 32;
+/// The original object whose steps a defence object takes: the battle power boost of one member. Its first step, which
+/// applies the boost, is replaced by the raise of the defence factor.
+const DEFENCE_MODEL: u8 = 5;
+/// The attribute bits a defence object has: usable in a battle, and asks for a member.
+const DEFENCE_ATTRIBUTES: i64 = 0x88;
+/// The attribute bit of an object that cannot be dropped.
+const KEPT_ATTRIBUTE: i64 = 0x04;
+/// Porunga, the one original object that no row may take as its model: its effect keeps the wishes it has left in the
+/// state word of its entry of the item list (`item_extra`), which an entry of a new object does not get.
+const PORUNGA: i64 = 15;
+/// The price byte of an object without a price.
+pub const NO_PRICE: u8 = 0xFF;
+/// The most lines of an object's help, and the most cells of a line: the longest of the game's own.
+pub const HELP_LINES: usize = 3;
+pub const HELP_CELLS: usize = 16;
+/// The offsets in an object's item ([`Family::Object`]), after its attribute byte: the price, the model, the amount of
+/// its defence effect (0: none) and the name.
+pub const OBJECT_PRICE_AT: u32 = 1;
+pub const OBJECT_LIKE_AT: u32 = 2;
+pub const OBJECT_DEFENCE_AT: u32 = 3;
+pub const OBJECT_NAME_AT: u32 = 4;
 /// The sprite byte of a unit that borrows no sprite.
 pub const NO_SPRITE: u8 = 0xFF;
 /// The length of a unit's item: its 14-byte row, then the sprite byte.
@@ -133,6 +174,45 @@ struct File {
     group: Vec<GroupDef>,
     #[serde(default)]
     character: Vec<CharacterDef>,
+    #[serde(default)]
+    object: Vec<ObjectDef>,
+}
+
+/// A `[[object]]`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ObjectDef {
+    id: i64,
+    name: String,
+    attributes: i64,
+    #[serde(default)]
+    price: Option<i64>,
+    help: Vec<String>,
+    portrait: String,
+    #[serde(default)]
+    effect_like: Option<i64>,
+    #[serde(default)]
+    effect: Option<String>,
+    #[serde(default)]
+    amount: Option<i64>,
+}
+
+/// A checked `[[object]]` row, in the words of the file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObjectRow {
+    pub id: u8,
+    pub name: String,
+    /// The attribute byte of the object's entry in the item list.
+    pub attributes: u8,
+    /// The price, `None` for an object without one.
+    pub price: Option<u8>,
+    pub help: Vec<String>,
+    /// The HD picture, a file of the pack.
+    pub portrait: String,
+    /// The original object whose effect runs; for a defence object, the one whose steps it takes.
+    pub effect_like: u8,
+    /// For `effect = "defence"`, what a use adds to the member's defence factor.
+    pub defence: Option<u8>,
 }
 
 /// A `[[unit]]`. Its stats and name are all given, or (for an original unit only) `commands_only = true` gives its command list
@@ -213,7 +293,7 @@ struct CharacterDef {
 /// A `[[character.row]]`: one level's row, in the fields of `characters.md`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RowDef {
+pub(crate) struct RowDef {
     bp: i64,
     exp: i64,
     hp: i64,
@@ -224,7 +304,7 @@ struct RowDef {
 /// A `[character.curve]`: four formulas and the tie-break byte the rows of the curve share.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct CurveDef {
+pub(crate) struct CurveDef {
     hp: Formula,
     ki: Formula,
     bp: Formula,
@@ -245,7 +325,7 @@ struct Formula {
 /// A `[[character.row_override]]`: the fields it names change for its level, the others keep the curve's value.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct OverrideDef {
+pub(crate) struct OverrideDef {
     level: i64,
     #[serde(default)]
     bp: Option<i64>,
@@ -300,14 +380,15 @@ impl UnitRow {
     }
 }
 
-/// A character's row for one level, in the 11 bytes of `characters.md`.
+/// A character's row for one level, in the 11 bytes of `characters.md`: the BP and the KI the level gives, the EXP it begins
+/// at, its maximum HP and the record's byte `$0E`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct LevelRow {
-    bp: u32,
-    exp: u32,
-    hp: u16,
-    ki: u16,
-    tie: u8,
+pub struct LevelRow {
+    pub bp: u32,
+    pub exp: u32,
+    pub hp: u16,
+    pub ki: u16,
+    pub tie: u8,
 }
 
 impl LevelRow {
@@ -345,7 +426,113 @@ pub fn compile(text: &str) -> Result<Vec<Compiled>, TablesError> {
         |def| group(def).map(|item| vec![item]),
     )?);
     items.extend(each("character", &file.character, |def| def.id, character)?);
+    items.extend(each("object", &file.object, |def| def.id, object)?);
     Ok(items)
+}
+
+/// The `[[object]]` rows of the tables file `text`, checked as [`compile`] checks the whole file.
+///
+/// # Errors
+///
+/// As [`compile`].
+pub fn objects(text: &str) -> Result<Vec<ObjectRow>, TablesError> {
+    compile(text)?;
+    let file: File = toml::from_str(text).map_err(|error| TablesError::Parse(error.to_string()))?;
+    file.object
+        .into_iter()
+        .map(|def| {
+            let (effect_like, defence) = effect(&format!("object {}", def.id), &def)?;
+            Ok(ObjectRow {
+                id: def.id as u8,
+                name: def.name,
+                attributes: def.attributes as u8,
+                price: def.price.map(|price| price as u8),
+                help: def.help,
+                portrait: def.portrait,
+                effect_like,
+                defence,
+            })
+        })
+        .collect()
+}
+
+/// The effect of an `[[object]]`: its model, and the amount of a defence effect. A row has `effect_like` or `effect`.
+fn effect(what: &str, def: &ObjectDef) -> Result<(u8, Option<u8>), TablesError> {
+    let refused = |rule: &str| Err(TablesError::Row(format!("{what}: {rule}")));
+    match (def.effect_like, def.effect.as_deref()) {
+        (Some(_), Some(_)) => refused("it has `effect_like` or `effect`, not both"),
+        (None, None) => refused("it needs `effect_like` or `effect`"),
+        (Some(_), None) if def.amount.is_some() => refused("`amount` goes with `effect`"),
+        (Some(PORUNGA), None) => refused(
+            "effect_like 15 is refused: Porunga keeps the wishes it has left with its entry of the item list \
+             (`item_extra`), and the entry of a new object does not get them",
+        ),
+        (Some(like), None) => {
+            let like = bounded(format!("{what}: effect_like"), like, 0, MAX_EFFECT)?;
+            Ok((like as u8, None))
+        }
+        (None, Some("defence")) => {
+            let Some(amount) = def.amount else {
+                return refused("the effect `defence` needs its `amount`");
+            };
+            let amount = bounded(format!("{what}: amount"), amount, 1, MAX8)?;
+            if def.attributes & !KEPT_ATTRIBUTE != DEFENCE_ATTRIBUTES {
+                return refused(
+                    "the effect `defence` has the attributes 0x88 (or 0x8C): used in a battle, on a party member. Not \
+                     on the map: the next battle's start gives every member its unit's factor again",
+                );
+            }
+            Ok((DEFENCE_MODEL, Some(amount as u8)))
+        }
+        (None, Some(other)) => {
+            refused(&format!("`{other}` is not an effect: the engine's own is `defence`"))
+        }
+    }
+}
+
+/// An `[[object]]`: its attribute byte, price, model, defence amount and name ([`Family::Object`]), its help as the game reads a string of
+/// the item help (each line ended by `$FF`, the page by one more), and the path of its picture, which the image build
+/// replaces by the art it derives.
+fn object(def: &ObjectDef) -> Result<Vec<Compiled>, TablesError> {
+    let id = bounded("object id".to_owned(), def.id, ORIGINAL_OBJECTS, MAX_OBJECT)? as u16;
+    let what = format!("object {id}");
+    let attributes = bounded(format!("{what}: attributes"), def.attributes, 0, MAX8)? as u8;
+    if attributes & 1 != 0 {
+        return Err(TablesError::Row(format!(
+            "{what}: bit 0 of the attributes is the game's (it sets it while the object cannot be used)"
+        )));
+    }
+    let price = match def.price {
+        Some(price) => bounded(format!("{what}: price"), price, 0, i64::from(NO_PRICE) - 1)? as u8,
+        None => NO_PRICE,
+    };
+    let (like, defence) = effect(&what, def)?;
+    let mut bytes = vec![attributes, price, like, defence.unwrap_or(0)];
+    bytes.extend(name_bytes(&what, &def.name)?);
+    if !(1..=HELP_LINES).contains(&def.help.len()) {
+        return Err(TablesError::Row(format!(
+            "{what}: the help is 1 to {HELP_LINES} lines, the file has {}",
+            def.help.len()
+        )));
+    }
+    let mut help = Vec::new();
+    for line in &def.help {
+        let tiles = tiles_of(&format!("{what}: the help line"), line)?;
+        if tiles.is_empty() || tiles.len() > HELP_CELLS {
+            return Err(TablesError::Row(format!(
+                "{what}: the help line `{line}` is {} cells, a line is 1 to {HELP_CELLS} cells",
+                tiles.len()
+            )));
+        }
+        help.extend(tiles);
+        help.push(0xFF);
+    }
+    help.push(0xFF);
+    Ok(vec![
+        Compiled { family: Family::Object, id, bytes },
+        Compiled { family: Family::ObjectHelp, id, bytes: help },
+        Compiled { family: Family::ObjectPortrait, id, bytes: def.portrait.clone().into_bytes() },
+    ])
 }
 
 /// Each row of `defs`, in order, with its slots; an id given twice is refused.
@@ -556,19 +743,8 @@ fn command_list(commands: &[[u8; 3]]) -> Vec<u8> {
 
 /// A name as the game reads it: a length byte, then that many tiles (`names.md`). Plain text only, at least one tile and
 /// at most [`NAME_CELLS`].
-fn name_bytes(what: &str, text: &str) -> Result<Vec<u8>, TablesError> {
-    let pieces = line(text).map_err(|error| {
-        TablesError::Row(format!("{what}: the name `{text}` does not encode: {}", describe(&error)))
-    })?;
-    let mut tiles = Vec::with_capacity(pieces.len());
-    for piece in pieces {
-        let Piece::Tile(code) = piece else {
-            return Err(TablesError::Row(format!(
-                "{what}: the name `{text}` holds a slot or a portrait; a name is plain text"
-            )));
-        };
-        tiles.push(code);
-    }
+pub(crate) fn name_bytes(what: &str, text: &str) -> Result<Vec<u8>, TablesError> {
+    let tiles = tiles_of(&format!("{what}: the name"), text)?;
     if tiles.is_empty() {
         return Err(TablesError::Row(format!("{what}: the name is empty")));
     }
@@ -581,6 +757,22 @@ fn name_bytes(what: &str, text: &str) -> Result<Vec<u8>, TablesError> {
     let mut bytes = vec![tiles.len() as u8];
     bytes.extend(tiles);
     Ok(bytes)
+}
+
+/// The tiles of the plain text `text`, which `what` names.
+fn tiles_of(what: &str, text: &str) -> Result<Vec<u8>, TablesError> {
+    let pieces = line(text).map_err(|error| {
+        TablesError::Row(format!("{what} `{text}` does not encode: {}", describe(&error)))
+    })?;
+    pieces
+        .into_iter()
+        .map(|piece| match piece {
+            Piece::Tile(code) => Ok(code),
+            _ => Err(TablesError::Row(format!(
+                "{what} `{text}` holds a slot or a portrait; it is plain text"
+            ))),
+        })
+        .collect()
 }
 
 /// Why a name does not encode, in words.
@@ -601,7 +793,7 @@ fn attack(def: &AttackDef) -> Result<Compiled, TablesError> {
     let what = format!("attack {id}");
     let ki = bounded(format!("{what}: ki"), def.ki, 0, MAX8)? as u8;
     let like =
-        bounded(format!("{what}: animation_like"), def.animation_like, 0, ORIGINAL_ATTACKS - 1)?;
+        bounded(format!("{what}: animation_like"), def.animation_like, 0, EFFECT_ENTRIES - 1)?;
     let mut bytes = vec![ki, like as u8];
     bytes.extend(name_bytes(&what, &def.name)?);
     Ok(Compiled { family: Family::Attack, id: id as u16, bytes })
@@ -639,36 +831,69 @@ fn character(def: &CharacterDef) -> Result<Vec<Compiled>, TablesError> {
     let id = bounded("character id".to_owned(), def.id, 0, MAX_CHARACTER)?;
     let what = format!("character {id}");
     let cap = bounded(format!("{what}: cap"), def.cap, 1, LEVELS as i64)? as u8;
-    let rows = match (&def.curve, def.row.is_empty()) {
-        (Some(curve), true) => expand(&what, curve, &def.row_override)?,
+    let levels =
+        character_levels(&what, "character", def.curve.as_ref(), &def.row, &def.row_override)?;
+    Ok(level_slots(id as u16, &levels, cap).into())
+}
+
+/// The level rows a `[[character]]` or a `[[chapter.cast]]` gives (`table` names the form in the refusals): the rows, or
+/// the curve and its overrides, never both.
+pub(crate) fn character_levels(
+    what: &str,
+    table: &str,
+    curve: Option<&CurveDef>,
+    row: &[RowDef],
+    row_override: &[OverrideDef],
+) -> Result<CharacterLevels, TablesError> {
+    let rows = match (curve, row.is_empty()) {
+        (Some(curve), true) => expand(what, curve, row_override)?,
         (None, false) => {
-            if !def.row_override.is_empty() {
+            if !row_override.is_empty() {
                 return Err(TablesError::Row(format!(
-                    "{what}: `row_override` goes with `[character.curve]`; with rows, give every row"
+                    "{what}: `row_override` goes with `[{table}.curve]`; with rows, give every row"
                 )));
             }
-            from_rows(&what, &def.row)?
+            from_rows(what, row)?
         }
         (Some(_), false) => {
             return Err(TablesError::Row(format!(
-                "{what}: give either the rows (`[[character.row]]`) or the curve (`[character.curve]`), not both"
+                "{what}: give either the rows (`[[{table}.row]]`) or the curve (`[{table}.curve]`), not both"
             )));
         }
         (None, true) => {
             return Err(TablesError::Row(format!(
-                "{what}: give its level rows (`[[character.row]]`, {LEVELS} of them) or its `[character.curve]`"
+                "{what}: give its level rows (`[[{table}.row]]`, {LEVELS} of them) or its `[{table}.curve]`"
             )));
         }
     };
-    let id = id as u16;
-    Ok(vec![
-        Compiled {
-            family: Family::LevelRows,
-            id,
-            bytes: rows.iter().flat_map(|row| row.bytes()).collect(),
-        },
+    Ok(CharacterLevels(rows))
+}
+
+/// The two slots of the levels of character `id`: its rows and its cap.
+pub(crate) fn level_slots(id: u16, levels: &CharacterLevels, cap: u8) -> [Compiled; 2] {
+    let bytes = levels.0.iter().flat_map(|row| row.bytes()).collect();
+    [
+        Compiled { family: Family::LevelRows, id, bytes },
         Compiled { family: Family::LevelCap, id, bytes: vec![cap] },
-    ])
+    ]
+}
+
+/// The level table of a character: one row per level 1 to [`LEVELS`], checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CharacterLevels(Vec<LevelRow>);
+
+impl CharacterLevels {
+    /// The row of `level` (1 to [`LEVELS`]), `None` for any other.
+    #[must_use]
+    pub fn row(&self, level: u8) -> Option<LevelRow> {
+        self.0.get(usize::from(level).checked_sub(1)?).copied()
+    }
+
+    /// The rows, level 1 first.
+    #[must_use]
+    pub fn rows(&self) -> &[LevelRow] {
+        &self.0
+    }
 }
 
 /// The rows of a character given row by row: exactly [`LEVELS`] of them, level 1 first.
@@ -1092,11 +1317,32 @@ units = [{units}]
     }
 
     #[test]
+    fn an_attack_borrows_only_from_the_attacks_the_effect_table_has() {
+        // `1D:8E3A` has 65 entries: past it the read would take the next table's bytes for an effect.
+        let attack = |like: u8| {
+            format!(
+                "[[attack]]
+id = 70
+name = \"A\"
+ki = 1
+animation_like = {like}
+"
+            )
+        };
+        assert!(compile(&attack(64)).is_ok());
+        for like in 65..=69 {
+            let Err(error) = compile(&attack(like)) else { panic!("accepted {like}") };
+            let want = format!("attack 70: animation_like is {like}, it must be 0 to 64");
+            assert!(error.to_string().contains(&want), "{error}");
+        }
+    }
+
+    #[test]
     fn attacks_groups_and_characters_have_their_own_ranges() {
         let cases = [
             (
-                "[[attack]]\nid = 68\nname = \"A\"\nki = 1\nanimation_like = 69\n",
-                "animation_like is 69",
+                "[[attack]]\nid = 68\nname = \"A\"\nki = 1\nanimation_like = 65\n",
+                "animation_like is 65",
             ),
             (
                 "[[attack]]\nid = 255\nname = \"A\"\nki = 1\nanimation_like = 0\n",
@@ -1202,6 +1448,124 @@ factor = 1
         assert!(
             matches!(compile(&no_name), Err(TablesError::Row(message)) if message.contains("unit 105: its name is missing")),
         );
+    }
+
+    const SENZU: &str = r#"
+[[object]]
+id = 40
+name = "Senzu"
+attributes = 0xC8
+price = 50
+help = ["Restores all HP", "of one fighter."]
+portrait = "art/hd/objects/senzu.png"
+effect_like = 0
+"#;
+
+    #[test]
+    fn an_object_row_compiles() {
+        let items = compile(SENZU).unwrap();
+        let mut row = vec![0xC8, 50, 0, 0, 5];
+        row.extend(tiles("Senzu"));
+        assert_eq!(
+            item(&items, Family::Object, 40),
+            row,
+            "attributes, price, model, defence, name"
+        );
+        let mut help = tiles("Restores all HP");
+        help.push(0xFF);
+        help.extend(tiles("of one fighter."));
+        help.extend([0xFF, 0xFF]);
+        assert_eq!(item(&items, Family::ObjectHelp, 40), help, "each line, then the page's end");
+        assert_eq!(item(&items, Family::ObjectPortrait, 40), b"art/hd/objects/senzu.png");
+        let free = compile(&SENZU.replace("price = 50\n", "")).unwrap();
+        assert_eq!(item(&free, Family::Object, 40)[1], NO_PRICE, "no price");
+        let rows = objects(SENZU).unwrap();
+        assert_eq!((rows[0].id, rows[0].price, rows[0].effect_like), (40, Some(50), 0));
+        assert_eq!(rows[0].help, ["Restores all HP", "of one fighter."]);
+    }
+
+    /// [`SENZU`] with the defence effect in place of a model: a battle object that asks for a member.
+    fn armour() -> String {
+        SENZU
+            .replace("0xC8", "0x88")
+            .replace("effect_like = 0", "effect = \"defence\"\namount = 20")
+    }
+
+    #[test]
+    fn a_defence_object_compiles_with_the_amount_and_the_boosts_flow() {
+        let mut row = vec![0x88, 50, 5, 20, 5];
+        row.extend(tiles("Senzu"));
+        assert_eq!(item(&compile(&armour()).unwrap(), Family::Object, 40), row);
+        let rows = objects(&armour()).unwrap();
+        assert_eq!((rows[0].effect_like, rows[0].defence), (5, Some(20)));
+        assert_eq!(objects(SENZU).unwrap()[0].defence, None);
+        assert!(compile(&armour().replace("0x88", "0x8C")).is_ok(), "it may be one not to drop");
+    }
+
+    #[test]
+    fn an_object_has_one_effect_and_a_defence_effect_its_amount_and_battle_use() {
+        let armour = armour();
+        let cases = [
+            (format!("{armour}effect_like = 0\n"), "`effect_like` or `effect`, not both"),
+            (SENZU.replace("effect_like = 0\n", ""), "needs `effect_like` or `effect`"),
+            (armour.replace("\"defence\"", "\"speed\""), "`speed` is not an effect"),
+            (armour.replace("amount = 20\n", ""), "needs its `amount`"),
+            (armour.replace("amount = 20", "amount = 0"), "object 40: amount is 0"),
+            (armour.replace("amount = 20", "amount = 256"), "object 40: amount is 256"),
+            (format!("{SENZU}amount = 3\n"), "`amount` goes with `effect`"),
+            (armour.replace("0x88", "0xC8"), "next battle"),
+            (armour.replace("0x88", "0x80"), "attributes 0x88"),
+            (armour.replace("0x88", "0x08"), "attributes 0x88"),
+            (armour.replace("0x88", "0x98"), "attributes 0x88"),
+        ];
+        for (text, expected) in cases {
+            match compile(&text) {
+                Err(error) => {
+                    assert!(error.to_string().contains(expected), "{error} (want {expected})");
+                }
+                Ok(_) => panic!("accepted, want {expected}"),
+            }
+        }
+    }
+
+    #[test]
+    fn porunga_is_no_model_and_the_refusal_says_why() {
+        let error = compile(&SENZU.replace("effect_like = 0", "effect_like = 15")).unwrap_err();
+        let error = error.to_string();
+        assert!(error.contains("object 40: effect_like 15") && error.contains("wishes"), "{error}");
+        assert!(compile(&SENZU.replace("effect_like = 0", "effect_like = 14")).is_ok());
+    }
+
+    #[test]
+    fn effect_like_over_32_is_refused() {
+        let error = compile(&SENZU.replace("effect_like = 0", "effect_like = 33")).unwrap_err();
+        assert!(error.to_string().contains("object 40: effect_like is 33"), "{error}");
+    }
+
+    #[test]
+    fn an_objects_id_price_help_and_attributes_have_their_ranges() {
+        let long = "A".repeat(HELP_CELLS + 1);
+        let both = "\"Restores all HP\", \"of one fighter.\"";
+        let cases = [
+            (SENZU.replace("id = 40", "id = 39"), "object id is 39"),
+            (SENZU.replace("id = 40", "id = 128"), "object id is 128"),
+            (SENZU.replace("price = 50", "price = 255"), "object 40: price is 255"),
+            (SENZU.replace("0xC8", "0xC9"), "bit 0"),
+            (SENZU.replace("0xC8", "256"), "object 40: attributes is 256"),
+            (SENZU.replace(both, ""), "1 to 3 lines"),
+            (SENZU.replace(both, "\"a\", \"b\", \"c\", \"d\""), "1 to 3 lines"),
+            (SENZU.replace("of one fighter.", &long), "16 cells"),
+            (SENZU.replace("of one fighter.", "a{number:1}"), "plain text"),
+            (format!("{SENZU}{SENZU}"), "object 40 is given twice"),
+        ];
+        for (text, expected) in cases {
+            match compile(&text) {
+                Err(error) => {
+                    assert!(error.to_string().contains(expected), "{error} (want {expected})");
+                }
+                Ok(_) => panic!("accepted, want {expected}"),
+            }
+        }
     }
 
     #[test]

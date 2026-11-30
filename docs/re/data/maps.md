@@ -104,6 +104,7 @@ the landing state).
 | block definition table | `06:F1EE` | block id | 120 (`$00-$77`, ends at `F2DE`) | `06:F089` |
 | palette set, background rows 2 to 5 (`$80` bytes each) | `06:F876` | id | 64 (+5 odd words) | `00:88AE` (palette pointer `3` bytes: 24-bit) |
 | sprite palette sets (`$100`/`$80` bytes) | `06:F945` | `$01D2`, `$01D3` | 24 | `00:8921`, via `00:88D8` |
+| sprite tile sets (lists of pieces) | `02:8302`, pieces `02:83C4` | `$01D2`, `$01D3` | 24 | `00:87F9` (`scenes.md`, "The sprite sets and the walking figure") |
 | palette indexes per map | `02:8484` | id * 2 (bytes: `$01D2`, `$01D3`) | 48 (then it runs into the landing table) | `00:877E` |
 | palette index per landing spot | `02:84E4` | `landing_spot` | 160 | `00:877E` (town) |
 | portrait/face palette nibble | `02:8584` | id >> 1, nibble by parity | 64 | `00:86C8` into `$0D85` |

@@ -573,10 +573,11 @@ mod tests {
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            map_prop: Vec::new(),
         };
-        let pack =
-            ssd_mod::Pack { manifest, files: [(file, vec![byte; 64])].into_iter().collect() };
-        ssd_mod::build(rom, &[pack]).unwrap()
+        let files = [(file, vec![byte; 64])].into_iter().collect();
+        let pack = ssd_mod::Pack { manifest, files, art: ssd_mod::LeftArt::default() };
+        ssd_mod::build(rom, &[pack], None).unwrap()
     }
 
     /// The ROM of the pack tests: the synthetic cartridge, padded to a cartridge's 1 MiB.

@@ -74,9 +74,9 @@ impl Rig {
         let mut machine = if pack {
             let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/free-progression");
             let packs = [ssd_mod::Pack::open(&dir).unwrap()];
-            let options = ssd_mod::CheckOptions { allow_rom_bytes: false };
+            let options = ssd_mod::CheckOptions { allow_rom_bytes: false, chapter: None };
             ssd_mod::check_set(rom, &packs, options).expect("the pack is accepted");
-            let image = ssd_mod::build(rom, &packs).unwrap().bytes;
+            let image = ssd_mod::build(rom, &packs, None).unwrap().bytes;
             Machine::with_image(image, ssd_rom::crc32(rom), saves, DEFAULT_WRAM_SEED).unwrap()
         } else {
             Machine::new(rom.to_vec(), saves).unwrap()
@@ -1150,9 +1150,9 @@ impl Rig {
             ssd_mod::Pack::open(&root.join("free-progression")).unwrap(),
             ssd_mod::Pack::open(&root.join("party-boosts")).unwrap(),
         ];
-        let options = ssd_mod::CheckOptions { allow_rom_bytes: false };
+        let options = ssd_mod::CheckOptions { allow_rom_bytes: false, chapter: None };
         ssd_mod::check_set(rom, &packs, options).expect("the packs are accepted");
-        let image = ssd_mod::build(rom, &packs).unwrap().bytes;
+        let image = ssd_mod::build(rom, &packs, None).unwrap().bytes;
         let mut machine =
             Machine::with_image(image, ssd_rom::crc32(rom), saves, DEFAULT_WRAM_SEED).unwrap();
         let mut table = HookTable::new();

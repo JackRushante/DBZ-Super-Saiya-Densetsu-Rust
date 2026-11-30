@@ -39,6 +39,14 @@ pub fn sram_counter_rom() -> Vec<u8> {
     rom
 }
 
+/// [`sram_counter_rom`] with one byte of its data changed, as an update of a data pack changes the image.
+pub fn updated_pack_rom() -> Vec<u8> {
+    let mut rom = sram_counter_rom();
+    rom[0x4000] = 0;
+    ssd_rom::fix_lorom_checksum(&mut rom);
+    rom
+}
+
 /// In-memory save store whose clones share one map, so a test sees what a machine persisted. It
 /// can be told to refuse writes, as a full disk would.
 #[derive(Clone, Default)]

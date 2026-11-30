@@ -56,6 +56,23 @@ pub enum Family {
     /// Commands to add to an original unit's command list (`commands_append` of `[[unit]]`): the image build reads the
     /// original list from the ROM and writes the joined list as the unit's [`Family::CommandList`]. Never in the directory.
     CommandAppend = 19,
+    /// A slot of the cast of the chapter the image is built for, by character id: the unit id the character has, then its
+    /// name (a length byte and its tiles). Written by `[[chapter.cast]]` (`crate::chapter`), never by `[[data]]`.
+    Cast = 20,
+    /// The face index that portrays a unit of the cast, by unit id, one byte. Written with [`Family::Cast`].
+    CastFace = 21,
+    /// A new object: its attribute byte, price, model (`effect_like`), the amount of its defence effect (0: none) and
+    /// name (a length byte and its tiles). Written by `[[tables]]`.
+    Object = 22,
+    /// A new object's help, as the game reads a string of the item help. Written by `[[tables]]`.
+    ObjectHelp = 23,
+    /// A new object's picture: the 32 bytes of its palette, then the picture's record (a face's form). `[[tables]]` writes
+    /// the path of the HD picture; the image build derives the bytes from it.
+    ObjectPortrait = 24,
+    /// The image is a chapter's session: the level its party starts at, one byte, in slot 0. With a level cap, the curve of
+    /// a character whose own cap is below it goes on from the row of that level (`docs/mods/chapters.md`, "Where the
+    /// levels come from"). Written by the image build for the session of a chapter.
+    ChapterStart = 25,
 }
 
 impl Family {
@@ -82,6 +99,12 @@ impl Family {
             Self::LevelCap => "level_cap",
             Self::Feature => "feature",
             Self::CommandAppend => "command_append",
+            Self::Cast => "cast",
+            Self::CastFace => "cast_face",
+            Self::Object => "object",
+            Self::ObjectHelp => "object_help",
+            Self::ObjectPortrait => "object_portrait",
+            Self::ChapterStart => "chapter_start",
         }
     }
 
@@ -172,7 +195,7 @@ mod tests {
     #[test]
     fn find_reads_back_what_build_wrote_for_every_slot() {
         let rom = rom();
-        let image = build(&rom, &sample()).unwrap();
+        let image = build(&rom, &sample(), None).unwrap();
         let read = lorom(&image.bytes);
         for placement in &image.placements {
             let found = find(&read, placement.family, placement.id);
@@ -191,7 +214,7 @@ mod tests {
             (0..40).map(|k| ("script", k * 7 + 1, vec![k as u8; 3])).collect();
         let entries: Vec<(&str, u16, &[u8])> =
             slots.iter().map(|(family, id, bytes)| (*family, *id, bytes.as_slice())).collect();
-        let image = build(&rom, &[pack("many.pack", "1.0.0", &entries)]).unwrap();
+        let image = build(&rom, &[pack("many.pack", "1.0.0", &entries)], None).unwrap();
         let read = lorom(&image.bytes);
         for (family, id, _) in &slots {
             assert!(find(&read, Family::from_name(family).unwrap(), *id).is_some(), "slot {id}");
@@ -208,7 +231,7 @@ mod tests {
         assert_eq!(find(lorom(&plain), Family::Script, 82), None, "the plain ROM");
         let padded = padded(&rom, 0x20_0000);
         assert_eq!(find(lorom(&padded), Family::Script, 82), None, "zero padding");
-        let image = build(&rom, &sample()).unwrap();
+        let image = build(&rom, &sample(), None).unwrap();
         let mut other_version = image.bytes.clone();
         other_version[0x10_0000 + 4] = 2;
         assert_eq!(find(lorom(&other_version), Family::Script, 82), None, "another version");
@@ -222,7 +245,10 @@ mod tests {
         use crate::TablesEntry;
         let rom = rom();
         let mut levels = pack("levels.pack", "1.0.0", &[]);
-        levels.manifest.tables.push(TablesEntry { file: "tables.toml".into() });
+        levels
+            .manifest
+            .tables
+            .push(TablesEntry { file: "tables.toml".into(), chapters: Vec::new() });
         let text = "[[character]]
 id = 0
 cap = 48
@@ -233,7 +259,7 @@ ki = { a = 4, b = 0, c = 1 }
 exp = { a = -10, b = 10, c = 2 }
 ";
         levels.files.insert("tables.toml".into(), text.as_bytes().to_vec());
-        let image = build(&rom, &[levels]).unwrap();
+        let image = build(&rom, &[levels], None).unwrap();
         let read = lorom(&image.bytes);
         let cap = find(&read, Family::LevelCap, 0).expect("the cap is in the directory");
         assert_eq!(read(cap), 48, "the cap byte");

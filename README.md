@@ -37,8 +37,87 @@ HD text, new menus, a 60-slot bag, cheats, fast-forward and save states.
 > - Rights holders: if you believe something here infringes your rights, open an issue on this repository and it
 >   will be handled promptly.
 
+## Story chapters (new in 0.4.0)
+
+The game's story ends after Namek. **Story chapters** go on from there: data packs that add new places, fights and dialogue to
+the Remastered mode, each with its own saves. The first is **The Boy from the Future**: about a year after Namek, a huge ki
+falls toward Earth, and a young man called Trunks appears.
+
+You do **not** need to finish the game: the chapter is offered as soon as its pack is on. It has its own saves and
+**only ever reads your main-story saves**.
+
+You need Remastered, [`hd-pack.zip`](#getting-started) installed, and **`story-trunks.ssdpack`** from the
+[Releases](../../releases) page (do not unzip it).
+
+**Buttons.** The steps name the game's buttons. On Android they are the touch buttons of the same name. On the Windows
+keyboard, **A** is the `X` key, **B** is `Z`, **X** is `S`, **Y** is `A`, **R** is `W`, and the d-pad is the arrow keys. A
+gamepad works too (SNES layout by position).
+
+**Start it** (Remastered, from the title screen; you do not need to start or load a game):
+
+1. On the title, press **Y** (the strip at the foot says *Y Data packs*). **On Android** you can also tap **MENU**, then
+   **Data packs**.
+2. The cursor is on **Install a pack...**: press **A** and pick `story-trunks.ssdpack`.
+   - **On Windows:** pick it in the file window. (Instead, with the game closed, you can copy the file into
+     `%LOCALAPPDATA%\dbz-ssd-recompiled\mods\`, creating the folder if it is missing. It is then already in the list:
+     put the cursor on it and press **A** to switch it on, and go on with step 3.)
+   - **On Android:** have the file in the phone's **Download** folder and pick it in the system's file picker.
+3. The pack comes switched on, with the cursor on **The Boy from the Future** under **Chapters**: press **A**.
+4. *Start this chapter?* asks where the levels come from. The cursor is on *New start*.
+   - **New start** (press **A**): everyone is at level 48. No save is read.
+   - **From a saved game** (press **Right**, then **A**): pick one of your three main saves. Each fighter of the chapter
+     takes the level, EXP and battle power they have there, and one below level 48 is raised to 48, so an early save plays
+     like a new start. Items and money are the chapter's own. The save is only read. Levels above 48 also need the Free
+     progression mod switched on.
+
+The game restarts once, straight into the chapter, and the story begins. Press **A** to read.
+
+**Coming back.** The game always opens on the main story, also after Android closed it while you were in the chapter. On
+the title, press **Y** (*Data packs*): the cursor is on the chapter. Press **A**, then **A** again on *Continue*. The
+chapter resumes from your last save **inside the chapter** (**A**, **Menu**, **Save**; use the first slot). If you never
+saved there, it starts from the beginning. **Start again**, in the same box, replaces the chapter's save after a
+confirmation.
+
+**Leaving, and the end.** In the chapter, open **Data packs**:
+
+- **On Windows:** on the map, **A**, **Menu**, **Options**, **R** once (the *Gameplay* page), **Up** once, **A**.
+- **On Android:** tap **MENU**, then **Data packs** (on the map; the same steps as on Windows work too).
+
+Choose **Main game** at the top of *Chapters*, press **Left** once (from *Cancel* to *Go*), then **A**: the game restarts
+at the main story's title. When the chapter's story ends, the game goes back to the chapter's last save (its start if you
+never saved) and shows *Chapter completed!*; leave with **Main game**. The chapter then has a tick in the list.
+
+## Help wanted: try it and tell us
+
+**Play the chapter and [open an issue](https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/issues/new/choose).**
+It is the first one, and what you find shapes the next.
+
+- **Bugs:** say the version, the platform (Windows or Android, and the device), the mode (Classic or Remastered) and the packs
+  that were on, then what you did and what happened. Add a screenshot. On Windows, **F12** at that moment saves a `.png` and,
+  beside it, a `.ssdstate` that reproduces the moment exactly (in `Pictures\DBZ SSD Recompiled\`; zip the state to attach it).
+- **Ideas and improvements:** difficulty, pacing, dialogue, the map, what you would like in the next chapter.
+
+**Contributions are welcome too:**
+
+- **New chapters and packs.** A story is data, not game code: start with
+  [Writing a story chapter](docs/mods/writing-a-chapter.md) and the [pack format](docs/mods/README.md).
+- **Code:** fixes and features, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- **Art:** character poses, portraits, map art. **Pictures made with fal.ai or any other image generation tool are very
+  welcome**, as is art drawn by hand. To be usable, a picture must:
+  - be a **PNG** (map tiles and props may be WebP) at **4 times** the game's resolution, transparent around a figure;
+  - have the **size the docs ask for** ([art.md](docs/mods/art.md)): a portrait is 128 x 128; a battle pose has the canvas of
+    the picture it replaces, grown by a `margin` on each side (a multiple of 4, up to 96), in the **same pose** with about the
+    same silhouette (a field figure follows the same size rule); a map tile is 1024 x 1024; each side of a map prop is a
+    multiple of 4, up to 2048 ([chapters.md](docs/mods/chapters.md#props-on-the-map-map_prop));
+  - be yours to share, and be released under **CC BY-NC-SA 4.0**, the licence of the project's art
+    ([`LICENSE-ART.md`](LICENSE-ART.md)). By sending it you agree to that licence.
+
+  Attach your pictures to an [art contribution issue](https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/issues/new/choose).
+  **Never attach the ROM or anything taken from it** (graphics extracted from the game included).
+
 ## Contents
 
+[Story chapters](#story-chapters-new-in-040) - [Help wanted](#help-wanted-try-it-and-tell-us) -
 [Features](#features) - [Comparison gallery](#comparison-gallery) - [The new menus](#the-new-menus) -
 [Getting started](#getting-started) - [Building from source](#building-from-source) -
 [How it works](#how-it-works) - [Testing](#testing) - [Known bugs](#known-bugs) - [Roadmap](#roadmap) -
@@ -236,6 +315,7 @@ Download from the [Releases](../../releases) page:
   `ssd-recompiled.exe` without unpacking it**.
 - **`dbz-ssd-recompiled-android.apk`** (optional): the game for Android phones and tablets (64-bit ARM, Android 8 or
   later), see [Android](#android).
+- **`story-trunks.ssdpack`** (optional): the story chapter [The Boy from the Future](#story-chapters-new-in-040).
 - **`ssj-goku-hd.ssdpack`**, **`ssj-kaioken.ssdpack`**, **`free-progression.ssdpack`** and **`party-boosts.ssdpack`** (optional): four mods, see
   [Mods](#mods).
 
@@ -270,10 +350,10 @@ Performance on phones can still be improved a lot: see [Known bugs](#known-bugs)
 ### Mods
 
 A mod (a *data pack*) changes the Remastered game and never Classic. Download its `.ssdpack` file, then in Remastered open
-**Options > Gameplay > Data packs** and choose **Install a pack...**: pick the file (on Android the system's file picker,
-on Windows the file dialog) and the game copies it into its `mods` folder. Switch the mod on (A) and apply (X); the game
-restarts at the title. On Windows you can also put the file in `%LOCALAPPDATA%\dbz-ssd-recompiled\mods\` yourself.
-Four mods come with this release:
+**Data packs** (**Y** on the title, or **Options > Gameplay > Data packs** on the map) and choose **Install a pack...**:
+pick the file (on Android the system's file picker, on Windows the file dialog) and the game copies it into its `mods`
+folder and switches it on. Press **X** to apply; the game restarts at the title. On Windows you can also put the file in `%LOCALAPPDATA%\dbz-ssd-recompiled\mods\` yourself.
+Besides the [story chapter](#story-chapters-new-in-040), four mods come with this release:
 
 - **Super Saiyan Goku HD**: the Super Saiyan Goku's 27 battle poses redrawn with his hair standing up, past the box of
   the original sprite (which keeps it flat). The HD pack holds this art itself since 0.3.9: the mod is only for an older
@@ -292,7 +372,8 @@ Four mods come with this release:
   fighter chosen. The object is used up once, and each fighter gets what the game gives a single use (its level cap, its
   refusals).
 
-Making your own: the format of a pack is in [`docs/mods/`](docs/mods/README.md).
+Making your own: the format of a pack is in [`docs/mods/`](docs/mods/README.md), and
+[Writing a story chapter](docs/mods/writing-a-chapter.md) walks through a chapter.
 
 ### Translations
 
@@ -419,7 +500,8 @@ This is a young project; these are the things we know are not right yet.
 - **Windows and Android only.** Linux and macOS have not been tried.
 <!-- KNOWN-BUGS:END -->
 
-Found another one? Please open an issue with the ROM's CRC-32, what you did and, if you can, a screenshot.
+Found another one? Please [open an issue](#help-wanted-try-it-and-tell-us) with the version, the ROM's CRC-32, what you
+did and, if you can, a screenshot.
 
 ## Roadmap
 
@@ -465,7 +547,8 @@ documentation and acceptance of the pack tools and the review of the HD art. The
 
 ### M11: The Androids and Cell arc
 
-A new story chapter after the Frieza saga, faithful to the anime, English only:
+New story chapters after the Frieza saga, faithful to the anime, English only. The first,
+[The Boy from the Future](#story-chapters-new-in-040), came with 0.4.0. The arc itself is still to come:
 
 - New maps on the original's grid, new enemies and bosses (the Androids, Cell in his forms), new dialogue.
 - Set pieces: the **Hyperbolic Time Chamber** and the **Cell Games arena**.

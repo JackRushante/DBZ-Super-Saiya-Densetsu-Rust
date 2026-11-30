@@ -3,10 +3,11 @@
 //! pixels that remain are a subset of a pose the art index holds. The pose is looked for among the
 //! fighter's own (the poses made for the palette the pieces are drawn with), the smallest first,
 //! at every place its box holds the partial one's: the first whose silhouette has every opaque
-//! pixel of the partial pose is the one.
+//! pixel of the partial pose is the one. A fighter drawn as BG tiles with others or a window in front of it is
+//! found the same way, with all the pixels it lacks covered ([`behind`]).
 
 use super::poses::Pose;
-use crate::art_index::{ArtIndex, Palette, PaletteGroup};
+use crate::art_index::{ArtIndex, Object, Palette, PaletteGroup};
 
 /// The fewest opaque pixels a partial pose looks for its pose with: fewer are in too many.
 pub(crate) const MIN_OPAQUE: u32 = 48;
@@ -30,6 +31,64 @@ pub(crate) fn containing(
     index: &ArtIndex,
     row: &[[u8; 3]; 16],
     pose: &Pose,
+) -> Option<(u32, i32, i32)> {
+    smallest(index, row, pose, |_, _, _| true)
+}
+
+/// The least share (per cent) of the opaque pixels of a pose of the index that a fighter behind others must show.
+const BEHIND_MIN_SHARE: u32 = 50;
+/// The most of those pixels (per cent) that may be missing with nothing in front of them.
+const BEHIND_BARE: u32 = 2;
+
+/// The object of `index` that a fighter drawn behind others is: as [`containing`] finds it, among the objects whose
+/// pixels the pose lacks are `hidden` (given a column and a row of the pose's box, which may be outside it: something is
+/// in front there). This is how a fighter drawn as BG tiles with sprite fighters over a part of it is found. It is
+/// stricter than a part of a pose: nothing but what covers it may be missing.
+pub(crate) fn behind(
+    index: &ArtIndex,
+    row: &[[u8; 3]; 16],
+    pose: &Pose,
+    hidden: impl Fn(i32, i32) -> bool,
+) -> Option<(u32, i32, i32)> {
+    covered(index, row, pose, BEHIND_MIN_SHARE, |_| true, hidden)
+}
+
+/// [`behind`] with the least share `min_share` (per cent) a pose of the index must show, among the objects `allowed`.
+/// A fighter the screen's edge cuts is found this way, `hidden` being the place past that edge.
+pub(crate) fn covered(
+    index: &ArtIndex,
+    row: &[[u8; 3]; 16],
+    pose: &Pose,
+    min_share: u32,
+    allowed: impl Fn(&Object) -> bool,
+    hidden: impl Fn(i32, i32) -> bool,
+) -> Option<(u32, i32, i32)> {
+    let shown = pose.arr.iter().filter(|&&c| c != 0).count() as u32;
+    smallest(index, row, pose, |object, dx, dy| {
+        let size = object.opaque();
+        if shown * 100 < size * min_share || !allowed(object) {
+            return false;
+        }
+        let (w, h) = (usize::from(object.width), usize::from(object.height));
+        let bare = (0..w * h)
+            .filter(|&n| object.opaque_at(n % w, n / w))
+            .filter(|&n| {
+                let (x, y) = ((n % w) as i32 - dx as i32, (n / w) as i32 - dy as i32);
+                let inside = (0..pose.w as i32).contains(&x) && (0..pose.h as i32).contains(&y);
+                !(hidden(x, y) || inside && pose.arr[y as usize * pose.w + x as usize] != 0)
+            })
+            .count() as u32;
+        bare * 100 <= size * BEHIND_BARE
+    })
+}
+
+/// The smallest object of the best palette groups (see [`containing`]) that holds every opaque pixel of `pose` at a
+/// place `(dx, dy)` that `accepts` takes.
+fn smallest(
+    index: &ArtIndex,
+    row: &[[u8; 3]; 16],
+    pose: &Pose,
+    accepts: impl Fn(&Object, usize, usize) -> bool,
 ) -> Option<(u32, i32, i32)> {
     let usable = |at: &u32| index.objects()[*at as usize].field() == pose.field;
     let points: Vec<(usize, usize)> = (0..pose.h)
@@ -69,7 +128,9 @@ pub(crate) fn containing(
                 }
                 'places: for dy in 0..=h - pose.h {
                     for dx in 0..=w - pose.w {
-                        if points.iter().all(|&(x, y)| object.opaque_at(x + dx, y + dy)) {
+                        if points.iter().all(|&(x, y)| object.opaque_at(x + dx, y + dy))
+                            && accepts(object, dx, dy)
+                        {
                             best = Some((size, at, dx as i32, dy as i32));
                             break 'places;
                         }
@@ -101,7 +162,7 @@ fn matching(palette: &Palette, row: &[[u8; 3]; 16], used: u16) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::art_index::{Object, Palette};
+    use crate::art_index::Palette;
 
     type Points = Vec<(usize, usize)>;
 
@@ -176,6 +237,35 @@ mod tests {
         let inner: Points = block(3, 3).into_iter().collect();
         let found = containing(&index, &row(), &pose(3, 3, &inner)).unwrap();
         assert_eq!(found, (1, 0, 0), "the smallest pose that holds it");
+    }
+
+    #[test]
+    fn a_fighter_cut_by_what_stands_in_front_is_the_pose_whose_missing_pixels_are_all_hidden() {
+        let whole = object("whole", 10, 10, &block(10, 10));
+        let index = ArtIndex::new(Vec::new(), vec![whole]);
+        // The left 7 columns show; something in front covers the other three.
+        let part = pose(7, 10, &block(7, 10));
+        assert_eq!(behind(&index, &row(), &part, |x, _| x >= 7), Some((0, 0, 0)));
+        // The right 7 columns show: the pose's box starts three columns into the object's.
+        assert_eq!(behind(&index, &row(), &part, |x, _| x < 0), Some((0, 3, 0)));
+        // Nothing covers the missing pixels: another pose, or none.
+        assert_eq!(behind(&index, &row(), &part, |_, _| false), None);
+        // A small piece is not taken for the pose, whatever hides the rest.
+        assert_eq!(behind(&index, &row(), &pose(3, 3, &block(3, 3)), |_, _| true), None);
+    }
+
+    #[test]
+    fn a_fighter_cut_by_the_screens_edge_is_found_among_the_allowed_poses_alone() {
+        let (other, own) =
+            (object("other", 10, 10, &block(10, 10)), object("own", 12, 10, &block(12, 10)));
+        let index = ArtIndex::new(Vec::new(), vec![other, own]);
+        // Four columns of the pose show, at the left edge: the rest is past it.
+        let part = pose(4, 10, &block(4, 10));
+        let off = |x: i32, _: i32| x < 0;
+        assert_eq!(covered(&index, &row(), &part, 30, |o| o.id == "own", off), Some((1, 8, 0)));
+        assert_eq!(covered(&index, &row(), &part, 30, |o| o.id == "none", off), None);
+        // Past the edge is the only place where pixels may be missing.
+        assert_eq!(covered(&index, &row(), &part, 30, |_| true, |_, _| false), None);
     }
 
     #[test]

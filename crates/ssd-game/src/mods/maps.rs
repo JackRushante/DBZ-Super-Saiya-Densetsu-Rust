@@ -13,9 +13,18 @@
 //! - `02:D38B`, the encounter zone: tests the pack's zones (the first whose blocks hold the camera), and sets the zone
 //!   and the encounter level the way the original does; `02:D428`, the post-load reset, does not zero them for a pack
 //!   map (the original zeroes every id from `$20` up).
-//! - `02:D379`, the group of a random encounter (the original's `STA` of the group): the zone's group.
-//! - the palettes: the original reads the palette indexes and the background palette of the map id; for a pack map the
-//!   read sees the pack's `palette_like` instead (`00:877E` twice, `00:8E01` with the palette map's `$03`, `00:86DB`).
+//! - `02:D379`, the group of a random encounter (the original's `STA` of the group): one of the zone's eight picks, by
+//!   the low three bits of the game's random byte (`$2F`). The original picks with `$51`, but an encounter is only
+//!   tested on frames where `$51` is even (`02:D204`), which would leave half a zone's picks unused.
+//! - `06:EB82`, `06:EB04` and `06:EB34`, the background of a battle outside a scene and its colours: the original looks
+//!   them up by map id in tables of the original maps, so a pack map is looked up as its `palette_like`.
+//! - the sprite sets: `00:877E` reads the map's two set numbers (`$01D2`, the walking figure; `$01D3`, the objects),
+//!   which pick the sprite tiles (`00:87F9`) and the sprite palettes (`00:8921`); for a pack map the two reads see the
+//!   pack's `sprites_like` (`00:879A`, `00:87C6`). While a scene runs the original skips the table and keeps the sets of
+//!   the map before, so at `00:87AE`, where the two paths meet, a pack map gets its own sets (before `$01D4`, whose bit 7
+//!   names the walking figure).
+//! - the background: the original reads the background palette and the face palette of the map id; for a pack map the
+//!   read sees the pack's `palette_like` instead (`00:8E01` with the palette map's `$03`, `00:86DB`).
 //!   `06:EB31` (the same palette read) has no JSL caller in the ROM and is not hooked.
 //! - `00:9345` and `00:935E`, the start of the mode 6 init (`00:933A`): the pack's start x and y.
 //! - `03:F198`, the per-map trigger dispatch: a pack map runs no original trigger routine; its triggers are the pack's
@@ -24,7 +33,7 @@
 
 use super::redirect::overlay;
 use ssd_mod::Family;
-use ssd_mod::map::{FIRST_ID, NEW_BLOCK_BASE};
+use ssd_mod::map::{FIRST_ID, NEW_BLOCK_BASE, ZONE_PICKS};
 use ssd_oracle::Ctx;
 
 /// The header lookup's entry (`00:8E26`, a whole routine that returns with RTL).
@@ -38,9 +47,12 @@ pub(super) const ZONE_KEY: u32 = 0x02_D38B;
 pub(super) const RESET_KEY: u32 = 0x02_D428;
 /// `02:D379`, the `STA $0EA3` of the group pick (8-bit A).
 pub(super) const GROUP_KEY: u32 = 0x02_D379;
-/// The palette keys: `00:879A` and `00:87C6` (the `ASL` after the map id is loaded in `00:877E`), `00:8E01` (the `STA $03`
-/// of `00:8DFA`) and `00:86DB` (the `LSR` of `00:86C8`).
+/// The keys of the reads that see another map: `00:879A` and `00:87C6` (the `ASL` after the map id is loaded in
+/// `00:877E`: the sprite sets), `00:8E01` (the `STA $03` of `00:8DFA`: the background palette) and `00:86DB` (the `LSR`
+/// of `00:86C8`: the face palette).
 pub(super) const PALETTE_KEYS: [u32; 4] = [0x00_879A, 0x00_87C6, 0x00_8E01, 0x00_86DB];
+/// `00:87AE`, the `LDA $01D4` of `00:877E` that the table's path and a running scene's path both reach (8-bit A).
+pub(super) const SPRITE_SETS_KEY: u32 = 0x00_87AE;
 /// `00:9345` and `00:935E`, the loads of the start's x and y word in `00:933A` (16-bit A).
 pub(super) const START_X_KEY: u32 = 0x00_9345;
 pub(super) const START_Y_KEY: u32 = 0x00_935E;
@@ -53,6 +65,19 @@ pub(super) const LIST_KEY: u32 = 0x06_EC12;
 
 /// Work RAM (`$7E:xxxx`).
 const MAP_ID: u32 = 0x7E_01A0;
+/// The town flag (`$01A1`: bit 7 a town screen).
+const TOWN_FLAGS: u32 = 0x7E_01A1;
+/// The sprite sets in use (`$01D2` the walking figure's, with its mirror `$01E2`; `$01D3` the objects') and the byte
+/// whose bit 7 keeps the walking figure a scene set (`$01D7`).
+const WALKER_SET: u32 = 0x7E_01D2;
+const WALKER_SET_MIRROR: u32 = 0x7E_01E2;
+const OBJECT_SET: u32 = 0x7E_01D3;
+const WALKER_HELD: u32 = 0x7E_01D7;
+/// The original's two sprite sets per map (`02:8484`).
+const MAP_SETS: u32 = 0x02_8484;
+/// The offsets of `palette_like` and `sprites_like` in a pack map's header.
+const PALETTE_LIKE_AT: u32 = 3;
+const SPRITES_LIKE_AT: u32 = 8;
 /// The list `06:EC12` copies for the map (`$074C`, words, `$FFFF` ends it).
 const MAP_LIST: u32 = 0x7E_074C;
 const COPY_SELECT: u32 = 0x7E_01E7;
@@ -73,6 +98,11 @@ const FORCED: u32 = 0x7E_01BF;
 const TIMER: u32 = 0x7E_00AA;
 const ZONE: u32 = 0x7E_0D8B;
 const LEVEL: u32 = 0x7E_0D8A;
+/// The reads of the map id for a battle's background: the `TAX` before the table `02:E44B` for the picture
+/// (`06:EB82`) and for its colours (`06:EB04`), and the `STA $03` of the colours of the background 3, which are the
+/// map's own (`06:EB34`).
+pub(super) const BACKGROUND_KEYS: [u32; 3] = [0x06_EB82, 0x06_EB04, 0x06_EB34];
+const BACKGROUNDS: u32 = 0x02_E44B;
 /// The object slots of the loader (`$1180`, 7 bytes each, 16 slots) and the entrance entities (`$1000`, 6 bytes, 32).
 pub(super) const OBJECT_SLOTS: u32 = 0x7E_1180;
 const ENTITIES: u32 = 0x7E_1000;
@@ -88,8 +118,10 @@ const ENTITY_SLOTS: u32 = 32;
 const ENTITY_LEN: u32 = 6;
 /// The bytes of a block definition: 256 cells of one word.
 const BLOCK_LEN: u32 = 512;
-/// The zone record of a pack map (`MapZones`): x0, x1, y0, y1, level, group.
-const ZONE_LEN: u32 = 6;
+/// The zone record of a pack map (`MapZones`): x0, x1, y0, y1, level and the eight picks of its groups.
+const ZONE_LEN: u32 = 5 + ZONE_PICKS as u32;
+/// The game's random byte (`rng_seed_a`), a pack zone's pick.
+const PICK: u32 = 0x7E_002F;
 /// The encounter level the forced encounter uses (the original's `$0F`).
 const FORCED_LEVEL: u8 = 0x0F;
 /// The timer the forced encounter sets (the original's `$5B`).
@@ -226,50 +258,90 @@ pub(super) fn reset_wrapper(ctx: &mut Ctx<'_>) {
     ctx.resume_at(RESET_KEY);
 }
 
-/// The group of a random encounter (`02:D379`): the zone's group, in place of the original's list (which a pack map has
-/// not). A pack map with no zone keeps the accumulator.
+/// The group of a random encounter (`02:D379`): a pick of the zone's groups, in place of the original's list (which a
+/// pack map has not). A pack map with no zone keeps the accumulator.
 pub(super) fn group_wrapper(ctx: &mut Ctx<'_>) {
     let map = ctx.peek8(MAP_ID);
     if is_pack(map) {
         let number = ctx.peek8(ZONE);
         if let Some(zone) = zone_record(ctx, map, number) {
-            ctx.set_al(zone.group);
+            let random = ctx.peek8(PICK);
+            ctx.set_al(zone.pick(random));
         }
     }
     ctx.resume_at(GROUP_KEY);
 }
 
-/// A palette read of the original, at `key`: a pack map reads the palette of its `palette_like` map (the byte the header
-/// keeps at offset 3), in place of its own id, which the original would look up past its table.
-fn palette_wrapper(ctx: &mut Ctx<'_>, key: u32) {
-    let map = ctx.peek8(MAP_ID);
-    if is_pack(map)
-        && let Some(header) = overlay(ctx, Family::MapHeader, slot(map))
-    {
-        let like = ctx.peek8(header + 3);
+/// A read of the original by map id, at `key`: a pack map reads the row of the map its header names at offset `like_at`
+/// ([`PALETTE_LIKE_AT`] or [`SPRITES_LIKE_AT`]), in place of its own id, which the original would look up past its table.
+fn like_wrapper(ctx: &mut Ctx<'_>, key: u32, like_at: u32) {
+    if let Some(like) = like_of(ctx, like_at) {
         ctx.set_al(like);
     }
     ctx.resume_at(key);
 }
 
-/// `00:879A`, the palette indexes of `00:877E` (the field's `ASL` of the map id).
-pub(super) fn palette_879a(ctx: &mut Ctx<'_>) {
-    palette_wrapper(ctx, PALETTE_KEYS[0]);
+/// The map the header of the current map names at offset `like_at`, for a pack map.
+fn like_of(ctx: &mut Ctx<'_>, like_at: u32) -> Option<u8> {
+    let map = ctx.peek8(MAP_ID);
+    if !is_pack(map) {
+        return None;
+    }
+    let header = overlay(ctx, Family::MapHeader, slot(map))?;
+    Some(ctx.peek8(header + like_at))
 }
 
-/// `00:87C6`, the second palette indexes of `00:877E`.
+/// `00:879A`, the sprite sets of `00:877E` (the field's `ASL` of the map id): both.
+pub(super) fn palette_879a(ctx: &mut Ctx<'_>) {
+    like_wrapper(ctx, PALETTE_KEYS[0], SPRITES_LIKE_AT);
+}
+
+/// `00:87C6`, the read of the objects' set alone (a scene holds the walking figure's).
 pub(super) fn palette_87c6(ctx: &mut Ctx<'_>) {
-    palette_wrapper(ctx, PALETTE_KEYS[1]);
+    like_wrapper(ctx, PALETTE_KEYS[1], SPRITES_LIKE_AT);
+}
+
+/// `00:87AE`: a pack map on the field takes its own two sets, the walking figure's unless a scene holds it (`$01D7`).
+/// After the table's read this writes what it wrote; a load while a scene runs, which skips the table, would keep the
+/// sets of the map before.
+pub(super) fn sprite_sets_wrapper(ctx: &mut Ctx<'_>) {
+    if ctx.peek8(TOWN_FLAGS) & 0x80 == 0
+        && let Some(like) = like_of(ctx, SPRITES_LIKE_AT)
+    {
+        let row = MAP_SETS + 2 * u32::from(like);
+        if ctx.peek8(WALKER_HELD) & 0x80 == 0 {
+            let walker = ctx.peek8(row);
+            ctx.write8(WALKER_SET, walker);
+            ctx.write8(WALKER_SET_MIRROR, walker);
+        }
+        let objects = ctx.peek8(row + 1);
+        ctx.write8(OBJECT_SET, objects);
+    }
+    ctx.resume_at(SPRITE_SETS_KEY);
 }
 
 /// `00:8E01`, the `STA $03` of `00:8DFA`: the map whose background palette the copy of `00:88AE` reads.
 pub(super) fn palette_8e01(ctx: &mut Ctx<'_>) {
-    palette_wrapper(ctx, PALETTE_KEYS[2]);
+    like_wrapper(ctx, PALETTE_KEYS[2], PALETTE_LIKE_AT);
 }
 
 /// `00:86DB`, the `LSR` of `00:86C8`: the face palette's index.
 pub(super) fn palette_86db(ctx: &mut Ctx<'_>) {
-    palette_wrapper(ctx, PALETTE_KEYS[3]);
+    like_wrapper(ctx, PALETTE_KEYS[3], PALETTE_LIKE_AT);
+}
+
+/// [`BACKGROUND_KEYS`]: the map id about to look up a battle's background, for its picture, its colours or, for the
+/// background 3, the map's own colours. A battle outside a scene, the random one among them, takes its background from a
+/// table of the original's maps. A pack map is looked up as the map its `palette_like` names.
+pub(super) fn background_wrapper<const KEY: u32>(ctx: &mut Ctx<'_>) {
+    like_wrapper(ctx, KEY, PALETTE_LIKE_AT);
+}
+
+/// The background the original's table gives the map the party is on, with a pack map's `palette_like` for it. A battle in
+/// a scene does not read the table: it takes the number its command puts in `$164B`.
+pub(super) fn battle_background(ctx: &mut Ctx<'_>) -> u8 {
+    let map = like_of(ctx, PALETTE_LIKE_AT).unwrap_or_else(|| ctx.peek8(MAP_ID));
+    ctx.peek8(BACKGROUNDS + u32::from(map))
 }
 
 /// The start of the mode 6 init at `key`: a pack map starts where its header says (`offset` is the x word at 4, the y
@@ -340,7 +412,7 @@ fn read_zones(ctx: &mut Ctx<'_>, map: u8) -> Vec<Zone> {
                 y0: ctx.peek8(at + 2),
                 y1: ctx.peek8(at + 3),
                 level: ctx.peek8(at + 4),
-                group: ctx.peek8(at + 5),
+                groups: std::array::from_fn(|pick| ctx.peek8(at + 5 + pick as u32)),
             }
         })
         .collect()
@@ -352,7 +424,8 @@ fn zone_record(ctx: &mut Ctx<'_>, map: u8, number: u8) -> Option<Zone> {
     zones.get(usize::from(number).checked_sub(1)?).copied()
 }
 
-/// A zone of a pack map: the rectangle of blocks (inclusive) of the camera's block, the encounter level and the group.
+/// A zone of a pack map: the rectangle of blocks (inclusive) of the camera's block, the encounter level and the picks
+/// of its groups.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Zone {
     pub x0: u8,
@@ -360,7 +433,14 @@ pub(super) struct Zone {
     pub y0: u8,
     pub y1: u8,
     pub level: u8,
-    pub group: u8,
+    pub groups: [u8; ZONE_PICKS],
+}
+
+impl Zone {
+    /// The group of an encounter for the random byte `random`: its low three bits, as many as the picks.
+    pub(super) fn pick(&self, random: u8) -> u8 {
+        self.groups[usize::from(random) % ZONE_PICKS]
+    }
 }
 
 /// The first zone whose rectangle holds the camera's block `(x, y)`, with its number (1-based, the zone the original
@@ -401,6 +481,15 @@ mod tests {
     }
 
     #[test]
+    fn an_encounter_takes_the_pick_the_games_random_byte_names() {
+        let zone = Zone { x0: 0, x1: 0, y0: 0, y1: 0, level: 1, groups: [1, 2, 3, 4, 5, 6, 7, 8] };
+        assert_eq!(zone.pick(0), 1);
+        assert_eq!(zone.pick(7), 8);
+        assert_eq!(zone.pick(8), 1, "the low three bits");
+        assert_eq!(zone.pick(0xFD), 6);
+    }
+
+    #[test]
     fn the_definition_word_is_the_bank_and_the_middle_byte_of_the_block_after_the_padded_grid() {
         // A 2 x 2 grid pads to 256 bytes; the first new block then starts at grid + 256, the second 512 bytes on.
         assert_eq!(definition_word(0x20_9000, 4, NEW_BLOCK_BASE), 0x2091);
@@ -414,8 +503,8 @@ mod tests {
     #[test]
     fn the_first_zone_that_holds_the_camera_block_is_numbered_from_one() {
         let zones = [
-            Zone { x0: 0, x1: 1, y0: 0, y1: 0, level: 5, group: 3 },
-            Zone { x0: 1, x1: 3, y0: 0, y1: 2, level: 9, group: 7 },
+            Zone { x0: 0, x1: 1, y0: 0, y1: 0, level: 5, groups: [3; 8] },
+            Zone { x0: 1, x1: 3, y0: 0, y1: 2, level: 9, groups: [7; 8] },
         ];
         assert_eq!(zone_at(&zones, 0, 0).map(|(n, z)| (n, z.level)), Some((1, 5)));
         assert_eq!(
@@ -423,7 +512,7 @@ mod tests {
             Some((1, 5)),
             "the first wins"
         );
-        assert_eq!(zone_at(&zones, 2, 2).map(|(n, z)| (n, z.group)), Some((2, 7)));
+        assert_eq!(zone_at(&zones, 2, 2).map(|(n, z)| (n, z.groups[0])), Some((2, 7)));
         assert_eq!(zone_at(&zones, 4, 0), None);
         assert_eq!(zone_at(&[], 0, 0), None, "a map without zones has no battles");
     }
@@ -456,6 +545,10 @@ mod tests {
             TRIGGER_KEY,
             ENTRANCE_KEY,
             LIST_KEY,
+            SPRITE_SETS_KEY,
+            BACKGROUND_KEYS[0],
+            BACKGROUND_KEYS[1],
+            BACKGROUND_KEYS[2],
         ];
         keys.extend(PALETTE_KEYS);
         let count = keys.len();
@@ -464,5 +557,6 @@ mod tests {
         assert_eq!(keys.len(), count, "no key is used twice");
         assert_eq!(BLOCK_KEY, 0x06_F0E6);
         assert_eq!(GROUP_KEY, 0x02_D379);
+        assert_eq!(BACKGROUND_KEYS, [0x06_EB82, 0x06_EB04, 0x06_EB34]);
     }
 }

@@ -237,8 +237,13 @@ pub struct ModsView {
     pub moving: bool,
     /// The question under way and its choice (0 the confirm button, 1 Cancel).
     pub ask: Option<(ModsAsk, u8)>,
+    /// A game may be going on under the screen: a chapter's questions say that what was not saved is lost. `false` when
+    /// the screen was opened from the title.
+    pub unsaved: bool,
     /// A line for the foot: why a change was refused, or why the set is not in use.
     pub notice: Option<String>,
+    /// The slots of the main save, for the question a chapter asks about its levels.
+    pub slots: [crate::screens::SlotState; crate::screens::SAVE_SLOTS],
 }
 
 impl ModsView {
@@ -285,6 +290,12 @@ pub struct ChapterLine {
     pub description: String,
     /// Locked: its condition does not hold yet.
     pub locked: bool,
+    /// It has a save of its own to continue.
+    pub started: bool,
+    /// It was completed: a tick.
+    pub completed: bool,
+    /// Locked because the chapter of this name comes first (and for no other reason).
+    pub after: Option<String>,
     pub main: bool,
 }
 

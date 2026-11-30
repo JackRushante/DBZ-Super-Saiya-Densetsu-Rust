@@ -3026,7 +3026,8 @@ fn party_harness(
     pack: bool,
 ) -> anyhow::Result<Harness> {
     let mut machine = if pack {
-        let image = ssd_mod::build(rom, &[ssd_mod::Pack::open(Path::new(PARTY_PACK))?])?.bytes;
+        let image =
+            ssd_mod::build(rom, &[ssd_mod::Pack::open(Path::new(PARTY_PACK))?], None)?.bytes;
         Machine::with_image(
             image,
             ssd_rom::crc32(rom),

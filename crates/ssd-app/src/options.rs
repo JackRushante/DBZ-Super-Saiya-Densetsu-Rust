@@ -1,5 +1,5 @@
-//! The files of the options (M7): `ssd.options` (Difficulty and Gameplay, one entry per save slot) and
-//! `ssd.settings` (Video, Audio, Controls and Accessibility, for this PC), both in the saves directory, and the
+//! The files of the options (M7): `ssd.options` (Difficulty and Gameplay, one entry per save slot; in a chapter session, the
+//! chapter's own, in its folder) and `ssd.settings` (Video, Audio, Controls and Accessibility, for this PC) in the saves directory, and the
 //! saved video choices a windowed run starts with (`video`). The model and the text formats are `ssd_menus::options`.
 //! Only a windowed run reads and writes the two files (see [`paths::persists`]).
 
@@ -20,9 +20,9 @@ pub mod video;
 const SLOTS_FILE: &str = "ssd.options";
 const SETTINGS_FILE: &str = "ssd.settings";
 
-/// The slot file's path.
+/// The slot file's path: beside the battery save its slots are of (the saves directory, or a chapter's folder).
 fn slots_path() -> PathBuf {
-    paths::saves_dir().join(SLOTS_FILE)
+    crate::chapter::battery_dir().join(SLOTS_FILE)
 }
 
 /// The PC file's path.

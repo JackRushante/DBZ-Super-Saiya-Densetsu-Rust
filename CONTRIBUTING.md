@@ -55,11 +55,18 @@ cargo xtask publish-check
 New story content (chapters, maps, scenes, battles, text, art) is made as a data pack for the Enhanced
 mode, not as changes to the game's code: a folder with a `pack.toml`, or the same folder zipped as a
 `.ssdpack`. The format and each of its parts are described in `docs/mods/` (start with
-`docs/mods/README.md`), and `examples/` holds working packs. Packs are checked with
+`docs/mods/README.md`; `docs/mods/writing-a-chapter.md` walks through a chapter), and `examples/` holds working packs. Packs are checked with
 `cargo run --release -p xtask -- mod-check <pack>` and built with `mod-build` (`docs/DEVELOPER.md`,
 "Developer commands"). A pack holds no data from the ROM: its files are made from scratch, and the
 checks refuse a file that contains 16 bytes of the ROM. When a piece of the story needs something the
 format cannot express yet, open an issue that describes it before writing code.
+
+## Contributing art
+
+Art is welcome, whether drawn by hand or made with an image generation tool. Attach it to an art contribution issue rather
+than a pull request: the repository holds pictures only in `assets/` and `docs/media/`. The formats and sizes are in
+`docs/mods/art.md`. Art is accepted under CC BY-NC-SA 4.0 (`LICENSE-ART.md`). Send only your own pictures, never anything
+taken from the game.
 
 ## Reporting a bug
 

@@ -1,8 +1,9 @@
 //! A pack in memory: its manifest and the bytes of the files its `[[data]]`, `[[scene]]`, `[[messages]]`, `[[map]]`,
-//! `[[triggers]]` and `[[face]]` entries name, and of the tiles of its `[[map_art]]` entries, read from a folder
-//! (development) or a `.ssdpack` zip (the same layout, `pack.toml` at the root).
+//! `[[triggers]]` and `[[face]]` entries name, read from a folder (development) or a `.ssdpack` zip (the same layout,
+//! `pack.toml` at the root). The pictures that are only drawn (the tiles of the `[[map_art]]` entries and the pictures
+//! of the pose variants) can be hundreds of megabytes: opening a pack leaves them where they are, and keeps only the
+//! first [`PICTURE_HEAD`] bytes of each, which give a picture's size.
 
-use crate::PackError;
 use crate::chapter::{self, Chapter};
 use crate::feature;
 use crate::manifest::{
@@ -15,20 +16,35 @@ use crate::scene::{Assembled, SceneError, assemble};
 use crate::tables;
 use crate::text::{self, Compiled, MessageError};
 use crate::trigger::{self, Trigger};
-use std::collections::{BTreeMap, BTreeSet};
+use crate::{PackError, applies, overlaps};
+use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The manifest's file name, at the root of a folder or a zip.
 pub(crate) const MANIFEST: &str = "pack.toml";
 
+/// The bytes kept of a picture left in its folder or zip: its header, with the size (see
+/// [`crate::derive::picture_size`]).
+pub const PICTURE_HEAD: usize = 32;
+
+/// The pictures of a pack that stay in its folder or zip until they are read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LeftArt {
+    /// The folder or zip they are in; `None` when there are none.
+    source: Option<PathBuf>,
+    /// The first bytes of each picture the folder or zip holds, by the name the pack gives it.
+    heads: BTreeMap<String, Vec<u8>>,
+}
+
 /// A pack: its manifest, and the bytes of each file its `[[data]]` and `[[scene]]` entries name (keyed by
 /// the name the manifest gives). Only those files are kept; a file the manifest names but the pack does not
-/// hold is absent here, and [`crate::check_set`] refuses it.
+/// hold is absent here, and [`crate::check_set`] refuses it. The pictures that are only drawn are in `art`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pack {
     pub manifest: Manifest,
     pub files: BTreeMap<String, Vec<u8>>,
+    pub art: LeftArt,
 }
 
 impl Pack {
@@ -58,17 +74,34 @@ impl Pack {
                 }
             }
         }
-        let pack =
-            Self { manifest, files }.with_map_art(|name| match std::fs::read(path.join(name)) {
-                Ok(bytes) => Ok(Some(bytes)),
-                Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-                Err(e) => Err(PackError::Read {
-                    path: path.join(name).display().to_string(),
-                    message: e.to_string(),
-                }),
+        let mut pack =
+            Self { manifest, files, art: LeftArt::default() }.with_indirect_files(|name| {
+                match std::fs::read(path.join(name)) {
+                    Ok(bytes) => Ok(Some(bytes)),
+                    Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+                    Err(e) => Err(PackError::Read {
+                        path: path.join(name).display().to_string(),
+                        message: e.to_string(),
+                    }),
+                }
             })?;
+        for name in pack.left_names() {
+            let mut head = Vec::new();
+            let read = std::fs::File::open(path.join(&name))
+                .and_then(|file| file.take(PICTURE_HEAD as u64).read_to_end(&mut head));
+            match read {
+                Ok(_) => pack.leave(path, name, head),
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(e) => {
+                    return Err(PackError::Read {
+                        path: path.join(&name).display().to_string(),
+                        message: e.to_string(),
+                    });
+                }
+            }
+        }
         pack.check_scenes()?;
-        pack.compiled_messages()?;
+        pack.check_messages()?;
         pack.check_maps()?;
         pack.check_triggers()?;
         pack.check_tables()?;
@@ -111,20 +144,33 @@ impl Pack {
                 Err(e) => return Err(read_error(format!("{name}: {e}"))),
             }
         }
-        let pack = Self { manifest, files }.with_map_art(|name| {
-            let read = archive.by_name(name).and_then(|mut file| {
-                let mut bytes = Vec::new();
-                file.read_to_end(&mut bytes)?;
-                Ok(bytes)
+        let mut pack =
+            Self { manifest, files, art: LeftArt::default() }.with_indirect_files(|name| {
+                let read = archive.by_name(name).and_then(|mut file| {
+                    let mut bytes = Vec::new();
+                    file.read_to_end(&mut bytes)?;
+                    Ok(bytes)
+                });
+                match read {
+                    Ok(bytes) => Ok(Some(bytes)),
+                    Err(zip::result::ZipError::FileNotFound) => Ok(None),
+                    Err(e) => Err(read_error(format!("{name}: {e}"))),
+                }
+            })?;
+        for name in pack.left_names() {
+            let read = archive.by_name(&name).and_then(|file| {
+                let mut head = Vec::new();
+                file.take(PICTURE_HEAD as u64).read_to_end(&mut head)?;
+                Ok(head)
             });
             match read {
-                Ok(bytes) => Ok(Some(bytes)),
-                Err(zip::result::ZipError::FileNotFound) => Ok(None),
-                Err(e) => Err(read_error(format!("{name}: {e}"))),
+                Ok(head) => pack.leave(path, name, head),
+                Err(zip::result::ZipError::FileNotFound) => {}
+                Err(e) => return Err(read_error(format!("{name}: {e}"))),
             }
-        })?;
+        }
         pack.check_scenes()?;
-        pack.compiled_messages()?;
+        pack.check_messages()?;
         pack.check_maps()?;
         pack.check_triggers()?;
         pack.check_tables()?;
@@ -143,7 +189,84 @@ impl Pack {
         if path.is_dir() { Self::from_dir(path) } else { Self::from_zip(path) }
     }
 
-    /// Writes the pack as a zip at `path` (`pack.toml` and the data files), the `.ssdpack` form.
+    /// Whether the pack holds the file `name`, read or left where it is.
+    #[must_use]
+    pub fn holds(&self, name: &str) -> bool {
+        self.files.contains_key(name) || self.art.heads.contains_key(name)
+    }
+
+    /// The first bytes of the picture `name`, which give its size: of a file in memory, or kept of one left where it
+    /// is. `None` when the pack does not hold it.
+    #[must_use]
+    pub fn picture_head(&self, name: &str) -> Option<&[u8]> {
+        match self.files.get(name) {
+            Some(bytes) => Some(&bytes[..bytes.len().min(PICTURE_HEAD)]),
+            None => self.art.heads.get(name).map(Vec::as_slice),
+        }
+    }
+
+    /// Reads the pictures left in the folder or zip, one at a time in the order of their names, and gives each to
+    /// `with`.
+    ///
+    /// # Errors
+    ///
+    /// [`PackError::Read`] if the folder or zip, or one of the pictures, cannot be read.
+    pub fn for_each_left_art(&self, mut with: impl FnMut(&str, &[u8])) -> Result<(), PackError> {
+        self.try_each_left_art(|name, bytes| {
+            with(name, bytes);
+            Ok(())
+        })
+    }
+
+    fn try_each_left_art(
+        &self,
+        mut with: impl FnMut(&str, &[u8]) -> Result<(), String>,
+    ) -> Result<(), PackError> {
+        let Some(source) = &self.art.source else { return Ok(()) };
+        let failed =
+            |message: String| PackError::Read { path: source.display().to_string(), message };
+        let mut archive = if source.is_dir() {
+            None
+        } else {
+            let file = std::fs::File::open(source).map_err(|e| failed(e.to_string()))?;
+            Some(zip::ZipArchive::new(file).map_err(|e| failed(e.to_string()))?)
+        };
+        for name in self.art.heads.keys() {
+            let read = match &mut archive {
+                Some(archive) => archive
+                    .by_name(name)
+                    .and_then(|mut file| {
+                        let mut bytes = Vec::new();
+                        file.read_to_end(&mut bytes)?;
+                        Ok(bytes)
+                    })
+                    .map_err(|e| e.to_string()),
+                None => std::fs::read(source.join(name)).map_err(|e| e.to_string()),
+            };
+            let bytes = read.map_err(|e| failed(format!("{name}: {e}")))?;
+            with(name, &bytes).map_err(failed)?;
+        }
+        Ok(())
+    }
+
+    /// The names of the pictures that opening the pack leaves where they are: those of the `[[map_art]]` tiles and the
+    /// pose variants that no other entry names.
+    fn left_names(&self) -> Vec<String> {
+        let tiles =
+            self.manifest.map_art.iter().filter_map(|entry| self.map_art_tiles(entry)).flatten();
+        let poses = self.manifest.pose_variant.iter().map(|entry| entry.file.clone());
+        let props = self.manifest.map_prop.iter().map(|entry| entry.file.clone());
+        tiles.chain(poses).chain(props).filter(|name| !self.files.contains_key(name)).collect()
+    }
+
+    /// Keeps `head` of the picture `name`, left in the folder or zip `source`.
+    fn leave(&mut self, source: &Path, name: String, head: Vec<u8>) {
+        self.art.source = Some(source.to_path_buf());
+        self.art.heads.insert(name, head);
+    }
+
+    /// Writes the pack as a zip at `path` (`pack.toml`, the files in memory and the pictures left in the pack's folder
+    /// or zip, which `path` must not be), the `.ssdpack` form. A picture is compressed already: it is stored as it is.
     ///
     /// # Errors
     ///
@@ -154,9 +277,14 @@ impl Pack {
         let manifest = toml::to_string(&self.manifest).map_err(|e| write_error(e.to_string()))?;
         let file = std::fs::File::create(path).map_err(|e| write_error(e.to_string()))?;
         let mut zip = zip::ZipWriter::new(file);
-        let options = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated);
         let mut put = |name: &str, bytes: &[u8]| -> Result<(), String> {
+            let picture = [".png", ".webp"].iter().any(|kind| name.ends_with(kind));
+            let method = if picture {
+                zip::CompressionMethod::Stored
+            } else {
+                zip::CompressionMethod::Deflated
+            };
+            let options = zip::write::SimpleFileOptions::default().compression_method(method);
             zip.start_file(name, options).map_err(|e| format!("{name}: {e}"))?;
             zip.write_all(bytes).map_err(|e| format!("{name}: {e}"))
         };
@@ -164,6 +292,7 @@ impl Pack {
         for (name, bytes) in &self.files {
             put(name, bytes).map_err(write_error)?;
         }
+        self.try_each_left_art(&mut put)?;
         zip.finish().map_err(|e| write_error(e.to_string()))?;
         Ok(())
     }
@@ -205,17 +334,30 @@ impl Pack {
         text::compile(text).map(Some).map_err(refused)
     }
 
-    /// Every message of the pack, in the order its `[[messages]]` files and their messages give them.
+    /// The messages of the pack in the session of `chapter` (see [`applies`]), in the order its `[[messages]]` files and
+    /// their messages give them.
     ///
     /// # Errors
     ///
     /// As [`Pack::messages`].
-    pub(crate) fn compiled_messages(&self) -> Result<Vec<Compiled>, PackError> {
+    pub(crate) fn compiled_messages(
+        &self,
+        chapter: Option<&str>,
+    ) -> Result<Vec<Compiled>, PackError> {
         let mut all = Vec::new();
-        for entry in &self.manifest.messages {
+        let entries = self.manifest.messages.iter();
+        for entry in entries.filter(|entry| applies(&entry.chapters, chapter)) {
             all.extend(self.messages(entry)?.unwrap_or_default());
         }
         Ok(all)
+    }
+
+    /// Compiles every messages file of the pack, so that a file that is refused is refused at load.
+    fn check_messages(&self) -> Result<(), PackError> {
+        for entry in &self.manifest.messages {
+            self.messages(entry)?;
+        }
+        Ok(())
     }
 
     /// The pack map of `entry`, read from its Tiled file and checked (see [`crate::tiled`] and [`crate::map`]); `None` when the
@@ -311,36 +453,70 @@ impl Pack {
         Ok(())
     }
 
-    /// The feature slots of the pack (see [`crate::feature`]), checked: one per `[[feature]]` entry, its bytes its parameters.
+    /// The feature slots of the pack in the session of `chapter` (see [`crate::feature`] and [`applies`]), checked: one per
+    /// `[[feature]]` entry of the session, its bytes its parameters.
     ///
     /// # Errors
     ///
     /// [`PackError::Feature`], naming the pack and the feature that is refused.
-    pub fn features(&self) -> Result<Vec<tables::Compiled>, PackError> {
-        feature::compile(&self.manifest.feature)
+    pub fn features(&self, chapter: Option<&str>) -> Result<Vec<tables::Compiled>, PackError> {
+        let entries: Vec<_> = self
+            .manifest
+            .feature
+            .iter()
+            .filter(|entry| applies(&entry.chapters, chapter))
+            .cloned()
+            .collect();
+        feature::compile(&entries)
             .map_err(|error| PackError::Feature { pack: self.manifest.pack.id.clone(), error })
     }
 
-    /// Checks the features of the pack, so that a feature that is refused is refused at load.
-    fn check_features(&self) -> Result<(), PackError> {
-        self.features().map(|_| ())
+    /// The slots of [`Pack::features`] whose entry `keep` takes (it is given the feature's slot id and the entry).
+    pub(crate) fn features_where(
+        &self,
+        chapter: Option<&str>,
+        keep: impl Fn(u16, &crate::FeatureEntry) -> bool,
+    ) -> Result<Vec<tables::Compiled>, PackError> {
+        let mut slots = self.features(chapter)?;
+        slots.retain(|slot| {
+            self.manifest.feature.iter().filter(|entry| applies(&entry.chapters, chapter)).any(
+                |entry| {
+                    let own = feature::compile(std::slice::from_ref(entry)).unwrap_or_default();
+                    own.iter().any(|one| one.id == slot.id) && keep(slot.id, entry)
+                },
+            )
+        });
+        Ok(slots)
+    }
+
+    /// Checks the features of the pack in every session a scope names, so that a feature that is refused is refused at
+    /// load: a feature is given once per session.
+    pub(crate) fn check_features(&self) -> Result<(), PackError> {
+        let scoped = self.manifest.feature.iter().flat_map(|entry| &entry.chapters);
+        for chapter in std::iter::once(None).chain(scoped.map(|id| Some(id.as_str()))) {
+            self.features(chapter)?;
+        }
+        Ok(())
     }
 
     /// Checks the pose variants of the pack, so that one that is refused is refused at load (see [`crate::pose`]): each
     /// names a condition the game has and a margin of whole game pixels, and an object's variant for a condition is given once
-    /// (an object may have one `always` variant and one for each specific condition).
+    /// per session (an object may have one `always` variant and one for each specific condition; see [`applies`]).
     fn check_pose_variants(&self) -> Result<(), PackError> {
         let refused = |file: &str, detail: String| PackError::Art {
             pack: self.manifest.pack.id.clone(),
             file: file.to_owned(),
             detail,
         };
-        let mut given = BTreeSet::new();
-        for entry in &self.manifest.pose_variant {
+        for (at, entry) in self.manifest.pose_variant.iter().enumerate() {
             if let Some(detail) = pose::refusal(entry) {
                 return Err(refused(&entry.file, detail));
             }
-            if !given.insert((entry.art.as_str(), entry.when.as_str())) {
+            let given = self.manifest.pose_variant[..at].iter().any(|earlier| {
+                (&earlier.art, &earlier.when) == (&entry.art, &entry.when)
+                    && overlaps(&earlier.chapters, &entry.chapters)
+            });
+            if given {
                 let detail = format!(
                     "the object `{}` has a variant for `{}` already",
                     entry.art, entry.when
@@ -388,25 +564,33 @@ impl Pack {
         Some((0..height).flat_map(|y| (0..width).map(move |x| entry.tile_file(x, y))).collect())
     }
 
-    /// Reads the tile files of the pack's `[[map_art]]` entries with `read` (`Ok(None)` for a file the pack does not hold),
-    /// once the maps' files are read: their size says how many tiles there are.
-    fn with_map_art(
+    /// Reads the files that other files of the pack name (see [`Pack::indirect_files`]) with `read` (`Ok(None)` for a file
+    /// the pack does not hold), once the named files are read: the maps and the tables say which.
+    fn with_indirect_files(
         mut self,
         mut read: impl FnMut(&str) -> Result<Option<Vec<u8>>, PackError>,
     ) -> Result<Self, PackError> {
-        let names: Vec<String> = self
-            .manifest
-            .map_art
-            .iter()
-            .filter_map(|entry| self.map_art_tiles(entry))
-            .flatten()
-            .collect();
-        for name in names {
+        for name in self.indirect_files() {
             if let Some(bytes) = read(&name)? {
                 self.files.insert(name, bytes);
             }
         }
         Ok(self)
+    }
+
+    /// The names of the files that other files of the pack name and that are read with it, in a manifest already read
+    /// with its files: the pictures of the tables' objects.
+    fn indirect_files(&self) -> Vec<String> {
+        let pictures = self
+            .manifest
+            .tables
+            .iter()
+            .filter_map(|entry| self.files.get(&entry.file))
+            .filter_map(|bytes| std::str::from_utf8(bytes).ok())
+            .filter_map(|text| tables::objects(text).ok())
+            .flatten()
+            .map(|object| object.portrait);
+        pictures.collect()
     }
 
     /// Assembles every scene of the pack, so that a scene that does not assemble is refused at load.
@@ -419,7 +603,8 @@ impl Pack {
 }
 
 /// The files the manifest names: the data files, the scene files, the messages files, the map files, the triggers files, the
-/// tables files, the face pictures and the pose variants' pictures (the tiles of the `[[map_art]]` entries are named by their maps: see [`Pack::with_map_art`]).
+/// tables files and the face pictures (the files that these name are read by [`Pack::with_indirect_files`]; the pose
+/// variants' pictures are left where they are, see [`LeftArt`]).
 fn named_files(manifest: &Manifest) -> impl Iterator<Item = &str> {
     manifest
         .data
@@ -432,7 +617,6 @@ fn named_files(manifest: &Manifest) -> impl Iterator<Item = &str> {
         .chain(manifest.tables.iter().map(|entry| entry.file.as_str()))
         .chain(manifest.chapters.iter().map(|entry| entry.file.as_str()))
         .chain(manifest.face.iter().map(|entry| entry.hd.as_str()))
-        .chain(manifest.pose_variant.iter().map(|entry| entry.file.as_str()))
 }
 
 fn parse_manifest(shown: &str, text: &str) -> Result<Manifest, PackError> {
@@ -461,6 +645,7 @@ mod tests {
             when: "bloom".into(),
             file: "art/hd/variants/battle-goku-ssj-000.png".into(),
             margin: 24,
+            chapters: Vec::new(),
         };
         original.manifest.pose_variant.push(entry.clone());
         let zip_path = dir.join("example.ssdpack");
@@ -492,6 +677,7 @@ mod tests {
             when: when.into(),
             file: file.into(),
             margin: 24,
+            chapters: Vec::new(),
         };
         let always = variant("always", "art/hd/variants/always.png");
         let kaioken = variant("kaioken", "art/hd/variants/kaioken.png");
@@ -517,6 +703,33 @@ mod tests {
         ];
         original.write_zip(&zip_path).unwrap();
         assert!(Pack::open(&zip_path).is_ok(), "two objects, one `always` each");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_zip_and_a_folder_hold_the_pictures_the_tables_objects_name() {
+        let dir = scratch("object-picture");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut original = pack("example.room", "1.0.0", &[]);
+        original
+            .manifest
+            .tables
+            .push(crate::TablesEntry { file: "tables.toml".into(), chapters: Vec::new() });
+        let text = "[[object]]\nid = 40\nname = \"A\"\nattributes = 192\nhelp = [\"a\"]\n\
+                    portrait = \"art/a.png\"\neffect_like = 0\n";
+        original.files.insert("tables.toml".into(), text.as_bytes().to_vec());
+        original.files.insert("art/a.png".into(), vec![1, 2, 3]);
+        let zip_path = dir.join("example.ssdpack");
+        original.write_zip(&zip_path).unwrap();
+        assert_eq!(Pack::open(&zip_path).unwrap(), original, "the zip");
+        let folder = dir.join("folder");
+        std::fs::create_dir_all(folder.join("art")).unwrap();
+        std::fs::write(folder.join("pack.toml"), toml::to_string(&original.manifest).unwrap())
+            .unwrap();
+        for (name, bytes) in &original.files {
+            std::fs::write(folder.join(name), bytes).unwrap();
+        }
+        assert_eq!(Pack::open(&folder).unwrap(), original, "the folder");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -554,7 +767,7 @@ mod tests {
     }
 
     #[test]
-    fn the_tiles_of_a_map_art_entry_are_read_with_the_map_from_a_zip_and_a_folder() {
+    fn opening_a_pack_leaves_the_map_art_and_the_pose_pictures_where_they_are() {
         let dir = scratch("map-art");
         std::fs::create_dir_all(&dir).unwrap();
         let tiny = r#"{ "type": "map", "orientation": "orthogonal", "width": 2, "height": 1, "tilewidth": 256, "tileheight": 256,
@@ -565,33 +778,54 @@ mod tests {
             { "type": "objectgroup", "name": "zones", "objects": [] },
             { "type": "objectgroup", "name": "start", "objects": [ { "name": "start", "x": 256, "y": 128 } ] } ] }"#;
         let mut original = crate::testing::map_pack("example.room", "1.0.0", 64, tiny);
-        original
-            .manifest
-            .map_art
-            .push(crate::MapArtEntry { map: 64, tiles: "art/hd/maps/64/t{x}_{y}.png".into() });
-        for name in ["art/hd/maps/64/t0_0.png", "art/hd/maps/64/t1_0.png"] {
-            original.files.insert(name.into(), b"a tile".to_vec());
+        original.manifest.map_art.push(crate::MapArtEntry {
+            map: 64,
+            tiles: "art/hd/maps/64/t{x}_{y}.webp".into(),
+            chapters: Vec::new(),
+        });
+        original.manifest.pose_variant.push(crate::PoseVariantEntry {
+            art: "battle-goku-ssj-000".into(),
+            when: "kaioken".into(),
+            file: "art/pose.png".into(),
+            margin: 24,
+            chapters: Vec::new(),
+        });
+        let art = ["art/hd/maps/64/t0_0.webp", "art/hd/maps/64/t1_0.webp", "art/pose.png"];
+        // A picture is longer than the start of it a pack keeps
+        let picture: Vec<u8> = (0..4000_u32).map(|i| (i % 251) as u8).collect();
+        for name in art {
+            original.files.insert(name.into(), picture.clone());
         }
         let zip_path = dir.join("map-art.ssdpack");
         original.write_zip(&zip_path).unwrap();
-        assert_eq!(Pack::open(&zip_path).unwrap(), original, "the tiles are in the zip");
         let folder = dir.join("folder");
-        std::fs::create_dir_all(folder.join("maps")).unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(MANIFEST), toml::to_string(&original.manifest).unwrap())
             .unwrap();
-        std::fs::write(folder.join("maps/64.tmj"), tiny).unwrap();
         for (name, bytes) in &original.files {
-            if name.starts_with("art/") {
-                std::fs::create_dir_all(folder.join(name).parent().unwrap()).unwrap();
-                std::fs::write(folder.join(name), bytes).unwrap();
-            }
+            std::fs::create_dir_all(folder.join(name).parent().unwrap()).unwrap();
+            std::fs::write(folder.join(name), bytes).unwrap();
         }
-        // The map's own file is named by the manifest as it is written: the same pack as the zip
-        let read = Pack::open(&folder).unwrap();
-        assert_eq!(
-            read.files.get("art/hd/maps/64/t1_0.png").map(Vec::as_slice),
-            Some(&b"a tile"[..])
-        );
+        for path in [&zip_path, &folder] {
+            let read = Pack::open(path).unwrap();
+            for name in art {
+                assert!(!read.files.contains_key(name), "{name} is not read at the opening");
+                assert!(read.holds(name), "{name} is in the pack");
+                assert_eq!(read.picture_head(name), Some(&picture[..PICTURE_HEAD]));
+            }
+            assert!(!read.holds("art/hd/maps/64/t2_0.webp"));
+            let mut seen = Vec::new();
+            read.for_each_left_art(|name, bytes| {
+                assert_eq!(bytes, picture, "{name}");
+                seen.push(name.to_owned());
+            })
+            .unwrap();
+            assert_eq!(seen, art);
+            // Written again as a zip, the pack has its pictures
+            let again = dir.join("again.ssdpack");
+            read.write_zip(&again).unwrap();
+            assert_eq!(Pack::open(&again).unwrap().picture_head(art[0]), Some(&picture[..32]));
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -637,7 +871,7 @@ mod tests {
         original.write_zip(&zip_path).unwrap();
         let read = Pack::open(&zip_path).unwrap();
         assert_eq!(read, original, "the messages file is in the zip");
-        let compiled = read.compiled_messages().unwrap();
+        let compiled = read.compiled_messages(None).unwrap();
         assert_eq!(compiled.len(), 1);
         assert_eq!(
             (compiled[0].id, compiled[0].string.as_slice()),

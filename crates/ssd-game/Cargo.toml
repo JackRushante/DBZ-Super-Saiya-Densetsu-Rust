@@ -31,6 +31,10 @@ toml = { workspace = true }
 
 [dev-dependencies]
 ssd-rom = { workspace = true }   # ROM normalisation in the real-ROM verification test
+# The save slot of a test chapter, made with the game's own records (the sprites and scene commands' real-ROM tests).
+ssd-catalogue = { workspace = true }
+# The pictures of the test packs' objects.
+png = { workspace = true }
 
 [lints]
 workspace = true

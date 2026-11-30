@@ -13,6 +13,7 @@
 //! - `+0x1C`: the high parts of the side records, `$7E:1400` (side A, `+0x1C`) and `$7E:1440` (side B, `+0x1E`).
 //! - `+0x20`: the high parts of the BP snapshot `$7E:4C00 + 3 * id` for the 12 characters (character `id` at `+0x20 + 2id`).
 //! - `+0x38` to `+0x3B`: the marker `SSDc` of a completed game (`chapter`).
+//! - `+0x3C` to `+0x3F`: the marker `SSDh` of a chapter's end (`chapter`).
 //! - `+0x50`: the kind of the battle, for `enemy_scaling` with offsets: the marker `SSDe` (4 bytes), then one byte that is 1
 //!   between a random encounter's group pick and the build of its records, and one that is 1 while the battle whose records
 //!   were built last is a random encounter. Its own marker, so it is valid whether or not this block is live.
@@ -27,7 +28,7 @@
 //!
 //! The reference replays never write the range (`scene_ext`'s scan, which covers `$7F:FAFC`..`$7F:FBFF` too).
 
-use ssd_menus::mods_state::{FLAG_BYTES, HIGH_BYTES, LEVEL_BYTES, ModState};
+use ssd_menus::mods_state::{FLAG_BYTES, HIGH_BYTES, LEVEL_BYTES, ModState, SNAPSHOT_HIGH_AT};
 use ssd_oracle::HostEvent;
 
 /// The application event that carries the mod state of a run in a format 2 replay: its payload is
@@ -47,7 +48,7 @@ pub const USED: usize = HIGH_BYTES;
 pub const PARTY_HIGH: usize = 0x00;
 pub const ENEMY_HIGH: usize = 0x12;
 pub const SIDE_HIGH: usize = 0x1C;
-pub const SNAPSHOT_HIGH: usize = 0x20;
+pub const SNAPSHOT_HIGH: usize = SNAPSHOT_HIGH_AT;
 
 /// The number of party records, enemy records, side records and characters with a BP snapshot.
 pub const PARTY_SLOTS: u32 = 9;

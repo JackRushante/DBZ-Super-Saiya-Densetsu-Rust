@@ -258,6 +258,8 @@ pub struct Pack {
     /// `art/variants/variants.toml`). The renderer draws one only while no data pack's variant of the same art holds
     /// (`ArtState::pose_variant`).
     pub pose_art: Vec<PoseVariant>,
+    /// The props of the data packs' maps, added by their overlays.
+    pub props: Vec<Prop>,
 }
 
 /// Where the pack lists its own pose variants.
@@ -276,7 +278,7 @@ pub struct PoseArt {
 pub struct PoseArtEntry {
     /// The name of the object's art it replaces (its `id` in the art index).
     pub art: String,
-    /// The condition under which it is drawn (`always` or `kaioken`).
+    /// The condition under which it is drawn (`always`, `kaioken` or `unit N`).
     pub when: String,
     /// The margin on each side, in art pixels: a multiple of 4 up to 96 (`ssd_mod::pose::refusal`).
     pub margin: u32,
@@ -296,6 +298,7 @@ impl PoseArtEntry {
             when: self.when.clone(),
             file: self.file.clone(),
             margin: self.margin,
+            chapters: Vec::new(),
         };
         if let Some(reason) = ssd_mod::pose::refusal(&entry) {
             return Err(reason);
@@ -419,6 +422,7 @@ impl Pack {
             mode7,
             variants: Vec::new(),
             pose_art: read_pose_art(dir)?,
+            props: Vec::new(),
         })
     }
 }
@@ -437,6 +441,18 @@ pub struct Overlay {
     pub pictures: Vec<Picture>,
     /// The pose variants of the pack (`[[pose_variant]]`), in the order of the pack.
     pub variants: Vec<PoseVariant>,
+    /// The props of the pack's maps (`[[map_prop]]`), in the order of the pack.
+    pub props: Vec<Prop>,
+}
+
+/// A prop of a data pack's map (`ssd_mod::MapProp`): the picture `file`, at 4x, drawn on the map's HD art with the
+/// middle of its bottom edge at `at` while the flags of `when` hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prop {
+    pub map: u8,
+    pub at: [u16; 2],
+    pub file: String,
+    pub when: Vec<ssd_mod::trigger::Condition>,
 }
 
 /// The field's metatile table (`09:EFB0`): the table a pack map's layout names.
@@ -464,21 +480,32 @@ impl Overlay {
             .collect();
         let mut assets = Vec::new();
         let mut pictures = Vec::new();
-        for face in image.faces.iter().filter(|face| face.pack == pack) {
+        // The faces, then the pictures of the new objects: each is a record of 32 tiles that holds one picture of 4 x 4.
+        let faces = image.faces.iter().filter(|face| face.pack == pack).map(|face| {
+            (format!("face/{pack}/{}", face.id), &face.tiles, &face.picture, &face.palette)
+        });
+        let objects = image.objects.iter().filter(|object| object.pack == pack).map(|object| {
+            (
+                format!("object/{pack}/{}", object.id),
+                &object.tiles,
+                &object.picture,
+                &object.palette,
+            )
+        });
+        for (id, tiles, picture, palette) in faces.chain(objects) {
             // The keys are the tile keys of the binder (`word_key`, the VRAM bytes of each tile), so the characters the
-            // game uploads for the face bind to this asset.
-            let id = format!("face/{pack}/{}", face.id);
-            let keys = face.tiles.iter().map(|tile| word_key(&tile_words(tile))).collect();
+            // game uploads for the picture bind to this asset.
+            let keys = tiles.iter().map(|tile| word_key(&tile_words(tile))).collect();
             assets.push(Asset {
                 id: id.clone(),
                 bpp: 4,
                 mode: Mode::Indexed,
                 columns: 4,
                 keys,
-                art: face.picture.clone(),
+                art: picture.clone(),
             });
             pictures.push(Picture {
-                name: Path::new(&face.picture)
+                name: Path::new(picture)
                     .file_stem()
                     .map(|stem| stem.to_string_lossy().into_owned())
                     .unwrap_or_default(),
@@ -486,8 +513,8 @@ impl Overlay {
                 tiles: std::array::from_fn(|cell| {
                     u16::try_from(ssd_mod::derive::FIRST_PICTURE[cell]).unwrap_or(0)
                 }),
-                palette: picture_palette(&face.palette, &face.tiles),
-                art: face.picture.clone(),
+                palette: picture_palette(palette, tiles),
+                art: picture.clone(),
             });
         }
         let variants = image
@@ -502,7 +529,18 @@ impl Overlay {
                 file: variant.file.clone(),
             })
             .collect();
-        Self { dir: dir.to_path_buf(), maps, assets, pictures, variants }
+        let props = image
+            .map_props
+            .iter()
+            .filter(|prop| prop.pack == pack)
+            .map(|prop| Prop {
+                map: prop.map,
+                at: prop.at,
+                file: prop.file.clone(),
+                when: prop.when.clone(),
+            })
+            .collect();
+        Self { dir: dir.to_path_buf(), maps, assets, pictures, variants, props }
     }
 }
 
@@ -541,7 +579,7 @@ impl Pack {
     /// pictures and pose variants come after the installed ones. Each file the overlay names is read from the overlay's folder.
     #[must_use]
     pub fn with_overlay(mut self, overlay: Overlay) -> Self {
-        let Overlay { dir, maps, assets, pictures, variants } = overlay;
+        let Overlay { dir, maps, assets, pictures, variants, props } = overlay;
         // Absolute: the renderer joins the names below the installed pack's folder, which an absolute name replaces
         let dir = std::path::absolute(&dir).unwrap_or(dir);
         let file = |relative: &str| dir.join(relative).to_string_lossy().into_owned();
@@ -564,6 +602,7 @@ impl Pack {
                 .into_iter()
                 .map(|variant| PoseVariant { file: file(&variant.file), ..variant }),
         );
+        self.props.extend(props.into_iter().map(|prop| Prop { file: file(&prop.file), ..prop }));
         self
     }
 }
@@ -674,6 +713,7 @@ mod tests {
             mode7: crate::mode7art::Index::default(),
             variants: Vec::new(),
             pose_art: Vec::new(),
+            props: Vec::new(),
         }
     }
 
@@ -694,6 +734,7 @@ mod tests {
             }],
             assets: vec![asset("face/room/0", 4, &[1, 2])],
             pictures: Vec::new(),
+            props: Vec::new(),
             variants: vec![PoseVariant {
                 art: "battle-goku-ssj-000".to_owned(),
                 when: ssd_mod::pose::Condition::Kaioken,
@@ -765,17 +806,23 @@ mod tests {
             map: Vec::new(),
             triggers: Vec::new(),
             map_art: Vec::new(),
-            face: vec![ssd_mod::FaceEntry { id: 0, hd: "art/hd/faces/a.png".to_owned() }],
+            face: vec![ssd_mod::FaceEntry {
+                id: 0,
+                hd: "art/hd/faces/a.png".to_owned(),
+                chapters: Vec::new(),
+            }],
             tables: Vec::new(),
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            map_prop: Vec::new(),
         };
         let pack = ssd_mod::Pack {
             manifest,
             files: std::collections::BTreeMap::from([("art/hd/faces/a.png".to_owned(), png)]),
+            art: ssd_mod::LeftArt::default(),
         };
-        let image = ssd_mod::build(&rom, std::slice::from_ref(&pack)).unwrap();
+        let image = ssd_mod::build(&rom, std::slice::from_ref(&pack), None).unwrap();
         let overlay = Overlay::of_pack(&image, "face.pack", Path::new("packs/face"));
         let pack = installed_pack().with_overlay(overlay);
         // The record's 32 tiles in VRAM, one per character slot, as the game uploads them
@@ -804,6 +851,57 @@ mod tests {
             assert_eq!(ssd_mod::derive::FIRST_PICTURE[cell], first);
         }
         assert_eq!(picture.name, "a");
+    }
+
+    #[test]
+    fn a_scoped_variant_is_not_overlaid_outside_its_chapter() {
+        let rom = vec![0_u8; ssd_mod::ROM_LEN];
+        let manifest: ssd_mod::Manifest = toml::from_str(
+            "[pack]\nid = \"art.pack\"\nname = \"Art\"\nversion = \"1.0.0\"\ngame = \"0\"\n\
+             [[pose_variant]]\nart = \"battle-goku-ssj-000\"\nwhen = \"always\"\nfile = \"v.png\"\n\
+             margin = 8\nchapters = [\"c1\"]\n",
+        )
+        .unwrap();
+        let files = std::collections::BTreeMap::new();
+        let pack = ssd_mod::Pack { manifest, files, art: ssd_mod::LeftArt::default() };
+        for (session, drawn) in [(None, 0), (Some("c1"), 1), (Some("c2"), 0)] {
+            let image = ssd_mod::build(&rom, std::slice::from_ref(&pack), session).unwrap();
+            let overlay = Overlay::of_pack(&image, "art.pack", Path::new("packs/art"));
+            assert_eq!(overlay.variants.len(), drawn, "{session:?}");
+        }
+    }
+
+    #[test]
+    fn a_new_objects_picture_binds_to_its_characters_in_its_own_palette() {
+        let rom = vec![0_u8; ssd_mod::ROM_LEN];
+        let manifest: ssd_mod::Manifest = toml::from_str(
+            "[pack]\nid = \"art.pack\"\nname = \"Art\"\nversion = \"1.0.0\"\ngame = \"0\"\n\
+             [[tables]]\nfile = \"t.toml\"\n",
+        )
+        .unwrap();
+        let tables = "[[object]]\nid = 40\nname = \"A\"\nattributes = 0\nhelp = [\"a\"]\n\
+                      portrait = \"a.png\"\neffect_like = 0\n";
+        let mut png = Vec::new();
+        let mut encoder = png::Encoder::new(&mut png, 128, 128);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(&[255, 0, 0, 255].repeat(128 * 128))
+            .unwrap();
+        let files = std::collections::BTreeMap::from([
+            ("t.toml".to_owned(), tables.as_bytes().to_vec()),
+            ("a.png".to_owned(), png),
+        ]);
+        let pack = ssd_mod::Pack { manifest, files, art: ssd_mod::LeftArt::default() };
+        let image = ssd_mod::build(&rom, std::slice::from_ref(&pack), None).unwrap();
+        let overlay = Overlay::of_pack(&image, "art.pack", Path::new("packs/art"));
+        assert_eq!(overlay.assets.len(), 1);
+        assert_eq!(overlay.assets[0].id, "object/art.pack/40");
+        assert_eq!(overlay.assets[0].art, "a.png");
+        assert_eq!(overlay.pictures[0].asset, "object/art.pack/40");
+        assert_eq!(overlay.pictures[0].palette.mask, 1 << 1, "the one colour of the picture");
     }
 
     #[test]

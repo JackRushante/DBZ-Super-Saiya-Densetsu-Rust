@@ -5,7 +5,7 @@
 use super::SceneError;
 use super::ast::{DeclarationKind, Item, Operand, Source};
 use super::names::{Names, Symbol};
-use super::ops::Kind;
+use super::ops::{self, CHARACTERS_END, Kind, LAST_CHARACTER, MAX_FIGHTERS, Op};
 use super::parser;
 
 /// An assembled script: its bytes, at base 0, and where its label words are.
@@ -15,6 +15,26 @@ pub struct Assembled {
     pub bytes: Vec<u8>,
     /// The offset into `bytes` of the low byte of each label word. [`relocate`] adds the base to them.
     pub relocs: Vec<usize>,
+}
+
+impl Assembled {
+    /// The commands of the script in order: each with the bytes of its operands. A script this module assembled
+    /// holds whole commands only; the walk stops at any other byte.
+    pub fn commands(&self) -> impl Iterator<Item = (&'static Op, &[u8])> {
+        let mut at = 0;
+        std::iter::from_fn(move || {
+            let op = ops::by_code(*self.bytes.get(at)?)?;
+            let mut end = at + op.length();
+            // A list of characters, the first operand where there is one, ends at its end byte.
+            if op.operands.first() == Some(&Kind::Characters) {
+                let more = self.bytes.get(at + 2..)?.iter().position(|&b| b == CHARACTERS_END)?;
+                end += more;
+            }
+            let operands = self.bytes.get(at + 1..end)?;
+            at = end;
+            Some((op, operands))
+        })
+    }
 }
 
 /// Assembles the scene file `text` into its script (see the module documentation).
@@ -33,6 +53,11 @@ pub fn assemble(text: &str) -> Result<Assembled, SceneError> {
         let Item::Command { op, operands, line, .. } = item else { continue };
         bytes.push(op.code);
         for (&kind, operand) in op.operands.iter().zip(operands) {
+            if kind == Kind::Characters {
+                bytes.extend(characters(operand, &names, *line)?);
+                bytes.push(CHARACTERS_END);
+                continue;
+            }
             let value = value(kind, operand, &names, *line)?;
             if kind == Kind::Label {
                 relocs.push(bytes.len());
@@ -83,15 +108,61 @@ fn declare(source: &Source) -> Result<Names, SceneError> {
                 }
                 names.define(name, Symbol::Label(offset), *line, *column)?;
             }
-            Item::Command { op, .. } => offset += op.length(),
+            Item::Command { op, operands, .. } => {
+                // A list of characters is a byte each past the smallest length's one.
+                let more: usize = operands
+                    .iter()
+                    .map(|operand| match operand {
+                        Operand::List { items, .. } => items.len() - 1,
+                        _ => 0,
+                    })
+                    .sum();
+                offset += op.length() + more;
+            }
         }
     }
     Ok(names)
 }
 
+/// The characters of a list: each 0 to 11, no one twice, at most nine (the party's records).
+fn characters(operand: &Operand, names: &Names, line: usize) -> Result<Vec<u8>, SceneError> {
+    let Operand::List { items, column } = operand else {
+        return Err(SceneError::whole("a list of characters is expected"));
+    };
+    if items.len() > MAX_FIGHTERS {
+        return Err(SceneError::at(
+            line,
+            *column,
+            format!("a battle takes at most {MAX_FIGHTERS} characters, the party's records"),
+        ));
+    }
+    let mut found: Vec<u8> = Vec::with_capacity(items.len());
+    for item in items {
+        let id = value(Kind::Character, item, names, line)?;
+        let (Operand::Number { column, .. }
+        | Operand::Name { column, .. }
+        | Operand::List { column, .. }) = item;
+        if id > LAST_CHARACTER {
+            return Err(SceneError::at(
+                line,
+                *column,
+                format!("{id} is not a character (0 to {LAST_CHARACTER})"),
+            ));
+        }
+        if found.contains(&(id as u8)) {
+            return Err(SceneError::at(line, *column, format!("character {id} is listed twice")));
+        }
+        found.push(id as u8);
+    }
+    Ok(found)
+}
+
 /// The value of an operand of `kind`: a number as written, or what a name stands for, checked to fit.
 fn value(kind: Kind, operand: &Operand, names: &Names, line: usize) -> Result<u32, SceneError> {
     match operand {
+        Operand::List { column, .. } => {
+            Err(SceneError::at(line, *column, "a list is not expected here"))
+        }
         Operand::Number { value, column } => fits(kind, *value, &value.to_string(), line, *column),
         Operand::Name { name, column } => {
             let column = *column;
@@ -175,6 +246,59 @@ mod tests {
             let labels = op.operands.iter().filter(|&&kind| kind == Kind::Label).count();
             assert_eq!(assembled.relocs.len(), labels, "{}", op.keyword);
         }
+    }
+
+    #[test]
+    fn the_chapter_commands_assemble_with_a_list_of_characters() {
+        let text = "const trunks = 9
+scene fight:
+                        battle.with trunks 0, 112, won
+                        item.give 40
+                    won:
+                        chapter.end
+";
+        let assembled = assemble(text).unwrap();
+        // The characters in order, $FF, the group, the label of the won battle.
+        assert_eq!(assembled.bytes, [0x36, 9, 0, 0xFF, 112, 0x09, 0x00, 0x37, 40, 0x38]);
+        assert_eq!(assembled.relocs, [5]);
+        let walked: Vec<(&str, &[u8])> =
+            assembled.commands().map(|(op, operands)| (op.keyword, operands)).collect();
+        assert_eq!(
+            walked,
+            [
+                ("battle.with", &[9, 0, 0xFF, 112, 0x09, 0x00][..]),
+                ("item.give", &[40][..]),
+                ("chapter.end", &[][..]),
+            ]
+        );
+        assert_eq!(
+            assemble(
+                "scene one:
+    battle.with 1, 2, 0
+"
+            )
+            .unwrap()
+            .bytes
+            .len(),
+            6
+        );
+    }
+
+    #[test]
+    fn a_list_of_characters_is_checked_and_only_battle_with_takes_one() {
+        let bad = |line: &str| {
+            error(&format!(
+                "scene s:
+    {line}
+"
+            ))
+            .to_string()
+        };
+        assert!(bad("battle.with 12, 112, 0").contains("0 to 11"));
+        assert!(bad("battle.with 1 1, 112, 0").contains("twice"));
+        assert!(bad("battle.with 0 1 2 3 4 5 6 7 8 9, 112, 0").contains("at most 9"));
+        assert!(bad("battle.with , 112, 0").contains("expected an operand"));
+        assert!(bad("wait 1 2").contains("expected a comma"));
     }
 
     #[test]

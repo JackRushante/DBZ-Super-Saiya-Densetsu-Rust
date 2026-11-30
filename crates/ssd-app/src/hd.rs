@@ -9,7 +9,7 @@
 use crate::paths;
 use crate::theme;
 use anyhow::Context;
-use ssd_catalogue::{Catalogue, Portrait, RomView, face_portrait, object_portrait};
+use ssd_catalogue::{Catalogue, Portrait, RomView, face_portrait, object_portrait, pack_portrait};
 use ssd_game::Ruleset;
 use ssd_game::cheats::BLOCK;
 use ssd_game::data as d;
@@ -20,8 +20,11 @@ use ssd_menus::bag::Sidecar;
 use ssd_menus::cheats::{CheatSidecar, MARKER, MARKER_BYTES, SUSPENDED};
 use ssd_menus::layout::{self, palette};
 use ssd_menus::mods_state::ModsSidecar;
+use ssd_menus::options::SlotOptions;
+use ssd_menus::saveedit::Sidecars;
 use ssd_menus::screens::SlotList;
 use ssd_menus::{CardPart, Color, DrawList, Key, Language, Op, Picture, Rect};
+use ssd_mod::home::Moved;
 use ssd_oracle::{Frame, FrameLog, Joypad};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -79,6 +82,119 @@ impl CheatNotice {
     }
 }
 
+/// The frames a note of the app stays on the screen: about eight seconds of the game's sixty.
+const NOTE_FRAMES: u32 = 480;
+/// The notes of a pack's update: a chapter's party was put back on its start, and a state made with other data packs
+/// (or an older version of their data) was not loaded.
+pub const MOVED_NOTE: [&str; 2] = ["The chapter was updated.", "The party is back at its start."];
+pub const SLOT_STATE_NOTE: [&str; 2] =
+    ["Not loaded: this state is from", "another version of the data packs."];
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub const KEPT_STATE_NOTE: [&str; 2] =
+    ["The data packs were updated:", "the game goes on from your save."];
+/// The note of a chapter's end: the game goes back into the chapter's save, and this says how to leave it.
+pub const CHAPTER_DONE_NOTE: [&str; 2] =
+    ["Chapter completed! To leave it:", "Data packs, then Main game."];
+
+/// When a note's time starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NoteStart {
+    AtOnce,
+    /// From the first frame on this map.
+    OnMap(u8),
+    /// Once the game has gone through its boot (the title's work RAM), on the field after it.
+    AfterRestart,
+    /// The boot was seen: on the field.
+    OnField,
+}
+
+/// A note of the app over the game, two lines. One that waits for a map starts its time when the game is on that map,
+/// so that the title does not use it up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HostNote {
+    lines: [&'static str; 2],
+    frames: u32,
+    start: NoteStart,
+}
+
+impl HostNote {
+    /// The note of `lines`, from the first frame on `map`, or at once.
+    #[must_use]
+    pub fn new(lines: [&'static str; 2], map: Option<u8>) -> Self {
+        let start = map.map_or(NoteStart::AtOnce, NoteStart::OnMap);
+        Self { lines, frames: NOTE_FRAMES, start }
+    }
+
+    /// The note of `lines`, from the first frame on the field after the game's next boot.
+    #[must_use]
+    pub fn after_restart(lines: [&'static str; 2]) -> Self {
+        Self { lines, frames: NOTE_FRAMES, start: NoteStart::AfterRestart }
+    }
+
+    /// The lines to draw over the frame of `wram`.
+    #[must_use]
+    pub fn shown(&self, wram: &[u8]) -> Option<[&'static str; 2]> {
+        let byte = |address: u32| wram.get((address - 0x7E_0000) as usize).copied();
+        let there = match self.start {
+            NoteStart::AtOnce => true,
+            NoteStart::OnMap(map) => byte(d::MAP_ID) == Some(map),
+            NoteStart::AfterRestart => false,
+            // The field's mode is 0, and a loaded game has a party.
+            NoteStart::OnField => {
+                byte(d::GAME_MODE) == Some(0)
+                    && wram.get(TITLE_PARTY_COUNT).is_some_and(|&count| count != 0)
+            }
+        };
+        (self.frames > 0 && there).then_some(self.lines)
+    }
+
+    /// Moves the note on by one frame of `wram`: only a frame that shows it counts.
+    pub fn tick(&mut self, wram: &[u8]) {
+        if self.start == NoteStart::AfterRestart && on_title(wram) {
+            self.start = NoteStart::OnField;
+        }
+        if self.shown(wram).is_some() {
+            self.frames -= 1;
+        }
+    }
+}
+
+/// The entries of the sidecar files of the slots that moved, taken to their new checksum words.
+fn follow_moved(sidecars: &mut Sidecars<'_>, moved: &[Moved]) {
+    for slot in moved {
+        sidecars.follow(slot.slot, slot.old, slot.new);
+    }
+}
+
+/// [`follow_moved`] on the sidecar files beside the battery save: each file that is there is written again. A run that
+/// does not persist writes none.
+///
+/// # Errors
+///
+/// A file cannot be read or written.
+pub fn follow_moved_files(moved: &[Moved]) -> anyhow::Result<()> {
+    let mut bags = read_sidecar()?;
+    let mut cheats = read_cheats_sidecar()?;
+    let mut mods = read_mods_sidecar()?;
+    let mut options = crate::options::read_slots()?;
+    let mut sidecars =
+        Sidecars { bags: &mut bags, cheats: &mut cheats, mods: &mut mods, options: &mut options };
+    follow_moved(&mut sidecars, moved);
+    if sidecar_path().exists() {
+        write_beside(&sidecar_path(), &bags.to_bytes())?;
+    }
+    if cheats_sidecar_path().exists() {
+        write_beside(&cheats_sidecar_path(), &cheats.to_bytes())?;
+    }
+    if mods_sidecar_path().exists() {
+        write_beside(&mods_sidecar_path(), &mods.to_bytes())?;
+    }
+    if options != SlotOptions::empty() {
+        crate::options::write_slots(&options)?;
+    }
+    Ok(())
+}
+
 /// The game mode of the title's "Which slot?" list (the Continue's slot list).
 const TITLE_SLOTS_MODE: u8 = 0x0E;
 
@@ -114,8 +230,12 @@ pub struct Hd {
     wide: WideRun,
     /// The cheats' notices on the field.
     notice: CheatNotice,
+    /// The app's own note over the game, while one shows.
+    note: Option<HostNote>,
     /// The names and texts of the menus in English, as the catalogue has them: a translation is made from them.
     labels: ssd_menus::Labels,
+    /// The cast of the chapter session, laid over the labels and over their translations.
+    cast: Vec<ssd_mod::ImageCast>,
     /// The language the PC file held when it was last seen: a change of the Options' row is measured from it, so
     /// another row's change does not undo `--lang`.
     language_saved: Option<Language>,
@@ -127,8 +247,11 @@ pub struct Hd {
     editor: Option<ssd_menus::saveedit::Editor>,
     /// Select was pressed on the title: the editor opens at the next frame, which has the cartridge save.
     editor_wanted: bool,
-    /// Whether the editor may open: not while a replay plays or records (the cartridge save is the replay's).
+    /// Whether the editor may open: not while a replay plays or records (the cartridge save is the replay's). The Data
+    /// packs over the game wait for the same: what they start restarts the run.
     editor_allowed: bool,
+    /// The run plays a chapter: its title only passes by while the game reloads, and offers nothing.
+    chapter_session: bool,
     /// The level cap of the enabled packs (see [`Hd::set_level_cap`]).
     level_cap: Option<u16>,
 }
@@ -179,7 +302,20 @@ impl Hd {
     pub fn new(rom: &[u8], ruleset: Ruleset) -> anyhow::Result<Self> {
         let catalogue = Catalogue::from_rom(rom)?;
         let sidecar = read_sidecar()?;
-        let labels = ssd_catalogue::menu_labels(&catalogue);
+        let (faces, mut cast) = crate::hd_art::pack_faces_and_cast();
+        let objects = crate::packs::objects();
+        let originals = ssd_catalogue::with_pack_commands(
+            ssd_catalogue::menu_labels(&catalogue),
+            &crate::hd_art::pack_commands(),
+        );
+        let mut labels = ssd_catalogue::with_pack_objects(originals, &objects);
+        // A cast unit the chapter gives no row is an original one, with its class.
+        for entry in &mut cast {
+            let unit = entry.slot.unit;
+            let original = || catalogue.enemies.iter().find(|enemy| enemy.id == unit);
+            entry.class = entry.class.or_else(|| original().map(|enemy| enemy.unknown_00));
+        }
+        ssd_catalogue::apply_cast(&mut labels, &cast, |_| None);
         let driver = Driver::with_bag(labels.clone(), ruleset.bag(), sidecar);
         let driver =
             if ruleset.cheats() { driver.with_cheats(read_cheats_sidecar()?) } else { driver };
@@ -196,6 +332,10 @@ impl Hd {
             driver,
             art: Art {
                 rom: rom.to_vec(),
+                objects: objects
+                    .into_iter()
+                    .map(|object| (object.row.id, object.picture))
+                    .collect(),
                 pack: crate::hd_art::pack(rom),
                 cards: crate::hd_art::pack(rom).and_then(|pack| {
                     match ssd_hd::CardArt::load(&pack.dir) {
@@ -210,6 +350,7 @@ impl Hd {
                 symbol_textures: HashMap::new(),
                 hand_textures: HashMap::new(),
                 textures: HashMap::new(),
+                faces,
                 field: None,
                 backdrop: None,
             },
@@ -220,26 +361,38 @@ impl Hd {
                 wide
             },
             notice: CheatNotice::default(),
+            note: None,
             labels,
+            cast,
             language_saved,
             ui_text: None,
             rom: std::sync::Arc::from(rom),
             editor: None,
             editor_wanted: false,
             editor_allowed: true,
+            chapter_session: crate::packs::catalog().playing.is_some(),
             level_cap: None,
         };
         hd.set_language(language);
+        // A chapter's save with a party put back on its start: the slots' entries follow (a run that persists has
+        // written them so already), and the player is told.
+        if let Some(returned) = crate::chapter::returned() {
+            follow_moved(&mut hd.driver.sidecars_mut(), &returned.slots);
+            hd.note = Some(HostNote::new(MOVED_NOTE, Some(returned.map)));
+        }
         Ok(hd)
     }
 
     /// Draws the game's text in `language` from the next frame on.
     pub fn set_language(&mut self, language: Language) {
         let table = crate::lang::translation(language);
-        self.driver.set_labels(match &table {
+        let mut labels = match &table {
             Some(table) => ssd_catalogue::translated_labels(&self.labels, table),
             None => self.labels.clone(),
-        });
+        };
+        // The translation's words are for the original characters: a cast slot keeps the cast's name.
+        ssd_catalogue::apply_cast(&mut labels, &self.cast, |_| None);
+        self.driver.set_labels(labels);
         self.wide.set_overlay(crate::lang::overlay(language, &self.rom));
         self.ui_text = crate::lang::ui_text(language);
     }
@@ -252,6 +405,13 @@ impl Hd {
             self.language_saved = saved;
             self.set_language(saved.unwrap_or_default());
         }
+    }
+
+    /// The chapter `id` was completed: see [`Driver::chapter_completed`]. The note of its end shows once the game is back
+    /// on the field.
+    pub fn chapter_completed(&mut self, id: &str) {
+        self.driver.chapter_completed(id);
+        self.note = Some(HostNote::after_restart(CHAPTER_DONE_NOTE));
     }
 
     /// The machine's state was replaced (a state loaded): see [`Driver::reset`].
@@ -303,6 +463,14 @@ impl Hd {
     /// The cheats' notices, from the gate of the cheat block (see [`CheatNotice::note`]), once a frame.
     pub fn note_cheats(&mut self, wram: &[u8]) {
         self.notice.note(wram);
+        if let Some(note) = self.note.as_mut() {
+            note.tick(wram);
+        }
+    }
+
+    /// Shows the two lines of `lines` over the game for a while, in place of an earlier note.
+    pub fn show_note(&mut self, lines: [&'static str; 2]) {
+        self.note = Some(HostNote::new(lines, None));
     }
 
     /// The HD's picture over the field while no menu is on screen: the cheats' notice, while one shows, the
@@ -311,7 +479,9 @@ impl Hd {
     #[must_use]
     pub fn overlay(&self, wram: &[u8], sram: Option<&[u8]>) -> Option<DrawList> {
         let mut list = DrawList::new();
-        if let Some(text) = self.notice.text() {
+        if let Some(lines) = self.note.as_ref().and_then(|note| note.shown(wram)) {
+            list.append(ssd_menus::screens::note(lines));
+        } else if let Some(text) = self.notice.text() {
             list.append(ssd_menus::screens::notice(text));
         }
         // The HD Save screen has its own badges: the original's slot list runs unseen under it.
@@ -322,12 +492,8 @@ impl Hd {
         if let Some(count) = self.driver.sell_count(wram) {
             list.append(ssd_menus::screens::sell_count(count));
         }
-        if self.editor.is_none()
-            && self.editor_allowed
-            && on_title(wram)
-            && sram.is_some_and(holds_a_game)
-        {
-            list.append(ssd_menus::saveedit::title_strip());
+        if self.title_offers(wram) {
+            list.append(ssd_menus::saveedit::title_strip(sram.is_some_and(holds_a_game)));
         }
         (!list.ops().is_empty()).then(|| {
             crate::options::access::restyle(&self.driver.options().pc, self.translated(list, None))
@@ -464,16 +630,60 @@ impl Hd {
             }
             return;
         }
-        // Select on the title opens the save editor (nothing else of the HD lives there).
-        if key == Key::ResetAll
-            && self.editor_allowed
-            && self.driver.curtain() == Curtain::Down
-            && on_title(wram)
-        {
-            self.editor_wanted = true;
-            return;
+        // Select on the title opens the save editor, and Y the Data packs.
+        if self.title_offers(wram) {
+            match key {
+                Key::ResetAll => {
+                    self.editor_wanted = true;
+                    return;
+                }
+                Key::ResetPage => {
+                    self.open_packs(wram);
+                    return;
+                }
+                _ => {}
+            }
         }
         self.driver.key(key, wram);
+    }
+
+    /// Whether the title is on screen with the keys the HD adds to it: not in a chapter session, where the main game's
+    /// saves are not the run's.
+    fn title_offers(&self, wram: &[u8]) -> bool {
+        on_title(wram) && !self.chapter_session && self.free_for_the_host()
+    }
+
+    /// Whether no screen of the HD is up or under way, and no replay holds the run.
+    fn free_for_the_host(&self) -> bool {
+        self.editor.is_none()
+            && !self.editor_wanted
+            && self.editor_allowed
+            && self.driver.curtain() == Curtain::Down
+            && !self.driver.busy()
+    }
+
+    /// Whether the Data packs screen is what the HD shows.
+    #[must_use]
+    pub fn on_data_packs(&self) -> bool {
+        self.driver.screen() == Some(ssd_menus::view::Screen::Mods)
+    }
+
+    /// Whether the Data packs can open over the game of `wram` now: on the title (see [`Hd::title_offers`]) and on the
+    /// free field, not in a battle or under a menu or a message of the game.
+    #[must_use]
+    pub fn can_open_packs(&self, wram: &[u8]) -> bool {
+        if on_title(wram) {
+            return self.title_offers(wram);
+        }
+        let field = wram.get((d::FIELD_STATE - 0x7E_0000) as usize) == Some(&0);
+        field && !ssd_game::gameplay::in_battle(wram) && self.free_for_the_host()
+    }
+
+    /// Opens the Data packs over the game (the title's Y, the touch MENU), if they can (see [`Hd::can_open_packs`]).
+    pub fn open_packs(&mut self, wram: &[u8]) {
+        if self.can_open_packs(wram) {
+            self.driver.open_packs_over(on_title(wram));
+        }
     }
 
     /// Start on the Cards screen closes the menu (see [`Driver::close_menu`]).
@@ -536,6 +746,11 @@ impl Hd {
     /// A pack installed while the run goes on joins the Data packs screen's list (see [`Driver::add_pack`]).
     pub fn add_pack(&mut self, info: ssd_menus::packs::PackInfo) {
         self.driver.add_pack(info);
+    }
+
+    /// What the host is doing for the Data packs screen (see [`Driver::set_mods_busy`]).
+    pub fn set_mods_busy(&mut self, work: Option<&'static str>) {
+        self.driver.set_mods_busy(work);
     }
 
     /// A line the Data packs screen shows until the next key (see [`Driver::set_mods_alert`]).
@@ -673,13 +888,16 @@ impl Hd {
             art: Art::empty(),
             wide: WideRun::new(&rom),
             notice: CheatNotice::default(),
+            note: None,
             labels,
+            cast: Vec::new(),
             language_saved: None,
             ui_text: None,
             rom: std::sync::Arc::from(rom),
             editor: None,
             editor_wanted: false,
             editor_allowed: false,
+            chapter_session: false,
             level_cap: None,
         }
     }
@@ -700,6 +918,8 @@ enum FieldSource {
 /// The pictures of the objects, and the backdrop, as egui textures decoded on first use.
 pub struct Art {
     rom: Vec<u8>,
+    /// The HD picture (a PNG) of each new object of the run's data packs, by its id.
+    objects: HashMap<u8, Vec<u8>>,
     /// The HD pack whose art stands for the pictures of the objects, when there is one.
     pack: Option<std::sync::Arc<ssd_hd::pack::Pack>>,
     /// The art of the battle's cards, when the pack has it: the Cheats screen's preview is drawn from it.
@@ -712,6 +932,8 @@ pub struct Art {
     /// first use.
     hand_textures: HashMap<(Vec<u16>, CardPart), Option<egui::TextureHandle>>,
     textures: HashMap<Picture, Option<egui::TextureHandle>>,
+    /// The faces of the data packs of the run: they stand for the ROM's faces of their indexes.
+    faces: Vec<ssd_mod::FaceArt>,
     field: Option<FieldImage>,
     /// The texture of the field at a generation, uploaded when it is first painted.
     backdrop: Option<(u64, egui::TextureHandle)>,
@@ -723,12 +945,14 @@ impl Art {
     pub fn empty() -> Self {
         Self {
             rom: Vec::new(),
+            objects: HashMap::new(),
             pack: None,
             cards: None,
             card_textures: HashMap::new(),
             symbol_textures: HashMap::new(),
             hand_textures: HashMap::new(),
             textures: HashMap::new(),
+            faces: Vec::new(),
             field: None,
             backdrop: None,
         }
@@ -844,14 +1068,34 @@ impl Art {
     fn texture(&mut self, ctx: &egui::Context, picture: Picture) -> Option<egui::TextureId> {
         let rom = &self.rom;
         let pack = self.pack.as_deref();
+        let faces = &self.faces;
+        let objects = &self.objects;
         let entry = self.textures.entry(picture).or_insert_with(|| {
+            // A new object of a data pack has no picture in the ROM: its HD picture is the pack's.
+            if let Picture::Object(object) = picture
+                && let Some(png) = objects.get(&object)
+            {
+                let hd = ssd_mod::derive::read_png(png).ok()?;
+                let image =
+                    egui::ColorImage::from_rgba_unmultiplied([hd.width, hd.height], &hd.rgba);
+                return Some(ctx.load_texture(
+                    format!("object {object} (pack)"),
+                    image,
+                    egui::TextureOptions::LINEAR,
+                ));
+            }
             let view = RomView::new(rom).ok()?;
             let (portrait, name) = match picture {
                 Picture::Object(object) => {
                     (object_portrait(view, object).ok()?, format!("object {object}"))
                 }
                 Picture::Face(face) => {
-                    (face_portrait(view, face).ok()?, format!("face {face:02X}"))
+                    let of_pack = faces.iter().find(|one| one.id == u16::from(face));
+                    let portrait = match of_pack {
+                        Some(one) => pack_portrait(&one.tiles, one.palette)?,
+                        None => face_portrait(view, face).ok()?,
+                    };
+                    (portrait, format!("face {face:02X}"))
                 }
             };
             // The approved art of the picture itself (found by its characters), when the pack
@@ -940,7 +1184,7 @@ fn read_mods_sidecar() -> anyhow::Result<ModsSidecar> {
         // A chapter that starts fresh carries the sidecar of its slot, kept in memory by a run that does not persist.
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             Ok(crate::chapter::fresh("ssd.mods")
-                .and_then(|bytes| ModsSidecar::from_bytes(bytes).ok())
+                .and_then(|bytes| ModsSidecar::from_bytes(&bytes).ok())
                 .unwrap_or_else(ModsSidecar::empty))
         }
         Err(error) => Err(error).with_context(|| format!("reading {}", path.display())),
@@ -1310,6 +1554,79 @@ mod tests {
         }
     }
 
+    /// Work RAM as the title has it (see [`on_title`]).
+    fn title_wram() -> Vec<u8> {
+        let mut wram = vec![0_u8; 0x20000];
+        wram[(d::GAME_MODE - 0x7E_0000) as usize] = TITLE_MODE;
+        wram
+    }
+
+    /// A battery save with a game in it, which the title's "Edit saves" needs.
+    fn a_saved_game() -> Vec<u8> {
+        let mut save = ssd_save::SaveFile::blank();
+        save.set_slot(0, &ssd_save::Slot::empty()).unwrap();
+        save.as_bytes().to_vec()
+    }
+
+    /// The words the HD draws over the game.
+    fn over_the_game(hd: &Hd, wram: &[u8]) -> Vec<String> {
+        let list = hd.overlay(wram, Some(&a_saved_game()));
+        list.map_or_else(Vec::new, |list| {
+            list.texts().map(|(_, _, text)| text.to_owned()).collect()
+        })
+    }
+
+    #[test]
+    fn y_on_the_title_opens_the_data_packs_and_the_hint_bar_says_so() {
+        let mut hd = Hd::for_test();
+        hd.allow_editor(true);
+        let wram = title_wram();
+        let shown = over_the_game(&hd, &wram);
+        for text in ["Select", "Edit saves", "Y", "Data packs"] {
+            assert!(shown.iter().any(|t| t == text), "{text}: {shown:?}");
+        }
+        // Without a save there is nothing to edit; the packs are there all the same.
+        let list = hd.overlay(&wram, None).expect("the hint bar");
+        let alone: Vec<&str> = list.texts().map(|(_, _, text)| text).collect();
+        assert_eq!(alone, ["Y", "Data packs"]);
+        assert!(hd.can_open_packs(&wram));
+        hd.key(Key::ResetPage, &wram);
+        assert_eq!(hd.driver().screen(), Some(ssd_menus::view::Screen::Mods));
+        assert!(!hd.can_open_packs(&wram), "it is open");
+        assert!(over_the_game(&hd, &wram).is_empty(), "no hint over the screen");
+        hd.key(Key::Cancel, &wram);
+        assert_eq!(hd.driver().curtain(), Curtain::Down);
+    }
+
+    #[test]
+    fn in_a_chapter_session_the_title_offers_nothing() {
+        let mut hd = Hd::for_test();
+        hd.allow_editor(true);
+        hd.chapter_session = true;
+        let wram = title_wram();
+        assert!(over_the_game(&hd, &wram).is_empty(), "the title passes by while it reloads");
+        hd.key(Key::ResetAll, &wram);
+        assert!(!hd.editor_wanted, "Select edits no save");
+        hd.key(Key::ResetPage, &wram);
+        assert_eq!(hd.driver().curtain(), Curtain::Down);
+        assert!(!hd.can_open_packs(&wram));
+        // On the chapter's field the packs open from the touch MENU: that is where Main game is.
+        let mut field = vec![0_u8; 0x20000];
+        field[(d::GAME_MODE - 0x7E_0000) as usize] = 1;
+        assert!(hd.can_open_packs(&field));
+    }
+
+    #[test]
+    fn no_data_packs_while_a_replay_records_or_a_menu_of_the_game_holds_the_field() {
+        let mut hd = Hd::for_test();
+        let wram = title_wram();
+        assert!(!hd.can_open_packs(&wram), "not while the editor is not allowed (a replay)");
+        hd.allow_editor(true);
+        let mut menu = vec![0_u8; 0x20000];
+        menu[(d::FIELD_STATE - 0x7E_0000) as usize] = 2;
+        assert!(!hd.can_open_packs(&menu), "a battle holds the field");
+    }
+
     #[test]
     fn a_run_that_does_not_persist_writes_no_sidecar_and_leaves_a_damaged_one_as_it_is() {
         let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1673,10 +1990,57 @@ mod tests {
             }
         }
         screens.push(ssd_menus::screens::notice("Cheats off for this fight"));
+        for lines in [MOVED_NOTE, SLOT_STATE_NOTE, KEPT_STATE_NOTE, CHAPTER_DONE_NOTE] {
+            screens.push(ssd_menus::screens::note(lines));
+        }
         for which in [SlotList::Continue, SlotList::Save] {
             screens.push(ssd_menus::screens::slot_badges(which, [true; 3]));
         }
         screens
+    }
+
+    #[test]
+    fn the_note_of_a_moved_party_waits_for_its_map_and_then_goes() {
+        let mut wram = vec![0_u8; 0x2_0000];
+        let mut note = HostNote::new(MOVED_NOTE, Some(64));
+        for _ in 0..2 * NOTE_FRAMES {
+            note.tick(&wram);
+        }
+        assert_eq!(note.shown(&wram), None, "the title is not the chapter's map");
+        wram[0x01A0] = 64;
+        for _ in 0..NOTE_FRAMES {
+            assert_eq!(note.shown(&wram), Some(MOVED_NOTE));
+            note.tick(&wram);
+        }
+        assert_eq!(note.shown(&wram), None, "then it goes");
+        let at_once = HostNote::new(SLOT_STATE_NOTE, None);
+        assert_eq!(at_once.shown(&[]), Some(SLOT_STATE_NOTE));
+    }
+
+    #[test]
+    fn the_note_of_a_chapters_end_waits_for_the_restart_and_the_field() {
+        let mut wram = vec![0_u8; 0x2_0000];
+        let mode = (d::GAME_MODE - 0x7E_0000) as usize;
+        wram[TITLE_PARTY_COUNT] = 7;
+        let mut note = HostNote::after_restart(CHAPTER_DONE_NOTE);
+        // The scene that ended the chapter is still on the field: nothing yet.
+        for _ in 0..2 * NOTE_FRAMES {
+            assert_eq!(note.shown(&wram), None, "before the game goes to its boot");
+            note.tick(&wram);
+        }
+        (wram[mode], wram[TITLE_PARTY_COUNT]) = (TITLE_MODE, 0);
+        note.tick(&wram);
+        assert_eq!(note.shown(&wram), None, "not over the boot");
+        // The save is loading: a party, another mode.
+        (wram[mode], wram[TITLE_PARTY_COUNT]) = (0x0E, 7);
+        note.tick(&wram);
+        assert_eq!(note.shown(&wram), None, "not over the loading");
+        wram[mode] = 0;
+        for _ in 0..NOTE_FRAMES {
+            assert_eq!(note.shown(&wram), Some(CHAPTER_DONE_NOTE));
+            note.tick(&wram);
+        }
+        assert_eq!(note.shown(&wram), None, "then it goes");
     }
 
     #[test]

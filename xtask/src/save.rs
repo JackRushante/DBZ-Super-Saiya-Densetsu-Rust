@@ -8,6 +8,7 @@
 use anyhow::{Context, bail};
 use ssd_catalogue::game::{new_record, set_level};
 use ssd_game::scripts;
+use ssd_mod::chapter::Source;
 use ssd_oracle::{CORE_VERSION, HostEvent, Machine, MemorySaveStore, Replay};
 use ssd_save::{FLAG_BYTES, Item, Position, SaveFile, Slot, SlotStatus};
 
@@ -506,22 +507,34 @@ pub fn replay_from_save(
     Ok(())
 }
 
-/// `chapter-save`: the save slot a chapter of the packs starts from (`ssd_mod::chapter::synthesize`, with the game's tables), as
-/// `<out>/ssd.sav`, and, when the chapter sets extended flags, the `ssd.mods` sidecar of that slot beside it. A chapter session
-/// starts from the same two files in its own folder. The tool never overwrites a file.
+/// `chapter-save`: the save slot a chapter of the packs starts from (`ssd_mod::chapter::synthesize`, with the tables of the
+/// packs' image), as `<out>/ssd.sav`, and, when the chapter sets extended flags or a level is past what the record holds, the
+/// `ssd.mods` sidecar of that slot beside it. It is a new start, or with `--from <main.sav>` (and `--slot N`, 1 to 3, default 1)
+/// one that takes its levels from that slot, with the `.mods` file beside it. A chapter session starts from the same two files
+/// in its own folder. The tool never overwrites a file.
 ///
 /// # Errors
 ///
-/// A usage problem, a set of packs the checks refuse, no chapter of that id, a table the game does not give, or a file in `out`
-/// that exists already.
+/// A usage problem, a set of packs the checks refuse, no chapter of that id, a slot without a game, a table the game does not
+/// give, or a file in `out` that exists already.
 pub fn chapter_save(args: &[&str], rom: &[u8]) -> anyhow::Result<String> {
     let mut packs = Vec::new();
     let mut id = None;
     let mut out = None;
+    let mut from = None;
+    let mut number = None;
     let mut it = args.iter();
     while let Some(&arg) = it.next() {
         match arg {
             "--chapter" => id = Some((*it.next().context("--chapter takes an id")?).to_owned()),
+            "--from" => {
+                from = Some(PathBuf::from(*it.next().context("--from takes a save file")?));
+            }
+            "--slot" => {
+                let text = *it.next().context("--slot takes a number")?;
+                let parsed = text.parse::<u8>().ok().filter(|n| (1..=3).contains(n));
+                number = Some(parsed.with_context(|| format!("--slot {text} is not 1 to 3"))?);
+            }
             "--out" => out = Some(PathBuf::from(*it.next().context("--out takes a folder")?)),
             option if option.starts_with("--") => bail!("unknown option `{option}`"),
             path => packs.push(PathBuf::from(path)),
@@ -531,12 +544,14 @@ pub fn chapter_save(args: &[&str], rom: &[u8]) -> anyhow::Result<String> {
         bail!("chapter-save takes one or more packs, then --chapter <id> and --out <folder>");
     };
     anyhow::ensure!(!packs.is_empty(), "chapter-save needs at least one pack");
+    anyhow::ensure!(number.is_none() || from.is_some(), "--slot goes with --from <save file>");
     let packs = packs
         .iter()
         .map(|path| ssd_mod::Pack::open(path))
         .collect::<Result<Vec<_>, _>>()
         .context("reading the packs")?;
-    if let Err(refused) = ssd_mod::check_set(rom, &packs, ssd_mod::CheckOptions::default()) {
+    let options = ssd_mod::CheckOptions { chapter: Some(id.clone()), ..Default::default() };
+    if let Err(refused) = ssd_mod::check_set(rom, &packs, options) {
         let lines: Vec<String> = refused.iter().map(ToString::to_string).collect();
         bail!("the packs are refused:\n{}", lines.join("\n"));
     }
@@ -550,33 +565,35 @@ pub fn chapter_save(args: &[&str], rom: &[u8]) -> anyhow::Result<String> {
         .into_iter()
         .find(|chapter| chapter.id == id)
         .with_context(|| format!("no chapter `{id}` in the packs"))?;
-    let game = Game::from_rom(rom)?;
-    let synthesized = ssd_mod::chapter::synthesize(&game, &chapter)?;
+    let objects = ssd_mod::pack_objects(&packs, Some(&id))?;
+    let image = ssd_mod::build(rom, &packs, Some(&id))?;
+    let game = Game::from_rom(rom)?
+        .with_image(&image.bytes)
+        .with_objects(objects.iter().map(|object| (object.row.id, object.row.attributes)));
+    let source = match from {
+        None => Source::Fresh,
+        Some(path) => Source::Save {
+            sram: std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?,
+            mods: std::fs::read(path.with_extension("mods")).ok(),
+            slot: number.unwrap_or(1) - 1,
+        },
+    };
+    let synthesized = ssd_mod::chapter::synthesize(&game, &chapter, &source)?;
     std::fs::create_dir_all(&out).with_context(|| format!("creating {}", out.display()))?;
     let save = out.join("ssd.sav");
     anyhow::ensure!(!save.exists(), "{} exists: chapter-save does not overwrite", save.display());
     std::fs::write(&save, synthesized.save.as_bytes())
         .with_context(|| format!("writing {}", save.display()))?;
     let mut text = format!("wrote {} (chapter `{id}`)\n", save.display());
-    if let Some(flagx) = synthesized.flagx {
-        let at = ssd_save::SLOT_BASES[0] + ssd_save::CHECKSUM_OFFSET;
-        let bytes = synthesized.save.as_bytes();
-        let checksum = u16::from_le_bytes([bytes[at], bytes[at + 1]]);
-        let mut sidecar = ssd_menus::mods_state::ModsSidecar::empty();
-        sidecar.store(
-            0,
-            checksum,
-            ssd_menus::mods_state::ModState { flags: Some(flagx), ..Default::default() },
-        );
+    if let Some(sidecar) = synthesized.sidecar() {
         let path = out.join("ssd.mods");
         anyhow::ensure!(
             !path.exists(),
             "{} exists: chapter-save does not overwrite",
             path.display()
         );
-        std::fs::write(&path, sidecar.to_bytes())
-            .with_context(|| format!("writing {}", path.display()))?;
-        let _ = writeln!(text, "wrote {} (the extended flags of slot 1)", path.display());
+        std::fs::write(&path, sidecar).with_context(|| format!("writing {}", path.display()))?;
+        let _ = writeln!(text, "wrote {} (the mod state of slot 1)", path.display());
     }
     Ok(text)
 }
@@ -968,7 +985,7 @@ mod tests {
                     follower = [896, 648]\nparty = [{ character = 0, level = 30 }, { character = 1, level = 20 }]\n\
                     flags = [3, 29]\nflagx = [1]\nitems = [{ object = 5, count = 3 }]\nzeni = 200\n";
         let chapter = ssd_mod::chapter::parse(text).unwrap().remove(0);
-        let synthesized = ssd_mod::chapter::synthesize(&game, &chapter).unwrap();
+        let synthesized = ssd_mod::chapter::synthesize(&game, &chapter, &Source::Fresh).unwrap();
         let chapter_slot = synthesized.save.slot(0).unwrap();
         let mut edited = Slot::empty();
         apply(&mut edited, Some(&game), "party", "goku,gohan").unwrap();

@@ -84,6 +84,7 @@ fn pack_of(dir: &std::path::Path, assets: Vec<Asset>, art: ArtIndex) -> Arc<Pack
         mode7: crate::mode7art::Index::default(),
         variants: Vec::new(),
         pose_art: Vec::new(),
+        props: Vec::new(),
     })
 }
 
@@ -1005,6 +1006,55 @@ fn a_field_frame_draws_a_group_from_the_fields_art_though_a_fighter_has_art_for_
 }
 
 #[test]
+fn a_scoped_field_variant_draws_in_its_chapter() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&dir.path().join("art/f.png"), 64, 64, |_, _| [0, 0, 255, 255]);
+    write_png(&dir.path().join("v.png"), 80, 80, |_, _| [255, 0, 0, 255]);
+    // A field figure: a group of palette 4, whose installed art is the field's
+    let (mut frame, pose) = fighter_log(40, 50);
+    frame.oam_low[3] = 4 << 1;
+    frame.cgram_start[0x80 + 4 * 16 + 2] = 0x03E0;
+    let mut figure = object(&pose, "art/f.png", false);
+    figure.id = "field-npc-000".to_owned();
+    // A data pack that redraws it in the chapter `c1` alone
+    let manifest: ssd_mod::Manifest = toml::from_str(
+        "[pack]
+id = \"art.pack\"
+name = \"Art\"
+version = \"1.0.0\"
+game = \"0\"
+         [[pose_variant]]
+art = \"field-npc-000\"
+when = \"always\"
+file = \"v.png\"
+         margin = 8
+chapters = [\"c1\"]
+",
+    )
+    .unwrap();
+    let files = std::collections::BTreeMap::new();
+    let data = ssd_mod::Pack { manifest, files, art: ssd_mod::LeftArt::default() };
+    let rom = vec![0_u8; ssd_mod::ROM_LEN];
+    let (blue, red) = ([0, 0, 255], [255, 0, 0]);
+    for (session, expected) in [(None, blue), (Some("c1"), red), (Some("c2"), blue)] {
+        let image = ssd_mod::build(&rom, std::slice::from_ref(&data), session).unwrap();
+        let installed =
+            pack_of(dir.path(), Vec::new(), ArtIndex::new(Vec::new(), vec![figure.clone()]));
+        let pack = Arc::unwrap_or_clone(installed).with_overlay(crate::pack::Overlay::of_pack(
+            &image,
+            "art.pack",
+            dir.path(),
+        ));
+        let mut renderer = Renderer::new();
+        renderer.set_art(Some(Arc::new(pack)));
+        let drawn = renderer.render_hd(&frame, options(4)).unwrap();
+        assert_eq!(pixel(&drawn, 41 * 4 + 1, 51 * 4 + 1), expected, "the figure, {session:?}");
+        let margin = pixel(&drawn, 38 * 4, 48 * 4);
+        assert_eq!(margin == red, expected == red, "the variant's margin, {session:?}");
+    }
+}
+
+#[test]
 fn a_field_group_cut_by_the_edge_is_drawn_from_the_group_that_holds_it() {
     let dir = tempfile::tempdir().unwrap();
     write_png(&dir.path().join("art/w.png"), 64, 32, |x, _| {
@@ -1876,9 +1926,13 @@ fn wram_with_kaioken(on: bool, slot: usize) -> Vec<u8> {
 #[test]
 fn the_kaioken_condition_is_the_bit_of_the_state_and_goku_in_a_party_record() {
     let on = Conditions::of_work_ram(&wram_with_kaioken(true, 3));
-    assert_eq!(on, Conditions { kaioken: true, super_saiyan_goku: true });
+    assert_eq!(on, Conditions { kaioken: true, super_saiyan_goku: true, ..Conditions::default() });
     let off = Conditions::of_work_ram(&wram_with_kaioken(false, 3));
-    assert_eq!(off, Conditions { kaioken: false, super_saiyan_goku: true }, "Goku without it");
+    assert_eq!(
+        off,
+        Conditions { super_saiyan_goku: true, ..Conditions::default() },
+        "Goku without it"
+    );
     let mut no_goku = wram_with_kaioken(true, 3);
     no_goku[0x0B00 + 0x20 * 3 + 1] = 0x39;
     assert_eq!(Conditions::of_work_ram(&no_goku), Conditions::default(), "Goku's unit is $3B");
@@ -2411,4 +2465,240 @@ fn a_super_saiyan_unit_is_drawn_when_its_art_was_made_in_the_colours_the_game_dr
         [0, 0, 255],
         "no palette on the normal art: the unit with the most poses"
     );
+}
+
+/// Two fighters with the same pixels and colours: [`fighter_log`]'s (palette 1, at (40, 50)) and a second one with
+/// palette 2 at (120, 50).
+fn two_fighters_log() -> (FrameLog, Pose) {
+    let (mut log, pose) = fighter_log(40, 50);
+    log.oam_low[4] = 120;
+    log.oam_low[5] = 50;
+    log.oam_low[6] = 0;
+    log.oam_low[7] = 2 << 1;
+    log.oam_high[0] |= 0b10 << 2;
+    log.cgram_start[0x80 + 32 + 2] = 0x03E0;
+    (log, pose)
+}
+
+/// Work RAM in the main loop state `mode`, with the party side's unit `party` (`$1401`) and the enemy side's `enemy`
+/// (`$1441`).
+fn wram_in_battle(mode: u8, party: u8, enemy: u8) -> Vec<u8> {
+    let mut wram = vec![0_u8; 0x20000];
+    wram[0x24] = mode;
+    wram[0x1401] = party;
+    wram[0x1441] = enemy;
+    wram
+}
+
+/// The conditions' units, as `(palette, unit)` pairs.
+fn units_of(wram: &[u8]) -> Vec<(usize, u8)> {
+    let units = Conditions::of_work_ram(wram).units;
+    units
+        .iter()
+        .enumerate()
+        .filter_map(|(palette, unit)| unit.map(|unit| (palette, unit)))
+        .collect()
+}
+
+#[test]
+fn in_the_formation_view_a_palette_is_the_enemy_of_its_slot() {
+    // The fade bit does not count; the side records say nothing here
+    for mode in [0x02, 0x82] {
+        let mut wram = wram_in_battle(mode, 7, 8);
+        for (slot, flags, unit) in
+            [(0, 0x40, 105_u8), (1, 0x00, 106), (2, 0xC0, 107), (3, 0x40, 108)]
+        {
+            wram[0x0E00 + 0x20 * slot] = flags;
+            wram[0x0E00 + 0x20 * slot + 1] = unit;
+        }
+        // Slot 1 is not in the battle, slot 3 has no OBJ palette
+        assert_eq!(units_of(&wram), [(1, 105), (3, 107)], "{mode:#04x}");
+    }
+}
+
+#[test]
+fn in_an_action_the_palettes_are_the_two_sides() {
+    for mode in [0x04, 0x84] {
+        assert_eq!(units_of(&wram_in_battle(mode, 107, 80)), [(1, 107), (2, 80)]);
+    }
+}
+
+#[test]
+fn the_refusal_scene_names_nobody_for_palette_1() {
+    let mut wram = wram_in_battle(0x04, 107, 80);
+    wram[0x1422] = 0x42;
+    assert_eq!(units_of(&wram), [(2, 80)]);
+    // The whole byte is compared
+    for other in [0x02, 0xC2] {
+        wram[0x1422] = other;
+        assert_eq!(units_of(&wram), [(1, 107), (2, 80)], "{other:#04x}");
+    }
+}
+
+#[test]
+fn any_other_mode_names_no_unit() {
+    for mode in [0x00, 0x01, 0x03, 0x05, 0x06, 0x07, 0x12] {
+        let mut wram = wram_in_battle(mode, 107, 80);
+        wram[0x0E00] = 0x40;
+        wram[0x0E01] = 105;
+        assert_eq!(units_of(&wram), [], "{mode:#04x}");
+    }
+    assert_eq!(units_of(&[]), [], "no work RAM names no unit");
+}
+
+#[test]
+fn a_unit_variant_draws_only_for_that_unit() {
+    use ssd_mod::pose::Condition::Unit;
+    let dir = tempfile::tempdir().unwrap();
+    let (frame, pose) = two_fighters_log();
+    let red = [255, 0, 0];
+    let mut pack = variant_pack(&dir, &pose, None);
+    Arc::get_mut(&mut pack).unwrap().variants =
+        vec![flat_variant(&dir, "unit", "battle-x-000", Unit(107), red)];
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(pack));
+    let (first, second) = ((41 * 4 + 1, 51 * 4 + 1), (121 * 4 + 1, 51 * 4 + 1));
+    let mut draw = |wram: &[u8]| {
+        renderer.set_conditions(Conditions::of_work_ram(wram));
+        let picture = renderer.render_hd(&frame, options(4)).unwrap();
+        [first, second].map(|(x, y)| pixel(&picture, x, y))
+    };
+    let blue = [0, 0, 255];
+    assert_eq!(draw(&wram_in_battle(4, 107, 80)), [red, blue], "the party side is unit 107");
+    assert_eq!(draw(&wram_in_battle(4, 80, 107)), [blue, red], "the enemy side is unit 107");
+    assert_eq!(draw(&wram_in_battle(0, 107, 107)), [blue, blue], "no unit is named");
+}
+
+#[test]
+fn a_unit_variant_beats_always() {
+    use ssd_mod::pose::Condition::{Always, Unit};
+    let dir = tempfile::tempdir().unwrap();
+    let (frame, pose) = two_fighters_log();
+    let (red, green) = ([255, 0, 0], [0, 255, 0]);
+    let mut pack = variant_pack(&dir, &pose, None);
+    Arc::get_mut(&mut pack).unwrap().variants = vec![
+        flat_variant(&dir, "always", "battle-x-000", Always, green),
+        flat_variant(&dir, "unit", "battle-x-000", Unit(107), red),
+    ];
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(pack));
+    renderer.set_conditions(Conditions::of_work_ram(&wram_in_battle(4, 107, 80)));
+    let picture = renderer.render_hd(&frame, options(4)).unwrap();
+    assert_eq!(pixel(&picture, 41 * 4 + 1, 51 * 4 + 1), red, "both hold: the unit's");
+    assert_eq!(pixel(&picture, 121 * 4 + 1, 51 * 4 + 1), green, "the other fighter: `always`");
+}
+
+/// A portrait is BG1 tiles in front of the layers' art, as a fighter of a formation's end slots is, and a square:
+/// read as a covered fighter it fits any solid silhouette of the index, which would be drawn over its face.
+#[test]
+fn the_tiles_of_a_picture_are_never_a_fighter_drawn_as_bg_tiles() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut frame = log(regs());
+    // Character 1: solid colour 1.
+    frame.vram[16..24].copy_from_slice(&[0x00FF; 8]);
+    let (side, at) = (32_usize, (40_usize, 60_usize));
+    let square = Object {
+        key: 1,
+        id: "gapfill-fighter-x".to_owned(),
+        luma: false,
+        palette: Palette { mask: 0b10, ..Palette::default() },
+        mask: vec![0xFF; side * side / 8],
+        width: side as u16,
+        height: side as u16,
+        art: "art/o.png".to_owned(),
+    };
+    let mut state =
+        ArtState::new(pack_of(dir.path(), Vec::new(), ArtIndex::new(Vec::new(), vec![square])));
+    let mut found = |picture: u32| {
+        state.pixels = vec![super::ArtPixel::NONE; 256 * 224];
+        // A part of the square shows and a sprite covers the rest of it
+        for y in 0..side {
+            for x in 0..side {
+                let pixel = &mut state.pixels[(at.1 + y) * 256 + at.0 + x];
+                if x < 24 {
+                    pixel.bg4 = true;
+                    pixel.bg_char = 16;
+                    pixel.bg.kind = crate::bgart::Kind::Under;
+                    pixel.picture = picture;
+                } else {
+                    pixel.oam = 0;
+                }
+            }
+        }
+        state.width = 256;
+        state.bg_fighters(&frame).len()
+    };
+    assert_eq!(found(super::NO_PICTURE), 1, "tiles of no picture are read as a covered fighter");
+    assert_eq!(found(0), 0, "a portrait's tiles are its picture's");
+}
+
+#[test]
+fn the_close_up_of_a_battle_is_of_the_attacking_sides_unit() {
+    let mut wram = vec![0_u8; 0x2_0000];
+    wram[0x1401] = 105;
+    wram[0x1441] = 107;
+    for state in [0x0C, 0x8C, 0x04, 0x84] {
+        wram[0x24] = state;
+        assert_eq!(Conditions::of_work_ram(&wram).closeup(), Some(105), "state {state:02X}");
+    }
+    wram[0x14C2] = 0x09;
+    assert_eq!(Conditions::of_work_ram(&wram).closeup(), Some(107));
+    wram[0x24] = 0x00;
+    assert_eq!(Conditions::of_work_ram(&wram).closeup(), None, "no battle");
+}
+
+/// A plane frame with one figure: the tiles (2, 2) to (3, 3) of the plane are of colour 5 (the plane's pixels 16 to 31
+/// each way), the rest is transparent (the backdrop, green).
+fn close_up_frame() -> FrameLog {
+    let mut log = plane_frame();
+    for word in &mut log.vram[..128 * 128] {
+        *word &= 0xFF00;
+    }
+    for (x, y) in [(2, 2), (3, 2), (2, 3), (3, 3)] {
+        log.vram[y * 128 + x] |= 1;
+    }
+    log.cgram_start[0] = 0x03E0;
+    log
+}
+
+#[test]
+fn a_units_close_up_picture_replaces_the_borrowed_figure_of_the_plane() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = close_up_frame();
+    // A picture twice as wide as tall: left half blue, right half transparent. In the figure's square box of 16 x 16
+    // pixels it is drawn 16 wide and 8 tall, in the middle (rows 20 to 27).
+    let path = dir.path().join("art/closeup.png");
+    write_png(&path, 64, 32, |x, _| if x < 32 { [0, 0, 255, 255] } else { [0, 0, 0, 0] });
+    let mut pack = Arc::try_unwrap(pack_of(dir.path(), Vec::new(), ArtIndex::default())).unwrap();
+    pack.variants = vec![PoseVariant {
+        art: crate::art::CLOSE_UP.to_owned(),
+        when: ssd_mod::pose::Condition::Unit(105),
+        margin: 0,
+        file: path.to_string_lossy().into_owned(),
+    }];
+    let pack = Arc::new(pack);
+    let mut wram = vec![0_u8; 0x2_0000];
+    wram[0x24] = 0x0C;
+    wram[0x1401] = 105;
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(Arc::clone(&pack)));
+    renderer.set_conditions(Conditions::of_work_ram(&wram));
+    let picture = renderer.render_hd(&log, options(4)).unwrap();
+    // Window pixel (x, scanline y) is the plane's (x, y); picture row 4 * (y - 1)
+    assert_eq!(pixel(&picture, 4 * 19, 4 * 23), [0, 0, 255], "the unit's picture");
+    assert_eq!(
+        pixel(&picture, 4 * 29, 4 * 23),
+        [0, 255, 0],
+        "its transparent half over the figure: backdrop"
+    );
+    assert_eq!(
+        pixel(&picture, 4 * 19, 4 * 16),
+        [0, 255, 0],
+        "the figure above the picture: backdrop"
+    );
+    // Another unit's turn: the game's own figure
+    wram[0x1401] = 15;
+    renderer.set_conditions(Conditions::of_work_ram(&wram));
+    let picture = renderer.render_hd(&log, options(4)).unwrap();
+    assert_eq!(pixel(&picture, 4 * 19, 4 * 23), [255, 0, 0]);
 }

@@ -3,7 +3,7 @@
 //! (new ones are made of existing metatiles), its objects (16 at most), its encounter zones, its music and palette
 //! (borrowed from an original map) and its start (`docs/re/data/maps.md`, sections 1 to 3 and 6 to 8).
 //!
-//! [`PackMap::compile`] writes the four families of a map (see [`crate::Family`]): the header (`MapHeader`, 8 bytes), the
+//! [`PackMap::compile`] writes the four families of a map (see [`crate::Family`]): the header (`MapHeader`, 9 bytes), the
 //! grid and the new block definitions (`MapBlocks`), the objects (`MapObjects`) and the zones (`MapZones`). Each is
 //! read by a redirector of `ssd-game` through the directory of the image; nothing in it is a pointer.
 
@@ -23,8 +23,13 @@ pub const BLOCK_LEN: usize = 512;
 pub const MAX_OBJECTS: usize = 16;
 /// The object records of the original (`02:EB67`, 72 records of 5 bytes): an object's type comes from its record.
 pub const OBJECT_RECORDS: u8 = 72;
-/// The encounter groups of the original (112 groups of 5 units).
+/// The encounter groups of the original (112 groups of 5 units). A zone may name a pack group past them, which a pack of the
+/// set must give (a check of [`crate::check_set`]).
 pub const GROUPS: u8 = 112;
+/// The highest group a zone may name: the game keeps the group in one byte, and the tables give ids up to 254.
+pub const LAST_GROUP: u8 = 254;
+/// The picks of a zone's groups: a random encounter takes one of the eight.
+pub const ZONE_PICKS: usize = 8;
 /// The most zones a map has: the zone's number is stored as a byte (1-based).
 pub const MAX_ZONES: usize = 255;
 /// The sides of a map in blocks: a block coordinate is a byte of the camera (`$34`, `$36`).
@@ -50,8 +55,11 @@ pub struct PackMap {
     pub blocks: Vec<BlockDef>,
     /// The original map whose music byte the pack map plays (`02:E41B`).
     pub music_like: u8,
-    /// The original map whose palette indexes and palette sets the pack map uses (`02:8484`, `06:F876`).
+    /// The original map whose background palette the pack map uses (`06:F876`, `02:8584`).
     pub palette_like: u8,
+    /// The original map whose sprite sets the pack map loads (`02:8484`): the walking figure and the objects' tiles,
+    /// with their sprite palettes.
+    pub sprites_like: u8,
     /// The start position for the mode 6 init (`00:933A`), in pixels.
     pub start: (u16, u16),
     /// The objects (NPCs), at most 16.
@@ -100,7 +108,8 @@ pub struct MapObject {
 }
 
 /// An encounter zone: the rectangle of blocks (inclusive) the camera's block must be in, the encounter level, and
-/// the encounter group of the battle (an original group, `0` to `111`).
+/// the encounter groups of its battles: eight picks, as the original's own list has for each zone, of which a battle
+/// takes one by the game's random byte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Zone {
     pub x0: u8,
@@ -108,20 +117,21 @@ pub struct Zone {
     pub y0: u8,
     pub y1: u8,
     pub level: u8,
-    pub group: u8,
+    pub groups: [u8; ZONE_PICKS],
 }
 
 /// The bytes of a compiled map, one per family (see [`PackMap::compile`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapData {
-    /// `MapHeader`: width, height, `music_like`, `palette_like`, the start x and y (`u16` each, low byte first).
+    /// `MapHeader`: width, height, `music_like`, `palette_like`, the start x and y (`u16` each, low byte first),
+    /// `sprites_like`.
     pub header: Vec<u8>,
     /// `MapBlocks`: the grid, padded with zeros to a multiple of 256 bytes, then the block definitions. A
     /// definition starts at a multiple of 256 from the start of the family, which the image builder aligns.
     pub blocks: Vec<u8>,
     /// `MapObjects`: the count, then 7 bytes an object: the object (`u8`), x and y (`u16` each), the message (`u16`).
     pub objects: Vec<u8>,
-    /// `MapZones`: the count, then 6 bytes a zone: x0, x1, y0, y1, level, group.
+    /// `MapZones`: the count, then 13 bytes a zone: x0, x1, y0, y1, level and the eight picks of its groups.
     pub zones: Vec<u8>,
 }
 
@@ -143,6 +153,7 @@ impl PackMap {
             (self.start.0 >> 8) as u8,
             self.start.1 as u8,
             (self.start.1 >> 8) as u8,
+            self.sprites_like,
         ];
         let mut blocks = self.grid.clone();
         blocks.resize(round_up(width * height, 256), 0);
@@ -160,7 +171,8 @@ impl PackMap {
         }
         let mut zones = vec![self.zones.len() as u8];
         for zone in &self.zones {
-            zones.extend_from_slice(&[zone.x0, zone.x1, zone.y0, zone.y1, zone.level, zone.group]);
+            zones.extend_from_slice(&[zone.x0, zone.x1, zone.y0, zone.y1, zone.level]);
+            zones.extend_from_slice(&zone.groups);
         }
         Ok(MapData { header, blocks, objects, zones })
     }
@@ -204,8 +216,12 @@ impl PackMap {
                 }
             }
         }
-        for (name, value) in [("music_like", self.music_like), ("palette_like", self.palette_like)]
-        {
+        let likes = [
+            ("music_like", self.music_like),
+            ("palette_like", self.palette_like),
+            ("sprites_like", self.sprites_like),
+        ];
+        for (name, value) in likes {
             if value >= LIKE_LIMIT {
                 return Err(MapError::Like { name, value });
             }
@@ -241,8 +257,8 @@ impl PackMap {
             if !inside {
                 return Err(MapError::Zone { index, zone: *zone, width, height });
             }
-            if zone.group >= GROUPS {
-                return Err(MapError::ZoneGroup { index, group: zone.group });
+            if let Some(&group) = zone.groups.iter().find(|&&group| group > LAST_GROUP) {
+                return Err(MapError::ZoneGroup { index, group });
             }
         }
         Ok(())
@@ -273,7 +289,7 @@ pub enum MapError {
     CellBits { block: usize, cell: usize, word: u16 },
     /// A metatile number is 4096 or more.
     Metatile { cell: usize, number: u16 },
-    /// `music_like` or `palette_like` is 48 or more.
+    /// `music_like`, `palette_like` or `sprites_like` is 48 or more.
     Like { name: &'static str, value: u8 },
     /// The start is outside the map (in pixels, the sides are `width` and `height`).
     Start { x: u16, y: u16, width: u32, height: u32 },
@@ -287,8 +303,10 @@ pub enum MapError {
     TooManyZones { count: usize },
     /// A zone's rectangle is not inside the map (blocks, inclusive).
     Zone { index: usize, zone: Zone, width: u32, height: u32 },
-    /// A zone's group is not an original group (`0` to `111`).
+    /// A zone's group is not a group id (`0` to `254`).
     ZoneGroup { index: usize, group: u8 },
+    /// A zone names a group past the original's that no pack of the set gives.
+    ZoneGroupMissing { index: usize, group: u8 },
     /// A Tiled map file that does not parse or does not describe a pack map (the message names the file's part).
     Tiled(String),
 }
@@ -347,12 +365,13 @@ impl fmt::Display for MapError {
                 zone.x0, zone.x1, zone.y0, zone.y1
             ),
             Self::ZoneGroup { index, group } => {
-                write!(
-                    f,
-                    "zone {index} names the group {group}: the groups are 0 to {}",
-                    GROUPS - 1
-                )
+                write!(f, "zone {index} names the group {group}: the groups are 0 to {LAST_GROUP}")
             }
+            Self::ZoneGroupMissing { index, group } => write!(
+                f,
+                "zone {index} names the group {group}, which no pack of the set gives (a `[[group]]` of a tables file; the original's groups are 0 to {})",
+                GROUPS - 1
+            ),
             Self::Tiled(message) => f.write_str(message),
         }
     }
@@ -374,17 +393,19 @@ mod tests {
             blocks: vec![BlockDef::from_metatiles(&[17; 256]).unwrap()],
             music_like: 34,
             palette_like: 34,
+            sprites_like: 9,
             start: (256, 128),
             objects: vec![MapObject { object: 5, x: 300, y: 200, message: 0x122 }],
-            zones: vec![Zone { x0: 0, x1: 1, y0: 0, y1: 1, level: 7, group: 3 }],
+            zones: vec![Zone { x0: 0, x1: 1, y0: 0, y1: 1, level: 7, groups: [3; ZONE_PICKS] }],
         }
     }
 
     #[test]
     fn a_two_by_two_map_compiles_to_the_bytes_of_its_header_grid_and_records() {
         let data = two_by_two().compile().unwrap();
-        // The header: width, height, music, palette, the start x (256 = $0100) and y (128 = $0080), low byte first.
-        assert_eq!(data.header, [2, 2, 34, 34, 0x00, 0x01, 0x80, 0x00]);
+        // The header: width, height, music, palette, the start x (256 = $0100) and y (128 = $0080), low byte first,
+        // and the sprites map.
+        assert_eq!(data.header, [2, 2, 34, 34, 0x00, 0x01, 0x80, 0x00, 9]);
         // The grid is four bytes, padded to 256; the new block follows at offset 256: its cells are metatile 17
         // (row 1, column 1), so the word is $40 + $02 = $42, low byte first.
         assert_eq!(&data.blocks[..4], [1, 2, 0x78, 2]);
@@ -394,8 +415,8 @@ mod tests {
         assert_eq!(data.blocks[256 + 510..], [0x42, 0x00]);
         // The objects: the count, then object 5, x 300 ($012C), y 200 ($00C8), message $0122.
         assert_eq!(data.objects, [1, 5, 0x2C, 0x01, 0xC8, 0x00, 0x22, 0x01]);
-        // The zones: the count, then x0 x1 y0 y1 level group.
-        assert_eq!(data.zones, [1, 0, 1, 0, 1, 7, 3]);
+        // The zones: the count, then x0 x1 y0 y1 level and the eight picks.
+        assert_eq!(data.zones, [1, 0, 1, 0, 1, 7, 3, 3, 3, 3, 3, 3, 3, 3]);
     }
 
     #[test]
@@ -408,6 +429,24 @@ mod tests {
         assert_eq!(cells[3], 0x40, "column 0 of row 1");
         assert_eq!(cells[4], 0x3FDE, "metatile 4095 (row 255, column 15) is the whole mask");
         assert!(cells.iter().all(|&word| word & !CELL_BITS == 0));
+    }
+
+    #[test]
+    fn a_sprites_map_is_an_original_one() {
+        let mut map = two_by_two();
+        map.sprites_like = 47;
+        assert_eq!(map.check(), Ok(()));
+        map.sprites_like = 48;
+        assert_eq!(map.check(), Err(MapError::Like { name: "sprites_like", value: 48 }));
+    }
+
+    #[test]
+    fn a_zone_may_name_a_pack_group() {
+        for group in [0, 111, 112, 254] {
+            let mut map = two_by_two();
+            map.zones[0].groups = [group; ZONE_PICKS];
+            assert_eq!(map.check(), Ok(()), "group {group}");
+        }
     }
 
     #[test]
@@ -431,8 +470,8 @@ mod tests {
         map.zones[0].x1 = 2;
         assert!(matches!(map.check(), Err(MapError::Zone { index: 0, .. })));
         let mut map = two_by_two();
-        map.zones[0].group = 112;
-        assert!(matches!(map.check(), Err(MapError::ZoneGroup { index: 0, group: 112 })));
+        map.zones[0].groups[5] = 255;
+        assert!(matches!(map.check(), Err(MapError::ZoneGroup { index: 0, group: 255 })));
         let mut map = two_by_two();
         map.objects = vec![map.objects[0]; 17];
         assert_eq!(map.check(), Err(MapError::TooManyObjects { count: 17 }));

@@ -69,7 +69,8 @@ pub extern "C" fn SDL_main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
     let _sdl = sdl3::init();
     let mut forced = None;
     loop {
-        let mut args = base.clone();
+        // `base`, or what the Data packs screen asked of this run (a chapter, a set applied, the main game).
+        let mut args = packs::android_run_args(&base);
         if let Some(dir) = data_dir() {
             if !android_setup::run(&mut args, &dir, forced.take()) {
                 return 0;

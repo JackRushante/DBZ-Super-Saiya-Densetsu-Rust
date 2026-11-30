@@ -1,0 +1,147 @@
+# Poses drawn as another pose's variant (`mod-pose-cuts --likes`, docs/mods/art.md, "Cut poses"): each is a covered
+# pose a few pixels away, or with pieces of other sprites the capture left on it. `at` is the pose's top left corner
+# in `of`'s box, in game pixels.
+
+[[like]]
+pose = "gallery-party-vegeta-u80-021"
+of = "gallery-party-vegeta-u80-027"
+when = "unit 105"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-party-vegeta-u80-067"
+of = "gallery-party-vegeta-u80-062"
+when = "unit 105"
+at = [-3, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-035"
+of = "gallery-enemy-vegeta-u15-098"
+when = "unit 106"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-078"
+of = "gallery-enemy-vegeta-u15-018"
+when = "unit 106"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-093"
+of = "gallery-enemy-vegeta-u15-063"
+when = "unit 106"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-099"
+of = "gallery-enemy-vegeta-u15-070"
+when = "unit 106"
+at = [0, 0]
+
+[[like]]
+pose = "battle-frieza4-034"
+of = "battle-frieza4-025"
+when = "unit 107"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-035"
+of = "gallery-enemy-vegeta-u15-098"
+when = "unit 105"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-078"
+of = "gallery-enemy-vegeta-u15-018"
+when = "unit 105"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-093"
+of = "gallery-enemy-vegeta-u15-063"
+when = "unit 105"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-099"
+of = "gallery-enemy-vegeta-u15-070"
+when = "unit 105"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-party-vegeta-u80-021"
+of = "gallery-party-vegeta-u80-027"
+when = "unit 106"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-party-vegeta-u80-067"
+of = "gallery-party-vegeta-u80-062"
+when = "unit 106"
+at = [-3, 0]
+
+[[like]]
+pose = "gallery-party-vegeta-u80-037"
+of = "battle-vegeta-012"
+when = "unit 106"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-022"
+of = "gallery-enemy-frieza-u104-061"
+when = "unit 107"
+at = [32, 5]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-015"
+of = "gallery-enemy-frieza-u104-061"
+when = "unit 107"
+at = [24, 0]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-003"
+of = "gallery-enemy-frieza-u104-042"
+when = "unit 107"
+at = [32, 5]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-021"
+of = "gallery-enemy-frieza-u104-061"
+when = "unit 107"
+at = [40, 13]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-073"
+of = "gallery-enemy-frieza-u104-061"
+when = "unit 107"
+at = [32, 5]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-063"
+of = "gallery-enemy-frieza-u104-042"
+when = "unit 107"
+at = [16, 0]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-024"
+of = "gallery-enemy-frieza-u104-061"
+when = "unit 107"
+at = [8, 0]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-055"
+of = "gallery-enemy-frieza-u104-042"
+when = "unit 107"
+at = [0, -2]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-045"
+of = "gallery-enemy-frieza-u104-042"
+when = "unit 107"
+at = [0, -1]
+
+[[like]]
+pose = "gallery-enemy-frieza-u56-003"
+of = "gallery-enemy-frieza-u104-075"
+when = "unit 107"
+at = [2, -5]

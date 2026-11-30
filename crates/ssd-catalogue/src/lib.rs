@@ -21,13 +21,16 @@ mod rom;
 mod text;
 pub mod translation;
 
-pub use art::{Portrait, face_portrait, lz_decode, object_portrait};
+pub use art::{Portrait, face_portrait, lz_decode, object_portrait, pack_portrait};
 pub use cards::{Card, CardRules, CardValue};
 pub use characters::{Character, LevelRow};
 pub use encounters::{Encounter, Slot};
 pub use enemies::Enemy;
 pub use game::Game;
-pub use menus::{labels as menu_labels, plain as menu_text, translated as translated_labels};
+pub use menus::{
+    apply_cast, labels as menu_labels, plain as menu_text, translated as translated_labels,
+    with_pack_commands, with_pack_objects,
+};
 pub use names::{Attack, Item};
 pub use rom::{MIN_ROM_SIZE, RomView};
 pub use text::{Name, decode, decode_tile, is_latin};

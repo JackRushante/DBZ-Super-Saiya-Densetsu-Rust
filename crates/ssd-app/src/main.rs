@@ -1,3 +1,6 @@
+/// The state Android keeps in the background; the desktop tests it too.
+#[cfg(test)]
+mod android_lifecycle;
 mod app;
 mod audio;
 mod canvas;
@@ -155,6 +158,13 @@ struct Cli {
     /// in its own folder under `saves/chapters/`, and the main saves are never touched. A folder with a save already continues it.
     #[arg(long, value_name = "ID", conflicts_with = "no_mods")]
     chapter: Option<String>,
+    /// With --chapter, on a chapter that has no save yet: take the party's levels, EXP and BP from slot SLOT (1 to 3) of the main
+    /// game's save, which is only read, instead of a new start. A chapter with a save of its own continues it.
+    #[arg(long, value_name = "SLOT", requires = "chapter", value_parser = clap::value_parser!(u8).range(1..=3))]
+    chapter_from: Option<u8>,
+    /// With --chapter, "Start again": the chapter's own save, if it has one, is replaced by a fresh start.
+    #[arg(long, requires = "chapter")]
+    chapter_again: bool,
     /// Time the window's frame loop without a window (the Enhanced picture at --hd-scale, 4 by
     /// default, and the debug panel, drawn offscreen) over these replays, each at the speeds of
     /// --bench-speeds, flat out; prints the emulated frames per second and where the time went.
@@ -301,6 +311,8 @@ pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
             Ok(session) => session,
             Err(e) => return error_exit(&e),
         };
+    // No chapter until the packs start one: Android runs the game again in the same process.
+    chapter::configure(None);
     let loaded = match load_packs(&cli, &rom) {
         Ok(loaded) => loaded,
         Err(code) => return code,
@@ -311,7 +323,7 @@ pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
         // A set of packs that is not used (see `load_packs`) has no chapter: the start is an error, not a silent start.
         let why =
             loaded.notice.as_deref().map_or_else(String::new, |notice| format!(" ({notice})"));
-        eprintln!("chapter: no chapter `{id}` in the data packs of this run{why}");
+        chapter_failed(&cli, &format!("no chapter `{id}` in the data packs of this run{why}"));
         return ExitCode::from(EXIT_PACKS);
     }
     // The Data packs screen's list: the packs of the folder and of the run's set, with the reason the set is not used, if it is not.
@@ -321,6 +333,9 @@ pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
         packs::configure(packs::build(&rom, &loaded.applied, loaded.notice, playing), &rom);
     }
     let image = loaded.image.as_ref().map(|image| image.bytes.clone());
+    let faces = loaded.image.as_ref().map_or_else(Vec::new, |image| image.faces.clone());
+    let cast = loaded.image.as_ref().map_or_else(Vec::new, |image| image.cast.clone());
+    let commands = loaded.image.as_ref().map(ssd_mod::Image::commands).unwrap_or_default();
     let overlays = loaded.overlays;
     session.set_packs(loaded.image);
     // The HD pack of the ROM, built from the art pack beside the game when the HD picture or the HD
@@ -363,6 +378,9 @@ pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
         font_off: cli.no_hd_font,
         overlays,
         image,
+        faces,
+        cast,
+        commands,
     });
     let video_start =
         options::video::start(&saved, cli.hd_scale, cli.enhanced_look.map(Look::from));
@@ -461,8 +479,10 @@ struct Loaded {
 /// The packs of this run: the `--mods` packs; else, in an Enhanced run that persists, the set `mods/mods.toml` enables; else
 /// none. A `--mods` set the checks refuse is printed in full, and ends the run with the packs' exit code. A set from the file
 /// that is refused or cannot be read is not loaded: the run goes on without packs, and the Data packs screen says why. A
-/// `--chapter` starts that chapter of the set.
+/// `--chapter` starts that chapter of the set, and the image and the HD art hold the data of its session
+/// (`ssd_mod::applies`).
 fn load_packs(cli: &Cli, rom: &[u8]) -> Result<Loaded, ExitCode> {
+    packs::configure_objects(Vec::new());
     let without =
         |notice| Loaded { image: None, overlays: Vec::new(), applied: Vec::new(), notice };
     let from_file =
@@ -480,6 +500,7 @@ fn load_packs(cli: &Cli, rom: &[u8]) -> Result<Loaded, ExitCode> {
     if paths.is_empty() {
         return Ok(without(None));
     }
+    let session = cli.chapter.as_deref();
     let mut packs = Vec::new();
     let mut errors = Vec::new();
     for path in &paths {
@@ -489,7 +510,11 @@ fn load_packs(cli: &Cli, rom: &[u8]) -> Result<Loaded, ExitCode> {
         }
     }
     if errors.is_empty()
-        && let Err(refused) = ssd_mod::check_set(rom, &packs, ssd_mod::CheckOptions::default())
+        && let Err(refused) = ssd_mod::check_set(
+            rom,
+            &packs,
+            ssd_mod::CheckOptions { chapter: session.map(str::to_owned), ..Default::default() },
+        )
     {
         errors = refused;
     }
@@ -504,7 +529,7 @@ fn load_packs(cli: &Cli, rom: &[u8]) -> Result<Loaded, ExitCode> {
         }
         return Err(ExitCode::from(EXIT_PACKS));
     }
-    let image = match ssd_mod::build(rom, &packs) {
+    let image = match ssd_mod::build(rom, &packs, session) {
         Ok(image) => image,
         Err(error) if from_file => {
             log::warn!("the packs of mods.toml are not used: {error}");
@@ -515,16 +540,21 @@ fn load_packs(cli: &Cli, rom: &[u8]) -> Result<Loaded, ExitCode> {
             return Err(ExitCode::from(EXIT_PACKS));
         }
     };
-    if let Some(id) = cli.chapter.as_deref() {
-        match chapter::start(id, &packs, rom) {
-            Ok(session) => chapter::configure(session),
+    if let Some(id) = session {
+        let from = cli.chapter_from.map(|slot| slot - 1);
+        match chapter::start(id, &packs, rom, &image.bytes, from, cli.chapter_again) {
+            Ok(session) => chapter::configure(Some(session)),
             Err(message) => {
-                eprintln!("chapter: {message}");
+                chapter_failed(cli, &message);
                 return Err(ExitCode::from(EXIT_PACKS));
             }
         }
     }
     let overlays = overlays_of(&paths, &packs, &image);
+    match ssd_mod::pack_objects(&packs, session) {
+        Ok(objects) => packs::configure_objects(objects),
+        Err(error) => log::warn!("the new objects of the packs have no HD labels: {error}"),
+    }
     Ok(Loaded {
         image: Some(image),
         overlays,
@@ -552,6 +582,8 @@ fn overlays_of(
             if manifest.map_art.is_empty()
                 && manifest.face.is_empty()
                 && manifest.pose_variant.is_empty()
+                && manifest.map_prop.is_empty()
+                && image.objects.iter().all(|object| object.pack != id)
             {
                 return None;
             }
@@ -564,6 +596,21 @@ fn overlays_of(
             }
         })
         .collect()
+}
+
+/// Says why a chapter does not start: on stderr and, in a windowed run, in a message box too. The Data packs screen's
+/// start ends the run before this one, so without the box the game would only close (on Android stderr is the log).
+fn chapter_failed(cli: &Cli, why: &str) {
+    let message = format!("chapter: {why}");
+    eprintln!("{message}");
+    if persists(cli) {
+        let _ = sdl3::messagebox::show_simple_message_box(
+            sdl3::messagebox::MessageBoxFlag::ERROR,
+            TITLE,
+            &message,
+            None,
+        );
+    }
 }
 
 /// Whether this run writes the player's files (see [`paths::persists`]): a windowed run does. A headless run (a UI
@@ -676,6 +723,17 @@ mod tests {
 
     fn setup(mode: HooksArg) -> Option<HookSetup> {
         hook_setup::prepare(mode, Some(Path::new(REPO_SYMBOLS)), None).unwrap()
+    }
+
+    #[test]
+    fn the_slot_of_the_levels_goes_with_a_chapter_and_counts_from_1() {
+        let cli = parse(&["--chapter", "c1", "--chapter-from", "3"]);
+        assert_eq!((cli.chapter.as_deref(), cli.chapter_from), (Some("c1"), Some(3)));
+        for args in [&["--chapter-from", "1"][..], &["--chapter", "c1", "--chapter-from", "0"][..]]
+        {
+            let all = std::iter::once("ssd-recompiled").chain(args.iter().copied());
+            assert!(Cli::try_parse_from(all).is_err(), "{args:?}");
+        }
     }
 
     #[test]

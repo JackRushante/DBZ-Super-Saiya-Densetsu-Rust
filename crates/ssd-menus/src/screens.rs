@@ -806,7 +806,7 @@ pub fn mods_screen(view: &ModsView) -> DrawList {
         Align::Right,
     );
     if let Some((ask, choice)) = view.ask {
-        mods_question(&mut list, ask, choice);
+        mods_question(&mut list, view, ask, choice);
     }
     list
 }
@@ -919,6 +919,14 @@ fn mods_list(list: &mut DrawList, view: &ModsView, window: Rect) {
                 palette::GREY,
                 Align::Right,
             );
+        } else if chapter.completed {
+            // A tick, which the font has no glyph for.
+            let (x, y) = (window.right() - 44.0, middle);
+            for (from, to) in
+                [((x, y), (x + 7.0, y + 8.0)), ((x + 7.0, y + 8.0), (x + 20.0, y - 9.0))]
+            {
+                list.push(Op::Line { from, to, width: 4.0, color: TICK });
+            }
         }
     }
     list.text(
@@ -999,7 +1007,7 @@ fn mods_details(list: &mut DrawList, view: &ModsView, window: Rect) {
         lines.push(("Install a pack".to_owned(), MODS_NAME_TEXT, palette::BLACK));
         lines.push((String::new(), MODS_LINE_TEXT, palette::BLACK));
         for line in wrap(
-            "A picks a pack file (.ssdpack) and copies it into the mods folder. It is listed off: switch it on and apply.",
+            "A picks a pack file (.ssdpack) and copies it into the mods folder. It is switched on: A on its chapter plays it; a pack without one takes X, Apply.",
             MODS_DETAIL_CHARS,
         ) {
             lines.push((line, MODS_LINE_TEXT, palette::BLACK));
@@ -1012,11 +1020,13 @@ fn mods_details(list: &mut DrawList, view: &ModsView, window: Rect) {
         }
         if chapter.locked {
             lines.push((String::new(), MODS_LINE_TEXT, palette::BLACK));
-            lines.push((
-                "Locked: the game must be finished first.".to_owned(),
-                MODS_LINE_TEXT,
-                palette::GREY,
-            ));
+            let why = chapter.after.as_ref().map_or_else(
+                || "Locked: the game must be finished first.".to_owned(),
+                |name| format!("Locked: finish {name} first."),
+            );
+            for line in wrap(&why, MODS_DETAIL_CHARS) {
+                lines.push((line, MODS_LINE_TEXT, palette::GREY));
+            }
         } else {
             button = Some(if chapter.main { "Go" } else { "Start" });
         }
@@ -1048,24 +1058,153 @@ fn mods_details(list: &mut DrawList, view: &ModsView, window: Rect) {
     }
 }
 
-/// The question over the Data packs screen: its title and lines, its two buttons (the confirm one red, Cancel outlined), and
-/// the cursor on the choice.
-fn mods_question(list: &mut DrawList, ask: ModsAsk, choice: u8) {
+/// The colour of a completed chapter's tick.
+pub const TICK: Color = palette::DARK_RED;
+
+/// A question with three choices: its title and lines, and a button for each (left, width and label), the cursor on the
+/// choice.
+fn mods_three_choices(
+    list: &mut DrawList,
+    title: &str,
+    lines: &[&str],
+    buttons: [(f32, f32, &str); 3],
+    choice: u8,
+) {
+    let window = Rect::new(290.0, 230.0, 700.0, 240.0);
+    list.push(Op::Window { rect: window });
+    let x = window.x + 40.0;
+    list.text(x, window.y + 34.0, title, LARGE_TEXT, palette::BLACK, Align::Left);
+    for (at, line) in lines.iter().enumerate() {
+        let y = window.y + 80.0 + 30.0 * at as f32;
+        list.text(x, y, line, MODS_LINE_TEXT, palette::BLACK, Align::Left);
+    }
+    for (at, (left, width, label)) in (0_u8..).zip(buttons) {
+        let rect = Rect::new(window.x + left, window.y + 180.0, width, 36.0);
+        mods_button(list, rect, label, choice == at);
+        if choice == at {
+            list.push(Op::Cursor { x: rect.x - 28.0, y: rect.middle_y() - CURSOR_HEIGHT / 2.0 });
+        }
+    }
+}
+
+/// A button of a question: the one under the cursor is filled red with white text, the others are outlined.
+fn mods_button(list: &mut DrawList, rect: Rect, label: &str, chosen: bool) {
+    let colour = if chosen {
+        list.fill(rect, palette::STORY);
+        palette::WHITE
+    } else {
+        list.push(Op::Outline { rect, width: LINE, color: palette::DARK_RED });
+        palette::BLACK
+    };
+    list.text(rect.x + rect.w / 2.0, rect.middle_y(), label, MODS_LINE_TEXT, colour, Align::Centre);
+}
+
+/// "Start this chapter?" for a chapter without a save, or one that starts again: where its levels come from (New start,
+/// From a saved game, Cancel).
+fn mods_levels_question(list: &mut DrawList, unsaved: bool, choice: u8) {
+    let mut lines = vec!["Where do the levels come from?", "The main saves are only read."];
+    lines.extend(unsaved.then_some(UNSAVED));
+    mods_three_choices(
+        list,
+        "Start this chapter?",
+        &lines,
+        [(50.0, 170.0, "New start"), (260.0, 240.0, "From a saved game"), (540.0, 120.0, "Cancel")],
+        choice,
+    );
+}
+
+/// A chapter that has its save, completed (`title` says so) or not: Continue, Start again or Cancel.
+fn mods_saved_question(list: &mut DrawList, title: &str, unsaved: bool, choice: u8) {
+    let mut lines = vec!["Continue from the chapter's own save,", "or start the chapter again."];
+    lines.extend(unsaved.then_some(UNSAVED));
+    mods_three_choices(
+        list,
+        title,
+        &lines,
+        [(50.0, 170.0, "Continue"), (260.0, 240.0, "Start again"), (540.0, 120.0, "Cancel")],
+        choice,
+    );
+}
+
+/// "Which saved game?": a line for each slot of the main save (its leader's level and place, or why it cannot be used), then
+/// Cancel, the cursor on the choice.
+fn mods_slot_question(list: &mut DrawList, slots: &[SlotState; SAVE_SLOTS], choice: u8) {
+    let window = Rect::new(330.0, 190.0, 620.0, 320.0);
+    list.push(Op::Window { rect: window });
+    let x = window.x + 70.0;
+    list.text(x, window.y + 34.0, "Which saved game?", LARGE_TEXT, palette::BLACK, Align::Left);
+    let mut lines: Vec<(String, Color)> = slots
+        .iter()
+        .zip(1..)
+        .map(|(slot, number)| {
+            let (what, colour) = match slot {
+                SlotState::Used(Some(game)) => {
+                    let place = game.place.map_or_else(String::new, |place| format!("   {place}"));
+                    (format!("LV {}{place}", game.level), palette::BLACK)
+                }
+                SlotState::Used(None) => ("Unreadable".to_owned(), palette::GREY),
+                SlotState::Empty => ("Empty".to_owned(), palette::GREY),
+            };
+            (format!("File {number:02}   {what}"), colour)
+        })
+        .collect();
+    lines.push(("Cancel".to_owned(), palette::BLACK));
+    for (at, (line, colour)) in (0_u8..).zip(&lines) {
+        let middle = window.y + 100.0 + 52.0 * f32::from(at);
+        list.text(x, middle, line, MODS_NAME_TEXT, *colour, Align::Left);
+        if choice == at {
+            list.push(Op::Cursor { x: x - 34.0, y: middle - CURSOR_HEIGHT / 2.0 });
+        }
+    }
+}
+
+/// A question's line while a game may be going on: starting restarts it.
+const UNSAVED: &str = "Save first: unsaved progress is lost.";
+
+/// The third line of "Apply the packs?" for a set with chapters: a chapter does not wait for Apply.
+const CHAPTER_AFTER_APPLY: &str = "To play a chapter, press A on it instead.";
+
+/// The question over the Data packs screen: its title and lines, its buttons, the one under the cursor drawn as selected,
+/// and the cursor on it.
+fn mods_question(list: &mut DrawList, view: &ModsView, ask: ModsAsk, choice: u8) {
+    match ask {
+        ModsAsk::Chapter(_) => return mods_levels_question(list, view.unsaved, choice),
+        ModsAsk::Slot(_) => return mods_slot_question(list, &view.slots, choice),
+        ModsAsk::Continue(_) => {
+            return mods_saved_question(list, "Continue this chapter?", view.unsaved, choice);
+        }
+        ModsAsk::Completed(_) => {
+            return mods_saved_question(list, "Chapter completed", view.unsaved, choice);
+        }
+        ModsAsk::Apply | ModsAsk::Again(_) | ModsAsk::Main => {}
+    }
     let window = Rect::new(330.0, 230.0, 620.0, 240.0);
     list.push(Op::Window { rect: window });
     let (title, lines, confirm): (&str, &[&str], &str) = match ask {
         ModsAsk::Apply => (
             "Apply the packs?",
-            &["The game goes back to the title screen.", "Save first: unsaved progress is lost."],
+            if view.unsaved {
+                &["The game goes back to the title screen.", UNSAVED]
+            } else {
+                &["The game goes back to the title screen."]
+            },
             "Apply",
         ),
-        ModsAsk::Chapter(_) => {
-            ("Start this chapter?", &["The game goes to the chapter's own saves."], "Start")
-        }
         ModsAsk::Main => ("Back to the main game?", &["The game goes to the main saves."], "Go"),
+        ModsAsk::Again(_) => (
+            "Start again?",
+            &["The chapter's save will be replaced.", "This cannot be undone."],
+            "Start again",
+        ),
+        // The questions with more than two choices have their own drawing, above.
+        ModsAsk::Continue(_) | ModsAsk::Chapter(_) | ModsAsk::Slot(_) | ModsAsk::Completed(_) => {
+            return;
+        }
     };
     list.text(window.x + 40.0, window.y + 34.0, title, LARGE_TEXT, palette::BLACK, Align::Left);
-    for (at, line) in lines.iter().enumerate() {
+    let chapters = ask == ModsAsk::Apply && view.chapters.iter().any(|chapter| !chapter.main);
+    let after = chapters.then_some(CHAPTER_AFTER_APPLY);
+    for (at, line) in lines.iter().copied().chain(after).enumerate() {
         list.text(
             window.x + 40.0,
             window.y + 80.0 + 30.0 * at as f32,
@@ -1077,24 +1216,8 @@ fn mods_question(list: &mut DrawList, ask: ModsAsk, choice: u8) {
     }
     let confirm_rect = Rect::new(window.x + 230.0, window.y + 180.0, 160.0, 36.0);
     let cancel_rect = Rect::new(window.x + 410.0, window.y + 180.0, 160.0, 36.0);
-    list.fill(confirm_rect, palette::STORY);
-    list.text(
-        confirm_rect.x + 80.0,
-        confirm_rect.middle_y(),
-        confirm,
-        MODS_LINE_TEXT,
-        palette::WHITE,
-        Align::Centre,
-    );
-    list.push(Op::Outline { rect: cancel_rect, width: LINE, color: palette::DARK_RED });
-    list.text(
-        cancel_rect.x + 80.0,
-        cancel_rect.middle_y(),
-        "Cancel",
-        MODS_LINE_TEXT,
-        palette::BLACK,
-        Align::Centre,
-    );
+    mods_button(list, confirm_rect, confirm, choice == 0);
+    mods_button(list, cancel_rect, "Cancel", choice != 0);
     let chosen = if choice == 0 { confirm_rect } else { cancel_rect };
     list.push(Op::Cursor { x: chosen.x + 12.0, y: chosen.middle_y() - CURSOR_HEIGHT / 2.0 });
 }
@@ -1380,6 +1503,23 @@ pub fn notice(text: &str) -> DrawList {
 
 /// The width of a notice window.
 const NOTICE_WIDTH: f32 = 640.0;
+/// The width of a [`note`] window, and the pixels from one of its lines to the next.
+const NOTE_WIDTH: f32 = 760.0;
+const NOTE_LINE: f32 = LARGE_TEXT + PADDING / 2.0;
+
+/// A message of two short lines, where a [`notice`] is drawn.
+#[must_use]
+pub fn note(lines: [&str; 2]) -> DrawList {
+    let mut list = DrawList::new();
+    let height = 2.0 * FRAME + 2.0 * PADDING + LARGE_TEXT + NOTE_LINE;
+    let window = Rect::new((WIDTH - NOTE_WIDTH) / 2.0, MARGIN, NOTE_WIDTH, height);
+    list.push(Op::Window { rect: window });
+    for (line, y) in lines.into_iter().zip([-0.5, 0.5]) {
+        let y = window.middle_y() + y * NOTE_LINE;
+        list.text(WIDTH / 2.0, y, line, LARGE_TEXT, palette::BLACK, Align::Centre);
+    }
+    list
+}
 
 /// The original's save-slot lists, which mark a slot saved with a cheat on (task 3): the title's "Which slot?" list
 /// (Continue) and the list of the Save, at its slot step.
@@ -2322,6 +2462,10 @@ mod tests {
 
     #[test]
     fn the_accessibility_page_has_three_rows_and_a_sample_window_at_its_foot() {
+        // Without a translation: another test offers some, which adds the Language row.
+        let _guard = crate::options::LANGUAGES_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let list = options_screen(&options_view(Category::Accessibility, 2, None));
         let texts: Vec<&str> = list.texts().map(|(_, _, text)| text).collect();
         for wanted in ["Text size", "High contrast", "Cursor", "-- Sample --", "Items", "Status"] {
@@ -3017,18 +3161,30 @@ mod tests {
                     description: "Goku's family.".to_owned(),
                     locked: true,
                     main: false,
+                    started: false,
+                    completed: false,
+                    after: None,
                 },
                 crate::view::ChapterLine {
                     name: "Training".to_owned(),
                     description: "A room with a Kaioken master.".to_owned(),
                     locked: false,
                     main: false,
+                    started: false,
+                    completed: false,
+                    after: None,
                 },
             ],
             cursor,
             moving: false,
             ask,
+            unsaved: true,
             notice: None,
+            slots: [
+                SlotState::Used(Some(Summary { level: 61, ..Summary::default() })),
+                SlotState::Empty,
+                SlotState::Used(None),
+            ],
         }
     }
 
@@ -3096,11 +3252,41 @@ mod tests {
         ] {
             assert!(apply.contains(&text), "{text}: {apply:?}");
         }
-        let start_list = mods_screen(&mods_view(3, Some((ModsAsk::Chapter(3), 0))));
+        // The title is where the game restarts: a set with chapters says where they are started from.
+        assert!(apply.contains(&CHAPTER_AFTER_APPLY), "{apply:?}");
+        let mut view = mods_view(0, Some((ModsAsk::Apply, 1)));
+        view.chapters.clear();
+        let without_list = mods_screen(&view);
+        assert!(!texts(&without_list).contains(&CHAPTER_AFTER_APPLY));
+        let start_list = mods_screen(&mods_view(3, Some((ModsAsk::Continue(3), 0))));
         let start = texts(&start_list);
-        assert!(start.contains(&"Start this chapter?"));
-        assert!(start.contains(&"The game goes to the chapter's own saves."));
-        assert!(start.contains(&"Start"));
+        assert!(start.contains(&"Continue this chapter?"));
+        for text in ["Continue", "Start again", "Cancel"] {
+            assert!(start.contains(&text), "{text}: {start:?}");
+        }
+        let levels_list = mods_screen(&mods_view(3, Some((ModsAsk::Chapter(3), 2))));
+        let levels = texts(&levels_list);
+        for text in [
+            "Start this chapter?",
+            "Where do the levels come from?",
+            "The main saves are only read.",
+            "New start",
+            "From a saved game",
+            "Cancel",
+        ] {
+            assert!(levels.contains(&text), "{text}: {levels:?}");
+        }
+        let slots_list = mods_screen(&mods_view(3, Some((ModsAsk::Slot(3), 0))));
+        let slots = texts(&slots_list);
+        for text in [
+            "Which saved game?",
+            "File 01   LV 61",
+            "File 02   Empty",
+            "File 03   Unreadable",
+            "Cancel",
+        ] {
+            assert!(slots.contains(&text), "{text}: {slots:?}");
+        }
         let main_list = mods_screen(&mods_view(0, Some((ModsAsk::Main, 1))));
         let main = texts(&main_list);
         assert!(main.contains(&"Back to the main game?") && main.contains(&"Go"));
@@ -3119,5 +3305,40 @@ mod tests {
         let (cancel, apply) = (cursor_at(&on_cancel), cursor_at(&on_apply));
         assert_eq!(cancel.len(), 1, "one cursor in the question");
         assert!(cancel[0].0 > apply[0].0, "Cancel is to the right of Apply: {cancel:?} {apply:?}");
+    }
+
+    /// The labels of a question's buttons drawn as selected: white text on a red fill.
+    fn highlighted(list: &DrawList) -> Vec<String> {
+        let fills: Vec<Rect> = list
+            .ops()
+            .iter()
+            .filter_map(|op| match op {
+                Op::Fill { rect, color } if *color == palette::STORY => Some(*rect),
+                _ => None,
+            })
+            .collect();
+        list.texts()
+            .filter(|&(x, y, _)| {
+                fills.iter().any(|r| x > r.x && x < r.right() && y > r.y && y < r.bottom())
+            })
+            .map(|(_, _, text)| text.to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn the_selected_choice_is_the_one_drawn_as_selected() {
+        for (ask, labels) in [
+            (ModsAsk::Apply, &["Apply", "Cancel"][..]),
+            (ModsAsk::Main, &["Go", "Cancel"]),
+            (ModsAsk::Again(3), &["Start again", "Cancel"]),
+            (ModsAsk::Chapter(3), &["New start", "From a saved game", "Cancel"]),
+            (ModsAsk::Continue(3), &["Continue", "Start again", "Cancel"]),
+            (ModsAsk::Completed(3), &["Continue", "Start again", "Cancel"]),
+        ] {
+            for (choice, label) in (0_u8..).zip(labels) {
+                let list = mods_screen(&mods_view(3, Some((ask, choice))));
+                assert_eq!(highlighted(&list), [*label], "{ask:?}, choice {choice}");
+            }
+        }
     }
 }

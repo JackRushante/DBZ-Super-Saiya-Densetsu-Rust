@@ -155,6 +155,45 @@ pub fn png_size(bytes: &[u8]) -> Result<(usize, usize), DeriveError> {
     Ok((info.width as usize, info.height as usize))
 }
 
+/// The size of a PNG or a WebP, read from the first bytes of the file (32 are enough): no pixel is read.
+///
+/// # Errors
+///
+/// [`DeriveError::Png`] if the bytes are not the start of one of the two.
+pub fn picture_size(head: &[u8]) -> Result<(usize, usize), DeriveError> {
+    let refused = || DeriveError::Png("not a PNG or a WebP picture".into());
+    let bytes = |at: usize, len: usize| head.get(at..at + len).ok_or_else(refused);
+    // A number of `len` bytes at `at`, its low byte first
+    let little = |at: usize, len: usize| -> Result<usize, DeriveError> {
+        Ok(bytes(at, len)?.iter().rev().fold(0, |sum, &byte| sum << 8 | usize::from(byte)))
+    };
+    if head.starts_with(b"\x89PNG\r\n\x1a\n") && bytes(12, 4)? == b"IHDR" {
+        let big = |at| {
+            Ok::<_, DeriveError>(
+                bytes(at, 4)?.iter().fold(0, |sum, &byte| sum << 8 | usize::from(byte)),
+            )
+        };
+        return Ok((big(16)?, big(20)?));
+    }
+    if !(head.starts_with(b"RIFF") && bytes(8, 4)? == b"WEBP") {
+        return Err(refused());
+    }
+    match bytes(12, 4)? {
+        // Lossy: after the frame tag, a start code and 14 bits for each side
+        b"VP8 " if bytes(23, 3)? == [0x9D, 0x01, 0x2A] => {
+            Ok((little(26, 2)? & 0x3FFF, little(28, 2)? & 0x3FFF))
+        }
+        // Lossless: after the signature, 14 bits for each side less one
+        b"VP8L" if bytes(20, 1)? == [0x2F] => {
+            let both = little(21, 4)?;
+            Ok(((both & 0x3FFF) + 1, (both >> 14 & 0x3FFF) + 1))
+        }
+        // Extended: 24 bits for each side of the canvas less one
+        b"VP8X" => Ok((little(24, 3)? + 1, little(27, 3)? + 1)),
+        _ => Err(refused()),
+    }
+}
+
 /// The game picture of an HD picture: each game pixel is the alpha-weighted average of its `SCALE` x `SCALE` block, in
 /// 5-bit channels; a block whose alpha averages under 50 % is transparent. The HD size must be a multiple of `SCALE`.
 #[must_use]
@@ -490,6 +529,29 @@ pub fn palette_from_text(text: &str) -> Result<[u16; 16], DeriveError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_size_of_a_picture_is_read_from_its_first_bytes() {
+        let png = crate::testing::png(128, 64, &crate::testing::flat(128, 64, [1, 2, 3]));
+        assert_eq!(picture_size(&png[..32]), Ok((128, 64)));
+        let webp = |chunk: &[u8], rest: &[u8]| {
+            let mut head = [b"RIFF\0\0\0\0WEBP".as_slice(), chunk, &[0; 4], rest].concat();
+            head.resize(32, 0);
+            head
+        };
+        // Lossy: a frame tag, the start code, 1024 and 512
+        let lossy = webp(b"VP8 ", &[0, 0, 0, 0x9D, 0x01, 0x2A, 0x00, 0x04, 0x00, 0x02]);
+        assert_eq!(picture_size(&lossy), Ok((1024, 512)));
+        // Lossless: 1023 and 511 in 14 bits each
+        let both: u32 = 1023 | 511 << 14;
+        let lossless = webp(b"VP8L", &[&[0x2F][..], &both.to_le_bytes()].concat());
+        assert_eq!(picture_size(&lossless), Ok((1024, 512)));
+        let extended = webp(b"VP8X", &[0, 0, 0, 0, 0xFF, 0x03, 0, 0xFF, 0x01, 0]);
+        assert_eq!(picture_size(&extended), Ok((1024, 512)));
+        for refused in [&png[..20], &lossy[..24], b"a tile".as_slice(), &webp(b"ICCP", &[])] {
+            assert!(picture_size(refused).is_err(), "{refused:?}");
+        }
+    }
 
     /// An opaque picture of `width` x `height`, every pixel `colour(x, y)` (RGB, opaque).
     fn picture(width: usize, height: usize, colour: impl Fn(usize, usize) -> [u8; 3]) -> Rgba {

@@ -256,7 +256,9 @@ arithmetic, rounded to the nearest (halves up): `ssd_menus::levels`, shared by t
 
 The game's own rows are used up to its cap (so levels up to 47 or 48 are the original's, byte for byte: a test runs the level-up
 check and a floor on the original and on the pack and compares the record). For a character whose cap is 47 the row of 48 is not
-a level to reach in the original (it is the Super Saiyan's), and the extension begins at 48 from level 47's values.
+a level to reach in the original (it is the Super Saiyan's), and the extension begins at 48 from level 47's values. A
+chapter of a data pack is the exception: there the curve of those characters goes on from the row of 48
+(`chapters.md`, "Where the levels come from").
 
 ### Where it acts
 
@@ -394,8 +396,9 @@ and without a fighter in the party.
 has drawn its small correction of each BP, and it is **one stop for all five slots**, which the per-slot tail `01:F7DF` (owned by
 that redirector) is not. It mirrors the builder's loop (an odd enemy count starts at slot 0, an even one at slot 1) and leaves a
 slot with no flags, or with a level of 0 (the row of a party member used as an enemy), as it is. The level the scaling takes as
-the enemy's own is the record's, so a pack's unit is scaled from its own row. The EXP hook takes the level from the unit's row
-of the original table, so a pack's unit (for which the game reads no row) pays what it paid.
+the enemy's own is the record's, so a pack's unit is scaled from its own row. The EXP hook and the four hooks of the HP floors
+take the level (and the EXP hook the reward) from the unit's row, the pack's for a unit that has one, so a pack unit's EXP is
+scaled from its own row too.
 
 Both are `Patch`es and not `Rust`-mode wrappers like the cheats': a `Rust` wrapper at the entry of a routine is needed only to act
 **after** the original (`call_original`), and these keys are inside the original's own run, at its last instruction, which

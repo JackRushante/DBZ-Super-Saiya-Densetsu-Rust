@@ -350,6 +350,9 @@ pub(crate) struct PlaneDraw<'a> {
     /// The CGRAM the frame started with: the colours the plane has now.
     pub cgram: &'a [u16],
     pub art: &'a crate::mode7art::PlaneArt,
+    /// The art is another figure than the plane's: the plane's own pixels are painted over with the backdrop, and the
+    /// art is drawn in its own colours (a unit's close-up).
+    pub replaces: bool,
     /// Where the window starts in the frame (the plane continues past it in a wide view).
     pub x_offset: i32,
     /// The slot of the plane in the pixels' background records.
@@ -408,6 +411,14 @@ pub(crate) fn draw_plane(
                         if !in_plane {
                             continue;
                         }
+                        let target = (sy * frame_width * scale + x * scale + sx) * 4;
+                        if draw.replaces
+                            && let Some(&backdrop) = draw.cgram.first()
+                        {
+                            let color = shade(pix.plan, pixel.brightness, expand(backdrop));
+                            blend(&mut block[target..target + 4], color, 255);
+                            any = true;
+                        }
                         let [r, g, b, alpha] = draw.art.sample(map_x, map_y, step);
                         if alpha == 0 {
                             continue;
@@ -416,13 +427,13 @@ pub(crate) fn draw_plane(
                         // draws, over the backdrop the look drew
                         let mut color = [r, g, b];
                         if index != 0
+                            && !draw.replaces
                             && let Some(&word) = draw.cgram.get(usize::from(index))
                         {
                             color =
                                 adapt(color, draw.art.palette[usize::from(index)], expand(word));
                         }
                         let color = shade(pix.plan, pixel.brightness, color);
-                        let target = (sy * frame_width * scale + x * scale + sx) * 4;
                         blend(&mut block[target..target + 4], color, alpha);
                         any = true;
                     }

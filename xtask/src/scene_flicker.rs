@@ -144,6 +144,7 @@ mod tests {
             org,
             size,
             look: 7,
+            variant: None,
         }
     }
 

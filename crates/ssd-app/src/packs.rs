@@ -5,28 +5,46 @@
 
 use crate::{hd, paths};
 use ssd_menus::packs::{Catalog, ChapterInfo, PackInfo, Request};
-#[cfg(not(target_os = "android"))]
 use std::ffi::OsString;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
-use std::sync::{OnceLock, mpsc};
+use std::sync::{Mutex, PoisonError, mpsc};
 
-/// The catalog of this run, the list of the Data packs screen (set once by `main` in an Enhanced run).
-static CATALOG: OnceLock<Catalog> = OnceLock::new();
-/// The ROM of this run: the checks of a set the screen applies read it.
-static ROM: OnceLock<Vec<u8>> = OnceLock::new();
+/// The catalog of this run, the list of the Data packs screen (set by `main` in an Enhanced run), and its ROM, which the
+/// checks of a set the screen applies read. Android runs the game more than once in a process: each run sets its own.
+static RUN: Mutex<Option<(Catalog, Vec<u8>)>> = Mutex::new(None);
 
-/// Keeps the catalog of this run and its ROM (the first call wins).
+/// The new objects of the run's data packs, in its session: the HD menus show their names, texts and pictures. Set for
+/// every run, as [`RUN`].
+static OBJECTS: Mutex<Vec<ssd_mod::PackObject>> = Mutex::new(Vec::new());
+
+/// Keeps the new objects of this run.
+pub fn configure_objects(objects: Vec<ssd_mod::PackObject>) {
+    *OBJECTS.lock().unwrap_or_else(PoisonError::into_inner) = objects;
+}
+
+/// The new objects of this run (none without packs).
+#[must_use]
+pub fn objects() -> Vec<ssd_mod::PackObject> {
+    OBJECTS.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// Keeps the catalog of this run and its ROM.
 pub fn configure(catalog: Catalog, rom: &[u8]) {
-    let _ = CATALOG.set(catalog);
-    let _ = ROM.set(rom.to_vec());
+    *RUN.lock().unwrap_or_else(PoisonError::into_inner) = Some((catalog, rom.to_vec()));
 }
 
 /// The catalog of this run: the list the Data packs screen shows (empty without one).
 #[must_use]
 pub fn catalog() -> Catalog {
-    CATALOG.get().cloned().unwrap_or_default()
+    let run = RUN.lock().unwrap_or_else(PoisonError::into_inner);
+    run.as_ref().map(|(catalog, _)| catalog.clone()).unwrap_or_default()
+}
+
+/// The ROM of this run (empty without one).
+fn rom() -> Vec<u8> {
+    let run = RUN.lock().unwrap_or_else(PoisonError::into_inner);
+    run.as_ref().map(|(_, rom)| rom.clone()).unwrap_or_default()
 }
 
 /// The folder of the installed packs, under the data folder.
@@ -194,6 +212,9 @@ fn chapters_of(pack: &ssd_mod::Pack) -> Vec<ChapterInfo> {
         .iter()
         .flat_map(|entry| pack.chapters(entry).ok().flatten().unwrap_or_default())
         .map(|chapter| ChapterInfo {
+            started: crate::chapter::started(&chapter.id),
+            completed: crate::chapter::completed(&chapter.id),
+            needs: chapter.needs_chapter,
             id: chapter.id,
             name: chapter.name,
             description: chapter.description,
@@ -265,6 +286,7 @@ pub fn build(
         completed: paths::saves_dir().join("completed").is_file(),
         playing,
         notice,
+        main_saves: crate::chapter::main_saves(),
     }
 }
 
@@ -286,6 +308,7 @@ fn pack_info(rom: &[u8], path: &Path, pack: &ssd_mod::Pack) -> PackInfo {
                                 | ssd_mod::PackError::Cycle { .. }
                                 | ssd_mod::PackError::Collision { .. }
                                 | ssd_mod::PackError::DuplicateId { .. }
+                                | ssd_mod::PackError::Scope { .. }
                         )
                     })
                     .collect();
@@ -306,31 +329,117 @@ fn pack_info(rom: &[u8], path: &Path, pack: &ssd_mod::Pack) -> PackInfo {
     }
 }
 
-/// The arguments of this run for a restart: its own, without the set's options (`--mods`, `--no-mods`, `--chapter`), which
-/// the restart gives, and `--chapter id` when a chapter starts.
+/// The arguments of this run for a restart: its own, as [`restart_args`] gives them.
 #[cfg(not(target_os = "android"))]
 #[must_use]
-pub fn run_args(chapter: Option<&str>) -> Vec<OsString> {
-    let mut args = Vec::new();
-    let mut skip_value = false;
-    for arg in std::env::args_os().skip(1) {
-        if std::mem::take(&mut skip_value) {
-            continue;
-        }
-        let text = arg.to_string_lossy().into_owned();
-        if text == "--mods" || text == "--chapter" {
-            skip_value = true;
-        } else if text != "--no-mods"
-            && !text.starts_with("--mods=")
-            && !text.starts_with("--chapter=")
-        {
-            args.push(arg);
-        }
-    }
+pub fn run_args(chapter: Option<&str>, from: Option<u8>, again: bool) -> Vec<OsString> {
+    restart_args(std::env::args_os().skip(1), chapter, from, again)
+}
+
+/// `own`, the arguments of a run, for a restart: without the set's options (`--mods`, `--no-mods`, `--chapter`,
+/// `--chapter-from`), which the restart gives, and with `--chapter id` when a chapter starts; `from` is the slot (0 to 2)
+/// of the main save its levels come from, which `--chapter-from` counts from 1. `again` adds `--chapter-again`, which is
+/// this one start's: no later restart keeps it.
+fn restart_args(
+    own: impl IntoIterator<Item = OsString>,
+    chapter: Option<&str>,
+    from: Option<u8>,
+    again: bool,
+) -> Vec<OsString> {
+    let mut args: Vec<OsString> = own.into_iter().collect();
+    drop_option(&mut args, "--mods");
+    drop_chapter(&mut args);
+    args.retain(|arg| arg != "--no-mods");
     if let Some(id) = chapter {
         args.push(OsString::from("--chapter"));
         args.push(OsString::from(id));
+        if let Some(slot) = from {
+            args.push(OsString::from("--chapter-from"));
+            args.push(OsString::from((slot + 1).to_string()));
+        }
+        if again {
+            args.push(OsString::from(AGAIN));
+        }
     }
+    args
+}
+
+/// The option of "Start again", which takes no value.
+const AGAIN: &str = "--chapter-again";
+
+/// Takes the option `name` and its value out of `args`, in both forms (`name value` and `name=value`).
+fn drop_option(args: &mut Vec<OsString>, name: &str) {
+    let mut value = false;
+    args.retain(|arg| {
+        if std::mem::take(&mut value) {
+            return false;
+        }
+        let text = arg.to_string_lossy();
+        value = text == name;
+        !(value || text.strip_prefix(name).is_some_and(|rest| rest.starts_with('=')))
+    });
+}
+
+/// Takes the chapter's options out of `args`: for a run of the main game (a chapter is Enhanced only, so also a run the setup
+/// turned to Classic).
+pub fn drop_chapter(args: &mut Vec<OsString>) {
+    drop_option(args, "--chapter");
+    drop_option(args, "--chapter-from");
+    args.retain(|arg| arg != AGAIN);
+}
+
+/// What was asked of the next run on Android.
+#[cfg(any(target_os = "android", test))]
+enum AndroidRun {
+    /// The Data packs screen's request: the chapter it starts (none for a set applied and for the main game), and the slot
+    /// of the main save its levels come from; `again` when it replaces the chapter's save.
+    Asked { chapter: Option<String>, from: Option<u8>, again: bool },
+    /// This run again: a restart inside a chapter session, which stays in the chapter.
+    Same,
+}
+
+/// The arguments of the launch loop's last run (Android), for a run asked to be the same again.
+#[cfg(any(target_os = "android", test))]
+static ANDROID_LAST: Mutex<Vec<OsString>> = Mutex::new(Vec::new());
+
+/// The request for the next run, until the launch loop takes it.
+#[cfg(any(target_os = "android", test))]
+static ANDROID_NEXT: Mutex<Option<AndroidRun>> = Mutex::new(None);
+
+/// Asks the launch loop's next run for `chapter` (with its levels from the main save's slot `from`), or for no chapter.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn ask_android_run(chapter: Option<&str>, from: Option<u8>, again: bool) {
+    let run = AndroidRun::Asked { chapter: chapter.map(str::to_owned), from, again };
+    *ANDROID_NEXT.lock().unwrap_or_else(PoisonError::into_inner) = Some(run);
+}
+
+/// Asks the launch loop's next run to be this one again: the same chapter, which continues from its own save (so without
+/// the slot its levels came from).
+#[cfg(any(target_os = "android", test))]
+pub fn ask_android_same_run() {
+    *ANDROID_NEXT.lock().unwrap_or_else(PoisonError::into_inner) = Some(AndroidRun::Same);
+}
+
+/// The arguments of the launch loop's next run (Android), from `launch`, the arguments every run of the app starts from
+/// (the program's name and those of `android-args.txt`). A request of the Data packs screen gives the next run its own set
+/// and chapter (see [`restart_args`]), for that run only; without one, they are `launch` as it is.
+#[cfg(any(target_os = "android", test))]
+#[must_use]
+pub fn android_run_args(launch: &[OsString]) -> Vec<OsString> {
+    let mut last = ANDROID_LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    let args = match ANDROID_NEXT.lock().unwrap_or_else(PoisonError::into_inner).take() {
+        Some(AndroidRun::Asked { chapter, from, again }) => {
+            restart_args(launch.iter().cloned(), chapter.as_deref(), from, again)
+        }
+        Some(AndroidRun::Same) => {
+            let mut args = last.clone();
+            drop_option(&mut args, "--chapter-from");
+            args.retain(|arg| arg != AGAIN);
+            args
+        }
+        None => launch.to_vec(),
+    };
+    last.clone_from(&args);
     args
 }
 
@@ -370,57 +479,138 @@ pub fn start_next_run() -> std::io::Result<()> {
     Ok(())
 }
 
-/// Carries out a request of the Data packs screen. Apply checks the set on the run's ROM, writes the set file and asks for a
-/// new run; a chapter asks for a new run into its own saves; Main game for one into the main saves. The window ends this run
-/// when this returns `Ok`, and `main` starts the new run after that.
+/// Checks the set `ids` on `rom` and writes it to the set file, which the next run reads.
+///
+/// # Errors
+///
+/// A set the checks refuse (the reasons, for the screen), or a set file that cannot be written.
+fn apply_set(ids: &[String], rom: &[u8]) -> Result<(), String> {
+    check(&resolve(ids)?, rom)?;
+    write_set(ids).map_err(|error| format!("mods.toml was not written: {error:#}"))
+}
+
+/// A set being checked and written: the answer to come, and the request carried out once it is written.
+type Applying = (mpsc::Receiver<Result<(), String>>, Request);
+
+/// The set being checked and written, while "Apply" runs.
+static APPLYING: Mutex<Option<Applying>> = Mutex::new(None);
+
+/// Takes up a request of the Data packs screen. "Install a pack..." opens the picker, and a set to apply (Apply, or a
+/// chapter chosen while the list is not the set in use) is checked and written while the window goes on: `None`, and
+/// [`poll_install`] or [`poll_apply`] gives the outcome. Anything else restarts the game at once (see [`carry_out`]).
+pub fn take_up(request: Request) -> Option<Result<(), String>> {
+    match request {
+        Request::Install => pick_install(),
+        Request::Apply(ids) => start_apply(ids, Request::Main),
+        Request::Chapter { id, from_slot, again, apply: Some(ids) } => {
+            // One restart for both: the new run has the set, and goes straight into the chapter.
+            start_apply(ids, Request::Chapter { id, from_slot, again, apply: None });
+        }
+        request => return Some(carry_out(request)),
+    }
+    None
+}
+
+/// Checks and writes the set `ids` on a thread of its own, so the window goes on and says so; once it is written, `then`
+/// is carried out. [`poll_apply`] gives the outcome.
+fn start_apply(ids: Vec<String>, then: Request) {
+    let (sender, answer) = mpsc::channel();
+    *APPLYING.lock().unwrap_or_else(PoisonError::into_inner) = Some((answer, then));
+    let rom = rom();
+    std::thread::spawn(move || {
+        let _ = sender.send(apply_set(&ids, &rom));
+    });
+}
+
+/// The outcome of "Apply", once. After `Ok` a new run with the set has been asked for, and the window ends this one.
+///
+/// # Errors
+///
+/// Why the set was not applied, in words for the screen.
+pub fn poll_apply() -> Option<Result<(), String>> {
+    let mut applying = APPLYING.lock().unwrap_or_else(PoisonError::into_inner);
+    let answer = match applying.as_ref()?.0.try_recv() {
+        Ok(answer) => answer,
+        Err(mpsc::TryRecvError::Disconnected) => Err("The set was not applied.".to_owned()),
+        Err(mpsc::TryRecvError::Empty) => return None,
+    };
+    let (_, then) = applying.take()?;
+    Some(answer.and_then(|()| carry_out(then)))
+}
+
+/// What the host is doing for the Data packs screen, in the words the screen shows; `None` when it is idle (also while the
+/// file picker is open).
+#[must_use]
+pub fn busy() -> Option<&'static str> {
+    if APPLYING.lock().unwrap_or_else(PoisonError::into_inner).is_some() {
+        return Some("Applying...");
+    }
+    INSTALLING.lock().unwrap_or_else(PoisonError::into_inner).is_some().then_some("Installing...")
+}
+
+/// Carries out a request of the Data packs screen that restarts the game (Apply goes through [`start_apply`]): a chapter
+/// asks for a new run into its own saves; Main game for one into the main saves. The window ends this run when this
+/// returns `Ok`, and `main` starts the new run after that.
 ///
 /// # Errors
 ///
 /// A set the checks refuse (the reasons, to the screen), or a set file that cannot be written.
 #[cfg(not(target_os = "android"))]
 pub fn carry_out(request: Request) -> Result<(), String> {
-    let rom = ROM.get().map(Vec::as_slice).unwrap_or_default();
     match request {
-        Request::Apply(ids) => {
-            check(&resolve(&ids)?, rom)?;
-            write_set(&ids).map_err(|error| format!("mods.toml was not written: {error:#}"))?;
-            ask_next_run(run_args(None));
-            Ok(())
-        }
-        Request::Chapter(id) => {
-            ask_next_run(run_args(Some(&id)));
+        Request::Chapter { id, from_slot, again, apply: None } => {
+            ask_next_run(run_args(Some(&id), from_slot, again));
             Ok(())
         }
         Request::Main => {
-            ask_next_run(run_args(None));
+            ask_next_run(run_args(None, None, false));
             Ok(())
         }
-        // The window opens the picker itself (see `pick_install`): nothing restarts.
-        Request::Install => Err(String::new()),
+        // The picker, and a set to apply, are [`take_up`]'s: nothing restarts here.
+        Request::Install | Request::Apply(_) | Request::Chapter { .. } => Err(String::new()),
     }
 }
 
-/// Carries out a request of the Data packs screen on Android: a set is applied through the launch loop (it starts the game
-/// again, which reads the set file); a chapter does not start there yet.
+/// Carries out a request of the Data packs screen on Android, through the launch loop: the window ends this run when this
+/// returns `Ok`, and the loop starts the next one with the arguments the request asks for (see [`android_run_args`]).
+/// An applied set is written already (see [`start_apply`]): the next run reads it.
 ///
 /// # Errors
 ///
-/// A set the checks refuse, or a chapter or Main game, which Android does not start yet.
+/// A request the window handles itself.
 #[cfg(target_os = "android")]
 pub fn carry_out(request: Request) -> Result<(), String> {
-    let rom = ROM.get().map(Vec::as_slice).unwrap_or_default();
-    match request {
-        Request::Apply(ids) => {
-            check(&resolve(&ids)?, rom)?;
-            write_set(&ids).map_err(|error| format!("mods.toml was not written: {error:#}"))?;
-            crate::android_setup::request(crate::android_setup::Forced::Relaunch);
-            Ok(())
-        }
-        Request::Chapter(_) | Request::Main => {
-            Err("Chapters do not start on Android yet.".to_owned())
-        }
-        // The window opens the picker itself (see `pick_install`): nothing restarts.
-        Request::Install => Err(String::new()),
+    let (chapter, from, again) = match request {
+        Request::Chapter { id, from_slot, again, apply: None } => (Some(id), from_slot, again),
+        Request::Main => (None, None, false),
+        // The picker, and a set to apply, are [`take_up`]'s: nothing restarts here.
+        Request::Install | Request::Apply(_) | Request::Chapter { .. } => return Err(String::new()),
+    };
+    ask_android_run(chapter.as_deref(), from, again);
+    crate::android_setup::request(crate::android_setup::Forced::Relaunch);
+    Ok(())
+}
+
+/// Installs the pack file at `path` as the picker's answer, on this thread (a UI script's `install` line, which has no
+/// picker).
+///
+/// # Errors
+///
+/// As [`poll_install`].
+pub fn install_picked(path: &str) -> Result<PackInfo, String> {
+    install_from(path, &rom())
+}
+
+/// The line the Data packs screen shows for a pack just installed (`info`): what to press next.
+#[must_use]
+pub fn installed_line(info: &PackInfo) -> String {
+    let name = &info.name;
+    if info.refusal.is_some() {
+        format!("{name} is installed, but cannot be used.")
+    } else if info.chapters.is_empty() {
+        format!("{name} is installed and on: X applies it.")
+    } else {
+        format!("{name} is installed: A on its chapter plays it.")
     }
 }
 
@@ -428,8 +618,9 @@ pub fn carry_out(request: Request) -> Result<(), String> {
 static PICKING: Mutex<Option<mpsc::Receiver<Option<String>>>> = Mutex::new(None);
 /// The copy of the pack chosen, while it runs.
 static INSTALLING: Mutex<Option<mpsc::Receiver<Result<PackInfo, String>>>> = Mutex::new(None);
-/// The largest file "Install a pack..." copies.
-const MAX_PACK_BYTES: i64 = 256 << 20;
+/// The largest file "Install a pack..." copies: a pack with the HD art of a large map is over a hundred megabytes, and
+/// the first ones were over 800. The limit only stops a file picked by mistake from filling the device.
+const MAX_PACK_BYTES: i64 = 2 << 30;
 
 /// "Install a pack...": opens the system file picker (on Android the Storage Access Framework, elsewhere the desktop's
 /// dialog), unless a pick or a copy is under way. [`poll_install`] gives the outcome.
@@ -480,7 +671,7 @@ pub fn poll_install() -> Option<Result<PackInfo, String>> {
                 *picking = None;
                 let (sender, answer) = mpsc::channel();
                 *installing = Some(answer);
-                let rom = ROM.get().cloned().unwrap_or_default();
+                let rom = rom();
                 std::thread::spawn(move || {
                     let _ = sender.send(install_from(&address, &rom));
                 });
@@ -515,7 +706,7 @@ fn install_from(address: &str, rom: &[u8]) -> Result<PackInfo, String> {
     let copy = mods.join("install.tmp");
     let result = copy_file(address, &copy).and_then(|()| {
         let pack = ssd_mod::Pack::from_zip(&copy)
-            .map_err(|_| "This file is not a data pack (a .ssdpack file).".to_owned())?;
+            .map_err(|e| format!("This file is not a data pack (a .ssdpack file): {e}"))?;
         let dest = mods.join(format!("{}.ssdpack", pack.manifest.pack.id));
         std::fs::rename(&copy, &dest).map_err(|e| format!("The pack was not installed: {e}"))?;
         Ok(pack_info(rom, &dest, &pack))
@@ -563,12 +754,165 @@ mod tests {
     #[cfg(not(target_os = "android"))]
     fn the_restart_keeps_the_run_and_gives_its_own_set_and_chapter() {
         // The test process's own arguments carry none of the set's options: they pass through, and the chapter is added.
-        let plain = run_args(None);
+        let plain = run_args(None, None, false);
         assert!(plain.iter().all(|arg| arg.to_string_lossy() != "--chapter"));
-        let chapter = run_args(Some("androids"));
+        let from = run_args(Some("androids"), Some(2), false);
+        let n = from.len();
+        assert_eq!(
+            from[n - 4..],
+            ["--chapter", "androids", "--chapter-from", "3"].map(OsString::from)
+        );
+        let chapter = run_args(Some("androids"), None, false);
         let n = chapter.len();
         assert_eq!(chapter[n - 2], OsString::from("--chapter"));
         assert_eq!(chapter[n - 1], OsString::from("androids"));
+    }
+
+    #[test]
+    fn start_again_is_for_one_run_only() {
+        let args = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
+        let launch = args(&["ssd-recompiled", "--touch-ui"]);
+        ask_android_run(Some("trunks"), None, true);
+        assert_eq!(
+            android_run_args(&launch),
+            args(&["ssd-recompiled", "--touch-ui", "--chapter", "trunks", "--chapter-again"])
+        );
+        // A restart inside the chapter must not replace the save a second time.
+        ask_android_same_run();
+        assert_eq!(
+            android_run_args(&launch),
+            args(&["ssd-recompiled", "--touch-ui", "--chapter", "trunks"])
+        );
+        // Nor does any other restart keep it, and the option takes no value with it.
+        let own = args(&["--chapter", "c1", "--chapter-again", "--touch-ui"]);
+        assert_eq!(restart_args(own, None, None, false), args(&["--touch-ui"]));
+        assert_eq!(android_run_args(&launch), launch);
+    }
+
+    #[test]
+    fn the_next_android_run_carries_the_chapter() {
+        let args = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
+        let launch = args(&["ssd-recompiled", "--touch-ui"]);
+        assert_eq!(android_run_args(&launch), launch, "no request: the launch's arguments");
+        ask_android_run(Some("trunks"), None, false);
+        assert_eq!(
+            android_run_args(&launch),
+            args(&["ssd-recompiled", "--touch-ui", "--chapter", "trunks"])
+        );
+        assert_eq!(android_run_args(&launch), launch, "a following plain restart has no chapter");
+        // The arguments file may give a set or a chapter of its own: the request's run has the request's.
+        let file =
+            args(&["ssd-recompiled", "--chapter", "old", "--mods=a", "--no-mods", "--touch-ui"]);
+        ask_android_run(Some("trunks"), None, false);
+        assert_eq!(
+            android_run_args(&file),
+            args(&["ssd-recompiled", "--touch-ui", "--chapter", "trunks"])
+        );
+        ask_android_run(None, None, false);
+        assert_eq!(android_run_args(&file), launch, "Main game and Apply leave them out");
+        // Levels from a save: the slot is the run's only, and a restart of that chapter does not carry it.
+        ask_android_run(Some("trunks"), Some(0), false);
+        assert_eq!(
+            android_run_args(&launch),
+            args(&["ssd-recompiled", "--touch-ui", "--chapter", "trunks", "--chapter-from", "1"])
+        );
+        // Restart, the language and the setup pages in a chapter session: the same chapter again.
+        ask_android_same_run();
+        assert_eq!(
+            android_run_args(&launch),
+            args(&["ssd-recompiled", "--touch-ui", "--chapter", "trunks"])
+        );
+        ask_android_same_run();
+        assert_eq!(
+            android_run_args(&launch),
+            args(&["ssd-recompiled", "--touch-ui", "--chapter", "trunks"]),
+            "and again"
+        );
+        // The same run keeps what the launch gave it, the set's options too.
+        let given = args(&["ssd-recompiled", "--mods=a", "--chapter", "c1", "--chapter-from=2"]);
+        assert_eq!(android_run_args(&given), given);
+        ask_android_same_run();
+        assert_eq!(
+            android_run_args(&launch),
+            args(&["ssd-recompiled", "--mods=a", "--chapter", "c1"])
+        );
+        // A setup that ends in Classic leaves the chapter out: a chapter is Enhanced.
+        let mut classic =
+            args(&["ssd-recompiled", "--chapter", "c1", "--touch-ui", "--chapter=c1"]);
+        drop_chapter(&mut classic);
+        assert_eq!(classic, args(&["ssd-recompiled", "--touch-ui"]));
+    }
+
+    #[test]
+    fn a_chapter_chosen_before_apply_applies_the_set_and_starts_in_the_one_restart() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", data.path()) };
+        let rom = vec![0_u8; ssd_mod::ROM_LEN];
+        let game = format!("{:08X}", ssd_rom::crc32(&rom));
+        write_pack(&mods_dir(), "story", "story.pack", &game);
+        configure(Catalog::default(), &rom);
+        paths::set_persistent(true);
+        let chapter = |apply| Request::Chapter {
+            id: "trunks".to_owned(),
+            from_slot: Some(1),
+            again: false,
+            apply,
+        };
+        let asked = take_up(chapter(Some(vec!["story.pack".to_owned()])));
+        assert_eq!(asked, None, "the set is applied first");
+        let answer = loop {
+            if let Some(answer) = poll_apply() {
+                break answer;
+            }
+            std::thread::yield_now();
+        };
+        assert_eq!(answer, Ok(()));
+        assert_eq!(read_set(), Ok(vec!["story.pack".to_owned()]), "written for the next run");
+        let next = NEXT_RUN.lock().unwrap().take().expect("a new run is asked for");
+        let tail = ["--chapter", "trunks", "--chapter-from", "2"].map(OsString::from);
+        assert_eq!(next[next.len() - 4..], tail, "straight into the chapter");
+        // With the set in use already, the chapter restarts at once.
+        assert_eq!(take_up(chapter(None)), Some(Ok(())));
+        assert!(NEXT_RUN.lock().unwrap().take().is_some());
+        // A set the checks refuse starts nothing, and says why.
+        assert_eq!(take_up(chapter(Some(vec!["gone.pack".to_owned()]))), None);
+        let answer = loop {
+            if let Some(answer) = poll_apply() {
+                break answer;
+            }
+            std::thread::yield_now();
+        };
+        assert!(answer.is_err_and(|why| why.contains("gone.pack")));
+        assert!(NEXT_RUN.lock().unwrap().is_none());
+        paths::set_persistent(false);
+        configure(Catalog::default(), &[]);
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
+    }
+
+    #[test]
+    fn the_line_of_an_installed_pack_says_the_next_press() {
+        let mut info = PackInfo { name: "Story".to_owned(), ..PackInfo::default() };
+        assert_eq!(installed_line(&info), "Story is installed and on: X applies it.");
+        info.chapters = vec![ChapterInfo::default()];
+        assert_eq!(installed_line(&info), "Story is installed: A on its chapter plays it.");
+        info.refusal = Some("made for another ROM".to_owned());
+        assert_eq!(installed_line(&info), "Story is installed, but cannot be used.");
+    }
+
+    #[test]
+    fn a_later_run_has_its_own_list_of_data_packs() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let list = |playing: Option<&str>| Catalog {
+            playing: playing.map(str::to_owned),
+            ..Catalog::default()
+        };
+        configure(list(None), &[1]);
+        configure(list(Some("The Androids")), &[2]);
+        assert_eq!(catalog().playing.as_deref(), Some("The Androids"));
+        assert_eq!(rom(), [2]);
+        configure(Catalog::default(), &[]);
     }
 
     /// A pack folder under `mods` with the id, for `rom` (or for another ROM when `game` is given).
@@ -603,6 +947,27 @@ mod tests {
         let refused = install_from(&other.to_string_lossy(), &[]).unwrap_err();
         assert!(refused.contains("not a data pack"), "{refused}");
         assert!(!mods_dir().join("install.tmp").exists());
+    }
+
+    #[test]
+    fn apply_works_off_the_window_s_thread_and_says_why_a_set_is_refused() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", data.path()) };
+        assert_eq!((busy(), poll_apply()), (None, None));
+        start_apply(vec!["not.there".to_owned()], Request::Main);
+        assert_eq!(busy(), Some("Applying..."), "until the answer is taken");
+        let answer = loop {
+            if let Some(answer) = poll_apply() {
+                break answer;
+            }
+            std::thread::yield_now();
+        };
+        let refused = answer.unwrap_err();
+        assert!(refused.contains("not.there"), "{refused}");
+        assert_eq!(busy(), None);
+        assert!(!set_path().exists(), "a refused set is not written");
     }
 
     #[test]
@@ -667,6 +1032,14 @@ mod tests {
         let game = format!("{:08X}", ssd_rom::crc32(&rom));
         write_pack(&mods_dir(), "good", "good.pack", &game);
         write_pack(&mods_dir(), "old", "old.pack", "00000001");
+        // An entry limited to a chapter of another pack is the set's business, not a fault of this pack alone.
+        write_pack(&mods_dir(), "scoped", "scoped.pack", &game);
+        let manifest = mods_dir().join("scoped").join("pack.toml");
+        let mut text = std::fs::read_to_string(&manifest).unwrap();
+        text.push_str(
+            "[[feature]]\nname = \"ssj_kaioken\"\nmax_factor = 10\nhp_cost_percent = 10\nchapters = [\"elsewhere\"]\n",
+        );
+        std::fs::write(&manifest, text).unwrap();
         let catalog = build(&rom, &[], None, Some("The Androids".to_owned()));
         assert_eq!(catalog.playing.as_deref(), Some("The Androids"));
         let good = catalog.packs.iter().find(|p| p.id == "good.pack").expect("the good pack");
@@ -683,6 +1056,8 @@ mod tests {
                     .as_str()
             )
         );
+        let scoped = catalog.packs.iter().find(|p| p.id == "scoped.pack").expect("the scoped pack");
+        assert_eq!(scoped.refusal, None);
         // The pack of the set comes first, and is on.
         let applied =
             [(mods_dir().join("good"), ssd_mod::Pack::open(&mods_dir().join("good")).unwrap())];

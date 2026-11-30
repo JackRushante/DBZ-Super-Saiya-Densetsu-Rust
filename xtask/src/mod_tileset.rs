@@ -138,7 +138,7 @@ fn offset((bank, address): (u8, u16)) -> anyhow::Result<usize> {
 }
 
 /// The file offset of the block definition of `block` (its table word gives the bank and the middle byte).
-fn block_definition(rom: &[u8], block: usize) -> anyhow::Result<usize> {
+pub(crate) fn block_definition(rom: &[u8], block: usize) -> anyhow::Result<usize> {
     let table = offset(BLOCK_TABLE)? + 2 * block;
     let word = le_word(rom, table)?;
     let (bank, middle) = ((word >> 8) as u8, word & 0xFF);

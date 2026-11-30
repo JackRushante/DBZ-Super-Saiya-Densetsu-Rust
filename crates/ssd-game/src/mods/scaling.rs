@@ -63,7 +63,8 @@ const GROUP_INDEX: u32 = 0x7E_0EA3;
 const ENEMY_COUNT: u32 = 0x7E_0EA0;
 /// `$7E:14F3`: the EXP of the battle so far, 24 bits (`1D:8C33` adds each defeated enemy's reward).
 const BATTLE_EXP: u32 = 0x7E_14F3;
-/// `02:B214`: the unit rows, 14 bytes each, 105 of them; `1D:8C33` reads the reward of a unit at `+11` (24 bits).
+/// `02:B214`: the unit rows, 14 bytes each, 105 of them; `1D:8C33` reads the reward of a unit at `+11` (24 bits). A pack
+/// unit's row has the same layout ([`unit_row`]).
 const UNIT_STATS: u32 = 0x02_B214;
 const UNIT_ROW_LEN: u32 = 14;
 const UNIT_ROWS: u32 = 105;
@@ -175,11 +176,13 @@ pub(super) struct Fighter {
     pub(super) unit: u8,
     pub(super) level: u16,
     pub(super) character: u8,
+    /// Whether the session's chapter casts the character's slot: a cast slot has levels, whatever its id.
+    pub(super) cast: bool,
 }
 
 /// The party's level in sixths of a level, from the party records: the mean of the three highest levels among the fighters
 /// that grow (a record in the party, flags `$80` or `$40`, so a fighter who is down still counts; not one of
-/// [`WITHOUT_LEVELS`] or the [`TEMPORARY_UNIT`]; with a level). A party with fewer than three of them is the mean of those it has,
+/// [`WITHOUT_LEVELS`], unless the chapter casts its slot, or the [`TEMPORARY_UNIT`]; with a level). A party with fewer than three of them is the mean of those it has,
 /// and one with none is the mean of every record in the party. `None` when no record is in the party.
 ///
 /// Sixths hold the mean of one, two or three levels exactly (the sum times 6, 3 or 2), so that the identity of the scaling is
@@ -190,7 +193,8 @@ pub(super) fn party_sixths(fighters: &[Fighter]) -> Option<u32> {
     let mut levels: Vec<u16> = fighters
         .iter()
         .filter(present)
-        .filter(|f| !WITHOUT_LEVELS.contains(&f.character) && f.unit != TEMPORARY_UNIT)
+        .filter(|f| f.cast || !WITHOUT_LEVELS.contains(&f.character))
+        .filter(|f| f.unit != TEMPORARY_UNIT)
         .map(|f| f.level)
         .collect();
     if levels.is_empty() {
@@ -336,11 +340,13 @@ fn fighters(ctx: &Ctx<'_>) -> Vec<Fighter> {
     let mut fighters: Vec<Fighter> = (0..PARTY_SLOTS)
         .map(|slot| {
             let base = party_record(slot);
+            let character = ctx.peek8(base + CHARACTER);
             Fighter {
                 flags: ctx.peek8(base + FLAGS),
                 unit: ctx.peek8(base + UNIT),
                 level: super::levels::effective_level(ctx, base),
-                character: ctx.peek8(base + CHARACTER),
+                character,
+                cast: super::cast::is_cast(ctx, character),
             }
         })
         .collect();
@@ -487,14 +493,22 @@ fn stats_wrapper(ctx: &mut Ctx<'_>) {
     ctx.resume_at(STATS_KEY);
 }
 
-/// `1D:8C66`: one defeated enemy's reward has been added to the battle's EXP. The original added the unit row's EXP (`X` still
-/// holds 14 times the unit); the scaled reward replaces it. Only a unit of the original table is scaled (a pack's unit has no
-/// row to read), and a unit whose row has no level is left as it is.
+/// The row of the unit `unit`: its pack row when it has one, else its row of the original table, else none.
+fn unit_row(ctx: &Ctx<'_>, unit: u16) -> Option<u32> {
+    overlay(ctx, Family::Unit, unit).or_else(|| {
+        (u32::from(unit) < UNIT_ROWS).then(|| UNIT_STATS + u32::from(unit) * UNIT_ROW_LEN)
+    })
+}
+
+/// `1D:8C66`: one defeated enemy's reward has been added to the battle's EXP. What was added is the EXP of the unit's row,
+/// the pack's for a unit that has one (`super::tables`; `X` still holds 14 times the unit); the scaled reward replaces it. A
+/// unit without a row, or whose row has no level, is left as it is.
 fn exp_wrapper(ctx: &mut Ctx<'_>) {
     if let Some((scaling, party)) = active(ctx) {
         let row = u32::from(ctx.x());
-        if row < UNIT_ROWS * UNIT_ROW_LEN && row % UNIT_ROW_LEN == 0 {
-            let at = UNIT_STATS + row;
+        if row.is_multiple_of(UNIT_ROW_LEN)
+            && let Some(at) = unit_row(ctx, (row / UNIT_ROW_LEN) as u16)
+        {
             let level = ctx.peek8(at + ROW_LEVEL);
             if level != 0 {
                 let reward = peek24(ctx, at + ROW_EXP);
@@ -511,14 +525,10 @@ fn exp_wrapper(ctx: &mut Ctx<'_>) {
 
 /// The floor of HP of the unit `unit` as the enemy scaling has scaled its HP: the original's `floor` times the same `q` (at least 1),
 /// so that the floor keeps its place in the enemy's HP. `None` where the scaling does not act (the feature is not in the image, the
-/// fight is a scripted loss, no fighter is in the party) or the unit has no row of the original table to take the level from.
+/// fight is a scripted loss, no fighter is in the party) or the unit has no row to take the level from.
 fn scaled_floor(ctx: &Ctx<'_>, unit: u8, floor: u16) -> Option<u16> {
     let (scaling, party) = active(ctx)?;
-    let row = u32::from(unit) * UNIT_ROW_LEN;
-    if u32::from(unit) >= UNIT_ROWS {
-        return None;
-    }
-    let level = ctx.peek8(UNIT_STATS + row + ROW_LEVEL);
+    let level = ctx.peek8(unit_row(ctx, u16::from(unit))? + ROW_LEVEL);
     if level == 0 {
         return None;
     }
@@ -630,7 +640,7 @@ mod tests {
 
     /// A fighter in the party at `level`, character `character`.
     fn fighter(character: u8, level: u8) -> Fighter {
-        Fighter { flags: 0xC0, unit: character, level: level.into(), character }
+        Fighter { flags: 0xC0, unit: character, level: level.into(), character, cast: false }
     }
 
     /// An enemy of the kind the original has: level 20, HP 300, KI 100, BP 20 000, EXP 2 000 (the worked example of the design).
@@ -735,6 +745,18 @@ mod tests {
             party_sixths(&[fighter(13, 9), fighter(11, 3)]),
             Some(54),
             "a pack's character counts"
+        );
+    }
+
+    #[test]
+    fn a_cast_slot_counts_in_the_partys_level_like_any_character() {
+        let mut cast = fighter(9, 40);
+        cast.cast = true;
+        let party = [cast, fighter(11, 3), fighter(1, 20)];
+        assert_eq!(
+            party_sixths(&party),
+            Some(180),
+            "40 and 20: the cast's 9 grows, Dende does not"
         );
     }
 

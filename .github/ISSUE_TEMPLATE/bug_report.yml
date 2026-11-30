@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in the game does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Never attach the ROM or anything extracted from it (graphics, music, text).
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release you downloaded, for example 0.4.0.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform and device
+      description: Windows version and graphics card, or the phone and its Android version.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Remastered
+        - Classic
+    validations:
+      required: true
+  - type: input
+    id: packs
+    attributes:
+      label: Data packs that were on
+      description: Their names and versions, and the chapter if you were in one. Write "none" without packs.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did, what you expected, what happened
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Screenshot, state and log
+      description: >-
+        Drag files here. On Windows, F12 at the moment of the problem saves a .png and, beside it, a .ssdstate that
+        reproduces it, in Pictures\DBZ SSD Recompiled (put the state in a .zip). The log is the text of the console window.
+        On a phone, a screenshot is already a help.

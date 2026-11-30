@@ -50,7 +50,7 @@ fn pack(difficulty: Option<&str>) -> Pack {
 /// cheats' wrappers and block.
 fn boot(packs: &[Pack], hooks: bool, cheats: Option<&Cheats>) -> Machine {
     let rom = rom();
-    let image = ssd_mod::build(&rom, packs).unwrap().bytes;
+    let image = ssd_mod::build(&rom, packs, None).unwrap().bytes;
     let mut machine = Machine::with_image(
         image,
         ssd_rom::crc32(&rom),
@@ -174,7 +174,7 @@ fn battle(machine: &mut Machine, group: u8) -> [Record; 5] {
 
 /// A party record as the level is read from it.
 fn party_fighter((character, level): (u8, u8)) -> Fighter {
-    Fighter { flags: 0xC0, unit: character, level: level.into(), character }
+    Fighter { flags: 0xC0, unit: character, level: level.into(), character, cast: false }
 }
 
 /// What the scaling must make of an original record `r` for a party at `sixths` and a difficulty.
@@ -424,7 +424,9 @@ units = [105, 105]
 /// The example pack with the unit and the group above, and without the feature when `feature` is false.
 fn pack_with_unit(feature: bool) -> Pack {
     let mut pack = pack(None);
-    pack.manifest.tables.push(ssd_mod::TablesEntry { file: "tables.toml".into() });
+    pack.manifest
+        .tables
+        .push(ssd_mod::TablesEntry { file: "tables.toml".into(), chapters: Vec::new() });
     pack.files.insert("tables.toml".into(), TABLES.as_bytes().to_vec());
     if !feature {
         pack.manifest.feature.clear();

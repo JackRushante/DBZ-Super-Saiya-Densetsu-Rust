@@ -25,8 +25,8 @@ use ssd_menus::bag::{Bag, Rules, SavedBag, Sidecar};
 use ssd_menus::cheats::{CHARACTERS, CheatSidecar, Cheats, SavedCheats};
 use ssd_menus::mods_state::{ModState, ModsSidecar};
 use ssd_menus::nav::{
-    Action, Entry, ItemRow, Key, ModsLine, Nav, ORIGINAL_MENU_ROWS, SPAWNER_OBJECTS, SPAWNER_PAGE,
-    Spawner, command_rows,
+    Action, Entry, ItemRow, Key, ModsLine, Nav, ORIGINAL_MENU_ROWS, SPAWNER_PAGE, Spawner,
+    command_rows, spawner_objects,
 };
 use ssd_menus::options::{
     Category, Effect, Opens, Options, SlotOptions, Values, controls, difficulty, video,
@@ -150,6 +150,8 @@ struct State {
     save_done: bool,
     /// The three save slots as the cartridge had them at the last frame, while the HD Save screen is up.
     save_slots: [ssd_menus::screens::SlotState; 3],
+    /// The slots of the main save as the Data packs screen's question shows them.
+    main_slots: [ssd_menus::screens::SlotState; 3],
     /// The slots saved with a cheat on, as of the same frame.
     save_marks: [bool; 3],
     /// The Cheats screen is open over a battle ([`Driver::open_battle_cheats`]): Back closes it, and a change
@@ -184,6 +186,13 @@ struct State {
     packs_edit: Vec<Listed>,
     /// A line the Data packs screen shows until the next key: why the host could not do what the screen asked.
     mods_alert: Option<String>,
+    mods_busy: Option<&'static str>,
+    /// The Data packs screen is open over the game, with no menu of the original under it ([`Driver::open_packs_over`]):
+    /// `true` when that is the title, where no progress waits to be saved.
+    packs_over: Option<bool>,
+    /// The ids of the packs installed in this run that the player has not switched off: they are on in the list until a
+    /// set is applied.
+    installed_on: Vec<String>,
     /// The request the Data packs screen made, once: the host applies the set, or starts a chapter.
     mods_request: Option<Request>,
     /// The Order screen's cursor and the order it holds, until "Apply order" has the original take it.
@@ -200,6 +209,8 @@ struct State {
 const VIDEO_FPS: u32 = 60;
 /// The line of the Data packs screen when a chapter or Main game is chosen while the list differs from the set in use.
 const APPLY_FIRST: &str = "Apply the packs first: the game runs with another set.";
+/// Why a slot of the main save cannot give a chapter its levels.
+const NO_GAME_THERE: &str = "That file holds no saved game.";
 /// The line of the Data packs screen when Apply is chosen for the set the game already runs with.
 const UNCHANGED: &str = "The game already runs with this set.";
 
@@ -243,6 +254,7 @@ impl Driver {
                 save_slot: None,
                 save_done: false,
                 save_slots: std::array::from_fn(|_| screens::SlotState::Used(None)),
+                main_slots: std::array::from_fn(|_| screens::SlotState::Empty),
                 save_marks: [false; 3],
                 battle_cheats: false,
                 battle_items: false,
@@ -258,6 +270,9 @@ impl Driver {
                 packs: Catalog::default(),
                 packs_edit: Vec::new(),
                 mods_alert: None,
+                mods_busy: None,
+                packs_over: None,
+                installed_on: Vec::new(),
                 mods_request: None,
                 order: OrderNav::default(),
                 swallow_a: false,
@@ -340,6 +355,12 @@ impl Driver {
         self.state.mods_alert = Some(text);
     }
 
+    /// What the host is doing for the Data packs screen ("Installing...", "Applying..."): the screen shows it, whatever
+    /// keys are pressed, until the host gives `None`.
+    pub fn set_mods_busy(&mut self, work: Option<&'static str>) {
+        self.state.mods_busy = work;
+    }
+
     /// What a save state of the window keeps of the HD menus beside the machine's state, which does not hold it: the bag,
     /// the cheats and the save they belong to. `None` while no bag is bound. [`Driver::restore_session`] reads it back.
     #[must_use]
@@ -407,16 +428,34 @@ impl Driver {
         Ok(events)
     }
 
-    /// A pack the host installed while the run goes on ("Install a pack..."): it joins the list, off, or takes the place of
-    /// the pack with its id (a new version; its line keeps its place and whether it is on).
+    /// A pack the host installed while the run goes on ("Install a pack..."): it joins the list, or takes the place of the
+    /// pack with its id (a new version; its line keeps its place). It is switched on, unless the checks refuse it: the
+    /// game takes it only when the set is applied, or when a chapter starts. The cursor goes to its first open chapter,
+    /// else to its line.
     pub fn add_pack(&mut self, info: PackInfo) {
+        self.state.add_pack(info);
+    }
+
+    /// Opens the Data packs screen over the game, with no menu of the original under it: on the title (`title`) or on the
+    /// field. The cursor is on the first chapter that can start, if there is one. The game gets no buttons until B closes
+    /// the screen. Refused while a menu or a plan has the curtain; the host keeps it out of battles.
+    pub fn open_packs_over(&mut self, title: bool) -> bool {
         let state = &mut self.state;
-        if let Some(known) = state.packs.packs.iter_mut().find(|known| known.id == info.id) {
-            *known = PackInfo { on: known.on, ..info };
-            return;
+        if state.curtain != Curtain::Down || state.running.is_some() {
+            return false;
         }
-        state.packs.packs.push(PackInfo { on: false, ..info });
-        state.packs_edit.push(Listed { pack: state.packs.packs.len() - 1, on: false });
+        state.nav = Nav::default();
+        state.notice = None;
+        state.mods_alert = None;
+        state.open_packs();
+        let open = state
+            .mods_lines()
+            .iter()
+            .position(|line| matches!(line, ModsLine::Chapter { locked: false, .. }));
+        state.nav.set_mods_cursor(open.unwrap_or(0));
+        state.curtain = Curtain::Up;
+        state.packs_over = Some(title);
+        true
     }
 
     /// The options of this PC, to change from outside the menus: the touch controls write their layout here, so the
@@ -470,6 +509,7 @@ impl Driver {
             save_slot: None,
             save_done: false,
             save_slots: std::array::from_fn(|_| screens::SlotState::Used(None)),
+            main_slots: std::array::from_fn(|_| screens::SlotState::Empty),
             save_marks: [false; 3],
             battle_cheats: false,
             battle_items: false,
@@ -485,6 +525,9 @@ impl Driver {
             packs: self.state.packs.clone(),
             packs_edit: Vec::new(),
             mods_alert: None,
+            mods_busy: None,
+            packs_over: None,
+            installed_on: self.state.installed_on.clone(),
             mods_request: None,
             order: OrderNav::default(),
             swallow_a: false,
@@ -687,6 +730,16 @@ impl Driver {
         }
     }
 
+    /// Chapter `id` was completed in this run (`chapter.end`): the Data packs screen has its tick, and the chapters that
+    /// wait for it are open.
+    pub fn chapter_completed(&mut self, id: &str) {
+        for chapter in self.state.packs.packs.iter_mut().flat_map(|pack| &mut pack.chapters) {
+            if chapter.id == id {
+                chapter.completed = true;
+            }
+        }
+    }
+
     /// The bag's Item screen shows `tab` from its first stack (the shoulder buttons do the same).
     pub fn set_tab(&mut self, tab: ssd_menus::view::Tab) {
         self.state.nav.set_tab(tab);
@@ -813,7 +866,8 @@ impl State {
                 self.nav.key_bag(key, &rows)
             }
             Screen::Cheats if self.nav.spawner().is_some() => {
-                self.nav.key_spawner(key, &|object| Keeper::story(labels, object))
+                let objects = spawner_objects(labels);
+                self.nav.key_spawner(key, &objects, &|object| Keeper::story(labels, object))
             }
             Screen::Mods => {
                 let lines = self.mods_lines();
@@ -891,6 +945,8 @@ impl State {
             Action::PackToggle(at) => {
                 if let Some(listed) = self.packs_edit.get_mut(at) {
                     listed.on = !listed.on;
+                    let id = &self.packs.packs[listed.pack].id;
+                    self.installed_on.retain(|known| known != id);
                 }
             }
             Action::PackMove { at, by } => {
@@ -902,7 +958,18 @@ impl State {
             }
             Action::PacksApply => self.apply_packs(),
             Action::PacksInstall => self.mods_request = Some(Request::Install),
-            Action::ChapterStart(line) => self.start_chapter(line),
+            Action::ChapterStart(line) => self.start_chapter(line, None),
+            Action::ChapterStartFrom { line, slot } => {
+                if matches!(
+                    self.main_slots.get(usize::from(slot)),
+                    Some(screens::SlotState::Used(Some(_)))
+                ) {
+                    self.start_chapter(line, Some(slot));
+                } else {
+                    self.notice = Some(NO_GAME_THERE);
+                    self.nav.ask_mods(ssd_menus::nav::ModsAsk::Slot(line), slot);
+                }
+            }
             Action::ChapterMain => self.main_game(),
             Action::ResetAll => {
                 // The spawner's mark is history, not a choice: Reset all keeps it.
@@ -956,6 +1023,14 @@ impl State {
                 // The Text screen goes back the same way: its speed was only held, and the old one stays.
                 Screen::Options | Screen::Text | Screen::Order | Screen::Save => {
                     self.nav.resume(Screen::Menu);
+                }
+                // Opened over the game, there is no menu under it: Back gives the game its keys again, and the B still
+                // held does not reach it.
+                Screen::Mods if self.packs_over.is_some() => {
+                    self.packs_over = None;
+                    self.nav = Nav::default();
+                    self.curtain = Curtain::Down;
+                    (self.swallow_a, self.swallow_b) = (true, true);
                 }
                 // Back to the Options, where the Data packs button was.
                 Screen::Mods => self.nav.resume(Screen::Options),
@@ -1143,6 +1218,8 @@ impl State {
         }
         // The ending of the game (`mods::chapter`): the marker its wrapper set is reported once.
         events.extend(crate::mods::chapter::completion_events(wram));
+        // And a chapter's end (`chapter.end`).
+        events.extend(crate::mods::chapter::chapter_end_events(wram));
         let pad = self.pad(probe, labels, wram, live, &mut events);
         let completed = self.save_completed(probe, sram);
         let bag = self.keeper.saved(sram, wram);
@@ -1159,6 +1236,9 @@ impl State {
         if self.nav.screen() == Screen::Save {
             self.refresh_save_slots(labels, sram);
         }
+        if self.nav.screen() == Screen::Mods {
+            self.refresh_main_slots(labels, sram);
+        }
         self.video_tick();
         self.nav.tick();
         self.sync_device();
@@ -1167,6 +1247,26 @@ impl State {
             .then(|| self.options.pc.clone());
         let video = std::mem::take(&mut self.video_apply).then(|| self.options.pc.clone());
         Frame { pad, events, saved, saved_cheats, saved_mods, saved_options, settings, video }
+    }
+
+    /// The slots of the main save, for a chapter that takes its levels from one: the run's own cartridge `sram` in the main
+    /// game, and in a chapter session the files the run found ([`Catalog::main_saves`]), as its own save is the chapter's.
+    fn refresh_main_slots(&mut self, labels: &Labels, sram: Option<&[u8]>) {
+        let none = || std::array::from_fn(|_| screens::SlotState::Empty);
+        self.main_slots = if self.packs.playing.is_none() {
+            sram.map_or_else(none, |sram| {
+                save::slots(Some(sram), labels, &self.sidecar, &self.mods_sidecar)
+            })
+        } else {
+            self.packs.main_saves.as_ref().map_or_else(none, |main| {
+                let mods = main
+                    .mods
+                    .as_deref()
+                    .and_then(|bytes| ModsSidecar::from_bytes(bytes).ok())
+                    .unwrap_or_else(ModsSidecar::empty);
+                save::slots(Some(&main.sram), labels, &Sidecar::empty(), &mods)
+            })
+        };
     }
 
     /// The HD Save screen's slots, as the cartridge `sram` has them now (a Save that just wrote one shows at once), and
@@ -1427,9 +1527,14 @@ impl State {
                 .map_or_else(|| format!("#{object}"), |l| l.name.clone())
         };
         let in_bag = |object: u8| self.keeper.bag().map_or(0, |bag| bag.units_of(object));
-        let first = spawner.object() / SPAWNER_PAGE * SPAWNER_PAGE;
-        let rows = (first..(first + SPAWNER_PAGE).min(SPAWNER_OBJECTS))
-            .map(|object| SpawnerRow {
+        let objects = spawner_objects(labels);
+        let at = objects.iter().position(|&id| id == spawner.object()).unwrap_or(0);
+        let page = usize::from(SPAWNER_PAGE);
+        let rows = objects
+            .iter()
+            .skip(at / page * page)
+            .take(page)
+            .map(|&object| SpawnerRow {
                 object,
                 name: name(object),
                 story: Keeper::story(labels, object),
@@ -1544,17 +1649,54 @@ impl State {
     }
 
     /// Starts a plan that leaves the curtain at `arrival`.
-    /// The Data packs screen opens from the Options' button: the list is the packs as the set the run uses has them, the
-    /// cursor on the first line.
+    /// The Data packs screen opens: the list is the packs as the set the run uses has them, with those installed in this
+    /// run on.
     fn open_packs(&mut self) {
         self.packs_edit = self
             .packs
             .packs
             .iter()
             .enumerate()
-            .map(|(pack, info)| Listed { pack, on: info.on })
+            .map(|(pack, info)| Listed {
+                pack,
+                on: info.on || self.installed_on.contains(&info.id),
+            })
             .collect();
         self.nav.enter(Screen::Mods);
+    }
+
+    /// See [`Driver::add_pack`].
+    fn add_pack(&mut self, info: PackInfo) {
+        let on = info.refusal.is_none();
+        let id = info.id.clone();
+        let chapters: Vec<String> = info.chapters.iter().map(|c| c.id.clone()).collect();
+        self.installed_on.retain(|known| *known != id);
+        if on {
+            self.installed_on.push(id.clone());
+        }
+        let pack = if let Some(at) = self.packs.packs.iter().position(|known| known.id == id) {
+            let applied = self.packs.packs[at].on;
+            self.packs.packs[at] = PackInfo { on: applied, ..info };
+            at
+        } else {
+            self.packs.packs.push(PackInfo { on: false, ..info });
+            let pack = self.packs.packs.len() - 1;
+            self.packs_edit.push(Listed { pack, on });
+            pack
+        };
+        let Some(place) = self.packs_edit.iter().position(|listed| listed.pack == pack) else {
+            return;
+        };
+        self.packs_edit[place].on = on;
+        if self.nav.screen() != Screen::Mods || self.nav.mods_ask().is_some() {
+            return;
+        }
+        let open = self.offered().iter().position(|(id, chapter)| {
+            !chapter.locked && id.as_ref().is_some_and(|id| chapters.contains(id))
+        });
+        // The packs, then "Install a pack...", then the chapters
+        let line = open.map_or(place, |at| self.packs_edit.len() + 1 + at);
+        self.nav.set_mods_cursor(line);
     }
 
     /// The chapters the Data packs screen offers, in its order, each with its id (none for "Main game", which a chapter
@@ -1568,6 +1710,9 @@ impl State {
                 ChapterLine {
                     name: "Main game".to_owned(),
                     description: format!("Leave {name}: the game goes to the main saves."),
+                    started: false,
+                    completed: false,
+                    after: None,
                     locked: false,
                     main: true,
                 },
@@ -1579,12 +1724,17 @@ impl State {
                 continue;
             }
             for chapter in &pack.chapters {
-                let locked = chapter.waits && !self.packs.completed && !self.cheats.chapters();
+                let game = chapter.waits && !self.packs.completed;
+                let earlier = chapter.needs.as_ref().and_then(|needs| self.unfinished(needs));
+                let locked = (game || earlier.is_some()) && !self.cheats.chapters();
                 offered.push((
                     Some(chapter.id.clone()),
                     ChapterLine {
                         name: chapter.name.clone(),
                         description: chapter.description.clone(),
+                        started: chapter.started,
+                        completed: chapter.completed,
+                        after: earlier.filter(|_| locked && !game),
                         locked,
                         main: false,
                     },
@@ -1592,6 +1742,16 @@ impl State {
             }
         }
         offered
+    }
+
+    /// The name of chapter `id` while it is not completed (its id when no pack offers it).
+    fn unfinished(&self, id: &str) -> Option<String> {
+        let found = self.packs.packs.iter().flat_map(|pack| &pack.chapters).find(|c| c.id == id);
+        match found {
+            Some(chapter) if chapter.completed => None,
+            Some(chapter) => Some(chapter.name.clone()),
+            None => Some(id.to_owned()),
+        }
     }
 
     /// The lines of the Data packs screen's list: the packs in their order, "Install a pack...", then the chapters offered (see
@@ -1606,7 +1766,16 @@ impl State {
             .collect();
         lines.push(ModsLine::Install);
         lines.extend(self.offered().iter().map(|(_, chapter)| {
-            if chapter.main { ModsLine::Main } else { ModsLine::Chapter { locked: chapter.locked } }
+            if chapter.main {
+                ModsLine::Main
+            } else {
+                ModsLine::Chapter {
+                    locked: chapter.locked,
+                    after: chapter.after.is_some(),
+                    started: chapter.started,
+                    completed: chapter.completed,
+                }
+            }
         }));
         lines
     }
@@ -1632,26 +1801,29 @@ impl State {
             self.notice = Some(UNCHANGED);
             return;
         }
-        let ids = self
-            .packs_edit
+        self.mods_request = Some(Request::Apply(self.pending_set()));
+    }
+
+    /// The ids of the packs the list has on, in its order.
+    fn pending_set(&self) -> Vec<String> {
+        self.packs_edit
             .iter()
             .filter(|listed| listed.on)
             .map(|listed| self.packs.packs[listed.pack].id.clone())
-            .collect();
-        self.mods_request = Some(Request::Apply(ids));
+            .collect()
     }
 
-    /// Start a chapter (the line `line` of the list): the game restarts into its saves, when the list is the set the run uses.
-    fn start_chapter(&mut self, line: usize) {
+    /// Start a chapter (the line `line` of the list), with the levels of the main save's slot `from_slot` (`None`: a new
+    /// start, or on with the chapter's save): the game restarts into its saves. When the list is not the set the run uses,
+    /// the request carries the set, which the host applies first.
+    fn start_chapter(&mut self, line: usize, from_slot: Option<u8>) {
         // The packs, then "Install a pack...", then the chapters
         let Some(index) = line.checked_sub(self.packs_edit.len() + 1) else { return };
         let offered = self.offered();
         let Some((Some(id), _)) = offered.get(index) else { return };
-        if self.edit_differs() {
-            self.notice = Some(APPLY_FIRST);
-            return;
-        }
-        self.mods_request = Some(Request::Chapter(id.clone()));
+        let apply = self.edit_differs().then(|| self.pending_set());
+        let again = self.nav.mods_again();
+        self.mods_request = Some(Request::Chapter { id: id.clone(), from_slot, again, apply });
     }
 
     /// Back to the main game: the game restarts into the main saves, when the list is the set the run uses.
@@ -1695,8 +1867,11 @@ impl State {
             cursor: self.nav.mods_cursor(),
             moving: self.nav.mods_moving(),
             ask: self.nav.mods_ask(),
+            unsaved: self.packs_over != Some(true),
+            slots: self.main_slots.clone(),
             notice: self
-                .notice
+                .mods_busy
+                .or(self.notice)
                 .map(str::to_owned)
                 .or_else(|| self.mods_alert.clone())
                 .or_else(|| self.packs.notice.clone()),
@@ -1750,6 +1925,10 @@ impl State {
                 || (probe.screen() == Some(2) && probe.step() == Some(1)))
         {
             self.keeper.release();
+        }
+        // The Data packs over the game have no menu of the original to follow: they stay until Back.
+        if self.packs_over.is_some() {
+            return;
         }
         // The Item list of a battle is the HD's Items screen: the screen goes over the battle, and the game gets no
         // buttons until Back or a use. Only the list itself (step 1): the steps of a use (the fighter it is for, its
@@ -3449,6 +3628,9 @@ mod tests {
             name: name.to_owned(),
             description: format!("{name} description."),
             waits,
+            started: false,
+            completed: false,
+            needs: None,
         };
         let pack = |id: &str, on: bool, refusal: Option<&str>| ssd_menus::packs::PackInfo {
             id: id.to_owned(),
@@ -3551,11 +3733,10 @@ mod tests {
             driver.key(Key::Down, &menu.wram());
         }
         driver.key(Key::Confirm, &menu.wram());
-        assert_eq!(driver.nav().mods_ask(), Some((ssd_menus::nav::ModsAsk::Chapter(4), 1)));
-        driver.key(Key::Left, &menu.wram());
+        assert_eq!(driver.nav().mods_ask(), Some((ssd_menus::nav::ModsAsk::Chapter(4), 0)));
         driver.key(Key::Confirm, &menu.wram());
-        assert_eq!(driver.take_mods_request(), Some(Request::Chapter("Open-id".to_owned())));
-        // The list is changed and not applied yet: Beta goes on, and the chapter does not start; the screen says why.
+        assert_eq!(driver.take_mods_request(), Some(chapter_request(None, false, None)));
+        // The list is changed and not applied yet: Beta goes on, and the chapter's start carries the set to apply first.
         for _ in 0..3 {
             driver.key(Key::Up, &menu.wram());
         }
@@ -3564,12 +3745,138 @@ mod tests {
             driver.key(Key::Down, &menu.wram());
         }
         driver.key(Key::Confirm, &menu.wram());
-        driver.key(Key::Left, &menu.wram());
+        driver.key(Key::Confirm, &menu.wram());
+        let set = vec!["alpha.pack".to_owned(), "beta.pack".to_owned()];
+        assert_eq!(driver.take_mods_request(), Some(chapter_request(None, false, Some(set))));
+    }
+
+    /// The request for the chapter "Open" of `two_packs`.
+    fn chapter_request(from_slot: Option<u8>, again: bool, apply: Option<Vec<String>>) -> Request {
+        Request::Chapter { id: "Open-id".to_owned(), from_slot, again, apply }
+    }
+
+    /// The Data packs screen on the open chapter's "From a saved game": its slot question.
+    fn ask_the_slot(driver: &mut Driver, menu: &FakeMenu) {
+        for _ in 0..4 {
+            driver.key(Key::Down, &menu.wram());
+        }
+        driver.key(Key::Confirm, &menu.wram());
+        driver.key(Key::Right, &menu.wram());
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.nav().mods_ask(), Some((ssd_menus::nav::ModsAsk::Slot(4), 0)));
+    }
+
+    #[test]
+    fn a_chapter_takes_its_levels_from_a_slot_of_the_runs_own_save_in_the_main_game() {
+        let (mut driver, mut menu) = driver_on_packs(two_packs());
+        menu.field = 1;
+        driver.frame(&menu.wram(), Some(&saved_slots(&[1])), Joypad::default());
+        ask_the_slot(&mut driver, &menu);
+        // Slot 1 is empty: the screen says so and asks again.
         driver.key(Key::Confirm, &menu.wram());
         assert_eq!(driver.take_mods_request(), None);
+        assert!(mods_texts(&driver, &menu).iter().any(|text| text == NO_GAME_THERE));
+        assert_eq!(driver.nav().mods_ask(), Some((ssd_menus::nav::ModsAsk::Slot(4), 0)));
+        driver.key(Key::Down, &menu.wram());
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.take_mods_request(), Some(chapter_request(Some(1), false, None)));
+    }
+
+    #[test]
+    fn in_a_chapter_session_the_slots_are_the_main_saves_and_not_the_runs_own() {
+        let mut catalog = two_packs();
+        catalog.playing = Some("Open".to_owned());
+        catalog.main_saves =
+            Some(ssd_menus::packs::MainSaves { sram: saved_slots(&[2]), mods: None });
+        // A chapter that has its save asks to continue, without the levels.
+        catalog.packs[0].chapters[0].started = true;
+        let (mut driver, menu) = driver_on_packs(catalog.clone());
+        driver.frame(&menu.wram(), Some(&saved_slots(&[0])), Joypad::default());
+        for _ in 0..5 {
+            driver.key(Key::Down, &menu.wram());
+        }
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.nav().mods_ask(), Some((ssd_menus::nav::ModsAsk::Continue(5), 0)));
+        driver.key(Key::Cancel, &menu.wram());
+        driver.state.nav.ask_mods(ssd_menus::nav::ModsAsk::Slot(5), 0);
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.take_mods_request(), None, "the run's slot 1 is not the main save's");
+        driver.state.nav.ask_mods(ssd_menus::nav::ModsAsk::Slot(5), 2);
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.take_mods_request(), Some(chapter_request(Some(2), false, None)));
+    }
+
+    /// The ticks the Data packs screen draws: two strokes each, in the tick's colour.
+    fn ticks(driver: &Driver, menu: &FakeMenu) -> usize {
+        let scene = driver.scene(&menu.wram()).expect("the screen is up");
+        let strokes = scene
+            .ops()
+            .iter()
+            .filter(|op| matches!(op, ssd_menus::draw::Op::Line { color, .. } if *color == ssd_menus::screens::TICK))
+            .count();
+        strokes / 2
+    }
+
+    #[test]
+    fn a_completed_chapter_shows_a_tick_and_start_again() {
+        use ssd_menus::nav::ModsAsk;
+        let mut catalog = two_packs();
+        catalog.packs[0].chapters[0].started = true;
+        let (mut driver, menu) = driver_on_packs(catalog);
+        for _ in 0..4 {
+            driver.key(Key::Down, &menu.wram());
+        }
+        assert_eq!(ticks(&driver, &menu), 0);
+        // The chapter ends while the run goes on: the screen has its tick.
+        driver.chapter_completed("Open-id");
+        assert_eq!(ticks(&driver, &menu), 1);
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.nav().mods_ask(), Some((ModsAsk::Completed(4), 0)), "on Continue");
+        let asked = mods_texts(&driver, &menu);
+        for text in ["Chapter completed", "Continue", "Start again", "Cancel"] {
+            assert!(asked.iter().any(|shown| shown == text), "{text}: {asked:?}");
+        }
+        // Start again asks before the save is replaced, with the cursor on Cancel.
+        driver.key(Key::Right, &menu.wram());
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.nav().mods_ask(), Some((ModsAsk::Again(4), 1)));
         assert!(
-            mods_texts(&driver, &menu).iter().any(|text| text.starts_with("Apply the packs first"))
+            mods_texts(&driver, &menu)
+                .iter()
+                .any(|text| text == "The chapter's save will be replaced.")
         );
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.take_mods_request(), None, "Cancel keeps the save");
+        // Confirmed: where the levels come from, then the request that replaces the save.
+        for key in [Key::Confirm, Key::Right, Key::Confirm, Key::Left, Key::Confirm] {
+            driver.key(key, &menu.wram());
+        }
+        assert_eq!(driver.nav().mods_ask(), Some((ModsAsk::Chapter(4), 0)));
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.take_mods_request(), Some(chapter_request(None, true, None)));
+        // Continue is the chapter with its own save.
+        for key in [Key::Confirm, Key::Confirm] {
+            driver.key(key, &menu.wram());
+        }
+        assert_eq!(driver.take_mods_request(), Some(chapter_request(None, false, None)));
+    }
+
+    #[test]
+    fn a_chapter_that_needs_another_opens_when_that_one_is_completed() {
+        let mut catalog = two_packs();
+        catalog.completed = true;
+        catalog.packs[0].chapters[1].needs = Some("Open-id".to_owned());
+        let (mut driver, menu) = driver_on_packs(catalog);
+        for _ in 0..5 {
+            driver.key(Key::Down, &menu.wram());
+        }
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.nav().mods_ask(), None, "locked");
+        let shown = mods_texts(&driver, &menu);
+        assert!(shown.iter().any(|text| text == "Locked: finish Open first."), "{shown:?}");
+        driver.chapter_completed("Open-id");
+        driver.key(Key::Confirm, &menu.wram());
+        assert!(driver.nav().mods_ask().is_some(), "open");
     }
 
     #[test]
@@ -3584,7 +3891,7 @@ mod tests {
         // The cheat "Unlock chapters" offers it: the chapter asks now.
         driver.state.cheats.set_chapters(true);
         driver.key(Key::Confirm, &menu.wram());
-        assert_eq!(driver.nav().mods_ask(), Some((ssd_menus::nav::ModsAsk::Chapter(5), 1)));
+        assert_eq!(driver.nav().mods_ask(), Some((ssd_menus::nav::ModsAsk::Chapter(5), 0)));
         driver.key(Key::Cancel, &menu.wram());
         // B goes back to the Options, on the button.
         driver.key(Key::Cancel, &menu.wram());
@@ -3626,7 +3933,7 @@ mod tests {
     }
 
     #[test]
-    fn install_a_pack_asks_the_host_and_the_pack_it_installs_joins_the_list_off() {
+    fn install_a_pack_asks_the_host_and_the_pack_it_installs_joins_the_list_on() {
         let (mut driver, menu) = driver_on_packs(two_packs());
         for _ in 0..3 {
             driver.key(Key::Down, &menu.wram());
@@ -3641,7 +3948,7 @@ mod tests {
         };
         driver.add_pack(delta.clone());
         assert!(mods_texts(&driver, &menu).iter().any(|text| text == "delta"), "listed");
-        assert!(!driver.state.packs_edit.last().unwrap().on, "and off");
+        assert!(driver.state.packs_edit.last().unwrap().on, "and on");
         // A new version of a pack takes its place
         driver.add_pack(PackInfo { name: "delta 2".to_owned(), ..delta });
         let shown = mods_texts(&driver, &menu);
@@ -3649,6 +3956,142 @@ mod tests {
             shown.iter().any(|text| text == "delta 2") && !shown.iter().any(|text| text == "delta")
         );
         assert_eq!(driver.state.packs.packs.len(), driver.state.packs_edit.len());
+    }
+
+    /// A pack with one open chapter, as the host reads it from a file just installed.
+    fn story_pack(refusal: Option<&str>) -> PackInfo {
+        PackInfo {
+            id: "story.pack".to_owned(),
+            name: "story".to_owned(),
+            refusal: refusal.map(str::to_owned),
+            chapters: vec![ssd_menus::packs::ChapterInfo {
+                id: "story-id".to_owned(),
+                name: "The Story".to_owned(),
+                ..Default::default()
+            }],
+            ..PackInfo::default()
+        }
+    }
+
+    #[test]
+    fn a_pack_just_installed_is_on_and_a_on_its_chapter_starts_it_with_the_set_applied() {
+        let (mut driver, menu) = driver_on_packs(Catalog::default());
+        driver.add_pack(story_pack(None));
+        // The cursor went to its chapter: A, then A on New start.
+        driver.key(Key::Confirm, &menu.wram());
+        driver.key(Key::Confirm, &menu.wram());
+        let wanted = Request::Chapter {
+            id: "story-id".to_owned(),
+            from_slot: None,
+            again: false,
+            apply: Some(vec!["story.pack".to_owned()]),
+        };
+        assert_eq!(driver.take_mods_request(), Some(wanted));
+        // Left without applying: it is still on when the screen is opened again.
+        driver.key(Key::Cancel, &menu.wram());
+        driver.key(Key::Confirm, &menu.wram());
+        assert!(driver.state.packs_edit[0].on);
+        // Switched off by the player, it stays off.
+        while driver.nav().mods_cursor() != 0 {
+            driver.key(Key::Down, &menu.wram());
+        }
+        driver.key(Key::Confirm, &menu.wram());
+        driver.key(Key::Cancel, &menu.wram());
+        driver.key(Key::Confirm, &menu.wram());
+        assert!(!driver.state.packs_edit[0].on);
+    }
+
+    #[test]
+    fn a_refused_pack_just_installed_stays_off() {
+        let (mut driver, _menu) = driver_on_packs(Catalog::default());
+        driver.add_pack(story_pack(Some("made for another ROM")));
+        assert!(!driver.state.packs_edit[0].on);
+        assert_eq!(driver.nav().mods_cursor(), 0, "the cursor on its line, which says why");
+    }
+
+    #[test]
+    fn main_game_still_waits_for_apply_while_the_list_is_not_the_set_in_use() {
+        let mut catalog = two_packs();
+        catalog.playing = Some("Open".to_owned());
+        let (mut driver, menu) = driver_on_packs(catalog);
+        driver.key(Key::Down, &menu.wram());
+        driver.key(Key::Confirm, &menu.wram());
+        for _ in 0..3 {
+            driver.key(Key::Down, &menu.wram());
+        }
+        driver.key(Key::Confirm, &menu.wram());
+        driver.key(Key::Left, &menu.wram());
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.take_mods_request(), None);
+        let shown = mods_texts(&driver, &menu);
+        assert!(shown.iter().any(|text| text.starts_with("Apply the packs first")), "{shown:?}");
+    }
+
+    /// The Data packs screen opened over the game (the title or the field), with the curtain down before it.
+    fn driver_over_the_game(catalog: Catalog, title: bool) -> (Driver, FakeMenu) {
+        let mut driver = Driver::new(Labels::default()).with_packs(catalog);
+        let menu = FakeMenu::default();
+        assert!(driver.open_packs_over(title), "the curtain is down");
+        (driver, menu)
+    }
+
+    #[test]
+    fn the_data_packs_open_over_the_title_and_b_gives_the_game_its_buttons_back() {
+        let (mut driver, mut menu) = driver_over_the_game(two_packs(), true);
+        assert_eq!(driver.screen(), Some(Screen::Mods));
+        // The menu below is closed (the field is "free"), and the screen stays up: the game gets no button.
+        for _ in 0..5 {
+            let held = Joypad { y: true, start: true, ..Joypad::default() };
+            let pad = frame(&mut driver, &mut menu, held);
+            assert_eq!(pad, Joypad::default());
+        }
+        assert_eq!(driver.curtain(), Curtain::Up);
+        assert!(!driver.open_packs_over(true), "once is enough");
+        driver.key(Key::Cancel, &menu.wram());
+        assert_eq!(driver.curtain(), Curtain::Down, "no menu of the game under it");
+        assert!(!driver.busy(), "nothing is pressed to close it");
+        assert_eq!(driver.take_mods_request(), None, "opening and closing start nothing");
+        let pad = frame(&mut driver, &mut menu, Joypad { b: true, ..Joypad::default() });
+        assert!(!pad.b, "the B that closed it does not reach the game");
+        frame(&mut driver, &mut menu, Joypad::default());
+        let pad = frame(&mut driver, &mut menu, Joypad { b: true, ..Joypad::default() });
+        assert!(pad.b, "a new press does");
+    }
+
+    #[test]
+    fn opened_over_the_game_the_cursor_is_on_the_first_open_chapter() {
+        let (mut driver, menu) = driver_over_the_game(two_packs(), true);
+        assert_eq!(driver.nav().mods_cursor(), 4, "Open, after three packs and Install");
+        driver.key(Key::Confirm, &menu.wram());
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.take_mods_request(), Some(chapter_request(None, false, None)));
+        // Without a chapter the cursor is on the first line.
+        let (driver, _menu) = driver_over_the_game(Catalog::default(), true);
+        assert_eq!(driver.nav().mods_cursor(), 0);
+    }
+
+    #[test]
+    fn a_chapter_question_warns_of_unsaved_progress_except_over_the_title() {
+        const WARNING: &str = "Save first: unsaved progress is lost.";
+        for (title, warned) in [(true, false), (false, true)] {
+            let (mut driver, menu) = driver_over_the_game(two_packs(), title);
+            driver.key(Key::Confirm, &menu.wram());
+            let shown = mods_texts(&driver, &menu);
+            assert_eq!(shown.iter().any(|text| text == WARNING), warned, "{shown:?}");
+        }
+    }
+
+    #[test]
+    fn the_hosts_work_is_shown_over_the_notices_until_it_ends() {
+        let (mut driver, menu) = driver_on_packs(two_packs());
+        driver.set_mods_alert("An older line.".to_owned());
+        driver.set_mods_busy(Some("Applying..."));
+        driver.key(Key::Down, &menu.wram());
+        let shown =
+            |driver: &Driver, line: &str| mods_texts(driver, &menu).iter().any(|text| text == line);
+        assert!(shown(&driver, "Applying..."), "a key does not take it away");
+        driver.set_mods_busy(None);
+        assert!(!shown(&driver, "Applying..."));
     }
 
     #[test]

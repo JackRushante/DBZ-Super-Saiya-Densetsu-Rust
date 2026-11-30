@@ -32,6 +32,9 @@ mod hd_wide;
 mod kaioken_art;
 mod make_replays;
 mod menu_test;
+mod mod_map_art;
+mod mod_object_art;
+mod mod_pose_cuts;
 mod mod_tileset;
 mod probe;
 mod publish_check;
@@ -258,7 +261,7 @@ fn verify_replays(args: &[&str]) -> anyhow::Result<ExitCode> {
     let rom = cached_rom()?;
     let root = repo_root()?;
     let symbols = ssd_oracle::Symbols::load(root.join("re").join("symbols.toml"))?;
-    let mods = args.mods_identity.then(|| ssd_mod::build(&rom, &[])).transpose()?;
+    let mods = args.mods_identity.then(|| ssd_mod::build(&rom, &[], None)).transpose()?;
     let config = verify_replays::config(&symbols, args.hooks, args.cheats_identity, mods.as_ref())?;
     let dir = args.dir.unwrap_or_else(|| root.join(".work").join("replays"));
     let sync_points: Vec<&str> = symbols.sync_points().iter().map(|p| p.name.as_str()).collect();
@@ -965,7 +968,7 @@ fn standalone_diff(args: &[&str]) -> anyhow::Result<ExitCode> {
     let root = repo_root()?;
     let symbols = ssd_oracle::Symbols::load(root.join("re").join("symbols.toml"))?;
     let rom = cached_rom()?;
-    let mods = mods_identity.then(|| ssd_mod::build(&rom, &[])).transpose()?;
+    let mods = mods_identity.then(|| ssd_mod::build(&rom, &[], None)).transpose()?;
     let mut differing = 0_u32;
     for replay in replays {
         let outcome = standalone_diff::run(
@@ -999,6 +1002,82 @@ fn mod_tileset_command(args: &[&str]) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// Composes the HD art of a pack map from original maps' art in the art store (see [`mod_map_art`]).
+fn mod_map_art_command(args: &[&str]) -> anyhow::Result<ExitCode> {
+    let args = match mod_map_art::parse_args(args) {
+        Ok(args) => args,
+        Err(message) => {
+            eprintln!("mod-map-art: {message}");
+            eprintln!(
+                "mod-map-art: takes <pack> --map <id> --from-map <n>... --store <art store> \
+                 [--feather <px>] [--ground <RRGGBB>] [--variety] [--allow-cuts]"
+            );
+            return Ok(usage());
+        }
+    };
+    let tiles = mod_map_art::run(&cached_rom()?, &args)?;
+    println!(
+        "mod-map-art: map {}: {tiles} tiles from the art of maps {:?}, into {}",
+        args.map,
+        args.from_maps,
+        args.pack.display()
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Adds to a chapter's art folder the pose variants of the poses cut from covered ones (see [`mod_pose_cuts`]).
+fn mod_pose_cuts_command(args: &[&str]) -> anyhow::Result<ExitCode> {
+    let args = match mod_pose_cuts::parse_args(args) {
+        Ok(args) => args,
+        Err(message) => {
+            eprintln!("mod-pose-cuts: {message}");
+            return Ok(usage());
+        }
+    };
+    let cuts = mod_pose_cuts::run(&args)?;
+    let mut sets: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for cut in &cuts {
+        *sets.entry(&cut.set).or_default() += 1;
+    }
+    println!("mod-pose-cuts: {} cut variants into {}: {sets:?}", cuts.len(), args.art.display());
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Fails when a unit of a pack is drawn in another's art in some pose (see [`mod_pose_cuts::gaps`]), or a variant is
+/// drawn in another pose than the one it replaces (see [`mod_pose_cuts::pose_check`]).
+fn mod_art_audit_command(data: &str, hd: &str, planes: Option<&str>) -> anyhow::Result<ExitCode> {
+    let found = mod_pose_cuts::audit(Path::new(data), Path::new(hd))?;
+    for (unit, gaps) in &found {
+        let close_up = if gaps.no_close_up { "no close-up, " } else { "" };
+        println!(
+            "{unit}: {close_up}{} poses without art: {}",
+            gaps.poses.len(),
+            gaps.poses.join(" ")
+        );
+    }
+    println!("mod-art-audit: {} units with gaps", found.len());
+    let planes = planes.map(Path::new);
+    let misfits = mod_pose_cuts::pose_check(Path::new(data), Path::new(hd), planes)?;
+    for misfit in &misfits {
+        let overlap = misfit.overlap.map_or_else(
+            || "nothing to compare".to_owned(),
+            |shared| format!("overlap {shared:.2}"),
+        );
+        println!("{} ({}): another pose, {overlap}: {}", misfit.art, misfit.when, misfit.file);
+    }
+    let checked = if planes.is_some() { "" } else { " (close-ups not checked: no --planes)" };
+    println!("mod-art-audit: {} variants in another pose{checked}", misfits.len());
+    let clean = found.is_empty() && misfits.is_empty();
+    Ok(if clean { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+}
+
+/// Writes placeholder pictures for the objects of a pack that have none (see [`mod_object_art`]).
+fn mod_object_art_command(pack: &str) -> anyhow::Result<ExitCode> {
+    let written = mod_object_art::run(Path::new(pack))?;
+    println!("mod-object-art: {} placeholder pictures into {pack}: {written:?}", written.len());
+    Ok(ExitCode::SUCCESS)
+}
+
 /// Packs a data pack folder into a `.ssdpack` zip, after its checks against the cached ROM (see
 /// [`ssd_mod`]). `--local` lets the files hold runs of the ROM's bytes, for a build that is not tracked.
 fn mod_build(args: &[&str]) -> anyhow::Result<ExitCode> {
@@ -1010,8 +1089,9 @@ fn mod_build(args: &[&str]) -> anyhow::Result<ExitCode> {
     };
     let pack = ssd_mod::Pack::from_dir(Path::new(dir))?;
     let rom = cached_rom()?;
-    let options = ssd_mod::CheckOptions { allow_rom_bytes: local };
-    if let Err(errors) = ssd_mod::check_set(&rom, std::slice::from_ref(&pack), options) {
+    let options = ssd_mod::CheckOptions { allow_rom_bytes: local, chapter: None };
+    let errors = author_refusals(&rom, std::slice::from_ref(&pack), options)?;
+    if !errors.is_empty() {
         for error in &errors {
             eprintln!("mod-build: refused: {error}");
         }
@@ -1022,14 +1102,44 @@ fn mod_build(args: &[&str]) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// What the author's checks refuse in `packs`: the game's checks ([`ssd_mod::check_set`]) and, unless the options allow
+/// them, the ROM bytes in the pictures that the game's checks leave in the packs ([`ssd_mod::art_rom_bytes`]).
+fn author_refusals(
+    rom: &[u8],
+    packs: &[ssd_mod::Pack],
+    options: ssd_mod::CheckOptions,
+) -> anyhow::Result<Vec<ssd_mod::PackError>> {
+    let local = options.allow_rom_bytes;
+    let mut errors = ssd_mod::check_set(rom, packs, options).err().unwrap_or_default();
+    if !local {
+        errors.extend(ssd_mod::art_rom_bytes(rom, packs)?);
+    }
+    Ok(errors)
+}
+
 /// Checks data packs against the cached ROM and prints the placements of their data, the image's size, its
-/// CRC32 and the set id (see [`ssd_mod`]). `--local` as for [`mod_build`].
+/// CRC32 and the set id (see [`ssd_mod`]). `--local` as for [`mod_build`]; `--chapter <id>` checks the fit of, and builds,
+/// the data of that chapter's session instead of the main story's (`ssd_mod::applies`).
 fn mod_check(args: &[&str]) -> anyhow::Result<ExitCode> {
-    let local = args.contains(&"--local");
-    let paths: Vec<&str> = args.iter().copied().filter(|a| *a != "--local").collect();
-    if paths.is_empty() || args.iter().any(|a| a.starts_with("--") && *a != "--local") {
+    let mut local = false;
+    let mut chapter = None;
+    let mut paths = Vec::new();
+    let mut unknown = false;
+    let mut it = args.iter();
+    while let Some(&arg) = it.next() {
+        match arg {
+            "--local" => local = true,
+            "--chapter" => {
+                chapter = it.next().map(|id| (*id).to_owned());
+                unknown |= chapter.is_none();
+            }
+            option if option.starts_with("--") => unknown = true,
+            path => paths.push(path),
+        }
+    }
+    if paths.is_empty() || unknown {
         eprintln!(
-            "mod-check: takes <pack>... [--local], each a folder with pack.toml or a .ssdpack zip"
+            "mod-check: takes <pack>... [--local] [--chapter <id>], each a folder with pack.toml or a .ssdpack zip"
         );
         return Ok(usage());
     }
@@ -1038,15 +1148,30 @@ fn mod_check(args: &[&str]) -> anyhow::Result<ExitCode> {
         .iter()
         .map(|path| ssd_mod::Pack::open(Path::new(path)))
         .collect::<Result<Vec<_>, _>>()?;
-    let options = ssd_mod::CheckOptions { allow_rom_bytes: local };
-    if let Err(errors) = ssd_mod::check_set(&rom, &packs, options) {
+    let options = ssd_mod::CheckOptions { allow_rom_bytes: local, chapter: chapter.clone() };
+    let errors = author_refusals(&rom, &packs, options)?;
+    if !errors.is_empty() {
         for error in &errors {
             println!("refused: {error}");
         }
         return Ok(ExitCode::from(1));
     }
+    if let Some(id) = &chapter {
+        let offered = packs.iter().any(|pack| {
+            pack.manifest.chapters.iter().any(|entry| {
+                pack.chapters(entry)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|all| all.iter().any(|c| c.id == *id))
+            })
+        });
+        if !offered {
+            println!("refused: no chapter `{id}` in the packs");
+            return Ok(ExitCode::from(1));
+        }
+    }
     println!("checks: ok, {} pack(s)", packs.len());
-    let image = ssd_mod::build(&rom, &packs)?;
+    let image = ssd_mod::build(&rom, &packs, chapter.as_deref())?;
     for placement in &image.placements {
         println!(
             "{} {:>5}  ${:02X}:{:04X}  {} bytes",
@@ -1326,8 +1451,21 @@ fn usage() -> ExitCode {
         "       cargo run --release -p xtask -- standalone-diff [--verbose] [--cheats-identity] [--mods-identity] <replay>..."
     );
     eprintln!("       cargo run --release -p xtask -- mod-build <dir> <out.ssdpack> [--local]");
-    eprintln!("       cargo run --release -p xtask -- mod-check <pack>... [--local]");
+    eprintln!(
+        "       cargo run --release -p xtask -- mod-check <pack>... [--local] [--chapter <id>]"
+    );
     eprintln!("       cargo run --release -p xtask -- mod-tileset <out dir>");
+    eprintln!(
+        "       cargo run --release -p xtask -- mod-map-art <pack> --map <id> --from-map <n>... \
+         --store <art store> [--feather <px>] [--ground <RRGGBB>] [--variety]"
+    );
+    eprintln!("       cargo run --release -p xtask -- mod-object-art <pack>");
+    eprintln!(
+        "       cargo run --release -p xtask -- mod-pose-cuts <art folder> --pack <installed HD pack>          [--likes <file>]"
+    );
+    eprintln!(
+        "       cargo run --release -p xtask -- mod-art-audit <pack folder> --pack <installed HD pack>          [--planes <dir>]"
+    );
     eprintln!(
         "       cargo run --release -p xtask -- art-derive <hd.png> <face|tiles> <out dir> [--palette <file>]"
     );
@@ -1364,7 +1502,7 @@ fn usage() -> ExitCode {
     );
     eprintln!("       cargo run --release -p xtask -- save-dump <file.sav>");
     eprintln!(
-        "       cargo run --release -p xtask -- chapter-save <pack>... --chapter <id> --out <folder>"
+        "       cargo run --release -p xtask -- chapter-save <pack>... --chapter <id> --out <folder> [--from <main.sav> [--slot N]]"
     );
     eprintln!(
         "       cargo run --release -p xtask -- replay-from-save <save.sav> <script.txt> <out.ssdreplay> [--slot N] [--title] [--cheats]"
@@ -1515,6 +1653,13 @@ fn main() -> anyhow::Result<ExitCode> {
         ["mod-build", rest @ ..] => mod_build(rest),
         ["mod-check", rest @ ..] => mod_check(rest),
         ["mod-tileset", rest @ ..] => mod_tileset_command(rest),
+        ["mod-map-art", rest @ ..] => mod_map_art_command(rest),
+        ["mod-object-art", pack] => mod_object_art_command(pack),
+        ["mod-pose-cuts", rest @ ..] => mod_pose_cuts_command(rest),
+        ["mod-art-audit", data, "--pack", hd] => mod_art_audit_command(data, hd, None),
+        ["mod-art-audit", data, "--pack", hd, "--planes", planes] => {
+            mod_art_audit_command(data, hd, Some(planes))
+        }
         ["art-derive", rest @ ..] => art_derive::command(rest),
         ["kaioken-art", rest @ ..] => kaioken_art::command(rest),
         #[cfg(feature = "recomp")]

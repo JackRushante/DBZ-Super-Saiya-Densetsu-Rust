@@ -1,0 +1,385 @@
+# The chapter's fighters, moves, encounter groups and objects. The whole file is limited to the chapter (pack.toml), so
+# nothing of it reaches the main story.
+#
+# Every unit is made for level 48, the chapter's base level: the chapter's enemy scaling (pack.toml) moves it with the
+# party's level.
+#
+# A command's `id` is the attack (an original one, or one of the new ones below), `attr` the animation number of the move
+# and `factor` its attack factor (255: the move does no damage of its own); id 255 is a blank line.
+
+# Moves
+
+[[attack]]
+id = 69
+name = "Sword Slash"
+ki = 15
+animation_like = 0          # the plain blow
+
+[[attack]]
+id = 70
+name = "Burning Attack"
+ki = 40
+animation_like = 28         # Galick Ho
+
+[[attack]]
+id = 71
+name = "Instant Strike"
+ki = 30
+animation_like = 0          # the plain blow
+
+[[attack]]
+id = 72
+name = "Death Beam"
+ki = 20
+animation_like = 25         # Dodon Ray
+
+[[attack]]
+id = 73
+name = "Cold Blast"
+ki = 25
+animation_like = 2          # Energy Wave
+
+[[attack]]
+id = 74
+name = "Super Saiyan"
+ki = 20
+animation_like = 0          # the plain blow: the turn is the Super Saiyan's first strike
+
+# Goku learns Instant Strike and, for Trunks' test, the card that turns him into a Super Saiyan (pack.toml,
+# `super_saiyan_card`): his own list, with the new moves after it. The Super Saiyan (unit 59) has Instant Strike too.
+
+[[unit]]
+id = 0
+commands_append = true
+
+[[unit.command]]
+id = 71
+attr = 16
+factor = 30
+
+[[unit.command]]
+id = 74
+attr = 16
+factor = 14
+
+[[unit]]
+id = 59
+commands_append = true
+
+[[unit.command]]
+id = 71
+attr = 16
+factor = 30
+
+# Trunks in the party: the unit of the cast's slot 9 (chapters.toml), on Vegeta's party picture. The cast gives his
+# levels; the row gives his class, his defence factor and his moves.
+
+[[unit]]
+id = 105
+name = "Trunks"
+class = 3
+level = 48
+hp = 1300
+bp = 6800000
+ki = 550
+defence = 30
+tie = 9
+exp = 0
+sprite_like = 80
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 6
+
+[[unit.command]]
+id = 1
+attr = 15
+factor = 8
+
+[[unit.command]]
+id = 57
+attr = 14
+factor = 12
+
+[[unit.command]]
+id = 255
+attr = 14
+factor = 14
+
+[[unit.command]]
+id = 255
+attr = 14
+factor = 24
+
+[[unit.command]]
+id = 69
+attr = 16
+factor = 26
+
+[[unit.command]]
+id = 70
+attr = 14
+factor = 34
+
+# Trunks as the enemy of Goku's test: Goku fights him alone, so he holds back (half the Super Saiyan Goku's 4 999 999
+# BP, and little HP).
+
+[[unit]]
+id = 106
+name = "Trunks"
+class = 3
+level = 48
+hp = 480
+bp = 3400000
+ki = 400
+defence = 30
+tie = 9
+exp = 10000
+sprite_like = 15
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 8
+
+[[unit.command]]
+id = 57
+attr = 14
+factor = 12
+
+[[unit.command]]
+id = 69
+attr = 16
+factor = 22
+
+[[unit.command]]
+id = 70
+attr = 14
+factor = 28
+
+# Mecha Frieza: about the final form of the last battle, with less of its HP. Trunks fights him alone, and is meant to win
+# that fight in about ten turns.
+
+[[unit]]
+id = 107
+name = "Mecha Frieza"
+class = 3
+level = 48
+hp = 1150
+bp = 3000000
+ki = 500
+defence = 30
+tie = 3
+exp = 50000
+sprite_like = 56
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 6
+
+[[unit.command]]
+id = 57
+attr = 14
+factor = 12
+
+[[unit.command]]
+id = 72
+attr = 14
+factor = 32
+
+# King Cold: a bit above his son.
+
+[[unit]]
+id = 108
+name = "King Cold"
+class = 3
+level = 48
+hp = 2200
+bp = 3300000
+ki = 550
+defence = 30
+tie = 3
+exp = 55000
+sprite_like = 54
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 6
+
+[[unit.command]]
+id = 57
+attr = 14
+factor = 12
+
+[[unit.command]]
+id = 73
+attr = 14
+factor = 30
+
+# King Cold's soldiers: the three strongest soldiers of Namek's random battles (units 48, 50 and 51), taken from their
+# own level to 48 on the enemy scaling's curve and made 1.2 times as strong. Their captain is 1.5 times the strongest of
+# them at level 48, with more HP: he leads the vanguard, with soldiers of all three kinds.
+#
+# Their EXP is set for the pace of the party's levels: with the chapter's scaling, a random battle pays each member about
+# 3 500 (group 112) to 6 000 (group 114), and level 49 is 7 000 to 38 000 away from the fresh start at 48.
+
+[[unit]]
+id = 109
+name = "Soldier"
+class = 3
+level = 48
+hp = 241
+bp = 179000
+ki = 259
+defence = 30
+tie = 5
+exp = 2000
+sprite_like = 48
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 4
+
+[[unit.command]]
+id = 63
+attr = 14
+factor = 30
+
+[[unit]]
+id = 110
+name = "Trooper"
+class = 3
+level = 48
+hp = 258
+bp = 195000
+ki = 223
+defence = 30
+tie = 4
+exp = 2200
+sprite_like = 50
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 4
+
+[[unit.command]]
+id = 10
+attr = 14
+factor = 24
+
+[[unit]]
+id = 111
+name = "Elite Trooper"
+class = 3
+level = 48
+hp = 329
+bp = 241000
+ki = 288
+defence = 30
+tie = 5
+exp = 2400
+sprite_like = 51
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 4
+
+[[unit.command]]
+id = 10
+attr = 14
+factor = 24
+
+[[unit]]
+id = 112
+name = "Captain"
+class = 3
+level = 48
+hp = 600
+bp = 301000
+ki = 360
+defence = 30
+tie = 5
+exp = 3000
+sprite_like = 18
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 6
+
+[[unit.command]]
+id = 56
+attr = 14
+factor = 16
+
+[[unit.command]]
+id = 10
+attr = 14
+factor = 24
+
+# Encounter groups: 112 to 114 are the random battles of the map's zones, from the start to the landing site.
+
+[[group]]
+id = 112
+units = [109, 109]
+
+[[group]]
+id = 113
+units = [109, 110, 109]
+
+[[group]]
+id = 114
+units = [110, 111, 110]
+
+# The vanguard. On the screen a group of five stands, from the left, as its units 4 or 5, 2, 1, 3, 5 or 4: the first
+# unit is in the middle.
+[[group]]
+id = 115
+units = [112, 111, 110, 109, 111]
+
+[[group]]
+id = 116
+units = [107]
+
+[[group]]
+id = 117
+units = [108]
+
+[[group]]
+id = 118                    # Goku's test
+units = [106]
+
+# Objects. Their pictures are the chapter's art (pack.toml), not tracked.
+
+[[object]]
+id = 40
+name = "Senzu"
+attributes = 0xC8
+help = ["Fully restores", "one fighter's", "HP and KI."]
+portrait = "art/hd/objects/senzu.png"
+effect_like = 8             # the original's best heal of one fighter: all HP and KI
+
+[[object]]
+id = 41
+name = "Medkit"
+attributes = 0xCA
+price = 20
+help = ["Restores HP", "and KI for", "everyone."]
+portrait = "art/hd/objects/medkit.png"
+effect_like = 14            # the original's only heal of the whole party
+
+[[object]]
+id = 42
+name = "Armor"
+attributes = 0x88
+price = 30
+help = ["Raises defence", "for one battle."]
+portrait = "art/hd/objects/armor.png"
+effect = "defence"
+amount = 16

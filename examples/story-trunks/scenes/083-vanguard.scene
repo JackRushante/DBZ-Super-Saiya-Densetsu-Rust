@@ -1,0 +1,10 @@
+# King Cold's soldiers hold the way to the landing site. A won battle opens it.
+scene vanguard:
+    text 410
+    text 411
+    battle 115, $00, won
+    end
+won:
+    flagx.set 2
+    text 412
+    end

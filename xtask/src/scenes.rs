@@ -1625,6 +1625,7 @@ note = \"art\"
             org: (10, 10),
             size: (16, 16),
             look: 1,
+            variant: None,
         }
     }
 
@@ -1730,6 +1731,7 @@ note = \"a ki ball\"
             org: (100, 80),
             size: (18, 32),
             look: 77,
+            variant: None,
         };
         let mut tracker = crate::scene_flicker::Tracker::default();
         let mut verdict = Verdict::default();

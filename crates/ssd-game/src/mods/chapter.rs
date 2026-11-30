@@ -1,11 +1,45 @@
-//! The chapter wrappers of the packs (M10, Task 8): the ending that completes the game. The ending runs one of two mode inits,
+//! The chapter wrappers of the packs (M10, Task 8): the way past the title in a chapter's session, and the ending that
+//! completes the game.
+//!
+//! **The title.** In a chapter's session (the image has [`Family::ChapterStart`]) the title is not shown: its choice of
+//! GAME START would start the main story, and a save made there writes over the chapter's. The wrapper at the title
+//! routine ([`TITLE_KEY`], `00:9D97`, which the boot calls) does what the title and Continue do (`docs/re/data/
+//! title-chapters.md`, section 3):
+//! - with one save in the cartridge, it loads it as the Yes of "Load game?" does (`03:E5FC` and the travel mode of a
+//!   party in the air) and leaves the boot the mode that loads the map;
+//! - with two or three, it returns Continue: the original's "Which slot?" asks, so a save made in another slot is
+//!   never passed over;
+//! - with none, and in the main story, it declines: the title runs.
+//!
+//! Every way back to the title goes through the boot (a Game Over, a reset, a chapter's end), so each leads back into
+//! the chapter's save. Only the host leaves the chapter ("Main game" on the Data packs screen).
+//!
+//! **The ending.** The ending runs one of two mode inits,
 //! `00:96A5` (mode `$11`) and `00:9730` (mode `$12`), once per ending (`docs/re/data/title-chapters.md`, section 7). Each wrapper
 //! sets a four-byte marker of the mod state block (`$7F:FB38`, free in [`super::state`]) and declines, so the original init runs as it
 //! would. The menu driver reads the marker in every frame and reports it as the application event [`COMPLETED_TAG`] (see
 //! [`completion_events`]); the app writes the `completed` file of the saves folder, and `ssd_mod::chapter::unlocked` reads the
-//! file. The wrappers are installed with the other redirectors, so they run in Enhanced runs only.
+//! file. All the wrappers are installed with the other redirectors, so they run in Enhanced runs only.
 
+use super::redirect::overlay;
+use ssd_mod::Family;
 use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, HostEvent, ReturnKind};
+
+/// The title routine (`00:9D97`: the intro, the title screen and its menu), which the boot calls; it returns with `RTS`
+/// the player's choice in A, [`CONTINUE`] for Continue.
+pub const TITLE_KEY: u32 = 0x00_9D97;
+const CONTINUE: u8 = 0xFF;
+/// The slot loader (`03:E5FC`, `RTL`): copies the save slot named by [`LOAD_SLOT`] into work RAM and builds the party.
+const LOAD: u32 = 0x03_E5FC;
+const LOAD_SLOT: u32 = 0x7E_0D8E;
+/// `game_mode`, and the value that makes the main loop run mode 0's init, the ordinary map load.
+const GAME_MODE: u32 = 0x7E_0024;
+const LOAD_THE_MAP: u8 = 0x80;
+/// The saved flight bits, and the two words of the travel mode a Continue sets for a party in the air.
+const FLIGHT: u32 = 0x7E_01BC;
+const TRAVEL: [u32; 2] = [0x7E_0D55, 0x7E_0D57];
+/// The battery save on the bus.
+const SRAM: u32 = 0x70_0000;
 
 /// The application event of a completed game. Its payload is empty: the event is the fact. The next free tag after
 /// `state::MODS_TAG` (4).
@@ -19,12 +53,42 @@ pub const MARKER_AT: u32 = 0x7F_FB38;
 /// The four bytes of the marker.
 pub const MARKER: [u8; 4] = *b"SSDc";
 
+/// The application event of a chapter's end (`chapter.end`, `super::scene_ext`). Its payload is empty: the chapter is
+/// the one the run plays.
+pub const CHAPTER_END_TAG: u8 = 6;
+/// The marker of a chapter's end: the four bytes `SSDh` at [`END_MARKER_AT`], in the mod state block (free in
+/// [`super::state`]), cleared when the driver reports it.
+pub const END_MARKER_AT: u32 = 0x7F_FB3C;
+/// The four bytes of that marker.
+pub const END_MARKER: [u8; 4] = *b"SSDh";
+
+/// Writes the marker of a chapter's end.
+pub(super) fn mark_end(bus: &mut impl super::scene_ext::Bus) {
+    for (offset, byte) in END_MARKER.into_iter().enumerate() {
+        bus.write(END_MARKER_AT + offset as u32, byte);
+    }
+}
+
 /// The index of the marker in work RAM (the first byte of work RAM, `$7E:0000`, is index 0).
+#[cfg(test)]
 fn marker_index() -> usize {
     (MARKER_AT - 0x7E_0000) as usize
 }
 
-/// The hook entries of the two wrappers: Patch mode, costing nothing of their own (as the other redirectors).
+/// The host events of a frame for the marker `marker` at `address`: when it is there, its clear (a write of the block)
+/// and the event `tag`. The clear keeps the event to one frame, and a replay carries both.
+fn marker_events(wram: &[u8], address: u32, marker: [u8; 4], tag: u8) -> Vec<HostEvent> {
+    let at = (address - 0x7E_0000) as usize;
+    if wram.get(at..at + marker.len()) != Some(&marker[..]) {
+        return Vec::new();
+    }
+    vec![
+        HostEvent::Wram { address, bytes: vec![0; marker.len()] },
+        HostEvent::App { tag, payload: Vec::new() },
+    ]
+}
+
+/// The hook entries of the wrappers: Patch mode, costing nothing of their own (as the other redirectors).
 #[must_use]
 pub fn hook_entries() -> Vec<HookEntry> {
     let entry = |name: &str, key: u32, func: ssd_oracle::RoutineFn| HookEntry {
@@ -40,10 +104,57 @@ pub fn hook_entries() -> Vec<HookEntry> {
         bound: None,
         budget_frames: None,
     };
+    let mut title = entry("mod_chapter_title", TITLE_KEY, title_wrapper);
+    title.action = HookAction::Routine { func: title_wrapper, ret: ReturnKind::Rts };
+    title.entry_m8 = Some(true);
     vec![
         entry("mod_completed_11", ENDING_11, ending_11),
         entry("mod_completed_12", ENDING_12, ending_12),
+        title,
     ]
+}
+
+/// The title (see the module documentation).
+fn title_wrapper(ctx: &mut Ctx<'_>) {
+    if overlay(ctx, Family::ChapterStart, 0).is_none() {
+        ctx.resume_at(TITLE_KEY);
+        return;
+    }
+    // The boot has checked the slots by now (`03:E70E`): a slot with the mark is a good one.
+    let used: Vec<u8> = (0_u8..)
+        .zip(ssd_save::SLOT_BASES)
+        .filter(|&(_, base)| {
+            let mark = SRAM + (base + ssd_save::MARK_OFFSET) as u32;
+            (mark..).zip(ssd_save::MARK).all(|(address, byte)| ctx.read8(address) == byte)
+        })
+        .map(|(slot, _)| slot)
+        .collect();
+    match used[..] {
+        [] => ctx.resume_at(TITLE_KEY),
+        [slot] => load(ctx, slot),
+        _ => ctx.set_al(CONTINUE),
+    }
+}
+
+/// Loads save slot `slot` as the Yes of the original's "Load game?" does, and returns to the boot as a new game does:
+/// with the mode set, and not Continue in A.
+fn load(ctx: &mut Ctx<'_>, slot: u8) {
+    ctx.write8(LOAD_SLOT, slot);
+    // An error stays with the context: the dispatch returns it.
+    if ctx.call_original(LOAD, ReturnKind::Rtl).is_err() {
+        return;
+    }
+    let flight = ctx.read8(FLIGHT);
+    if flight & 0x01 != 0 {
+        ctx.write8(FLIGHT, flight | 0x20);
+        let travel = if flight & 0x40 != 0 { 4 } else { 2 };
+        for address in TRAVEL {
+            ctx.write8(address, travel);
+            ctx.write8(address + 1, 0);
+        }
+    }
+    ctx.write8(GAME_MODE, LOAD_THE_MAP);
+    ctx.set_al(0);
 }
 
 /// Mode `$11`'s init: marks the game completed, then the original init runs.
@@ -62,17 +173,16 @@ fn ending_12(ctx: &mut Ctx<'_>) {
     ctx.resume_at(ENDING_12);
 }
 
-/// The host events of a frame for the completion: when the marker is set, its clear (a write of the block) and the event
-/// [`COMPLETED_TAG`]. The clear keeps the event to one frame, and a replay carries both.
+/// The host events of a frame for the completion of the game: the event [`COMPLETED_TAG`] once its marker is set.
 #[must_use]
 pub fn completion_events(wram: &[u8]) -> Vec<HostEvent> {
-    if wram.get(marker_index()..marker_index() + MARKER.len()) != Some(&MARKER[..]) {
-        return Vec::new();
-    }
-    vec![
-        HostEvent::Wram { address: MARKER_AT, bytes: vec![0; MARKER.len()] },
-        HostEvent::App { tag: COMPLETED_TAG, payload: Vec::new() },
-    ]
+    marker_events(wram, MARKER_AT, MARKER, COMPLETED_TAG)
+}
+
+/// The same for a chapter's end: the event [`CHAPTER_END_TAG`].
+#[must_use]
+pub fn chapter_end_events(wram: &[u8]) -> Vec<HostEvent> {
+    marker_events(wram, END_MARKER_AT, END_MARKER, CHAPTER_END_TAG)
 }
 
 #[cfg(test)]
@@ -80,10 +190,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_two_endings_are_patch_entries_that_cost_nothing_and_carry_no_cheat_key() {
+    fn the_endings_and_the_title_are_patch_entries_that_cost_nothing_and_carry_no_cheat_key() {
         let entries = hook_entries();
         let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
-        assert_eq!(names, ["mod_completed_11", "mod_completed_12"]);
+        assert_eq!(names, ["mod_completed_11", "mod_completed_12", "mod_chapter_title"]);
         for entry in &entries {
             assert_eq!(entry.mode, HookMode::Patch, "{}", entry.name);
             assert_eq!(entry.cycles, Some(0), "{}", entry.name);
@@ -96,6 +206,25 @@ mod tests {
         }
         assert_eq!(entries[0].key, ENDING_11);
         assert_eq!(entries[1].key, ENDING_12);
+        assert_eq!(entries[2].key, TITLE_KEY);
+        assert!(matches!(entries[2].action, HookAction::Routine { ret: ReturnKind::Rts, .. }));
+    }
+
+    #[test]
+    fn a_chapters_end_is_reported_once_and_is_not_the_games_completion() {
+        let mut wram = vec![0_u8; 0x2_0000];
+        assert!(chapter_end_events(&wram).is_empty(), "no marker, no event");
+        let at = (END_MARKER_AT - 0x7E_0000) as usize;
+        wram[at..at + END_MARKER.len()].copy_from_slice(&END_MARKER);
+        assert_eq!(completion_events(&wram), Vec::new());
+        assert_eq!(
+            chapter_end_events(&wram),
+            [
+                HostEvent::Wram { address: END_MARKER_AT, bytes: vec![0; 4] },
+                HostEvent::App { tag: CHAPTER_END_TAG, payload: Vec::new() },
+            ]
+        );
+        assert_eq!(CHAPTER_END_TAG, 6, "the next free tag after the completion's (5)");
     }
 
     #[test]

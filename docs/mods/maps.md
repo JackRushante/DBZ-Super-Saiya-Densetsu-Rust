@@ -27,7 +27,8 @@ Map properties (integers, the original maps `0` to `47`):
 | Property | Meaning |
 |---|---|
 | `music_like` | the original map whose music the pack map plays |
-| `palette_like` | the original map whose palette indexes and background palette the pack map uses |
+| `palette_like` | the original map whose background palette (and face palette) the pack map uses |
+| `sprites_like` | optional: the original map whose sprites the pack map loads, which are the walking figure and the tiles and palettes of the objects' pictures. Without it, `palette_like` |
 
 Layers, by name:
 
@@ -69,18 +70,25 @@ Each point of `objects` has two integer properties:
 | `object` | the original's object record, `0` to `71`; the record gives the object's sprite and its kind |
 | `message` | the message id of the original (`0` to `65535`), recorded in the pack (see below) |
 
+The tiles and palettes of the objects' pictures are those the `sprites_like` map loads, as is the party's walking
+figure: a record of another set of maps is drawn from the wrong tiles. `art.md`, "Field figures", lists which records
+are drawn well with which `sprites_like`, and how a pack redraws one in the Enhanced picture. A pack map loads its own
+sprites on every load, one a scene's `gomap` asks for included (on an original map, a load while a scene runs keeps the
+sprites of the map before). A scene can name another walking figure (`triggers.md`, "The walking figure").
+
 A map has at most 16 objects. An object is always shown: the hide flags of the original are not read in this
 version.
 
 ### Zones
 
 Each rectangle of `zones` gives the blocks it covers, from its pixels: the zone is the blocks whose pixels the
-rectangle touches. It has two integer properties:
+rectangle touches. It has the integer property `level`, and `group` or `groups`:
 
 | Property | Meaning |
 |---|---|
 | `level` | the encounter level, `0` to `255`; `0` gives no battles in the zone |
-| `group` | the original's encounter group, `0` to `111`: the battle is that group |
+| `group` | an integer: the encounter group every battle of the zone is: an original one (`0` to `111`), or a new one (`112` to `254`) that a `[[group]]` of a pack of the set gives (`tables.md`) |
+| `groups` | a string, in place of `group`: one to eight group ids separated by commas (`"112,113,113"`). As in the original, whose zones list eight groups each, a battle takes one of eight picks at random; the list fills them in order, again from its start until all eight are full |
 
 A map has at most 255 zones. The zones are tested in the order the layer gives them, and the first rectangle that
 holds the camera's block decides. A map with no zone has no random battles. A zone whose level is `0` gives no
@@ -98,7 +106,8 @@ set, as in the original.
 | metatile numbers | `0` to `4095` |
 | objects | at most 16 (the object loader has 16 slots) |
 | zones | at most 255 |
-| music_like, palette_like | `0` to `47` |
+| zone groups | 1 to 8 ids, `0` to `254`; from `112` on, a group a pack of the set gives |
+| music_like, palette_like, sprites_like | `0` to `47` |
 
 A refused map names its file, the layer, the cell, the object or the value, and the pack is not loaded.
 
@@ -107,9 +116,11 @@ A refused map names its file, the layer, the cell, the object or the value, and 
 A pack map may change:
 
 - its size, its block grid and its new block definitions;
-- its music and its palette: they are those of the original maps it names;
+- its music, its background palette and its sprites: they are those of the original maps it names;
+- the background of a battle fought on it (a random battle, a scene's `battle.with`): that of `palette_like`;
 - its start (the position the game's mode 6 init gives it: the position after a story transition; a Continue or a
   `go to map` keeps the position it has);
+- pictures drawn on its HD art while a flag holds (`chapters.md`, "Props on the map");
 - its objects (where they stand, which original object they are, and the message they speak: see `triggers.md`);
 - the scenes a place starts when the party reaches it (see `triggers.md`);
 - its encounter zones and their levels and groups.
@@ -120,7 +131,7 @@ A pack map does not change, in this version:
 - the walk attributes: a wall or a floor is a metatile of the game's;
 - the entrances and the landing spots: a pack map has none, so no place leads to it or from it;
 - the hide flags of the objects: they are not read in this version;
-- the battle groups of the original: a zone names one of them, it does not add one.
+- the battle groups: a zone names one, it does not make one (a new group is a `[[group]]` of a tables file, see `tables.md`).
 
 ## Checks
 

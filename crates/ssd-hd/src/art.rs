@@ -21,6 +21,7 @@ mod field;
 mod partial;
 mod portrait_check;
 pub(crate) mod poses;
+mod props;
 mod recolour;
 mod resample;
 pub mod resolve;
@@ -253,6 +254,8 @@ pub struct PoseStat {
     /// What the original shows inside the pose's box, as a digest that does not depend on how the
     /// sprites are ordered or grouped (see [`poses::region_digest`]); filled while the art measures.
     pub look: u64,
+    /// The file of the pose variant that draws the pose instead of its art, while the conditions of the frame hold.
+    pub variant: Option<String>,
 }
 
 /// A pose of a frame that has no art (a missing or a partial one) with its pixels, for the tour to
@@ -391,40 +394,192 @@ pub(crate) struct PlaneFrame {
 
 /// The work RAM bytes the conditions of a pack's pose variants are read from (`docs/re/data/kaioken-bp.md`, section 4).
 const KAIOKEN_STATE: usize = 0x0C36;
+/// The story flags, the extended flags of the packs and the four bytes that mark them valid.
+const STORY_FLAGS: usize = 0x0170;
+const EXTENDED_FLAGS: usize = 0x1_FD00;
+const EXTENDED_MARKER: usize = 0x1_FCFC;
 /// The party records: nine of them from `$0B00`, `$20` bytes each, the unit in the second byte.
 const PARTY_RECORDS: usize = 0x0B00;
 const RECORD_STRIDE: usize = 0x20;
 const PARTY_SLOTS: usize = 9;
 /// The unit of Super Saiyan Goku.
 const SUPER_SAIYAN_GOKU: u8 = 0x3B;
+/// What names the fighter an OBJ palette shows (`docs/re/data/battle.md`, "Which fighter a palette shows"): the main loop's
+/// state (bit 7 is the fade's), the enemy slots (flags, then the unit; bit 6 of the flags: in the battle), the units of the
+/// two side records, and the byte whose one value marks the frames of a party side that no record names.
+const MAIN_LOOP_STATE: usize = 0x0024;
+const FORMATION_VIEW: u8 = 2;
+const ACTION_VIEW: u8 = 4;
+/// The state of a special attack's close-up (the Mode 7 flight at the other side).
+const CLOSE_UP_VIEW: u8 = 0x0C;
+/// `$14C2`: bit 0 says that the enemy side attacks.
+const ACTIVE_SIDE: usize = 0x14C2;
+/// The `art` of a pose variant that is its unit's own close-up: drawn in place of the figure of the Mode 7 plane a
+/// battle shows while that unit attacks (`docs/mods/art.md`, "Close-ups").
+pub const CLOSE_UP: &str = "closeup";
+/// Marks the entry of a plane slot that is a close-up: the rest is the index of the pack's variant.
+const CLOSE_UP_ENTRY: u32 = 1 << 31;
+const ENEMY_SLOTS: usize = 0x0E00;
+const IN_BATTLE: u8 = 0x40;
+/// The enemy slots the formation view draws as sprites, with the OBJ palettes 1 to 3.
+const SPRITE_ENEMIES: usize = 3;
+const PARTY_SIDE_UNIT: usize = 0x1401;
+const ENEMY_SIDE_UNIT: usize = 0x1441;
+const REFUSAL_SCENE: usize = 0x1422;
+const REFUSING: u8 = 0x42;
 /// The conditions a pack's pose variants name (`[[pose_variant]]`, `ssd_mod::pose::Condition`), as the game's work RAM of a
 /// frame shows them. The Enhanced picture draws a variant only while its condition holds. `super_saiyan_goku` is the party
-/// record of Super Saiyan Goku (see [`ArtState::unit_for`]).
+/// record of Super Saiyan Goku (see [`ArtState::unit_for`]), `units` the unit of the fighter each OBJ palette shows, where
+/// the work RAM names one.
+///
+/// A picture goes with the work RAM from **before** its frame ran (the end of the frame before): at a change of turn the
+/// RAM at the end of the frame already names the next fighter.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Conditions {
+    /// The story flags (`$0170`, 128) and the extended flags of the packs (`$7F:FD00`, 2048), bit by bit: the props of
+    /// a pack's maps are shown by them.
+    story: [u8; 16],
+    extended: [u64; 32],
     kaioken: bool,
     super_saiyan_goku: bool,
+    units: [Option<u8>; 8],
+    closeup: Option<u8>,
 }
 
 impl Conditions {
     /// The conditions of the work RAM `wram` (the 128 KiB of `$7E` and `$7F`): the Kaioken is on (`$0C36` bit 7) and a party
-    /// record has Super Saiyan Goku's unit (`$3B`). A `wram` too short to hold the bytes says no.
+    /// record has Super Saiyan Goku's unit (`$3B`); and the units the palettes show ([`palette_units`]). A `wram` too short
+    /// to hold the bytes says no.
     #[must_use]
     pub fn of_work_ram(wram: &[u8]) -> Self {
         let on = wram.get(KAIOKEN_STATE).is_some_and(|byte| byte & 0x80 != 0);
         let goku = (0..PARTY_SLOTS).any(|slot| {
             wram.get(PARTY_RECORDS + RECORD_STRIDE * slot + 1) == Some(&SUPER_SAIYAN_GOKU)
         });
-        Self { kaioken: on && goku, super_saiyan_goku: goku }
+        let mut story = [0; 16];
+        if let Some(bytes) = wram.get(STORY_FLAGS..STORY_FLAGS + story.len()) {
+            story.copy_from_slice(bytes);
+        }
+        // The extended flags are valid under their marker only (`ssd_game::mods::scene_ext`).
+        let marked = wram.get(EXTENDED_MARKER..EXTENDED_MARKER + 4) == Some(b"SSDf");
+        let extended = std::array::from_fn(|word| {
+            let at = EXTENDED_FLAGS + 8 * word;
+            match wram.get(at..at + 8) {
+                Some(bytes) if marked => {
+                    u64::from_le_bytes(std::array::from_fn(|byte| bytes[byte]))
+                }
+                _ => 0,
+            }
+        });
+        Self {
+            story,
+            extended,
+            kaioken: on && goku,
+            super_saiyan_goku: goku,
+            units: palette_units(wram),
+            closeup: attacking_unit(wram),
+        }
     }
 
-    fn holds(self, condition: ssd_mod::pose::Condition) -> bool {
+    /// The unit whose figure a battle's Mode 7 close-up shows: the attacking side's, in the states of an action.
+    #[must_use]
+    pub fn closeup(&self) -> Option<u8> {
+        self.closeup
+    }
+
+    /// Whether every one of `conditions`, which test flags, holds (a condition on anything else does not).
+    fn flags_hold(&self, conditions: &[ssd_mod::trigger::Condition]) -> bool {
+        use ssd_mod::trigger::Test;
+        conditions.iter().all(|condition| {
+            let set = match condition.test {
+                Test::Flag(flag) => {
+                    self.story.get(usize::from(flag / 8)).is_some_and(|b| b >> (flag % 8) & 1 != 0)
+                }
+                Test::FlagX(flag) => self
+                    .extended
+                    .get(usize::from(flag / 64))
+                    .is_some_and(|word| word >> (flag % 64) & 1 != 0),
+                Test::Member(_) | Test::Flying => return false,
+            };
+            set != condition.negated
+        })
+    }
+
+    /// Whether `condition` holds for the pose `pose`. A unit's condition holds only for a fighter drawn as sprites with a
+    /// palette that shows that unit: effects use the same palettes, and a fighter drawn as BG tiles is not named.
+    fn holds(self, condition: ssd_mod::pose::Condition, pose: &Pose) -> bool {
         match condition {
             ssd_mod::pose::Condition::Kaioken => self.kaioken,
             ssd_mod::pose::Condition::Always => true,
+            ssd_mod::pose::Condition::Unit(unit) => {
+                pose.fighter
+                    && !pose.bg
+                    && self.units.get(usize::from(pose.palette)) == Some(&Some(unit))
+            }
         }
     }
 }
+
+/// The box of what the Mode 7 plane of `vram` shows: `[left, top, past the right, past the bottom]` in the plane's
+/// pixels, of every pixel that is not colour 0; `None` for an empty plane.
+fn figure_box(vram: &[u16]) -> Option<[usize; 4]> {
+    let mut found: Option<[usize; 4]> = None;
+    for (at, word) in vram.iter().take(128 * 128).enumerate() {
+        let tile = usize::from(word & 0xFF);
+        for pixel in 0..64 {
+            if vram.get(tile * 64 + pixel).is_none_or(|word| word >> 8 == 0) {
+                continue;
+            }
+            let (x, y) = ((at % 128) * 8 + pixel % 8, (at / 128) * 8 + pixel / 8);
+            let [left, top, right, bottom] = found.unwrap_or([x, y, x + 1, y + 1]);
+            found = Some([left.min(x), top.min(y), right.max(x + 1), bottom.max(y + 1)]);
+        }
+    }
+    found
+}
+
+/// The unit of the side that attacks (`$14C2` bit 0), in the states of a battle's action and of its close-up.
+fn attacking_unit(wram: &[u8]) -> Option<u8> {
+    let state = wram.get(MAIN_LOOP_STATE)? & 0x7F;
+    if state != ACTION_VIEW && state != CLOSE_UP_VIEW {
+        return None;
+    }
+    let enemy = wram.get(ACTIVE_SIDE)? & 1 != 0;
+    wram.get(if enemy { ENEMY_SIDE_UNIT } else { PARTY_SIDE_UNIT }).copied()
+}
+
+/// The unit of the fighter each OBJ palette shows, by the main loop's state (`docs/re/data/battle.md`, "Which fighter a
+/// palette shows"). In the formation view the palettes 1 to 3 are the enemies of the first three slots that are in the
+/// battle. In an action palette 1 is the party side (nobody while the refusal scene's byte is set) and palette 2 the enemy
+/// side. No other state and no other palette names a fighter.
+fn palette_units(wram: &[u8]) -> [Option<u8>; 8] {
+    let byte = |at: usize| wram.get(at).copied();
+    let mut units = [None; 8];
+    match byte(MAIN_LOOP_STATE).map(|state| state & 0x7F) {
+        Some(FORMATION_VIEW) => {
+            for slot in 0..SPRITE_ENEMIES {
+                let record = ENEMY_SLOTS + RECORD_STRIDE * slot;
+                if byte(record).is_some_and(|flags| flags & IN_BATTLE != 0) {
+                    units[slot + 1] = byte(record + 1);
+                }
+            }
+        }
+        Some(ACTION_VIEW) => {
+            if byte(REFUSAL_SCENE) != Some(REFUSING) {
+                units[1] = byte(PARTY_SIDE_UNIT);
+            }
+            units[2] = byte(ENEMY_SIDE_UNIT);
+        }
+        _ => {}
+    }
+    units
+}
+
+/// A part of a pose of a frame: its key and its place.
+type PartPlace = (u64, (i32, i32));
+
+/// A close-up's texture: the variant and the plane it was made for, and the texture (`None` when it cannot be made).
+type CloseUp = ((usize, u64), Option<Arc<crate::mode7art::PlaneArt>>);
 
 /// The art of a pack, loaded as the frames need it, at the scale of the picture.
 pub(crate) struct ArtState {
@@ -450,8 +605,13 @@ pub(crate) struct ArtState {
     /// picture's scale, by layer and tile.
     field_sources: FxHashMap<u32, Option<Arc<Image>>>,
     field_tiles: field::FieldTiles,
+    /// The map of the field frame whose layer is bound, and the pictures of the pack's props.
+    field_map_id: u8,
+    props: props::Props,
     /// The Mode 7 plane's art, by the index of the entry.
     plane_arts: FxHashMap<u32, Option<Arc<crate::mode7art::PlaneArt>>>,
+    /// The texture of the last close-up made (see [`ArtState::close_up_art`]).
+    close_up: Option<CloseUp>,
     /// The plane the frame shows (see [`ArtState::begin_bg`]): the matrix of each line, by
     /// scanline, and the VRAM words the plane is made of.
     plane: Option<PlaneFrame>,
@@ -459,6 +619,8 @@ pub(crate) struct ArtState {
     cgram: Vec<u16>,
     /// For the keys of partial poses seen: the object that holds it and where (see [`partial`]).
     partials: FxHashMap<u64, Option<(u32, i32, i32)>>,
+    /// For the parts of BG fighters seen, by key and place: the pose of the index behind what covers them.
+    behinds: FxHashMap<PartPlace, (u32, i32, i32)>,
     /// The number of poses of each unit of the index (see [`ArtState::unit_for`]).
     unit_sizes: std::sync::OnceLock<FxHashMap<String, u32>>,
     /// For the keys of poses seen that the index has no key for: the object of their shape.
@@ -531,10 +693,14 @@ impl ArtState {
             bg_images: FxHashMap::default(),
             field_sources: FxHashMap::default(),
             field_tiles: field::FieldTiles::default(),
+            field_map_id: 0,
+            props: props::Props::default(),
             plane_arts: FxHashMap::default(),
+            close_up: None,
             plane: None,
             cgram: Vec::new(),
             partials: FxHashMap::default(),
+            behinds: FxHashMap::default(),
             unit_sizes: std::sync::OnceLock::new(),
             shapes: FxHashMap::default(),
             measure: false,
@@ -574,6 +740,7 @@ impl ArtState {
             || !self.pack.bg.layer.is_empty()
             || !self.pack.maps.layer.is_empty()
             || !self.pack.mode7.plane.is_empty()
+            || self.pack.variants.iter().any(|variant| variant.art == CLOSE_UP)
     }
 
     /// Starts a frame of `width` x `height` pixels drawn at `scale`.
@@ -589,6 +756,7 @@ impl ArtState {
             self.pose_images.clear();
             self.bg_images.clear();
             self.field_tiles.clear();
+            self.props.clear();
             self.plane_arts.clear();
         }
         self.field_frame = None;
@@ -632,11 +800,20 @@ impl ArtState {
         self.lookup.bg_slots = slots;
     }
 
-    /// The Mode 7 plane of the pack that the frame shows, if any: found by the content of VRAM, and
-    /// with the matrix of each of its lines. A frame that loads VRAM while it is displayed is not
-    /// one plane.
+    /// The pose variant that is the close-up of the unit that attacks, if the packs give one.
+    fn close_up_variant(&self) -> Option<usize> {
+        let unit = self.conditions.closeup?;
+        self.pack.variants.iter().position(|variant| {
+            variant.art == CLOSE_UP && variant.when == ssd_mod::pose::Condition::Unit(unit)
+        })
+    }
+
+    /// The Mode 7 plane of the pack that the frame shows, if any: the close-up of the attacking unit, or the plane
+    /// found by the content of VRAM; with the matrix of each of its lines. A frame that loads VRAM while it is
+    /// displayed is not one plane.
     fn find_plane(&self, log: &FrameLog) -> Option<(u32, PlaneFrame)> {
-        if self.pack.mode7.plane.is_empty() || !log.vram_writes.is_empty() {
+        let close_up = self.close_up_variant();
+        if (close_up.is_none() && self.pack.mode7.plane.is_empty()) || !log.vram_writes.is_empty() {
             return None;
         }
         let shows = |regs: &LineRegs| {
@@ -645,7 +822,10 @@ impl ArtState {
         if !log.entries.iter().any(|entry| shows(&entry.regs)) {
             return None;
         }
-        let at = self.pack.mode7.find(crate::mode7art::plane_key(&log.vram))?;
+        let at = match close_up {
+            Some(index) => CLOSE_UP_ENTRY | index as u32,
+            None => self.pack.mode7.find(crate::mode7art::plane_key(&log.vram))? as u32,
+        };
         let mut lines = vec![None; usize::from(log.height) + 2];
         for entry in &log.entries {
             if shows(&entry.regs)
@@ -656,7 +836,7 @@ impl ArtState {
             }
         }
         let words = log.vram.len().min(0x4000);
-        Some((at as u32, PlaneFrame { lines, vram: log.vram[..words].to_vec() }))
+        Some((at, PlaneFrame { lines, vram: log.vram[..words].to_vec() }))
     }
 
     /// The art of the plane of entry `at`, read whole (the art's own size) and kept.
@@ -667,6 +847,57 @@ impl ArtState {
         let loaded = self.load_plane_art(at);
         self.plane_arts.insert(at, loaded.clone());
         loaded
+    }
+
+    /// The texture of the close-up of variant `index` for the plane `vram`: the variant's picture, as large as it fits
+    /// the box of the plane's own figure and centred on it. The last one made is kept.
+    fn close_up_art(
+        &mut self,
+        index: usize,
+        vram: &[u16],
+    ) -> Option<Arc<crate::mode7art::PlaneArt>> {
+        let key = (index, crate::mode7art::plane_key(vram));
+        if let Some((made, art)) = &self.close_up
+            && *made == key
+        {
+            return art.clone();
+        }
+        let art = self.load_close_up(index, vram);
+        self.close_up = Some((key, art.clone()));
+        art
+    }
+
+    fn load_close_up(&self, index: usize, vram: &[u16]) -> Option<Arc<crate::mode7art::PlaneArt>> {
+        use crate::mode7art::{PLANE, PlaneArt, SCALE};
+        let variant = &self.pack.variants[index];
+        let picture = std::fs::read(self.pack.dir.join(&variant.file))
+            .map_err(|error| error.to_string())
+            .and_then(|bytes| crate::png::read_rgba(&bytes));
+        let (w, h, rgba) = match picture {
+            Ok(picture) => picture,
+            Err(reason) => {
+                log::warn!("the close-up {} is not drawn: {reason}", variant.file);
+                return None;
+            }
+        };
+        let [left, top, right, bottom] = figure_box(vram)?;
+        let (box_w, box_h) = ((right - left) * SCALE, (bottom - top) * SCALE);
+        let (w, h) = (w as usize, h as usize);
+        // The larger of the two ways of fitting would pass the box: take the smaller
+        let (to_w, to_h) = if box_w * h <= box_h * w {
+            (box_w, (h * box_w / w).max(1))
+        } else {
+            ((w * box_h / h).max(1), box_h)
+        };
+        let scaled = resample::resize(&Image::new(w, h, rgba), to_w, to_h);
+        let side = PLANE * SCALE;
+        let (x0, y0) = (left * SCALE + (box_w - to_w) / 2, top * SCALE + (box_h - to_h) / 2);
+        let mut texture = vec![0_u8; side * side * 4];
+        for (row, line) in scaled.rgba.chunks_exact(to_w * 4).enumerate() {
+            let at = ((y0 + row) * side + x0) * 4;
+            texture[at..at + to_w * 4].copy_from_slice(line);
+        }
+        Some(Arc::new(PlaneArt::new(side, &texture, [[0; 3]; 256])))
     }
 
     fn load_plane_art(&self, at: u32) -> Option<Arc<crate::mode7art::PlaneArt>> {
@@ -1010,6 +1241,7 @@ impl ArtState {
                 palette: pose.palette,
                 source: ArtSource::None,
                 art: None,
+                variant: None,
                 org: pose.org,
                 size: (pose.w, pose.h),
                 look: if self.measure {
@@ -1091,6 +1323,18 @@ impl ArtState {
             placed[n] = Some((self.placed(&found_pose, at, &rows[n], shaped), at));
             sources[n] = if shaped { ArtSource::Shaped } else { ArtSource::Held };
         }
+        // A fighter with art of its unit's own, cut by a side of the screen into a pose the index does not hold: the
+        // game would show it in the sprites of the unit it borrows its picture from
+        for (n, pose) in found.iter().enumerate() {
+            if placed[n].is_some() || !free(pose, taken) || is_picture(pose) {
+                continue;
+            }
+            if let Some((whole, at)) = self.own_pose_at_the_edge(pose, &rows[n], view) {
+                taken |= pose.sprites;
+                placed[n] = Some((self.placed(&whole, at, &rows[n], false), at));
+                sources[n] = ArtSource::Held;
+            }
+        }
         // Art that cannot be loaded (a missing or unreadable file) draws nothing, and its sprites
         // are not hidden: they stay as the game draws them
         let wanted: Vec<(Pose, u32)> =
@@ -1107,6 +1351,7 @@ impl ArtState {
                 if at != SHADOW {
                     stats[n].source = sources[n];
                     stats[n].art = Some(real(at) as u32);
+                    stats[n].variant = self.variant_file(at, &pose);
                 }
                 matches.push((pose, at));
             }
@@ -1275,7 +1520,7 @@ impl ArtState {
         // The poses a pose variant replaces: drawn by the variant, after the others
         let mut replaced: Vec<(&Pose, Arc<Image>, i32)> = Vec::new();
         for (pose, at) in found.iter().filter(|(_, at)| *at != SHADOW) {
-            if let Some((image, margin)) = self.pose_variant(*at) {
+            if let Some((image, margin)) = self.pose_variant(*at, pose) {
                 replaced.push((pose, image, margin));
                 continue;
             }
@@ -1400,7 +1645,14 @@ impl ArtState {
         if let Some(j) = slots.iter().position(Slot::is_plane)
             && let Some(plane) = self.plane.take()
         {
-            if let Some(art) = self.plane_art(slots[j].entry) {
+            let entry = slots[j].entry;
+            let replaces = entry & CLOSE_UP_ENTRY != 0;
+            let art = if replaces {
+                self.close_up_art((entry & !CLOSE_UP_ENTRY) as usize, &plane.vram)
+            } else {
+                self.plane_art(entry)
+            };
+            if let Some(art) = art {
                 draw::draw_plane(
                     &mut hd.rgba,
                     self.scale,
@@ -1410,6 +1662,7 @@ impl ArtState {
                         frame: &plane,
                         cgram: &self.cgram,
                         art: &art,
+                        replaces,
                         x_offset,
                         slot: j,
                         hidden,
@@ -1634,31 +1887,23 @@ impl ArtState {
         Some(Arc::new(if mirrored { mirror(&image) } else { image }))
     }
 
-    /// The picture of the pose variant the pack gives the object `at` while the conditions of the frame hold, and its margin
+    /// The picture of the pose variant the pack gives the object `at` while the conditions of the frame hold for the pose
+    /// `pose` that shows it, and its margin
     /// in game pixels: of the object's variants that hold, one for a specific condition before an `always` one
     /// ([`ssd_mod::pose::drawn`]). A data pack's variants ([`Pack::variants`]) come before the pack's own bigger art
     /// ([`Pack::pose_art`]): the own art is drawn only where no data pack's variant of the object holds, or its picture is not
     /// drawn (see [`ArtState::load_variant`]). `None` when no variant holds for the object, or no picture is drawn: the object
     /// is then drawn as it is.
-    fn pose_variant(&mut self, at: u32) -> Option<(Arc<Image>, i32)> {
+    fn pose_variant(&mut self, at: u32, pose: &Pose) -> Option<(Arc<Image>, i32)> {
         let pack = Arc::clone(&self.pack);
         let object = &pack.art.objects()[real(at)];
         let mirrored = at & MIRROR != 0;
         // The variants are numbered: the data packs' first, then the pack's own
         let own = pack.variants.len();
         for (variants, first) in [(&pack.variants, 0), (&pack.pose_art, own)] {
-            let holding: Vec<usize> = (0..variants.len())
-                .filter(|&index| {
-                    let variant = &variants[index];
-                    variant.art == object.id && self.conditions.holds(variant.when)
-                })
-                .collect();
-            let Some(chosen) =
-                ssd_mod::pose::drawn(holding.iter().map(|&index| variants[index].when))
-            else {
+            let Some(index) = self.chosen_variant(variants, &object.id, pose) else {
                 continue;
             };
-            let index = holding[chosen];
             let variant = &variants[index];
             let margin = variant.margin as i32;
             let loaded = match self.pose_images.get(&(first + index, mirrored)) {
@@ -1674,6 +1919,27 @@ impl ArtState {
             }
         }
         None
+    }
+
+    /// The variant of `variants` that draws the object `id` for `pose` under the frame's conditions.
+    fn chosen_variant(&self, variants: &[PoseVariant], id: &str, pose: &Pose) -> Option<usize> {
+        let holding: Vec<usize> = (0..variants.len())
+            .filter(|&index| {
+                let variant = &variants[index];
+                variant.art == id && self.conditions.holds(variant.when, pose)
+            })
+            .collect();
+        let chosen = ssd_mod::pose::drawn(holding.iter().map(|&index| variants[index].when))?;
+        Some(holding[chosen])
+    }
+
+    /// The file of the variant [`ArtState::pose_variant`] draws for `pose` from object `at` (a data pack's before the
+    /// pack's own), without reading it.
+    fn variant_file(&self, at: u32, pose: &Pose) -> Option<String> {
+        let id = &self.pack.art.objects()[real(at)].id;
+        [&self.pack.variants, &self.pack.pose_art].into_iter().find_map(|variants| {
+            self.chosen_variant(variants, id, pose).map(|index| variants[index].file.clone())
+        })
     }
 
     /// Keeps `image` as the art of object `at`, the least recently used one making room.
@@ -1712,9 +1978,46 @@ impl ArtState {
                 return None;
             }
         }
+        Some((self.whole_pose(pose, at, (dx, dy)), at))
+    }
+
+    /// For a fighter whose unit the packs give variants (`unit N`), that crosses a side of `view`: the pose it is cut
+    /// from, among the objects with a variant of that unit, every pixel the fighter lacks being past that side.
+    fn own_pose_at_the_edge(
+        &self,
+        pose: &Pose,
+        row: &[[u8; 3]; 16],
+        view: &poses::View,
+    ) -> Option<(Pose, u32)> {
+        if !pose.fighter || pose.bg || pose.field {
+            return None;
+        }
+        let unit = (*self.conditions.units.get(usize::from(pose.palette))?)?;
+        let own = ssd_mod::pose::Condition::Unit(unit);
+        let past = |x: i32| x < view.left || x >= view.right;
+        if !past(pose.org.0 - 1) && !past(pose.org.0 + pose.w as i32) {
+            return None;
+        }
+        if pose.arr.iter().filter(|&&c| c != 0).count() < partial::MIN_OPAQUE as usize {
+            return None;
+        }
+        let (at, dx, dy) = partial::covered(
+            &self.pack.art,
+            row,
+            pose,
+            CUT_MIN_SHARE,
+            |object| self.pack.variants.iter().any(|v| v.when == own && v.art == object.id),
+            |x, _| past(pose.org.0 + x),
+        )?;
+        Some((self.whole_pose(pose, at, (dx, dy)), at))
+    }
+
+    /// The pose of object `at` placed so that `pose`'s top-left pixel falls on its pixel `(dx, dy)`.
+    fn whole_pose(&self, pose: &Pose, at: u32, (dx, dy): (i32, i32)) -> Pose {
+        let object = &self.pack.art.objects()[at as usize];
         let (w, h) = (usize::from(object.width), usize::from(object.height));
         let arr = (0..h * w).map(|n| u8::from(object.opaque_at(n % w, n / w))).collect();
-        Some((Pose { arr, w, h, org: (pose.org.0 - dx, pose.org.1 - dy), ..pose.clone() }, at))
+        Pose { arr, w, h, org: (pose.org.0 - dx, pose.org.1 - dy), ..pose.clone() }
     }
 
     /// `pose` as drawn from object `at`: with the colours of `row` when the art was made for
@@ -1802,12 +2105,19 @@ impl ArtState {
     /// The fighters the frame draws as four-bit BG tiles in front of the art's layers (BG1: the end
     /// slots of a formation of five enemies are drawn that way): the clusters of such pixels (at
     /// most 2 pixels apart) read as poses by their palette indexes, kept when the art index has
-    /// art for their pixels or their mirror image. Their `org` is in frame coordinates.
-    fn bg_fighters(&self, log: &FrameLog) -> Vec<Pose> {
+    /// art for their pixels or their mirror image. The pixels of a picture (a portrait) are never one. A cluster without any is, when sprites or windows cover
+    /// all it lacks of a pose of the index ([`partial::behind`]), that whole pose: the fighters
+    /// of the sprite slots stand in front of these two. Their `org` is in frame coordinates.
+    fn bg_fighters(&mut self, log: &FrameLog) -> Vec<Pose> {
         let (width, height) = (self.width, self.pixels.len() / self.width.max(1));
         let candidate = |at: usize| {
             let p = &self.pixels[at];
-            p.bg4 && p.oam == crate::NO_OBJECT && p.bg.kind == bgart::Kind::Under
+            // A portrait's tiles are BG1 too, and a square: read as a covered fighter it fits any solid
+            // silhouette of the index, whose art would be drawn over the face
+            p.bg4
+                && p.oam == crate::NO_OBJECT
+                && p.bg.kind == bgart::Kind::Under
+                && p.picture == NO_PICTURE
         };
         let points: Vec<usize> = (0..self.pixels.len()).filter(|&at| candidate(at)).collect();
         if points.len() < 40 {
@@ -1871,9 +2181,54 @@ impl ArtState {
             let pose = poses::bg_pose(arr, w, h, (x0 as i32, y0 as i32 + 1), palette);
             if !self.candidates(&pose).is_empty() {
                 out.push(pose);
+            } else if let Some(whole) = self.whole_behind(log, &pose) {
+                out.push(whole);
             }
         }
         out
+    }
+
+    /// The whole pose of the index that the BG fighter `pose` shows the uncovered part of (see [`partial::behind`]): its
+    /// silhouette placed where the part's pixels fall on it, with its key, so that its art is found as the exact art.
+    fn whole_behind(&mut self, log: &FrameLog, pose: &Pose) -> Option<Pose> {
+        // What covers the part changes from frame to frame, so the part's key alone is not enough: an answer is kept
+        // with the part's place, and only an answer that was found.
+        let place = (pose.key, pose.org);
+        let found = match self.behinds.get(&place) {
+            Some(&found) => Some(found),
+            None => {
+                let row = Self::bg_palette_row(log, pose.palette);
+                let (width, pixels) = (self.width as i32, &self.pixels);
+                let found = partial::behind(&self.pack.art, &row, pose, |x, y| {
+                    // (a pose's `org` is in the capture's rows, one below the frame's)
+                    let (fx, fy) = (pose.org.0 + x, pose.org.1 + y + poses::ROW_OF_CAPTURE);
+                    (0..width).contains(&fx)
+                        && usize::try_from(fy * width + fx)
+                            .ok()
+                            .and_then(|at| pixels.get(at))
+                            .is_some_and(|pixel| {
+                                // A sprite, a window of the battle, or other BG1 pixels: a sprite in front can cut
+                                // a piece of the fighter off from the rest. Only the background is not in front.
+                                pixel.oam != crate::NO_OBJECT
+                                    || pixel.bg.kind == bgart::Kind::Hidden
+                                    || (pixel.bg4 && pixel.bg.kind == bgart::Kind::Under)
+                            })
+                });
+                if let Some(found) = found {
+                    if self.behinds.len() >= PARTIAL_CACHE {
+                        self.behinds.clear();
+                    }
+                    self.behinds.insert(place, found);
+                }
+                found
+            }
+        };
+        let (at, dx, dy) = found?;
+        let object = &self.pack.art.objects()[at as usize];
+        let (w, h) = (usize::from(object.width), usize::from(object.height));
+        let arr = (0..h * w).map(|n| u8::from(object.opaque_at(n % w, n / w))).collect();
+        let org = (pose.org.0 - dx, pose.org.1 - dy);
+        Some(Pose { key: object.key, arr, w, h, org, ..pose.clone() })
     }
 
     fn object_palette_row(log: &FrameLog, palette: u8) -> [[u8; 3]; 16] {
