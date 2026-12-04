@@ -20,7 +20,7 @@ scene = 120
 # the radio) has no way back saved, and comes out in front of the house.
 [[door]]
 map = 81
-rect = [368, 208, 32, 48]
+rect = [368, 208, 32, 32]
 to = 82
 x = 256
 y = 328

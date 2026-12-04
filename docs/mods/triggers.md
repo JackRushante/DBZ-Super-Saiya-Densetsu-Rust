@@ -101,10 +101,14 @@ back = true
 A door needs `to`, `x` and `y`, or `back = true`, or both. Any other key is an error, and an error names the door by its number
 among the doors of the file, counted from 1. A set holds at most 255 doors.
 
-**The rectangle of a way into a building** is as wide as the doorway and reaches one cell (16 pixels) past it, onto the ground
-in front: the leader's position is a point, so a rectangle of the doorway alone opens only to a party lined up with it to the
-pixel. (The original's entrances on the world map have a box of 12 or 16 pixels to each side.) Nobody may be set down inside
-a door by a start, a `gomap` or a door's own `to`: such an arrival goes through the door at once.
+**The rectangle of a way into a building** ends where the doorway ends, not on the ground in front of it. The leader's
+position is a point, and the walking figure is drawn round it (8 pixels to each side and about as much above and below).
+Walking up, the point stops 3 pixels below a wall, so a rectangle that holds the cells of the doorway opens when the figure
+is at the door; one that reaches a cell past them opens from the pavement, to a party that has not touched the door yet.
+Where the door drawn on the map's art is not on the walkable cells (a door of half a cell off), make the rectangle as wide
+as the drawn door and let it reach 8 pixels below the wall, so that a party walking up into the drawing goes in. (The
+original's entrances on the world map have a box of 12 or 16 pixels to each side.) Nobody may be set down inside a door by a
+start, a `gomap` or a door's own `to`: such an arrival goes through the door at once.
 
 **A way in** keeps where the party goes in from: the map, the leader's exact position, its facing and the door's number. This
 return point is part of the mod state, so a save made inside the house keeps it (it is written to the save's `ssd.mods`

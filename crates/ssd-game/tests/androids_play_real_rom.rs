@@ -111,8 +111,9 @@ struct Fought {
     enemies: Vec<(u16, u64)>,
     /// The units the party's records had, at any frame, by character.
     units: Vec<(u8, u8)>,
-    /// The first frame of a Super Saiyan's power-up (`mods::super_saiyan`), when one was shown.
-    power_up: Option<u32>,
+    /// A Super Saiyan's transformation (`mods::super_saiyan`), when one was shown: its first frame, and the enemies' HP
+    /// together at its first and last.
+    transformed: Option<(u32, u32, u32)>,
     game_over: bool,
 }
 
@@ -735,13 +736,6 @@ impl Play {
             if matches!(fought.frames, 600 | 3_000 | 12_000) {
                 self.snap(&format!("{name}-f{}", fought.frames));
             }
-            // The turn that transforms is shown as a power-up: its state bytes in the mod state block.
-            if fought.power_up.is_none()
-                && self.bytes(state::BLOCK + state::SSJ_TURNING as u32, 2) == *b"Jp"
-            {
-                fought.power_up = Some(fought.frames);
-                soon = Some((180, format!("{name}-power-up")));
-            }
             let message = self.word(0x7E_14E4);
             if message == 84 && last_message != 84 {
                 fought.drained += 1;
@@ -766,6 +760,15 @@ impl Play {
             fought.low_hp = if fought.frames == 0 { member.3 } else { fought.low_hp.min(member.3) };
             fought.enemy_hp_end =
                 live.iter().map(|&slot| u32::from(self.word(ENEMIES + 0x20 * slot + 3))).sum();
+            // The turn that transforms is the original's transformation: its mark in the mod state block.
+            if self.byte(state::BLOCK + state::SSJ_TURNING as u32) == b'J' {
+                let hp = fought.enemy_hp_end;
+                if fought.transformed.is_none() {
+                    soon = Some((300, format!("{name}-transforming")));
+                }
+                let (at, before, _) = fought.transformed.unwrap_or((fought.frames, hp, hp));
+                fought.transformed = Some((at, before, hp));
+            }
             let pad = input(a_frame, phase);
             a_frame += 1;
             self.step(pad);
@@ -1051,9 +1054,11 @@ fn the_chapter_from_a_new_start_to_its_end() {
     assert_eq!(fought.levels.len(), 1, "Vegeta fights alone");
     assert!(
         no_card
-            || (fought.units.contains(&(VEGETA, SUPER_SAIYAN_VEGETA)) && fought.power_up.is_some()),
-        "Vegeta turned Super Saiyan: {:?}",
-        fought.units
+            || (fought.units.contains(&(VEGETA, SUPER_SAIYAN_VEGETA))
+                && fought.transformed.is_some_and(|(_, before, after)| before == after)),
+        "Vegeta turned Super Saiyan without a blow: {:?} {:?}",
+        fought.units,
+        fought.transformed
     );
     assert_eq!(fought.enemy_hp_end, 0, "Android 19 is beaten");
     assert!(play.mash_until(4_000, |p| p.flagx(24)), "the win is told");
@@ -1143,13 +1148,13 @@ fn the_chapter_from_a_new_start_to_its_end() {
     play.randoms("mountain road to the cave");
     // Down Gero's lab: the cave, the robot hangar (108; the workshop's cabinet), research (128, the Proto Android), the
     // awakening.
-    play.door("the lab's door", [640, 288, 16, 48], 77);
+    play.door("the lab's door", [640, 288, 16, 32], 77);
     play.through("the hangar wakes", 6_000, |p| p.flagx(46));
     let medkits = play.item_count(41);
     play.meet("the cabinet", [128, 368, 16, 32], 146);
     play.through("the cabinet", 3_000, |p| p.flagx(54));
     assert_eq!(play.item_count(41), medkits + 1, "a Medkit in the cabinet");
-    play.door("down to research", [720, 208, 16, 48], 78);
+    play.door("down to research", [720, 208, 16, 32], 78);
     play.randoms("hangar");
     play.meet("the computer", [432, 128, 128, 192], 128);
     play.through("the computer", 12_000, |p| p.flagx(44));
@@ -1165,7 +1170,7 @@ fn the_chapter_from_a_new_start_to_its_end() {
     assert!(fought.frames < 36_000, "the boss is under 36 000 frames: {}", fought.frames);
     play.through("the locker", 9_000, |p| p.flagx(45));
     assert_eq!((play.item_count(40), play.item_count(42)), (senzu + 1, armor + 1), "the locker");
-    play.door("on to the awakening", [720, 208, 16, 48], 69);
+    play.door("on to the awakening", [720, 208, 16, 32], 69);
     play.randoms("research");
 
     // Scenes 98 and 99: the awakening, Gero's death, the remote, the lab blown up; the mountain road.
@@ -1349,14 +1354,14 @@ fn the_chapter_from_a_new_start_to_its_end() {
     assert!(play.stills.contains(&22), "Kame House's still was shown");
     assert!(!play.order().contains(&GOKU), "Goku sleeps: {:?}", play.order());
     play.talk("roshi", (roshi.0, roshi.1), 16);
-    play.door("into Kame House", [368, 208, 32, 48], 82);
+    play.door("into Kame House", [368, 208, 32, 32], 82);
     play.talk("chichi", (chichi.0, chichi.1), 16);
     play.door("out of Kame House", [240, 352, 32, 32], 81);
 
     // The jetty to the farm village (116), its shop, the looters (117).
     play.meet("the jetty", [368, 464, 32, 32], 120);
     play.through("the farm village", 12_000, |p| p.map() == 79 && p.flagx(47));
-    play.door("the village's shop", [240, 224, 16, 48], 124);
+    play.door("the village's shop", [232, 224, 24, 40], 124);
     play.buy_a_medkit("the village's shop", 264);
     play.door("out of the village's shop", [240, 352, 32, 32], 79);
     play.meet("the looters", [624, 352, 32, 64], 117);
@@ -1367,7 +1372,7 @@ fn the_chapter_from_a_new_start_to_its_end() {
     // The market town (118), its shop, the robot (119) and Chi-Chi's call (121): Goku recovers (104).
     play.through("the market town", 9_000, |p| p.flagx(48));
     assert!(play.stills.contains(&23), "the pickup's still was shown");
-    play.door("the town's shop", [112, 256, 16, 48], 125);
+    play.door("the town's shop", [112, 256, 16, 25], 125);
     play.buy_a_medkit("the town's shop", 232);
     play.door("out of the town's shop", [240, 352, 32, 32], 80);
     play.meet("the robot", [592, 384, 32, 80], 119);
@@ -1386,10 +1391,10 @@ fn the_chapter_from_a_new_start_to_its_end() {
     play.meet("the cape's corner", [64, 128, 48, 48], 111);
     play.through("the cape", 3_000, |p| p.flagx(39));
     assert_eq!(play.item_count(46), 1, "the weighted cape was found");
-    play.door("the old town's shop", [144, 256, 16, 48], 126);
+    play.door("the old town's shop", [128, 256, 26, 40], 126);
     play.buy_a_medkit("the old town's shop", 248);
     play.door("out of the old town's shop", [240, 352, 32, 32], 72);
-    play.door("the dome house", [112, 464, 16, 48], 75);
+    play.door("the dome house", [100, 464, 24, 40], 75);
     play.door("out of the house", [240, 352, 32, 32], 72);
     play.meet("the old town's looters", [384, 288, 32, 112], 122);
     play.fixed("old-town-looters", 158, 51);

@@ -176,7 +176,8 @@ shoulders = L/R, Start = Start, Back = Select.
 `--mode classic` (the default) is the original's rules and visuals, the reference every replay is verified against.
 `--mode enhanced` is the game with its named differences; the first is the HD menus. A replay recorded in Enhanced mode
 (format 2: the mode, then each frame's joypad and host events) needs `--mode enhanced` to play, and Classic replays stay
-valid and unchanged.
+valid and unchanged. With the HD art, Goku's Kamehameha is blue as in the anime (the game draws it with a rim that pulses
+between yellow and red).
 
 ### HD menus (M4)
 

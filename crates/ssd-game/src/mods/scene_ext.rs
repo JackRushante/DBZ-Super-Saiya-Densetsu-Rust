@@ -130,6 +130,7 @@ mod fusion;
 use super::state::{self, BLOCK};
 use super::stills;
 use super::story_battle;
+use super::super_saiyan;
 use ssd_oracle::Ctx;
 
 /// `03:AC41`: the dispatch of the command in progress, before the table is indexed (see the module documentation).
@@ -961,6 +962,8 @@ fn unhide_leader(bus: &mut impl Bus) {
 /// `05:97EA`: the end of a battle (see [`after_battle`]).
 pub(super) fn battle_end_wrapper(ctx: &mut Ctx<'_>) {
     story_battle::battle_end(&mut Cpu(&mut *ctx));
+    // After the kept party is back: a Super Saiyan of the card is himself again.
+    super_saiyan::battle_end(ctx);
     unhide_leader(&mut Cpu(&mut *ctx));
     ctx.resume_at(BATTLE_END_KEY);
 }

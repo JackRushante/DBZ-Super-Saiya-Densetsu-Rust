@@ -14,6 +14,9 @@ const RATE: u32 = 48_000;
 /// The length of the fades, in output frames.
 const FADE_IN: u32 = RATE / 5;
 const FADE_OUT: u32 = RATE / 3;
+/// How far ahead of the position a track is decoded, in frames: more than two Vorbis blocks, so that the file's end is
+/// known before the playing gets to it.
+const AHEAD: usize = 16_384;
 
 /// The track of one theme.
 #[derive(Debug, Clone, PartialEq)]
@@ -167,7 +170,13 @@ impl Voice {
                             .map(|c| [c[0], c[usize::from(channels > 1)]]),
                     );
                 }
-                Ok(None) => self.reader = None,
+                // The end: the last block runs past it, and the stream's last granule position says where it is.
+                Ok(None) => {
+                    if let Some(end) = reader.get_last_absgp() {
+                        self.decoded.truncate(end as usize);
+                    }
+                    self.reader = None;
+                }
                 Err(error) => {
                     log::warn!("a track stops decoding: {error}");
                     self.reader = None;
@@ -179,7 +188,7 @@ impl Voice {
     /// The track's sample at the position, looped, and the position moved by one output frame.
     fn sample(&mut self) -> (f32, f32) {
         let mut index = self.at as usize;
-        self.decode_to(index + 2);
+        self.decode_to(index + AHEAD);
         let ended = self.reader.is_none().then_some(self.decoded.len());
         let end = match (self.loop_end, ended) {
             (Some(end), Some(len)) => Some(end.min(len)),
@@ -406,6 +415,20 @@ file = \"{file}\"
         let changes = out.windows(2).filter(|w| (w[0] - w[1]).abs() > 1e-9).count();
         assert!(changes <= 8000, "held at 8000 samples a second: {changes}");
         assert!(out.iter().all(|s| (s * 16.0 - (s * 16.0).round()).abs() < 1e-4), "4 bits");
+    }
+
+    #[test]
+    fn a_track_ends_where_the_file_says_not_at_the_end_of_its_last_block() {
+        let dir = tempfile::tempdir().unwrap();
+        for millis in [300_u32, 1000] {
+            let path = dir.path().join(format!("{millis}.ogg"));
+            std::fs::write(&path, tone(48_000, &[(400.0, millis)])).unwrap();
+            let track =
+                Track { path, loop_start: 0, loop_end: None, volume: 1.0, bits: None, rate: None };
+            let mut voice = Voice::start(3, &track).unwrap();
+            voice.decode_to(usize::MAX);
+            assert_eq!(voice.decoded.len(), millis as usize * 48, "{millis} ms");
+        }
     }
 
     #[test]

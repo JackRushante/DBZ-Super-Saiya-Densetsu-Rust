@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.5.1 (2026-12-04)
+
+Fixes. The Story Chapters pack, `story-trunks.ssdpack`, is now 0.9.1: install it over the one of 0.5.0.
+
+### Combat
+
+- The Super Saiyan card now shows the transformation (aura, flashes, hair turning gold) and no longer attacks.
+- Goku and Vegeta are back to normal after a Super Saiyan's battle.
+- Remastered: Goku's Kamehameha is blue, as in the anime.
+- Remastered: chapter enemies coming in, thrown up or falling at the edge of the screen no longer flash another fighter's picture.
+
+### Music
+
+- Chapters: a battle keeps its music during the attacks that take over the screen (it jumped to another song and started again).
+- Chapters: the map's music goes on inside houses, shops and the clinic.
+- The Androids: Vegeta's arrival has its music, not a song of the main game.
+- Music packs: a track's loop no longer plays the few milliseconds of padding after the end of its file.
+- Music packs: for a moment no pack has a track for, the track that is playing goes on, with no song of the original in between.
+
+### Maps
+
+- The Androids: doors open at the door that is drawn, no longer from the ground in front of it or beside it.
+
 ## 0.5.0 (2026-12-04)
 
 ### The second story chapter: The Androids

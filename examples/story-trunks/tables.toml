@@ -43,7 +43,7 @@ animation_like = 2          # Energy Wave
 id = 74
 name = "Super Saiyan"
 ki = 20
-animation_like = 0          # the plain blow: the turn is the Super Saiyan's first strike
+animation_like = 0          # not shown: a turn that transforms plays the transformation
 
 # Goku learns Instant Strike and, for Trunks' test, the card that turns him into a Super Saiyan (pack.toml,
 # `super_saiyan_card`): his own list, with the new moves after it. The Super Saiyan (unit 59) has Instant Strike too.

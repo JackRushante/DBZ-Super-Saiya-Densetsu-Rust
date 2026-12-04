@@ -104,7 +104,8 @@ impl Ground {
         let mut next = VecDeque::from([start]);
         came.insert(start, start);
         while let Some(at) = next.pop_front() {
-            if inside(goal, at) {
+            // The start is rounded to the grid: it ends the way only when the party itself is inside the goal.
+            if inside(goal, at) && (at != start || inside(goal, from)) {
                 let mut way = vec![at];
                 let mut back = at;
                 while back != start {

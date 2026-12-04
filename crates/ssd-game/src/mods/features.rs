@@ -247,10 +247,19 @@ fn hooks_of(id: u16) -> Vec<HookEntry> {
         PARTY_BOOSTS => super::party_boosts::hooks(),
         VEGETA_OBEYS => vec![patch("mod_vegeta_obeys", OBEY_KEY, obey_wrapper)],
         SUPER_SAIYAN_CARD => vec![
-            patch("mod_super_saiyan_card", super_saiyan::CARD_KEY, super_saiyan::card_wrapper),
+            patch(
+                "mod_super_saiyan_card",
+                super_saiyan::TRIGGER_KEY,
+                super_saiyan::trigger_wrapper,
+            ),
             patch("mod_super_saiyan_ki", super_saiyan::KI_KEY, super_saiyan::ki_wrapper),
             patch("mod_super_saiyan_menu", super_saiyan::MENU_KEY, super_saiyan::menu_wrapper),
-            patch("mod_super_saiyan_power", super_saiyan::POWER_KEY, super_saiyan::power_wrapper),
+            patch("mod_super_saiyan_clear", super_saiyan::CLEAR_KEY, super_saiyan::clear_wrapper),
+            patch("mod_super_saiyan_done", super_saiyan::DONE_KEY, super_saiyan::done_wrapper),
+            patch("mod_super_saiyan_line", super_saiyan::LINE_KEY, super_saiyan::line_wrapper),
+            patch("mod_super_saiyan_form", super_saiyan::FORM_KEY, super_saiyan::form_wrapper),
+            patch("mod_super_saiyan_draw", super_saiyan::DRAW_KEY, super_saiyan::draw_wrapper),
+            patch("mod_super_saiyan_pose", super_saiyan::POSE_KEY, super_saiyan::pose_wrapper),
         ],
         BATTLE_MONEY => super::battle_money::hooks(),
         _ => Vec::new(),
@@ -317,7 +326,12 @@ mod tests {
                 "mod_super_saiyan_card",
                 "mod_super_saiyan_ki",
                 "mod_super_saiyan_menu",
-                "mod_super_saiyan_power"
+                "mod_super_saiyan_clear",
+                "mod_super_saiyan_done",
+                "mod_super_saiyan_line",
+                "mod_super_saiyan_form",
+                "mod_super_saiyan_draw",
+                "mod_super_saiyan_pose"
             ]
         );
         assert_eq!(

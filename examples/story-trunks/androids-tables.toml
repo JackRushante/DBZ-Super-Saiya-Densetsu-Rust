@@ -14,7 +14,7 @@
 id = 75
 name = "Super Saiyan"
 ki = 20
-animation_like = 0          # the plain blow: the turn is the Super Saiyan's first strike
+animation_like = 0          # not shown: a turn that transforms plays the transformation
 
 [[attack]]
 id = 76

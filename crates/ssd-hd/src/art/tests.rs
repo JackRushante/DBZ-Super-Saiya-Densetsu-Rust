@@ -1106,6 +1106,102 @@ fn a_field_group_cut_by_the_edge_is_drawn_from_the_group_that_holds_it() {
     assert!(!renderer.art_stats().poses.iter().any(|p| p.matched));
 }
 
+#[test]
+fn a_fighter_of_a_unit_with_variants_cut_by_the_edge_is_not_taken_by_a_field_group() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&dir.path().join("art/own.png"), 384, 64, |_, _| [0, 255, 0, 255]);
+    write_png(&dir.path().join("art/field.png"), 64, 64, |_, _| [0, 0, 255, 255]);
+    write_png(&dir.path().join("art/variant.png"), 384, 64, |_, _| [255, 0, 0, 255]);
+    // A fighter of which only a sliver (a sixth of the pose) has come in at the right side of the screen: the same sprites also read as a group of the
+    // field that runs into the edge, for which the index has art (a field group's silhouette that holds it)
+    let (frame, pose) = fighter_log(240, 50);
+    let wide = |id: &str, art: &str, width: u16| {
+        let mut held = object(&pose, art, false);
+        held.id = id.to_owned();
+        held.key ^= u64::from(width);
+        held.width = width;
+        held.mask = vec![0xFF; usize::from(width) * 2];
+        held.palette = Palette { mask: 0b100, ..Palette::default() };
+        held.palette.colors[2] = [0, 255, 0];
+        held
+    };
+    let index = ArtIndex::new(
+        Vec::new(),
+        vec![wide("battle-own-000", "art/own.png", 96), wide("field-x-000", "art/field.png", 16)],
+    );
+    let mut pack = Arc::unwrap_or_clone(pack_of(dir.path(), Vec::new(), index));
+    pack.variants.push(PoseVariant {
+        art: "battle-own-000".to_owned(),
+        when: ssd_mod::pose::Condition::Unit(116),
+        margin: 0,
+        file: "art/variant.png".to_owned(),
+    });
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(Arc::new(pack)));
+    // The unit the frame's palette 1 shows
+    let mut conditions = Conditions::default();
+    conditions.units[1] = Some(116);
+    renderer.set_conditions(conditions);
+
+    let drawn = renderer.render_hd(&frame, options(4)).unwrap();
+
+    assert_eq!(pixel(&drawn, 244 * 4 + 1, 55 * 4 + 1), [255, 0, 0], "the unit's own picture");
+}
+
+#[test]
+fn a_fighter_of_a_unit_with_variants_cut_by_the_top_or_the_bottom_is_drawn_from_its_own_pose() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&dir.path().join("art/own.png"), 64, 384, |_, _| [0, 255, 0, 255]);
+    write_png(&dir.path().join("art/variant.png"), 64, 384, |_, _| [255, 0, 0, 255]);
+    // A fighter thrown up or falling: only a sixth of the pose is left at the top of the picture, or above the battle's
+    // menus at its bottom
+    for (top, row) in [(0_u8, 5_usize), (155, 160)] {
+        let (frame, pose) = fighter_log(100, top);
+        let mut held = object(&pose, "art/own.png", false);
+        held.id = "battle-own-000".to_owned();
+        held.key ^= 1;
+        held.height = 96;
+        held.mask = vec![0xFF; 16 * 96 / 8];
+        held.palette = Palette { mask: 0b100, ..Palette::default() };
+        held.palette.colors[2] = [0, 255, 0];
+        let index = ArtIndex::new(Vec::new(), vec![held]);
+        let mut pack = Arc::unwrap_or_clone(pack_of(dir.path(), Vec::new(), index));
+        pack.variants.push(PoseVariant {
+            art: "battle-own-000".to_owned(),
+            when: ssd_mod::pose::Condition::Unit(116),
+            margin: 0,
+            file: "art/variant.png".to_owned(),
+        });
+        let mut renderer = Renderer::new();
+        renderer.set_art(Some(Arc::new(pack)));
+        let mut conditions = Conditions::default();
+        conditions.units[1] = Some(116);
+        renderer.set_conditions(conditions);
+
+        let drawn = renderer.render_hd(&frame, options(4)).unwrap();
+
+        assert_eq!(
+            pixel(&drawn, 104 * 4 + 1, row * 4 + 1),
+            [255, 0, 0],
+            "the unit's own picture, sprite at line {top}"
+        );
+    }
+}
+
+#[test]
+fn the_kamehameha_plays_in_the_views_of_a_battles_action_only() {
+    // The main loop state (`$0024`) and the animation (`$B7`)
+    let playing = |state: u8, animation: u8| {
+        let mut wram = vec![0_u8; 0x20000];
+        wram[0x24] = state;
+        wram[0xB7] = animation;
+        Conditions::of_work_ram(&wram).kamehameha
+    };
+    assert!(playing(0x04, 0x24), "the action");
+    assert!(!playing(0x04, 0x3B), "another beam");
+    assert!(!playing(0x00, 0x24), "the field");
+}
+
 /// The wide renderer's tally of `frame` with `pack`'s art: a picture frame (the game mode of a
 /// battle's command screen, no field), as the tour of the game counts it.
 fn tallied(pack: Arc<Pack>, frame: &FrameLog) -> crate::FrameTally {

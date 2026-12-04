@@ -1,7 +1,7 @@
 # Themed music
 
 A chapter can say what kind of moment is on the screen, with a **theme**, and a **music pack** can give a theme a recorded
-track. Without a track, the theme plays a song of the original game, so a chapter is complete with no music pack at all.
+track. Without music packs, the theme plays a song of the original game, so a chapter is complete with none at all.
 Like every pack, both work in Enhanced mode only.
 
 ## The themes
@@ -40,8 +40,9 @@ volume = 80                 # optional, 0 to 200 percent (default 100)
 
 The pack is a folder with `pack.toml` and the files, or the same as a `.ssdpack` zip with `pack.toml` at the zip's root
 (`cargo run --release -p xtask -- mod-build <folder> <id>.ssdpack` checks and writes it). It is installed, listed and
-switched on and off on the Data packs screen like any other pack (`README.md`, "Installing a pack"). A theme with no
-track in the pack keeps what it has without the pack. A file that does not decode is left out, with a warning in the log.
+switched on and off on the Data packs screen like any other pack (`README.md`, "Installing a pack"). For a theme with no
+track in any pack, the track that is playing goes on; with none playing, the theme keeps what it has without music
+packs. A file that does not decode is left out, with a warning in the log.
 
 A pack of tracks alone is not part of the game's data: it does not change the set's id, so saves, save states and replays
 are the same with it on or off.
@@ -89,7 +90,7 @@ battle's theme, and the command's is back after it.
 
 The theme of a moment is the first of these:
 
-1. **In a battle:** the theme of the encounter group; else `battle`, for any other group of the pack and for any battle on
+1. **In a battle** (`game_mode` 2, 4 or `$0C`, the stage of some attacks and power-ups): the theme of the encounter group; else `battle`, for any other group of the pack and for any battle on
    a pack map. From the game's victory song to the end of the battle the theme is `victory`. A battle of the original on an
    original map has no theme.
 2. **In a scene:** the last `theme` command of the scene; else the cue of the scene's number.
@@ -100,7 +101,8 @@ A map, scene or group takes one theme in a set, and a theme one fallback: two pa
 ## What is heard
 
 - The theme has a track: the track.
-- Else it has a fallback song that the loaded sound bank holds: that song.
+- Else, with a theme, a track is playing: it goes on without a break. Where there is no theme, the track ends.
+- Else it has a fallback song that the loaded sound bank holds: that song. Without music packs this is always so.
 - Else, and where there is no theme: the game's own music.
 
 The songs of the original, by the number a fallback takes, and the sound bank they play with:

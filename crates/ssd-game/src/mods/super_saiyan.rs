@@ -3,23 +3,19 @@
 //! section 6), and Vegeta's Super Saiyan is a unit only an enemy has. A pack puts an attack in the character's command list
 //! and names it here, with the characters that may turn ([`FIGHTERS`]), each always or from an extended flag on.
 //!
-//! **The turn** ([`CARD_KEY`]). When the battle copies the record of a fighter who has chosen the card into the side record
-//! for the turn (`05:AE81`), the record first takes the Super Saiyan's unit, full HP and KI, the BP times `bp_percent` (40
-//! bits where the mod state block is live) and the plain attack as its command, so that the turn is the Super Saiyan's
-//! strike with the card the player picked: the attack's own animation and factor are kept. The victory's BP restore
-//! (`05:8DDA`, from the snapshot at `$7E:4C00`) takes the boost away; the unit stays until a scene or the game gives
-//! another.
+//! **The turn** is the original's own transformation. When the party's fighter whose turn it is has chosen the card
+//! ([`TRIGGER_KEY`], where the game looks for the story's Super Saiyan), the game's phase for it runs (`$AB = $1A`, battle
+//! animation [`ANIMATION`]: the flashes, the close-up of the hair turning gold and the aura): no attack, no damage. The
+//! story's lines of that animation are left out but the last, "I have become a Super Saiyan!" ([`LINE_KEY`]), and for
+//! Vegeta the units the animation draws are his own ([`DRAW_KEY`], [`FORM_KEY`], [`POSE_KEY`]). When the animation ends
+//! ([`DONE_KEY`]) the fighter's record takes the Super Saiyan's unit, full HP and KI (less `ki_cost`), and the BP times
+//! `bp_percent` (40 bits where the mod state block is live); his turn is over.
+//!
+//! **The end of the battle** ([`battle_end`]). The party's Super Saiyans turn back into the units they had.
 //!
 //! **The KI cost** ([`KI_KEY`]). `05:9C57` ends every move: it takes the move's cost, a word in `$00` (plus the Kaioken's
 //! surcharge in `$08`), from the acting side record's KI, which stops at 0. While the party's fighter is a Super Saiyan,
 //! `ki_cost` is added to `$00`. `$08` is left alone: a nonzero `$08` is what stops the Kaioken when the KI runs out.
-//!
-//! **The power-up** ([`POWER_KEY`]). The turn that transforms is shown as a power-up in place of the plain blow: "...
-//! gathers energy!", the aura, the flashes and the burst of the fighter's own great ki attack ([`Fighter::power`]). The
-//! side record takes that attack's command for the move alone: it keeps the blow's factor and the card's numbers, costs no
-//! KI of its own, counts as a blow for an absorber ([`powering`]), and the command is the blow again when the move ends
-//! ([`KI_KEY`]). (The Kaioken's own power-up cannot serve: its close-up is drawn for Goku, and its script turns the
-//! fighter into him.)
 //!
 //! The slot of the feature is `[attack, bp_percent (2)]`, or `[SAIYAN_CHARACTERS, attack, bp_percent (2), ki_cost,
 //! goku (2), vegeta (2)]` (`ssd_mod::feature`).
@@ -33,27 +29,54 @@ use ssd_mod::feature::{SAIYAN_CHARACTERS, SUPER_SAIYAN_CARD, UNLOCK_ALWAYS, UNLO
 use ssd_mod::tables::UNIT_ENDLESS_KI;
 use ssd_oracle::Ctx;
 
-/// `05:AE81`: the copy of the party record at offset Y into side record A (`STY $14C3`, then 32 bytes).
-pub(super) const CARD_KEY: u32 = 0x05_AE81;
+/// `05:8772`: the action under way has its side records, and the game looks whether the story's Super Saiyan comes
+/// (`LDA $0EA3`).
+pub(super) const TRIGGER_KEY: u32 = 0x05_8772;
+/// `05:879D`: the original's start of the transformation: animation [`ANIMATION`], then the phase `$1A`.
+const TRANSFORM: u32 = 0x05_879D;
+/// `05:87A8`: the original's start clears Goku's Kaioken and Spirit Bomb; `05:87B1` goes on after that.
+pub(super) const CLEAR_KEY: u32 = 0x05_87A8;
+const CLEARED: u32 = 0x05_87B1;
+/// `05:92E0`: the phase `$1A` has played its animation; `05:92ED` goes on after the game's mark of Goku's turn.
+pub(super) const DONE_KEY: u32 = 0x05_92E0;
+const MARKED: u32 = 0x05_92ED;
+/// `05:D140`: the battle animation's instruction that starts the message in Y; `05:D144` is after the call.
+pub(super) const LINE_KEY: u32 = 0x05_D140;
+const LINE_DONE: u32 = 0x05_D144;
+/// `05:D7CE` and `05:D408`: the battle animation's instructions that draw a side as the unit in `$04`, `$05`.
+pub(super) const FORM_KEY: u32 = 0x05_D7CE;
+pub(super) const DRAW_KEY: u32 = 0x05_D408;
+/// `05:D531`: the battle animation's instruction that holds a side in the pose in `$05`.
+pub(super) const POSE_KEY: u32 = 0x05_D531;
+/// The battle animation of the story's Super Saiyan.
+#[cfg(test)]
+const ANIMATION: u8 = 0x68;
+/// The battle's messages 285 to 288 are the story's: Goku's cry for Krillin and at Frieza.
+const STORY_LINES: std::ops::RangeInclusive<u16> = 285..=288;
+/// Goku's units in the animation: plain and Super Saiyan.
+const DRAWN: [u8; 2] = [0x00, 0x3B];
+/// Goku's poses in the animation that Vegeta's graphics have elsewhere: the two close-ups of the eyes and the stance in the
+/// aura, each with Vegeta's pose of the same.
+const VEGETA_POSES: [(u8, u8); 3] = [(37, 34), (39, 34), (33, 5)];
 /// `05:9CFE` (M8): in the routine that ends every move, the move's KI cost is in `$00` and is about to be taken from the
 /// acting side record's KI.
 pub(super) const KI_KEY: u32 = 0x05_9CFE;
 /// `01:9EE3` (the party member's commands menu): the move's cost is in `$00`, and is about to be compared with the KI
 /// (`$0B05`) of the party record at offset Y.
 pub(super) const MENU_KEY: u32 = 0x01_9EE3;
-/// `05:AB07`: the attack's set-up has the acting side's record and is about to load the animation of its command.
-pub(super) const POWER_KEY: u32 = 0x05_AB07;
-/// `05:AB40`: the set-up after the command's animation and what comes with it.
-const POWER_DONE: u32 = 0x05_AB40;
-/// `$14E0`: the animation of the action, a word.
-const ANIMATION: u32 = 0x7E_14E0;
-/// The set-up's animation number that shows "... gathers energy!" (the one of the table `1D:8E3A` for the Kaioken).
-const GATHERS: u8 = 0x0E;
-/// Where the turn that transforms has got to: two bytes of the mod state block, [`TURNING`] until its animation is
-/// chosen, then [`POWERING`] until the move ends.
+/// The transformation under way: two bytes of the mod state block, [`TURNING`] and the fighter's index in [`FIGHTERS`]
+/// plus one, until the animation ends.
 const TURNING_AT: u32 = BLOCK + state::SSJ_TURNING as u32;
-const TURNING: [u8; 2] = *b"Jt";
-const POWERING: [u8; 2] = *b"Jp";
+const TURNING: u8 = b'J';
+/// `$14C3`: the offset of the party record whose action is under way.
+const ACTOR: u32 = 0x7E_14C3;
+/// `$AB`: the battle's phase; `$13` ends a battle and starts by restoring the party's BP.
+const PHASE: u32 = 0x7E_00AB;
+const END_PHASE: u8 = 0x13;
+const NEXT_FORM: u8 = 0x16;
+/// The mark of a turn that is over, in a record's `+18`.
+const REC_ACTED: u32 = 0x18;
+const ACTED: u8 = 0x70;
 /// `$14C2`: bit 0 says that the enemy side attacks.
 const ACTIVE_SIDE: u32 = 0x7E_14C2;
 /// `$00`: the move's KI cost, a word.
@@ -67,17 +90,14 @@ struct Fighter {
     super_saiyan: u8,
     /// The unit he turns back into when his KI runs out: the one a Kaioken's end gives Goku.
     normal: u8,
-    /// The command whose animation shows the power-up.
-    power: u8,
 }
 
 /// The characters, in the order of the slot's unlocks: Goku (plain, with the Kaioken learned, and with the Kaioken on;
 /// unit 59 is his Super Saiyan) and Vegeta (the party's unit 80; unit 75 is his Super Saiyan, with the same command
 /// list).
 const FIGHTERS: [Fighter; 2] = [
-    // The KameHameHa and the Galick Ho
-    Fighter { units: &[0x00, 0x39, 0x3A], super_saiyan: 0x3B, normal: 0x39, power: 5 },
-    Fighter { units: &[80], super_saiyan: 75, normal: 80, power: 28 },
+    Fighter { units: &[0x00, 0x39, 0x3A], super_saiyan: 0x3B, normal: 0x39 },
+    Fighter { units: &[80], super_saiyan: 75, normal: 80 },
 ];
 
 /// A record's unit, HP, KI, BP (24 bits), maximum HP, chosen command and that command's slot.
@@ -150,26 +170,74 @@ fn unlocked(bus: &impl Bus, unlock: u16) -> bool {
     }
 }
 
-/// [`CARD_KEY`] on a bus: `params` is the address of the feature's slot, `offset` the party record's offset (Y). A
-/// fighter who has chosen the card, and whose Super Saiyan is unlocked, turns before his record is copied for the turn.
-fn turn(bus: &mut impl Bus, params: u32, offset: u32) {
+/// The party record at `offset` and the fighter it can turn as: he has chosen the card, and his Super Saiyan is unlocked.
+fn candidate(bus: &impl Bus, card: &Card, offset: u32) -> Option<(u32, usize)> {
     if offset >= 0x20 * PARTY_SLOTS {
-        return;
+        return None;
     }
-    let card = Card::read(bus, params);
     let record = party_record(0) + offset;
     if bus.read(record + REC_COMMAND) != card.attack {
-        return;
+        return None;
     }
     let unit = bus.read(record + REC_UNIT);
-    let Some((fighter, &unlock)) =
-        FIGHTERS.iter().zip(&card.unlocks).find(|(fighter, _)| fighter.units.contains(&unit))
-    else {
-        return;
-    };
-    if !unlocked(bus, unlock) {
-        return;
+    let (index, (_, &unlock)) = FIGHTERS
+        .iter()
+        .zip(&card.unlocks)
+        .enumerate()
+        .find(|(_, (fighter, _))| fighter.units.contains(&unit))?;
+    unlocked(bus, unlock).then_some((record, index))
+}
+
+/// [`TRIGGER_KEY`] on a bus: whether the party's action under way is a transformation, which it then marks.
+fn trigger(bus: &mut impl Bus, params: u32) -> bool {
+    if bus.read(ACTIVE_SIDE) & 1 != 0 {
+        return false;
     }
+    let card = Card::read(bus, params);
+    let Some((_, index)) = candidate(bus, &card, u32::from(word(bus, ACTOR))) else { return false };
+    bus.write(TURNING_AT, TURNING);
+    bus.write(TURNING_AT + 1, index as u8 + 1);
+    true
+}
+
+/// The index in [`FIGHTERS`] of the fighter whose transformation is under way.
+fn turning(read: impl Fn(u32) -> u8) -> Option<usize> {
+    let index = usize::from(read(TURNING_AT + 1)).checked_sub(1)?;
+    (read(TURNING_AT) == TURNING && index < FIGHTERS.len()).then_some(index)
+}
+
+/// The unit the animation draws in place of `unit`, for the fighter `index`: Goku's units become the fighter's own.
+fn drawn_as(index: usize, unit: u8) -> u8 {
+    let fighter = &FIGHTERS[index];
+    match unit {
+        _ if index == 0 => unit,
+        u if u == DRAWN[0] => fighter.normal,
+        u if u == DRAWN[1] => fighter.super_saiyan,
+        u => u,
+    }
+}
+
+/// The pose the animation holds in place of Goku's `pose`, for the fighter `index`.
+fn posed_as(index: usize, pose: u8) -> u8 {
+    VEGETA_POSES
+        .iter()
+        .find(|(goku, _)| index != 0 && *goku == pose)
+        .map_or(pose, |&(_, vegeta)| vegeta)
+}
+
+/// [`DONE_KEY`] on a bus: the fighter whose animation has ended is the Super Saiyan, and his turn is over. Whether a
+/// transformation was under way.
+fn turn(bus: &mut impl Bus, params: u32) -> bool {
+    if turning(|at| bus.read(at)).is_none() {
+        return false;
+    }
+    bus.write(TURNING_AT, 0);
+    bus.write(TURNING_AT + 1, 0);
+    let card = Card::read(bus, params);
+    let offset = u32::from(word(bus, ACTOR));
+    let Some((record, index)) = candidate(bus, &card, offset) else { return false };
+    let fighter = &FIGHTERS[index];
+    let unit = bus.read(record + REC_UNIT);
     let wide = (0..4).all(|k| bus.read(state::MARKER_AT + k) == state::MARKER[k as usize]);
     let high_at = BLOCK + state::PARTY_HIGH as u32 + 2 * (offset / 0x20);
     let low =
@@ -189,47 +257,43 @@ fn turn(bus: &mut impl Bus, params: u32, offset: u32) {
         let byte = bus.read(record + REC_MAXIMA + k);
         bus.write(record + REC_HP + k, byte);
     }
-    // The turn goes on as the plain attack of the new form.
+    let ki = word(bus, record + REC_KI).saturating_sub(u16::from(card.ki_cost));
+    set_word(bus, record + REC_KI, ki);
     bus.write(record + REC_COMMAND, 0);
     bus.write(record + REC_SLOT, 0);
-    set_word(bus, TURNING_AT, u16::from_le_bytes(TURNING));
-}
-
-/// Whether the move under way is the power-up of the turn that transformed.
-pub(super) fn powering(read: impl Fn(u32) -> u8) -> bool {
-    [read(TURNING_AT), read(TURNING_AT + 1)] == POWERING && read(ACTIVE_SIDE) & 1 == 0
-}
-
-/// [`POWER_KEY`] on a bus: the party's turn that has just transformed takes the power-up's animation. Whether it did.
-fn power_up(bus: &mut impl Bus) -> bool {
-    if word(bus, TURNING_AT) != u16::from_le_bytes(TURNING) || bus.read(ACTIVE_SIDE) & 1 != 0 {
-        return false;
-    }
-    let side = side_record(false);
-    let unit = bus.read(side + REC_UNIT);
-    let Some(fighter) = FIGHTERS.iter().find(|fighter| fighter.super_saiyan == unit) else {
-        return false;
-    };
-    bus.write(side + REC_COMMAND, fighter.power);
-    set_word(bus, ANIMATION, u16::from(GATHERS));
-    set_word(bus, TURNING_AT, u16::from_le_bytes(POWERING));
+    let acted = bus.read(record + REC_ACTED) | ACTED;
+    bus.write(record + REC_ACTED, acted);
     true
 }
 
-/// The power-up's move ends: the side record's command is the blow again, which costs no KI.
-fn power_down(bus: &mut impl Bus) {
-    if powering(|at| bus.read(at)) {
-        bus.write(side_record(false) + REC_COMMAND, 0);
-        set_word(bus, MOVE_COST, 0);
-        set_word(bus, TURNING_AT, 0);
+/// The end of a battle on a bus ([`crate::mods::scene_ext`]'s hook): every Super Saiyan of the party, of a character the
+/// card names, is himself again; not when the battle only goes on in the enemy's next form ([`NEXT_FORM`]). A battle that ended through the phase [`END_PHASE`] has had its BP restored by the game
+/// (and may have raised it since); one that left otherwise (a flight) takes the BP of the snapshot.
+fn end(bus: &mut impl Bus, params: u32) {
+    if bus.read(PHASE) == NEXT_FORM {
+        return;
+    }
+    bus.write(TURNING_AT, 0);
+    bus.write(TURNING_AT + 1, 0);
+    let card = Card::read(bus, params);
+    let restored = bus.read(PHASE) == END_PHASE;
+    for slot in 0..PARTY_SLOTS {
+        let record = party_record(slot);
+        let Some(fighter) = transformed(&card, bus.read(record + REC_UNIT)) else { continue };
+        if restored {
+            let unit = unit_before(bus, record, fighter);
+            bus.write(record + REC_UNIT, unit);
+        } else {
+            turn_back_record(bus, record, fighter, BLOCK + state::PARTY_HIGH as u32 + 2 * slot);
+        }
     }
 }
 
-/// [`POWER_KEY`]: [`power_up`], with the feature on.
-pub(super) fn power_wrapper(ctx: &mut Ctx<'_>) {
-    let powered =
-        overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD).is_some() && power_up(&mut Cpu(&mut *ctx));
-    ctx.resume_at(if powered { POWER_DONE } else { POWER_KEY });
+/// The end of a battle, with the feature on.
+pub(super) fn battle_end(ctx: &mut Ctx<'_>) {
+    if let Some(at) = overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD) {
+        end(&mut Cpu(&mut *ctx), at);
+    }
 }
 
 /// Remembers the unit the record's character had before the transformation (the marker's first write clears the bytes).
@@ -316,7 +380,6 @@ fn turn_back(bus: &mut impl Bus, fighter: &Fighter) {
 /// [`KI_KEY`] on a bus: a move of the party's Super Saiyan, of a character the card names, costs `ki_cost` KI more; when
 /// the KI is not above the cost with it (and the unit does not have endless KI), the form ends, as the Kaioken's does.
 fn charge(bus: &mut impl Bus, params: u32, endless: bool) {
-    power_down(bus);
     let card = Card::read(bus, params);
     if card.ki_cost == 0 || bus.read(ACTIVE_SIDE) & 1 != 0 {
         return;
@@ -352,18 +415,64 @@ fn menu_cost(bus: &mut impl Bus, params: u32, offset: u32, endless: bool) {
             .zip(&card.unlocks)
             .any(|(fighter, &unlock)| fighter.units.contains(&unit) && unlocked(bus, unlock))
     {
-        // The turn that transforms pays the extra, and not the attack's own cost.
+        // The turn that transforms asks for the extra, never less than the attack's own cost.
         set_word(bus, MOVE_COST, cost.max(extra));
     }
 }
 
-/// [`CARD_KEY`]: [`turn`], with the feature on.
-pub(super) fn card_wrapper(ctx: &mut Ctx<'_>) {
-    if let Some(at) = overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD) {
-        let offset = u32::from(ctx.y());
-        turn(&mut Cpu(&mut *ctx), at, offset);
+/// [`TRIGGER_KEY`]: [`trigger`], with the feature on.
+pub(super) fn trigger_wrapper(ctx: &mut Ctx<'_>) {
+    let turns = overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD)
+        .is_some_and(|at| trigger(&mut Cpu(&mut *ctx), at));
+    ctx.resume_at(if turns { TRANSFORM } else { TRIGGER_KEY });
+}
+
+/// [`CLEAR_KEY`]: Vegeta's transformation leaves Goku's Kaioken as it is.
+pub(super) fn clear_wrapper(ctx: &mut Ctx<'_>) {
+    let keep = turning(|at| ctx.peek8(at)).is_some_and(|index| index != 0);
+    ctx.resume_at(if keep { CLEARED } else { CLEAR_KEY });
+}
+
+/// [`DONE_KEY`]: [`turn`], with the feature on.
+pub(super) fn done_wrapper(ctx: &mut Ctx<'_>) {
+    let turned = overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD)
+        .is_some_and(|at| turn(&mut Cpu(&mut *ctx), at));
+    ctx.resume_at(if turned { MARKED } else { DONE_KEY });
+}
+
+/// [`LINE_KEY`]: the story's lines are not said in the card's transformation.
+pub(super) fn line_wrapper(ctx: &mut Ctx<'_>) {
+    let skip = turning(|at| ctx.peek8(at)).is_some() && STORY_LINES.contains(&ctx.y());
+    ctx.resume_at(if skip { LINE_DONE } else { LINE_KEY });
+}
+
+/// The unit in the direct page's byte `at` is drawn as the fighter's own while his transformation is under way.
+fn redraw(ctx: &mut Ctx<'_>, at: u32) {
+    if let Some(index) = turning(|a| ctx.peek8(a)) {
+        let unit = ctx.peek8(at);
+        Cpu(&mut *ctx).write(at, drawn_as(index, unit));
     }
-    ctx.resume_at(CARD_KEY);
+}
+
+/// [`POSE_KEY`]: the pose is in `$05`.
+pub(super) fn pose_wrapper(ctx: &mut Ctx<'_>) {
+    if let Some(index) = turning(|a| ctx.peek8(a)) {
+        let pose = ctx.peek8(0x7E_0005);
+        Cpu(&mut *ctx).write(0x7E_0005, posed_as(index, pose));
+    }
+    ctx.resume_at(POSE_KEY);
+}
+
+/// [`FORM_KEY`]: the unit is in `$04`.
+pub(super) fn form_wrapper(ctx: &mut Ctx<'_>) {
+    redraw(ctx, 0x7E_0004);
+    ctx.resume_at(FORM_KEY);
+}
+
+/// [`DRAW_KEY`]: the unit is in `$05`.
+pub(super) fn draw_wrapper(ctx: &mut Ctx<'_>) {
+    redraw(ctx, 0x7E_0005);
+    ctx.resume_at(DRAW_KEY);
 }
 
 /// [`KI_KEY`]: [`charge`], with the feature on.
@@ -478,53 +587,92 @@ mod tests {
         record
     }
 
+    /// The action of party slot `slot` from the trigger to the end of its animation: whether he transformed.
+    fn act(memory: &mut Memory, slot: u32) -> bool {
+        set_word(memory, ACTOR, 0x20 * slot as u16);
+        let started = trigger(memory, PARAMS);
+        assert_eq!(turn(memory, PARAMS), started);
+        started
+    }
+
     fn unchanged_by_a_turn(mut memory: Memory, slot: u32) {
+        set_word(&mut memory, ACTOR, 0x20 * slot as u16);
         let before = memory.0.clone();
-        turn(&mut memory, PARAMS, 0x20 * slot);
+        assert!(!trigger(&mut memory, PARAMS), "no transformation");
+        assert!(!turn(&mut memory, PARAMS));
         assert_eq!(memory.0, before);
     }
 
     #[test]
-    fn the_turn_that_transforms_is_shown_as_a_power_up_and_stays_a_blow() {
-        for (unit, power) in [(0x00, 5), (80, 28)] {
+    fn the_card_transforms_after_its_animation_and_takes_the_turn_without_a_blow() {
+        for (unit, index, form) in [(0x00, 0, 0x3B), (80, 1, 75)] {
             let mut memory = vegeta_by_flag(10);
             unlock(&mut memory, VEGETA_FLAG);
             let record = fighter(&mut memory, 0, unit, CARD);
-            turn(&mut memory, PARAMS, 0);
-            assert!(!powering(|at| memory.read(at)), "not before the move is set up");
-            // The turn's copy to the side record, then the attack's set-up.
-            let side = side_record(false);
-            let bytes = memory.bytes::<0x20>(record);
-            memory.put(side, &bytes);
-            assert!(power_up(&mut memory));
-            assert_eq!(memory.read(side + 0x12), power);
-            assert_eq!(memory.value(ANIMATION, 2), u64::from(GATHERS));
-            assert!(powering(|at| memory.read(at)));
-            assert!(!power_up(&mut memory), "once");
-            // The move's end: the blow again, and only the form's KI is paid.
-            memory.put(MOVE_COST, &[40, 0]);
-            charge(&mut memory, PARAMS, false);
-            assert_eq!(memory.read(side + 0x12), 0);
-            assert_eq!(memory.value(MOVE_COST, 2), 10);
-            assert!(!powering(|at| memory.read(at)));
+            memory.put(record + REC_ACTED, &[0x80]);
+            set_word(&mut memory, ACTOR, 0);
+            assert!(trigger(&mut memory, PARAMS));
+            assert_eq!(turning(|at| memory.read(at)), Some(index));
+            assert_eq!(memory.read(record + 1), unit, "himself while the animation plays");
+            assert!(turn(&mut memory, PARAMS));
+            assert_eq!(memory.read(record + 1), form);
+            assert_eq!(memory.read(record + REC_ACTED), 0xF0, "his turn is over");
+            assert_eq!(memory.value(record + 5, 2), 189 - 10, "the form's KI");
+            assert_eq!(turning(|at| memory.read(at)), None);
+            assert!(!turn(&mut memory, PARAMS), "once");
         }
     }
 
     #[test]
-    fn an_enemys_move_or_another_turn_takes_no_power_up() {
+    fn an_enemys_action_transforms_no_one() {
         let mut memory = old_data();
         fighter(&mut memory, 0, 0x00, CARD);
-        turn(&mut memory, PARAMS, 0);
-        memory.put(side_record(false) + 1, &[0x3B]);
         memory.put(ACTIVE_SIDE, &[1]);
-        assert!(!power_up(&mut memory), "the enemy acts");
-        memory.put(ACTIVE_SIDE, &[0]);
-        // The record is copied again when the fighter is hit before his move: the power-up waits for the move.
-        turn(&mut memory, PARAMS, 0);
-        memory.put(side_record(false) + 1, &[1]);
-        assert!(!power_up(&mut memory), "another fighter's move");
-        memory.put(side_record(false) + 1, &[0x3B]);
-        assert!(power_up(&mut memory), "his own");
+        assert!(!trigger(&mut memory, PARAMS));
+    }
+
+    #[test]
+    fn vegetas_animation_draws_vegeta() {
+        assert_eq!((drawn_as(1, 0x00), drawn_as(1, 0x3B)), (80, 75));
+        assert_eq!((drawn_as(0, 0x00), drawn_as(0, 0x3B)), (0x00, 0x3B));
+        assert_eq!([37, 39, 33, 23].map(|pose| posed_as(1, pose)), [34, 34, 5, 23]);
+        assert_eq!([37, 39, 33].map(|pose| posed_as(0, pose)), [37, 39, 33]);
+    }
+
+    #[test]
+    fn a_super_saiyan_is_himself_after_the_battle() {
+        for (phase, bp) in [(END_PHASE, 1_500_000), (0x02, 1_000_000)] {
+            let mut memory = old_data();
+            let record = fighter(&mut memory, 0, 0x00, CARD);
+            assert!(act(&mut memory, 0));
+            memory.put(state::snapshot_at(0), &1_000_000_u32.to_le_bytes()[..3]);
+            memory.put(PHASE, &[phase]);
+            end(&mut memory, PARAMS);
+            assert_eq!(memory.read(record + 1), 0x00, "phase {phase}");
+            // Through the end phase the game has restored the BP itself, and may have raised it since.
+            assert_eq!(memory.value(record + 7, 3), bp, "phase {phase}");
+        }
+        // Without the memory of the unit he had (a saved game): the normal unit. Another unit is left alone.
+        let mut memory = vegeta_by_flag(0);
+        let goku = fighter(&mut memory, 0, 0x3B, 0);
+        let vegeta = fighter(&mut memory, 1, 75, 0);
+        let other = fighter(&mut memory, 2, 9, 0);
+        memory.put(vegeta + REC_CHARACTER, &[7]);
+        memory.put(PHASE, &[END_PHASE]);
+        end(&mut memory, PARAMS);
+        assert_eq!(
+            (memory.read(goku + 1), memory.read(vegeta + 1), memory.read(other + 1)),
+            (0x39, 80, 9)
+        );
+    }
+
+    #[test]
+    fn the_next_form_of_an_enemy_does_not_end_the_battle() {
+        let mut memory = old_data();
+        let record = fighter(&mut memory, 0, 0x3B, 0);
+        memory.put(PHASE, &[NEXT_FORM]);
+        end(&mut memory, PARAMS);
+        assert_eq!(memory.read(record + 1), 0x3B);
     }
 
     #[test]
@@ -532,7 +680,7 @@ mod tests {
         for unit in [0x00, 0x39, 0x3A] {
             let mut memory = old_data();
             let record = fighter(&mut memory, 2, unit, CARD);
-            turn(&mut memory, PARAMS, 0x40);
+            assert!(act(&mut memory, 2));
             assert_eq!(memory.read(record + 1), 0x3B, "unit {unit}");
             assert_eq!(memory.value(record + 7, 3), 1_500_000);
             assert_eq!(memory.bytes::<4>(record + 3), [0x20, 0x03, 189, 0], "full HP and KI");
@@ -557,13 +705,13 @@ mod tests {
         let mut memory = vegeta_by_flag(10);
         let record = fighter(&mut memory, 1, 80, CARD);
         unlock(&mut memory, VEGETA_FLAG + 1);
-        turn(&mut memory, PARAMS, 0x20);
+        assert!(!act(&mut memory, 1));
         assert_eq!(memory.read(record + 1), 80, "another flag does not unlock him");
         unlock(&mut memory, VEGETA_FLAG);
-        turn(&mut memory, PARAMS, 0x20);
+        assert!(act(&mut memory, 1));
         assert_eq!(memory.read(record + 1), 75, "Super Saiyan Vegeta");
         assert_eq!(memory.value(record + 7, 3), 2_000_000);
-        assert_eq!(memory.bytes::<4>(record + 3), [0x20, 0x03, 189, 0]);
+        assert_eq!(memory.bytes::<4>(record + 3), [0x20, 0x03, 179, 0]);
         assert_eq!(memory.read(record + 0x12), 0);
     }
 
@@ -572,8 +720,8 @@ mod tests {
         let mut memory = new_data(0, "never".into(), "always".into());
         let goku = fighter(&mut memory, 0, 0, CARD);
         let vegeta = fighter(&mut memory, 1, 80, CARD);
-        turn(&mut memory, PARAMS, 0);
-        turn(&mut memory, PARAMS, 0x20);
+        assert!(!act(&mut memory, 0));
+        assert!(act(&mut memory, 1));
         assert_eq!((memory.read(goku + 1), memory.read(vegeta + 1)), (0, 75));
     }
 
@@ -598,7 +746,7 @@ mod tests {
         let high_at = state::BLOCK + state::PARTY_HIGH as u32 + 2;
         memory.put(record + 7, &[0x00, 0x00, 0x00]);
         memory.put(high_at, &[2, 0]);
-        turn(&mut memory, PARAMS, 0x20);
+        assert!(act(&mut memory, 1));
         assert_eq!(memory.value(record + 7, 3) | memory.value(high_at, 2) << 24, 4 << 24);
     }
 
@@ -688,7 +836,7 @@ mod tests {
         for unit in [0x00, 0x39, 0x3A] {
             let mut memory = old_data();
             let record = fighter(&mut memory, 0, unit, CARD);
-            turn(&mut memory, PARAMS, 0);
+            assert!(act(&mut memory, 0));
             assert_eq!(memory.read(record + 1), 0x3B);
             // Side record A is the party's copy for the turn.
             let side = state::side_record(false);
@@ -784,8 +932,16 @@ mod tests {
             }
         }
         assert_eq!(commands(80), commands(75), "Super Saiyan Vegeta keeps Vegeta's commands");
-        // `STY $14C3`, and the `JSR` after the KI cost's `JSL`.
-        assert_eq!(rom[at(CARD_KEY)], 0x8C);
+        // The original's check for its Super Saiyan, and the start of its transformation (`LDA #ANIMATION`); the `JSL` of
+        // a message; the `JSR` after the KI cost's `JSL`.
+        assert_eq!(rom[at(TRIGGER_KEY)], 0xAD);
+        assert_eq!(rom[at(TRANSFORM)..at(TRANSFORM) + 2], [0xA9, ANIMATION]);
+        assert_eq!(rom[at(CLEAR_KEY)], 0x9C);
+        assert_eq!(rom[at(DONE_KEY)], 0xA9);
+        assert_eq!(rom[at(LINE_KEY)..at(LINE_KEY) + 4], [0x22, 0xA9, 0x93, 0x05]);
+        assert_eq!(rom[at(FORM_KEY)], 0xA4);
+        assert_eq!(rom[at(DRAW_KEY)], 0xA5);
+        assert_eq!(rom[at(POSE_KEY)], 0xA4);
         assert_eq!(rom[at(KI_KEY)], 0x20);
         assert_eq!(rom[at(KI_KEY - 4)], 0x22);
     }

@@ -17,10 +17,10 @@
 03-field          | secret-namek-zfighters | 2300    |            |
 04-dialogue       | secret-dende-rescue    | 2400    |            |
 05-command-menu   | story-1                | 9900    |            |
-06-cards          | battle                 | 4776    |            |
+06-cards          | secret-raditz          | 3000    |            |
 07-cheats         | menus                  | 4350    | 3700       | cheats.txt
-08-battle-command | story-1                | 8400    |            |
-09-attack         | story-1                | 8700    |            |
+08-battle-command | secret-saiyan-nappa    | 6350    | 5900       |
+09-attack         | secret-ssj-frieza      | 9000    |            |
 10-porunga        | secret-nail-porunga    | 8400    |            |
 11-story          | secret-ending-normal   | 6000    |            |
 12-ending         | secret-ending-normal   | 17500   |            |

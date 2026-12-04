@@ -24,7 +24,7 @@
 //!   unit plus one of each of the 12 characters (0: none remembered). Its own marker, valid whether or not this block is live;
 //!   not saved.
 //! - `+0xA0` to `+0xA3`: the marker `SSDk` of `chapter.end` holding a frame for the end save (`chapter::END_HELD_AT`).
-//! - `+0xA4` and `+0xA5`: the turn that has just made a Super Saiyan (`super_saiyan`), not saved.
+//! - `+0xA4` and `+0xA5`: a Super Saiyan's transformation under way (`super_saiyan`), not saved.
 //! - `+0xB0`: the door's return point (`doors`): the marker `SSDd` (4 bytes), then one byte that is 1 while a door has been gone
 //!   through and not yet come back by, the 7 bytes of the return point (the map, the leader's x and y as 16 bits each, the
 //!   facing `$0D59`, the number of the door gone through from 1), and the stay: the number of the door the party stands in
@@ -127,8 +127,7 @@ pub fn before_unit_at(id: u8) -> u32 {
     BEFORE_UNIT_MARKER_AT + 4 + u32::from(id)
 }
 
-/// The turn that has just made a Super Saiyan, until its animation is chosen (`super_saiyan`): two bytes at `+0xA4`, not
-/// saved.
+/// A Super Saiyan's transformation under way (`super_saiyan`): two bytes at `+0xA4`, not saved.
 pub const SSJ_TURNING: usize = 0xA4;
 
 /// The wide levels (`levels`): the block offset of their marker, the marker, and the bus address of the 36 bytes behind it
@@ -169,7 +168,7 @@ pub const DOOR_RETURN_AT: u32 = DOOR_ACTIVE_AT + 1;
 pub const DOOR_STAY_AT: u32 = DOOR_RETURN_AT + DOOR_BYTES as u32;
 
 /// The mod state block's users above the high parts, as block offsets and lengths: the Super Saiyans' units (`+0x90`, 16), the
-/// hold of `chapter.end` (`+0xA0`, 4), the turn that made a Super Saiyan (`+0xA4`, 2), the door (`+0xB0`, 13), the gravity trial (`+0xC0`, 12) and the shop block (`+0xE0`, 6).
+/// hold of `chapter.end` (`+0xA0`, 4), the transformation of a Super Saiyan (`+0xA4`, 2), the door (`+0xB0`, 13), the gravity trial (`+0xC0`, 12) and the shop block (`+0xE0`, 6).
 /// No two overlap, and the last ends inside the block.
 const USERS: [(usize, usize); 6] = [
     (0x90, 16),

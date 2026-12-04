@@ -24,7 +24,6 @@
 
 use super::redirect::overlay;
 use super::state::side_record;
-use super::super_saiyan;
 use crate::data as d;
 use ssd_mod::Family;
 use ssd_mod::tables::{UNIT_ABSORBS_KI, UNIT_ENDLESS_KI};
@@ -118,9 +117,7 @@ fn absorbs_this_hit(ctx: &Ctx<'_>) -> bool {
     }
     let attacker = side_record(active & ENEMY_ACTS != 0);
     let command = ctx.peek8(attacker + COMMAND);
-    // A Super Saiyan's power-up wears a ki attack's command and strikes with the blow.
-    let powered = super_saiyan::powering(|at| ctx.peek8(at));
-    command != KAIOKEN && !powered && ki_cost(ctx, command) != 0
+    command != KAIOKEN && ki_cost(ctx, command) != 0
 }
 
 /// Whether the story protects the defender, so that no hit changes its HP: the test of `05:BDDF` on `$1700`.

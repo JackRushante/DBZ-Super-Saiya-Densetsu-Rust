@@ -6,7 +6,6 @@ scene vegeta_arrives:
     text 500
     text 501
     text 502
-    theme victory
     still vegeta_reveal, up
     wait $30
     text 503

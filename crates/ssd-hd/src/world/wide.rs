@@ -542,6 +542,9 @@ impl WideRenderer {
         check_frame(log)?;
         let filled = crate::faceslot::filled(log);
         let log = filled.as_ref().unwrap_or(log);
+        let beam = self.art.as_ref().filter(|art| art.has_art() && art.kamehameha_playing());
+        let blue = beam.map(|_| crate::kamehameha::blue_beam(log));
+        let log = blue.as_ref().unwrap_or(log);
         let scene = classify_with(rom, game_mode, field, log, self.trust_field);
         self.mapped =
             scene == Scene::Bordered && field.is_some_and(|state| shows_map(rom, state, log));

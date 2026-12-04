@@ -25,6 +25,7 @@ pub mod cards;
 mod enhanced;
 mod faceslot;
 pub mod font;
+mod kamehameha;
 pub mod mapart;
 mod menu_art;
 mod mode7;

@@ -132,3 +132,240 @@ fn the_finished_chapter_is_walked_to_the_island_city_and_back() {
         );
     }
 }
+
+/// The doors drawn on the chapter's houses, caves and vaults: `(map, the drawn door's middle, the foot of what is drawn of
+/// it (the sill or its steps), the map behind it)`, read off the maps' HD art.
+const DRAWN_DOORS: &[(u8, u16, u16, u8)] = &[
+    (65, 526, 255, 120),
+    (65, 543, 419, 121),
+    (65, 102, 574, 122),
+    (65, 631, 430, 123),
+    (67, 160, 170, 68),
+    (68, 648, 319, 77),
+    (77, 728, 239, 78),
+    (78, 728, 239, 69),
+    (71, 392, 142, 73),
+    (71, 464, 431, 74),
+    (72, 138, 287, 126),
+    (72, 109, 495, 75),
+    (79, 240, 254, 124),
+    (80, 120, 274, 125),
+    (81, 383, 234, 82),
+];
+
+/// Puts the party on `map` with the leader at `(x, y)`, as a door of the pack does.
+fn go(machine: &mut Machine, map: u8, (x, y): (u16, u16)) {
+    let mut put = |at: u32, bytes: &[u8]| machine.write_wram(0x7E_0000 + at, bytes).unwrap();
+    put(MAP_ID as u32, &[map]);
+    put(0x01A6, &x.saturating_sub(0x80).to_le_bytes());
+    put(0x01A8, &y.saturating_sub(0x78).to_le_bytes());
+    put(0x01AA, &x.to_le_bytes());
+    put(0x01AC, &y.to_le_bytes());
+    put(0x164B, &[0x80]);
+    put(0x0716, &[0xA1]);
+    put(0x0025, &[3]);
+    put(0x0024, &[0]);
+    run(machine, CHANGE);
+}
+
+/// Walks up for two seconds: the leader's last place on `map`, and whether a door took the party away from it.
+fn walk_up(machine: &mut Machine, map: u8) -> ((u16, u16), bool) {
+    let mut last = (word(machine, LEADER), word(machine, LEADER + 2));
+    for _ in 0..120 {
+        let pad = Joypad { up: true, ..Joypad::default() };
+        machine.run_frame(pad, &mut NullAudio).unwrap();
+        if machine.wram()[MAP_ID] != map {
+            return (last, true);
+        }
+        last = (word(machine, LEADER), word(machine, LEADER + 2));
+    }
+    (last, false)
+}
+
+/// A door opens where it is drawn: walking up under it goes in, with the figure (drawn round the leader's point) at the
+/// door and not a cell in front of it, and walking up 20 pixels to either side of it does not.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_door_opens_where_it_is_drawn() {
+    let mut machine = finished();
+    let start = machine.save_state();
+    let mut faults = Vec::new();
+    for &(map, middle, foot, to) in DRAWN_DOORS {
+        for (x, enters) in [(middle, true), (middle - 20, false), (middle + 20, false)] {
+            machine.load_state(&start).unwrap();
+            go(&mut machine, map, (x, foot + 40));
+            assert_eq!(machine.wram()[MAP_ID], map, "the party is put on map {map}");
+            let (last, left) = walk_up(&mut machine, map);
+            if left {
+                run(&mut machine, CHANGE);
+            }
+            let now = machine.wram()[MAP_ID];
+            println!("map {map} -> {to}: up from x {x}: last {last:?}, map {now}");
+            if enters && !(left && now == to && last.1 <= foot + 12) {
+                faults.push(format!("map {map} -> {to}: under the door, last {last:?}, map {now}"));
+            } else if !enters && left {
+                faults.push(format!(
+                    "map {map} -> {to}: beside the door (x {x}) it opens at {last:?}"
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The themes the private music pack has a track for (bit `code - 1`): recap, field, battle, boss, tension and sad. It has
+/// none for `story` and `victory`.
+const TRACKS: u8 = 0b0111_1101;
+const FIELD: u8 = 3;
+const BOSS: u8 = 5;
+const SAD: u8 = 7;
+
+/// One frame as the app of a player with a music pack runs it: the theme whose track the host is to play.
+fn listen(machine: &mut Machine, pad: Joypad) -> Option<u8> {
+    if let Some(HostEvent::Wram { address, bytes }) =
+        ssd_game::mods::music::host_write(machine.wram(), TRACKS)
+    {
+        machine.write_wram(address, &bytes).unwrap();
+    }
+    machine.run_frame(pad, &mut NullAudio).unwrap();
+    ssd_game::mods::music::playing(machine.wram())
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn vegetas_arrival_has_a_track_from_its_first_line_to_the_fight() {
+    let mut machine = finished();
+    // The story stops after Goku's fight: Vegeta's arrival starts on the ruins' ground (`triggers.toml`).
+    let mut flags = [0_u8; 256];
+    for flag in 20..=22_usize {
+        flags[flag / 8] |= 1 << (flag % 8);
+    }
+    machine.write_wram(ssd_game::mods::state::FLAGS, &flags).unwrap();
+    go(&mut machine, 66, (696, 336));
+    let mut heard: Vec<(u8, Option<u8>)> = Vec::new();
+    for frame in 0..6_000_u32 {
+        let theme = listen(&mut machine, Joypad { a: frame % 32 < 4, ..Joypad::default() });
+        let w = machine.wram();
+        let (scene, mode) = (w[0x01D8], w[0x24] & 0x7F);
+        if mode == 2 {
+            break;
+        }
+        if w[0x1648] != 0 && matches!(scene, 91 | 92) && heard.last() != Some(&(scene, theme)) {
+            println!(
+                "frame {frame}: scene {scene}, track of theme {theme:?}, song {:#04x}",
+                w[0x1307]
+            );
+            heard.push((scene, theme));
+        }
+    }
+    assert_eq!(heard, [(91, Some(SAD)), (92, Some(SAD))], "one track, no song of the original");
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn the_maps_track_goes_on_through_a_house_and_out_again() {
+    let mut machine = finished();
+    // The shop of the island city: in by its door, out by the mat.
+    go(&mut machine, 65, (526, 280));
+    for _ in 0..60 {
+        listen(&mut machine, Joypad::default());
+    }
+    let mut maps = vec![65];
+    for (pad, frames) in [
+        (Joypad { up: true, ..Joypad::default() }, 60),
+        (Joypad::default(), CHANGE),
+        (Joypad { down: true, ..Joypad::default() }, 90),
+        (Joypad::default(), CHANGE),
+    ] {
+        for _ in 0..frames {
+            assert_eq!(listen(&mut machine, pad), Some(FIELD), "on map {}", machine.wram()[MAP_ID]);
+            if maps.last() != Some(&machine.wram()[MAP_ID]) {
+                maps.push(machine.wram()[MAP_ID]);
+            }
+        }
+    }
+    assert_eq!(maps, [65, 120, 65], "into the shop and out");
+}
+
+/// Sets the chapter's flags to those of `set`, and no other.
+fn set_flags(machine: &mut Machine, set: impl IntoIterator<Item = usize>) {
+    let mut flags = [0_u8; 256];
+    for flag in set {
+        flags[flag / 8] |= 1 << (flag % 8);
+    }
+    machine.write_wram(ssd_game::mods::state::FLAGS, &flags).unwrap();
+}
+
+/// Plays on, A pressed now and then, until `done`: the themes of the host's track, each with the scene it began in. After
+/// the first frames never a frame without a track, so no song of the original and no restart in between.
+fn unbroken(machine: &mut Machine, frames: u32, done: impl Fn(&[u8]) -> bool) -> Vec<(u8, u8)> {
+    let mut heard: Vec<(u8, u8)> = Vec::new();
+    let mut last = None;
+    for frame in 0..frames {
+        let theme = listen(machine, Joypad { a: frame % 32 < 4, ..Joypad::default() });
+        let w = machine.wram();
+        let scene = if w[0x1648] == 0 { 0 } else { w[0x01D8] };
+        // The map, the scene, the theme asked and the track.
+        let now = (w[MAP_ID], scene, w[0x1F9CA], theme);
+        if last != Some(now) {
+            println!("frame {frame}: map, scene, theme asked, track {now:?}");
+            last = Some(now);
+        }
+        // The first frames after the party is put on a map have what played before.
+        if frame >= 60 {
+            let theme = theme.unwrap_or_else(|| panic!("no track at frame {frame}: {now:?}"));
+            if heard.last().is_none_or(|&(_, t)| t != theme) {
+                heard.push((scene, theme));
+            }
+        }
+        if done(w) {
+            return heard;
+        }
+    }
+    panic!("not done in {frames} frames: {last:?}");
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_track_goes_on_through_vegetas_victory() {
+    let mut machine = finished();
+    set_flags(&mut machine, 20..=22);
+    go(&mut machine, 66, (696, 336));
+    // Scene 93 follows the won fight. The boss's track goes on through the victory (no track for it); back on the field the
+    // scene's cue (`sad`) is asked before its `theme story`, which then lets that track go on.
+    let heard = unbroken(&mut machine, 60_000, |w| {
+        w[0x1648] != 0 && w[0x01D8] == 93 && w[0x24] & 0x7F == 0
+    });
+    assert_eq!(heard, [(91, SAD), (92, BOSS), (92, SAD)]);
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn the_maps_track_goes_on_under_a_story_dialogue_in_a_house() {
+    let mut machine = finished();
+    // The party brings the medicine to Goku's house (scene 114).
+    set_flags(&mut machine, 20..=32);
+    go(&mut machine, 71, (392, 176));
+    for _ in 0..30 {
+        listen(&mut machine, Joypad::default());
+    }
+    for _ in 0..60 {
+        listen(&mut machine, Joypad { up: true, ..Joypad::default() });
+    }
+    let heard = unbroken(&mut machine, 8_000, |w| w[MAP_ID] == 81 && w[0x1648] == 0);
+    assert_eq!(heard, [(0, FIELD)], "`story` has no track");
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_track_goes_on_through_the_lookout() {
+    let mut machine = finished();
+    // The old town's track plays; then Karin's room, his gift not yet given.
+    for _ in 0..30 {
+        listen(&mut machine, Joypad::default());
+    }
+    set_flags(&mut machine, (20..=34).chain(40..=54));
+    go(&mut machine, 84, (256, 256));
+    let heard = unbroken(&mut machine, 20_000, |w| w[MAP_ID] == 72 && w[0x1648] == 0);
+    assert_eq!(heard, [(106, FIELD)], "neither `story` nor `victory` has a track");
+}

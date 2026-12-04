@@ -10,10 +10,11 @@ boss = 6        # the song of the last fight against Frieza
 # field: the map's own song; battle: the game's battle song; victory: the game's own.
 
 # Walking outdoors: the wasteland (64), the island city (65), the ruins (66), the mountains (67), the mountain road (70),
-# the countryside (71), the old town (72), the Lookout (76), the villages (79, 80), Karin's foot (83) and the woods (85).
-# Houses and shops keep the game's music.
+# the countryside (71), the old town (72), the Lookout (76), the villages (79, 80), Kame House's island (81), Karin's foot
+# (83) and the woods (85). The houses, rooms, shops and the clinic (73 to 75, 82, 84, 120 to 126) have the same theme, so the
+# track goes on through a door and does not start again on the way out.
 [[map]]
-maps = [64, 65, 66, 67, 70, 71, 72, 76, 79, 80, 83, 85]
+maps = [64, 65, 66, 67, 70, 71, 72, 73, 74, 75, 76, 79, 80, 81, 82, 83, 84, 85, 120, 121, 122, 123, 124, 125, 126]
 theme = "field"
 
 # Gero's cave and lab, its floors (77, 78) too.
@@ -33,15 +34,15 @@ theme = "recap"
 scenes = [83, 84, 86, 89, 90, 96, 97, 99, 100, 101, 107]
 theme = "tension"
 
-# Long talks: Goku's return (85), Vegeta (91), Yajirobe (102), Goku's recovery (104), the Lookout (106).
+# Long talks: Goku's return (85), Yajirobe (102), Goku's recovery (104), the Lookout (106).
 [[scene]]
-scenes = [85, 91, 102, 104, 106]
+scenes = [85, 102, 104, 106]
 theme = "story"
 
 # Goku, struck by the virus, is carried home; the torn old town. The same track turns the story: Vegeta is a Super
-# Saiyan and destroys Nineteen (92), Gero wakes Seventeen and Eighteen (98).
+# Saiyan: he arrives (91) and destroys Nineteen (92); Gero wakes Seventeen and Eighteen (98).
 [[scene]]
-scenes = [92, 93, 98, 105]
+scenes = [91, 92, 93, 98, 105]
 theme = "sad"
 
 # The bosses: Mecha Frieza (116), King Cold (117), Goku's test (118), Android 19 (123), Doctor Gero (124), Eighteen

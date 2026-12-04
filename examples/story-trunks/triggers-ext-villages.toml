@@ -67,7 +67,7 @@ scene = 122
 # The shops: the farm village's house, the market town's shop and the old town's, with the awning torn.
 [[door]]
 map = 79
-rect = [240, 224, 16, 48]
+rect = [232, 224, 24, 40]
 to = 124
 x = 256
 y = 328
@@ -75,7 +75,7 @@ facing = "up"
 
 [[door]]
 map = 80
-rect = [112, 256, 16, 48]
+rect = [112, 256, 16, 25]
 to = 125
 x = 256
 y = 328
@@ -83,7 +83,7 @@ facing = "up"
 
 [[door]]
 map = 72
-rect = [144, 256, 16, 48]
+rect = [128, 256, 26, 40]
 to = 126
 x = 256
 y = 328

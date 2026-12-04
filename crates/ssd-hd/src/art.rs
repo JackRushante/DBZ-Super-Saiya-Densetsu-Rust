@@ -109,6 +109,18 @@ const STRIPY_PARTIAL: u32 = 200;
 /// screen's edge shows, for it to be taken for a piece of that pose.
 const CUT_MIN_SHARE: u32 = 30;
 
+/// The same for a fighter whose unit has art of its own ([`ArtState::own_pose_at_the_edge`]): only that unit's poses are
+/// looked among, so a sliver of a few columns is never drawn as anyone else.
+const OWN_CUT_MIN_SHARE: u32 = 10;
+
+/// Where a battle cuts a fighter thrown up or falling: a fighter's part that starts within a sprite's height of the top of
+/// the picture, or that reaches this line (the menus are below), may lack all that is above or below it.
+const BATTLE_TOP_CUT: i32 = 16;
+const BATTLE_BOTTOM_CUT: i32 = 167;
+
+/// A cut fighter looked for among its unit's poses: its key, the unit and its place.
+type OwnCut = (u64, ssd_mod::pose::Condition, (i32, i32));
+
 /// Partial poses whose holding pose is remembered by their key.
 const PARTIAL_CACHE: usize = 16384;
 
@@ -415,6 +427,10 @@ const LEAVING_VIEW: u8 = 0;
 /// `$7E:0061`: 1 while the game is in a battle.
 const GAME_MODE: usize = 0x0061;
 const IN_A_BATTLE: u8 = 1;
+
+/// The battle's animation (`$B7`) and the one Goku's Kamehameha plays.
+const BATTLE_ANIMATION: usize = 0x00B7;
+const KAMEHAMEHA: u8 = 0x24;
 const ACTION_VIEW: u8 = 4;
 /// The state of a special attack's close-up (the Mode 7 flight at the other side).
 const CLOSE_UP_VIEW: u8 = 0x0C;
@@ -448,6 +464,8 @@ pub struct Conditions {
     extended: [u64; 32],
     kaioken: bool,
     super_saiyan_goku: bool,
+    /// A battle's Kamehameha is playing.
+    kamehameha: bool,
     units: [Option<u8>; 8],
     /// The units of the enemies drawn as BG tiles at the two ends of the formation, left and right.
     ends: [Option<u8>; 2],
@@ -491,6 +509,8 @@ impl Conditions {
             extended,
             kaioken: on && goku,
             super_saiyan_goku: goku,
+            kamehameha: attacking_unit(wram).is_some()
+                && wram.get(BATTLE_ANIMATION) == Some(&KAMEHAMEHA),
             units: palette_units(wram),
             ends: end_units(wram),
             closeup: attacking_unit(wram),
@@ -680,6 +700,8 @@ pub(crate) struct ArtState {
     cgram: Vec<u16>,
     /// For the keys of partial poses seen: the object that holds it and where (see [`partial`]).
     partials: FxHashMap<u64, Option<(u32, i32, i32)>>,
+    /// The answers of [`ArtState::own_pose_at_the_edge`].
+    own_cuts: FxHashMap<OwnCut, Option<(u32, i32, i32)>>,
     /// For the parts of BG fighters seen, by key and place: the pose of the index behind what covers them.
     behinds: FxHashMap<PartPlace, (u32, i32, i32)>,
     /// The number of poses of each unit of the index (see [`ArtState::unit_for`]).
@@ -761,6 +783,7 @@ impl ArtState {
             plane: None,
             cgram: Vec::new(),
             partials: FxHashMap::default(),
+            own_cuts: FxHashMap::default(),
             behinds: FxHashMap::default(),
             unit_sizes: std::sync::OnceLock::new(),
             shapes: FxHashMap::default(),
@@ -859,6 +882,11 @@ impl ArtState {
             self.plane = Some(plane);
         }
         self.lookup.bg_slots = slots;
+    }
+
+    /// Whether the frame's battle plays the Kamehameha (see [`crate::kamehameha`]).
+    pub(crate) fn kamehameha_playing(&self) -> bool {
+        self.conditions.kamehameha
     }
 
     /// The pose variant that is the close-up of the unit that attacks, if the packs give one.
@@ -1373,6 +1401,17 @@ impl ArtState {
             }
             let unit = self.unit_for(pose, &rows[n]);
             let (best, mirrored) = self.exact_art(pose, &rows[n], unit.as_ref());
+            // A cut of the borrowed unit's picture can have art of its own, for which no variant holds: the unit's
+            // own pose comes first
+            if let Some(at) = best
+                && self.variant_file(at, pose).is_none()
+                && let Some((whole, own)) = self.own_pose_at_the_edge(pose, &rows[n], view)
+            {
+                taken |= pose.sprites & !pose.excluded;
+                placed[n] = Some((self.placed(&whole, own, &rows[n], false), own));
+                sources[n] = ArtSource::Held;
+                continue;
+            }
             if let Some(at) = best {
                 taken |= pose.sprites & !pose.excluded;
                 let placed_at = if mirrored { at | MIRROR } else { at };
@@ -1384,6 +1423,20 @@ impl ArtState {
             if pose.shadow && free(pose, taken) {
                 taken |= pose.sprites;
                 placed[n] = Some((pose.clone(), SHADOW));
+            }
+        }
+        // A fighter with art of its unit's own, cut by an edge of the screen into a pose the index does not hold: the
+        // game would show it in the sprites of the unit it borrows its picture from. Before the poses found by their shape or
+        // as a part: the same sprites are also read as a group of the field, which cut by the edge would take them for the
+        // art of a field group
+        for (n, pose) in found.iter().enumerate() {
+            if placed[n].is_some() || pose.shadow || !free(pose, taken) || is_picture(pose) {
+                continue;
+            }
+            if let Some((whole, at)) = self.own_pose_at_the_edge(pose, &rows[n], view) {
+                taken |= pose.sprites;
+                placed[n] = Some((self.placed(&whole, at, &rows[n], false), at));
+                sources[n] = ArtSource::Held;
             }
         }
         for (n, pose) in found.iter().enumerate() {
@@ -1411,18 +1464,6 @@ impl ArtState {
             taken |= pose.sprites;
             placed[n] = Some((self.placed(&found_pose, at, &rows[n], shaped), at));
             sources[n] = if shaped { ArtSource::Shaped } else { ArtSource::Held };
-        }
-        // A fighter with art of its unit's own, cut by a side of the screen into a pose the index does not hold: the
-        // game would show it in the sprites of the unit it borrows its picture from
-        for (n, pose) in found.iter().enumerate() {
-            if placed[n].is_some() || !free(pose, taken) || is_picture(pose) {
-                continue;
-            }
-            if let Some((whole, at)) = self.own_pose_at_the_edge(pose, &rows[n], view) {
-                taken |= pose.sprites;
-                placed[n] = Some((self.placed(&whole, at, &rows[n], false), at));
-                sources[n] = ArtSource::Held;
-            }
         }
         // Art that cannot be loaded (a missing or unreadable file) draws nothing, and its sprites
         // are not hidden: they stay as the game draws them
@@ -2071,10 +2112,11 @@ impl ArtState {
         Some((self.whole_pose(pose, at, (dx, dy)), at))
     }
 
-    /// For a fighter whose unit the packs give variants (`unit N`), that crosses a side of `view`: the pose it is cut
-    /// from, among the objects with a variant of that unit, every pixel the fighter lacks being past that side.
+    /// For a fighter whose unit the packs give variants (`unit N`), that crosses a side of `view` or the top or bottom of
+    /// the battle's picture: the pose it is cut from, among the objects with a variant of that unit, every pixel the fighter
+    /// lacks being past that edge.
     fn own_pose_at_the_edge(
-        &self,
+        &mut self,
         pose: &Pose,
         row: &[[u8; 3]; 16],
         view: &poses::View,
@@ -2085,21 +2127,52 @@ impl ArtState {
         let unit = (*self.conditions.units.get(usize::from(pose.palette))?)?;
         let own = ssd_mod::pose::Condition::Unit(unit);
         let past = |x: i32| x < view.left || x >= view.right;
-        if !past(pose.org.0 - 1) && !past(pose.org.0 + pose.w as i32) {
+        let side = past(pose.org.0 - 1) || past(pose.org.0 + pose.w as i32);
+        let top = pose.org.1 <= BATTLE_TOP_CUT;
+        let bottom = pose.org.1 + pose.h as i32 >= BATTLE_BOTTOM_CUT;
+        if !(side || top || bottom) {
             return None;
         }
-        if pose.arr.iter().filter(|&&c| c != 0).count() < partial::MIN_OPAQUE as usize {
-            return None;
-        }
-        let (at, dx, dy) = partial::covered(
-            &self.pack.art,
-            row,
-            pose,
-            CUT_MIN_SHARE,
-            |object| self.pack.variants.iter().any(|v| v.when == own && v.art == object.id),
-            |x, _| past(pose.org.0 + x),
-        )?;
-        Some((self.whole_pose(pose, at, (dx, dy)), at))
+        // The sprites of the menus below can be read as part of a falling fighter: they are not looked for
+        let shown = if bottom { above(pose, BATTLE_BOTTOM_CUT)? } else { pose.clone() };
+        let memo = (pose.key, own, pose.org);
+        let found = match self.own_cuts.get(&memo) {
+            Some(found) => *found,
+            None => {
+                let drawn: std::collections::HashSet<&str> = self
+                    .pack
+                    .variants
+                    .iter()
+                    .filter(|v| v.when == own)
+                    .map(|v| v.art.as_str())
+                    .collect();
+                let enough =
+                    shown.arr.iter().filter(|&&c| c != 0).count() >= partial::MIN_OPAQUE as usize;
+                let found = if enough && !drawn.is_empty() {
+                    partial::covered(
+                        &self.pack.art,
+                        row,
+                        &shown,
+                        OWN_CUT_MIN_SHARE,
+                        |object| drawn.contains(object.id.as_str()),
+                        |x, y| {
+                            past(shown.org.0 + x)
+                                || top && shown.org.1 + y < pose.org.1
+                                || bottom && shown.org.1 + y >= BATTLE_BOTTOM_CUT
+                        },
+                    )
+                } else {
+                    None
+                };
+                if self.own_cuts.len() >= PARTIAL_CACHE {
+                    self.own_cuts.clear();
+                }
+                self.own_cuts.insert(memo, found);
+                found
+            }
+        };
+        let (at, dx, dy) = found?;
+        Some((self.whole_pose(&shown, at, (dx, dy)), at))
     }
 
     /// The pose of object `at` placed so that `pose`'s top-left pixel falls on its pixel `(dx, dy)`.
@@ -2561,6 +2634,19 @@ pub(crate) fn pose_rows(found: &[(Pose, u32)], height: usize) -> Option<(usize, 
         rows = Some(rows.map_or(span, |(a, b)| (a.min(span.0), b.max(span.1))));
     }
     rows.map(|(a, b)| (a.clamp(0, height as i32) as usize, b.clamp(0, height as i32) as usize))
+}
+
+/// The part of `pose` above the picture's line `line`, in the box of its opaque pixels. `None` when it has none there.
+fn above(pose: &Pose, line: i32) -> Option<Pose> {
+    let rows = usize::try_from(line - pose.org.1).unwrap_or(0).min(pose.h);
+    let opaque = |&(x, y): &(usize, usize)| pose.arr[y * pose.w + x] != 0;
+    let points: Vec<(usize, usize)> =
+        (0..rows).flat_map(|y| (0..pose.w).map(move |x| (x, y))).filter(opaque).collect();
+    let (x0, x1) = (points.iter().map(|p| p.0).min()?, points.iter().map(|p| p.0).max()?);
+    let (y0, y1) = (points.iter().map(|p| p.1).min()?, points.iter().map(|p| p.1).max()?);
+    let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+    let arr = (0..w * h).map(|n| pose.arr[(y0 + n / w) * pose.w + x0 + n % w]).collect();
+    Some(Pose { arr, w, h, org: (pose.org.0 + x0 as i32, pose.org.1 + y0 as i32), ..pose.clone() })
 }
 
 /// The share of a pose's opaque pixels with no opaque pixel to their left or right, per mille.

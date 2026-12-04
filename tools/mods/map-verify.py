@@ -570,7 +570,7 @@ def rect_cells(m: Map, rect):
 
 
 def check_mouths(pack: Pack, m: Map, report: Report):
-    """A way in holds the whole of its doorway and the cell in front of it, and no one is set down inside a door."""
+    """A way in holds the whole of its doorway, and no one is set down inside a door."""
     def open_cell(cx, cy):
         return bool(m.free[2 * cy:2 * cy + 2, 2 * cx:2 * cx + 2].any())
 
@@ -587,9 +587,10 @@ def check_mouths(pack: Pack, m: Map, report: Report):
         if d.get("back"):
             continue
         # The doorway's width is the run of mouth cells in the highest row the door reaches (below it a building's apron may be
-        # wider, as the ship's); its depth is what lies open under that run, and the front is the first cell past it.
+        # wider, as the ship's); its depth is what lies open under that run. The ground in front is not asked for: the leader's
+        # point is the middle of the figure, so a door that reached it would open before the figure is at the door.
         seeds = [c for c in rect_cells(m, d["rect"]) if mouth_cell(*c)]
-        columns, mouth, front = set(), set(), set()
+        columns, mouth = set(), set()
         if seeds:
             top = min(cy for _, cy in seeds)
             for cx, cy in seeds:
@@ -607,13 +608,10 @@ def check_mouths(pack: Pack, m: Map, report: Report):
             while cy < m.h and mouth_cell(cx, cy):
                 mouth.add((cx, cy))
                 cy += 1
-            if cy < m.h and open_cell(cx, cy):
-                front.add((cx, cy))
-        missing = sorted((cx, cy) for cx, cy in mouth | front
+        missing = sorted((cx, cy) for cx, cy in mouth
                          if not (x <= cx * CELL + CELL // 2 < x + w and y <= cy * CELL + CELL // 2 < y + h))
         if missing:
-            report.fail("C4", missing[0], f"door to {d['to']} {d['rect']} leaves out {len(missing)} cell(s) of its doorway "
-                                          "or of the ground in front")
+            report.fail("C4", missing[0], f"door to {d['to']} {d['rect']} leaves out {len(missing)} cell(s) of its doorway")
 
 
 def check_doors(pack: Pack, m: Map, report: Report):
@@ -891,9 +889,11 @@ class SelfTest(unittest.TestCase):
         self.assertIn("at no doorway", found)
         self.assertIn("house has an open doorway and no door trigger", found)
 
-    def test_a_way_in_holds_its_whole_doorway_and_the_ground_in_front(self):
-        self.write(self.entries, door="[64, 80, 16, 16]")
+    def test_a_way_in_holds_its_whole_doorway(self):
+        self.write(self.entries, door="[64, 80, 8, 16]")
         self.assertIn("leaves out 1 cell(s)", " ".join(self.failures("C4")))
+        self.write(self.entries, door="[64, 80, 16, 16]")
+        self.assertNotIn("leaves out", " ".join(self.failures("C4")))
 
     def test_nobody_is_set_down_inside_a_door(self):
         door = "[64, 80, 32, 32]"

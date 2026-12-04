@@ -361,12 +361,16 @@ chapters = ["trunks"]
   flies as the original's does. The rest of the plane is painted in the backdrop's colour: nothing of the borrowed figure
   shows. The screen's fades and flashes of the colour math act on it; a change of the plane's palette alone does not.
 
-### A fighter cut by the side of the screen
+### A fighter cut by an edge of the screen
 
-A fighter who flies in or out shows only the part that is on the screen, and the HD art has no pose for every such part.
-For a fighter whose unit has variants, a part that touches a side of the screen and has no art is drawn from the pose it
-is cut from, among the poses that have a variant of that unit: the smallest one of its colours that holds it with every
-pixel it lacks past that side. It shows at least 30 % of that pose.
+A fighter who flies in or out, is thrown up or falls shows only the part that is on the screen, and the HD art has no
+pose for every such part. For a fighter whose unit has variants, a part that touches a side of the screen, starts within
+16 lines of its top or reaches line 167 (the menus are below; their sprites are not looked for), and has no art is drawn
+from the pose it is cut from, among the poses that have a variant of that unit: the smallest one of its colours that holds it with every
+pixel it lacks past that edge. It shows at least 10 % of that pose: a sliver of a few columns too, since only the unit's
+own poses are looked among. This comes before the search by shape or by part, which reads the same sprites as a group of
+the field too and would draw the sliver from a field group's art (the original borrowed fighter would show). A part
+whose exact art has no variant of the unit (the HD pack's art of a cut of the borrowed picture) is read the same way.
 
 ### Every pose has its art: `xtask mod-art-audit`
 
@@ -545,7 +549,7 @@ the art.
   and no two figures (people and figure props that may be on the map at once, by their chapters and flags) overlap by more
   than a fifth of the smaller one's picture;
   a way in is at a doorway or the map's edge, and a building whose doorway is open has a door. A way in holds every cell of
-  its doorway (as wide as the door in its highest row) and the cell in front of it, and no start or arrival is inside a door. A map that scenes load only with
+  its doorway (as wide as the door in its highest row), not the ground in front, and no start or arrival is inside a door. A map that scenes load only with
   the figure hidden is judged by its largest ground. A building without an inside takes its `_solid` stamp.
 - **C5, picture.** With `--out`, `<id>-check.png`: the art at 32 pixels a cell, walls tinted red (`high_wall` violet), every
   spot marked and named, the failing cells boxed yellow. Look at it: the tool does not judge whether a border looks believable.
@@ -662,7 +666,7 @@ cargo run --release -p xtask -- mod-map-art examples/story-trunks --composed --m
   have an inside, `capsules`, `people`, all in cells). It reads the set's table (`tiles/<set>/<set>.toml`), refuses an unknown stamp,
   a piece that leaves the map or covers another and a cell left empty, writes the cells as blocks of `stamp:cell` metatiles, keeps the
   map's other layers (objects, zones, start) and prints the spots in pixels (a cell is 16 pixels, points are the middle of a
-  cell; a door is its building's doorway and the cell in front of it). A building with a twin in the set is scenery (`<name>_solid`) unless one of the `doors`
+  cell; a door is its building's doorway). A building with a twin in the set is scenery (`<name>_solid`) unless one of the `doors`
   is a cell of it. A layout may also have a `terrain` (below). `--render` draws the map at 1x, from the HD pictures and with the walls shaded. `androids-city-65.py` builds the
   island city this way from `tools/mods/layouts/city-65.json` and puts its people and the follower's start where the layout says.
 - **Four maps from designers' layouts.** `androids-m2t8-maps.py` builds map 66 (the ruined city, set `ruins`), 69 (Gero's lab,

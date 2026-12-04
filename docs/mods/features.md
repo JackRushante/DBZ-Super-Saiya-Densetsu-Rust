@@ -59,18 +59,20 @@ chapters = ["trunks"]
 
 A command with which the player turns a fighter into a Super Saiyan. The original has none: Goku turns by himself in the
 last fight of the story, and Super Saiyan Vegeta is only an enemy. The pack puts an attack in the fighter's command list
-(`tables.md`, `commands_append`) and names it here. When the fighter's turn comes with that command, before the move he
-becomes the Super Saiyan, with full HP and KI and his battle power times `bp_percent`; the move itself is then the Super
-Saiyan's blow with the card the player picked, with the animation and the factor the command list gives the card. His
-other commands and his picture are those of the Super Saiyan's unit from then on. A win takes the battle power back, as
-the game does after every battle; the unit stays, so a scene that wants him back as he was gives it with `unit.set`
-after the battle. Over 16 777 215 the battle power needs the packs' wide battle power; without it, it stops there.
+(`tables.md`, `commands_append`) and names it here. When the fighter's turn comes with that command, **the turn is the
+transformation**: the original's own animation of Goku's Super Saiyan (the flashes, the close-up of the hair turning
+gold, the aura, "I have become a Super Saiyan!"; the story's other lines are left out, and for Vegeta his own pictures
+are drawn), with no attack and no damage. When it ends he is the Super Saiyan, with full HP and KI and his battle power
+times `bp_percent`. His other commands and his picture are those of the Super Saiyan's unit from then on. The card's own
+animation and factor in the command list are not used by a turn that transforms. Over 16 777 215 the battle power needs
+the packs' wide battle power; without it, it stops there.
 
-The turn that transforms is shown as a power-up in place of the plain blow: "... gathers energy!", the aura, the flashes
-and the burst of the fighter's own great ki attack (the KameHameHa for Goku, the Galick Ho for Vegeta), then the hit. It
-stays a blow: its damage is the card's, it costs no KI but the form's `ki_cost`, and a fighter who absorbs ki attacks
-takes it. A special attack the game rolls for that move takes the power-up's place. A fighter who is attacked before his
-own move is already the Super Saiyan when he is hit.
+**The form ends with the battle**, however it ends: the fighter is back in the unit he had (Goku without that memory, as
+from a saved game, in unit 57), with the battle power he had before the turn plus what the battle gave. So the map, the
+menus and the next battle start in the normal form. This holds for every unit 59 or 75 of the party of a character the
+pack does not set to `"never"`, however they got the unit; an enemy's next form (the battle goes on) ends nothing.
+
+A fighter who is attacked before his own turn is hit in his normal form.
 
 | Character | The card goes in the list of | Turns into |
 |---|---|---|
@@ -100,7 +102,7 @@ The second names the characters and gives the form a KI cost. It has `attack` an
 
 | Parameter | Values | Meaning |
 |---|---|---|
-| `ki_cost` | 0 to 255 | The KI **each move** of a Super Saiyan costs besides the move's own, the turn of the transformation included. |
+| `ki_cost` | 0 to 255 | The KI **each move** of a Super Saiyan costs besides the move's own; the turn of the transformation takes it from the full KI. |
 | `goku` | `"never"`, `"always"`, or 0 to 2047 | When Goku may turn: never, always, or while this extended flag is set (a scene sets it with `flagx.set`, `scenes.md`). |
 | `vegeta` | the same | The same for Vegeta. |
 
@@ -117,7 +119,7 @@ chapters = ["trunks"]
 
 Both characters share the card's attack, `bp_percent` and `ki_cost`. Before a character's flag is set, the card in his
 list does not transform: it is used as the attack it is, with that attack's own KI cost, animation and factor. On the turn
-that transforms, the attack's own KI cost is asked for by the menu but not paid, as the move becomes the plain attack.
+that transforms, the attack's own KI cost is asked for by the menu but not paid, as no attack is made.
 
 The KI cost is paid with the move, as the Kaioken's: it is added to the move's own cost when the game takes it. It applies
 to the party's fighters who are unit 59 or 75 of a character the pack does not set to `"never"`, however they got the unit,

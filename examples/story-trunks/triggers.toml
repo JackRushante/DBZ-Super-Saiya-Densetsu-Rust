@@ -116,7 +116,7 @@ scene = 97
 # The cave's mouth at the west end of the corridor, open once Trunks is with the party; the way back is the cave's west door.
 [[door]]
 map = 67
-rect = [144, 160, 16, 32]
+rect = [144, 160, 24, 22]
 when = ["flagx 27"]
 to = 68
 x = 40
@@ -135,7 +135,7 @@ facing = "down"
 
 [[door]]
 map = 68
-rect = [640, 288, 16, 48]
+rect = [640, 288, 16, 32]
 to = 77
 x = 40
 y = 264
@@ -181,13 +181,14 @@ rect = [0, 0, 768, 512]
 when = ["flagx 31", "not flagx 32"]
 scene = 102
 
-# "The Androids", the island city's places (map 65), its insides (maps 120 to 123) and the capsules to find. A door is the doorway of
-# a building and the ground in front of it, as wide as the doorway: the party walks up into it. The shop (120) and the ship (121) are the buildings with the awning and the landing pad; the
-# red house (122) and the clinic (123) have a civilian inside. Each way out is the mat in the south wall of its room, and
-# brings the party back to the place it went in from, facing down.
+# "The Androids", the island city's places (map 65), its insides (maps 120 to 123) and the capsules to find. A door ends where
+# the doorway drawn on the map does (the figure is drawn round the leader's point): it opens at the door, not from the pavement.
+# The shop (120) and the ship (121) are the buildings with the awning and the landing pad; the red house (122) and the clinic
+# (123) have a civilian inside. Each way out is the mat in the south wall of its room, and brings the party back to the place it
+# went in from, facing down.
 [[door]]
 map = 65
-rect = [512, 224, 32, 48]
+rect = [512, 224, 32, 32]
 to = 120
 x = 256
 y = 328
@@ -195,7 +196,7 @@ facing = "up"
 
 [[door]]
 map = 65
-rect = [528, 400, 32, 48]
+rect = [532, 400, 24, 25]
 to = 121
 x = 256
 y = 328
@@ -203,7 +204,7 @@ facing = "up"
 
 [[door]]
 map = 65
-rect = [96, 544, 16, 48]
+rect = [96, 544, 16, 32]
 to = 122
 x = 256
 y = 328
@@ -211,7 +212,7 @@ facing = "up"
 
 [[door]]
 map = 65
-rect = [624, 400, 16, 48]
+rect = [624, 400, 16, 32]
 to = 123
 x = 256
 y = 328
@@ -359,10 +360,10 @@ y = 200
 facing = "left"
 
 # Houses. A way in keeps the place the party came from, and the way out brings it back there. The farm buildings are the rock
-# blocks in pairs (as the houses of the island city). A door is the doorway and the cell in front of it.
+# blocks in pairs (as the houses of the island city). A door ends where the drawn doorway does.
 [[door]]
 map = 71
-rect = [384, 112, 16, 48]
+rect = [384, 112, 16, 32]
 to = 73
 x = 256
 y = 328
@@ -370,7 +371,7 @@ facing = "up"
 
 [[door]]
 map = 71
-rect = [464, 400, 16, 48]
+rect = [456, 400, 24, 40]
 to = 74
 x = 256
 y = 328
@@ -378,7 +379,7 @@ facing = "up"
 
 [[door]]
 map = 72
-rect = [112, 464, 16, 48]
+rect = [100, 464, 24, 40]
 to = 75
 x = 256
 y = 328

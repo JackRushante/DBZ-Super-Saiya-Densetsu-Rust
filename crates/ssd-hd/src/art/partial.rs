@@ -32,7 +32,7 @@ pub(crate) fn containing(
     row: &[[u8; 3]; 16],
     pose: &Pose,
 ) -> Option<(u32, i32, i32)> {
-    smallest(index, row, pose, |_, _, _| true)
+    smallest(index, row, pose, |_| true, |_, _, _| true)
 }
 
 /// The least share (per cent) of the opaque pixels of a pose of the index that a fighter behind others must show.
@@ -64,11 +64,10 @@ pub(crate) fn covered(
     hidden: impl Fn(i32, i32) -> bool,
 ) -> Option<(u32, i32, i32)> {
     let shown = pose.arr.iter().filter(|&&c| c != 0).count() as u32;
-    smallest(index, row, pose, |object, dx, dy| {
+    // The objects that cannot be the answer are left out before their places are tried
+    let may_be = |object: &Object| shown * 100 >= object.opaque() * min_share && allowed(object);
+    smallest(index, row, pose, may_be, |object, dx, dy| {
         let size = object.opaque();
-        if shown * 100 < size * min_share || !allowed(object) {
-            return false;
-        }
         let (w, h) = (usize::from(object.width), usize::from(object.height));
         let bare = (0..w * h)
             .filter(|&n| object.opaque_at(n % w, n / w))
@@ -82,12 +81,13 @@ pub(crate) fn covered(
     })
 }
 
-/// The smallest object of the best palette groups (see [`containing`]) that holds every opaque pixel of `pose` at a
-/// place `(dx, dy)` that `accepts` takes.
+/// The smallest object of the best palette groups (see [`containing`]), among those `may_be` takes, that holds every
+/// opaque pixel of `pose` at a place `(dx, dy)` that `accepts` takes.
 fn smallest(
     index: &ArtIndex,
     row: &[[u8; 3]; 16],
     pose: &Pose,
+    may_be: impl Fn(&Object) -> bool,
     accepts: impl Fn(&Object, usize, usize) -> bool,
 ) -> Option<(u32, i32, i32)> {
     let usable = |at: &u32| index.objects()[*at as usize].field() == pose.field;
@@ -123,7 +123,12 @@ fn smallest(
                 let object = &index.objects()[at as usize];
                 let (w, h) = (usize::from(object.width), usize::from(object.height));
                 let size = object.opaque();
-                if size < opaque || w < pose.w || h < pose.h || best.is_some_and(|b| size >= b.0) {
+                if size < opaque
+                    || w < pose.w
+                    || h < pose.h
+                    || best.is_some_and(|b| size >= b.0)
+                    || !may_be(object)
+                {
                     continue;
                 }
                 'places: for dy in 0..=h - pose.h {

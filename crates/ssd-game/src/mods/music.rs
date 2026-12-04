@@ -6,14 +6,15 @@
 //! command below `$80` is a song, `$84` fades the music out. [`send_wrapper`] runs at `04:8514` and changes only `$1306`
 //! (and its repeat counter `$1308`) before the original sends it.
 //!
-//! **The moment.** In this order: a battle (`game_mode` 2 or 4) has the theme of its encounter group, or `battle` for any
+//! **The moment.** In this order: a battle (`game_mode` 2, 4 or `$0C`) has the theme of its encounter group, or `battle` for any
 //! other group of a pack or battle on a pack map, until the game's victory song; a running scene has the theme of the last
 //! `theme` command, else the one the cues give its number; the field of a pack map has the map's.
 //!
 //! **What plays.** A theme whose track the host has ([`host_write`]) silences the game's music: the host plays the file
-//! ([`playing`]). Else its fallback song is played, when the loaded sound bank is one the original plays that song with
-//! ([`has_song`]). Else, and without a theme, the game's own song plays: what the game queued last, sent again when the
-//! theme ends.
+//! ([`playing`]). For a theme it has no track for, the track that is playing goes on. With no track playing (as always
+//! without music packs), the theme's fallback song is played, when the loaded sound bank is one the original plays that
+//! song with ([`has_song`]). Else, and without a theme, the game's own song plays: what the game queued last, sent again
+//! when the theme ends.
 
 use super::scene_ext::{Bus, Cpu};
 use ssd_mod::Family;
@@ -109,6 +110,12 @@ fn has_song(bank: u8, song: u8) -> bool {
     }
 }
 
+/// Whether `game_mode` is one of a battle's: 2 (its start and the commands), 4 (it runs) and `$0C`, the stage some attacks
+/// and power-ups run in (`docs/re/data/scenes.md`, "Modes"), after which the battle goes on.
+fn in_battle(mode: u8) -> bool {
+    matches!(mode & 0x7F, 2 | 4 | 0x0C)
+}
+
 /// The cues of the image.
 #[derive(Debug, Clone, Copy)]
 struct Item(u32);
@@ -173,7 +180,7 @@ fn moment(bus: &mut impl Bus, item: Item) -> u8 {
         bus.write(STEP, NONE);
     }
     let map = bus.read(MAP_ID);
-    if mode == 2 || mode == 4 {
+    if in_battle(mode) {
         let group = bus.read(GROUP);
         let ours = i64::from(map) >= FIRST_PACK_MAP && map < 128;
         let theme = item
@@ -228,23 +235,25 @@ fn send(bus: &mut impl Bus) {
     if song {
         bus.write(SONG, pending);
         bus.write(GAME_STOPPED, 0);
-        let mode = bus.read(GAME_MODE) & 0x7F;
-        if pending == VICTORY_SONG && (mode == 2 || mode == 4) {
+        if pending == VICTORY_SONG && in_battle(bus.read(GAME_MODE)) {
             bus.write(WON, 1);
         }
     }
     let theme = moment(bus, item);
     let known = (1..=THEMES.len() as u8).contains(&theme);
-    let filed = known && host_mask(bus) & (1 << (theme - 1)) != 0;
+    let mask = host_mask(bus);
+    let has = |code: u8| (1..=THEMES.len() as u8).contains(&code) && mask & (1 << (code - 1)) != 0;
+    // The host's track of the theme; for a theme it has none for, the track that is playing goes on.
+    let held = bus.read(HOST_PLAYS);
+    let host = [theme, held].into_iter().find(|&t| known && has(t)).unwrap_or(NONE);
     let fallback = if known { item.fallback(bus, theme) } else { 0 };
-    let target = if filed {
+    let target = if host != NONE {
         SILENT
     } else if fallback != 0 && has_song(bank, fallback) {
         fallback
     } else {
         GAME
     };
-    let host = if filed { theme } else { NONE };
     if bus.read(HOST_PLAYS) != host {
         bus.write(HOST_PLAYS, host);
     }
@@ -428,14 +437,86 @@ mod tests {
         assert_eq!(frame(&mut memory, 1), FADE_OUT);
         assert_eq!(host_plays(&memory), Some(BATTLE));
         memory.write(GAME_MODE, 4);
-        assert_eq!(frame(&mut memory, VICTORY_SONG), VICTORY_SONG, "the jingle is heard");
-        assert_eq!(host_plays(&memory), None);
-        assert_eq!(frame(&mut memory, 3), 3);
+        // The theme is `victory` now and has no track: the battle's goes on in place of the jingle.
+        assert_eq!(frame(&mut memory, VICTORY_SONG), 0, "the jingle is not heard");
+        assert_eq!(host_plays(&memory), Some(BATTLE));
+        assert_eq!(frame(&mut memory, 3), 0);
         field(&mut memory, 5);
-        assert_eq!(frame(&mut memory, 0), 0);
+        assert_eq!(frame(&mut memory, 0), 3, "an original map: the game's last song");
+        assert_eq!(host_plays(&memory), None);
         memory.write(GAME_MODE, 2);
         memory.write(MAP_ID, 66);
         assert_eq!(frame(&mut memory, 1), FADE_OUT, "the next battle has its theme again");
+    }
+
+    #[test]
+    fn the_stage_of_an_attack_is_still_the_battle() {
+        let mut memory = cued();
+        mask(&mut memory, &["boss", "sad"]);
+        field(&mut memory, 66);
+        memory.write(SCENE_STATE, 1);
+        memory.write(SCENE_ID, 92);
+        step(&mut memory, 7);
+        memory.write(GAME_MODE, 2);
+        memory.write(GROUP, 123);
+        frame(&mut memory, 0);
+        assert_eq!(host_plays(&memory), Some(5), "boss");
+        // Some attacks and power-ups run in game mode `$0C` (bit 7 on its first frame), then the battle goes on.
+        for mode in [0x8C, 0x0C, 0x84] {
+            memory.write(GAME_MODE, mode);
+            assert_eq!(frame(&mut memory, 1), 0, "mode {mode:02X}: the game's song is not heard");
+            assert_eq!(host_plays(&memory), Some(5), "mode {mode:02X}: neither the scene's theme");
+        }
+        // The victory song asked for in such a stage makes the theme `victory`: with no track for it, the boss's goes on.
+        memory.write(GAME_MODE, 0x0C);
+        assert_eq!(frame(&mut memory, VICTORY_SONG), 0, "the jingle is not heard");
+        assert_eq!(host_plays(&memory), Some(5));
+    }
+
+    #[test]
+    fn a_theme_without_a_track_lets_the_track_that_plays_go_on() {
+        let mut memory = cued();
+        mask(&mut memory, &["field", "boss"]);
+        field(&mut memory, 65);
+        frame(&mut memory, 3);
+        assert_eq!(host_plays(&memory), Some(3));
+        // A scene of a theme with a fallback song (`recap`), a command of one with none (`story`): neither is heard.
+        memory.write(SCENE_STATE, 1);
+        memory.write(SCENE_ID, 90);
+        assert_eq!(frame(&mut memory, 0), 0, "no fallback song while music packs are on");
+        assert_eq!(host_plays(&memory), Some(3));
+        step(&mut memory, 2);
+        assert_eq!(frame(&mut memory, 3), 0);
+        assert_eq!(host_plays(&memory), Some(3));
+        memory.write(SCENE_STATE, 0);
+        // A battle with no `battle` track keeps the map's, and its victory too.
+        memory.write(GAME_MODE, 2);
+        memory.write(GROUP, 20);
+        assert_eq!(frame(&mut memory, 1), 0);
+        assert_eq!(host_plays(&memory), Some(3));
+        memory.write(GAME_MODE, 4);
+        assert_eq!(frame(&mut memory, VICTORY_SONG), 0);
+        assert_eq!(host_plays(&memory), Some(3));
+        // The game's own music (`off`, an original map) ends it: then nothing plays that could go on.
+        field(&mut memory, 5);
+        assert_eq!(frame(&mut memory, 0), VICTORY_SONG, "the game's last song");
+        assert_eq!(host_plays(&memory), None);
+        memory.write(SCENE_STATE, 1);
+        memory.write(SCENE_ID, 90);
+        assert_eq!(frame(&mut memory, 0), 5, "with no track to go on, the fallback song");
+        assert_eq!(host_plays(&memory), None);
+    }
+
+    #[test]
+    fn a_track_the_host_has_no_more_does_not_go_on() {
+        let mut memory = cued();
+        mask(&mut memory, &["field"]);
+        field(&mut memory, 65);
+        frame(&mut memory, 3);
+        // Other music packs now (a state loaded): the map's track is gone.
+        mask(&mut memory, &["boss"]);
+        assert_eq!(frame(&mut memory, 0), 3);
+        assert_eq!(host_plays(&memory), None);
     }
 
     #[test]

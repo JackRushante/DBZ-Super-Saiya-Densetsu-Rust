@@ -187,6 +187,9 @@ impl Renderer {
         assert!((1..=crate::MAX_SCALE).contains(&options.scale), "the scale is 1 to 8");
         let filled = crate::faceslot::filled(log);
         let log = filled.as_ref().unwrap_or(log);
+        let beam = self.art.as_ref().filter(|art| art.has_art() && art.kamehameha_playing());
+        let blue = beam.map(|_| crate::kamehameha::blue_beam(log));
+        let log = blue.as_ref().unwrap_or(log);
         let mut picture = self.render_hd_picture(log, options)?;
         if let Some(still) = self.still {
             crate::still::draw(&mut picture, log, still, self.stills.as_deref(), 0);
