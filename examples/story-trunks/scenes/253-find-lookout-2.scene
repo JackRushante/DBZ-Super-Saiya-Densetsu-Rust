@@ -1,0 +1,9 @@
+# A Medkit in the Lookout's garden (map 76, a trigger, flag 133).
+scene find_find_lookout_2:
+    text 923
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 41
+    flagx.set 133
+    end
+full:
+    end

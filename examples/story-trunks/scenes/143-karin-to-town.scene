@@ -1,0 +1,8 @@
+# The south end of Karin's clearing (map 83) leads back to the old town (map 72). The leader arrives at (552, 360).
+scene karin_to_town:
+    fade $8f
+    wait $10
+    gomap $80, 72, 424, 240
+    fade $0f
+    wait $10
+    end

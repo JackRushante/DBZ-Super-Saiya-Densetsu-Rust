@@ -1,0 +1,10 @@
+# "The Androids", the extension: the villages on the androids' trail (scenes 116 to 122, 139 and 140; triggers-ext-
+# villages.toml). Flags: 42 the farm village's looters are beaten, 43 the market town's robot, 47 and 48 the two arrivals have
+# been seen, 51 the old town's looters, 52 Chi-Chi has called. Messages 1030 to 1049.
+#
+# The arrival at the farm village (map 79), by its west road.
+scene farm_arrival:
+    text 1030
+    text 1031
+    flagx.set 47
+    end

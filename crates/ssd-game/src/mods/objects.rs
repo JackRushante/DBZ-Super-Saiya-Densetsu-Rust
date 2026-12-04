@@ -83,10 +83,10 @@ const WAIT_STEP: u8 = 2;
 const PARTY_DEFENCE: u32 = 0x7E_0B17;
 /// The table of the objects' names (`object_name_pointers`), in bank `$02`: what `$00` holds at [`SLOT_NAME_KEY`] when the
 /// name a message writes is an object's.
-const NAME_TABLE: u16 = 0xB0D9;
+pub(super) const NAME_TABLE: u16 = 0xB0D9;
 /// The same for a unit's name (`unit_name_pointers`) and an attack's (`attack_name_pointers`).
-const UNIT_NAME_TABLE: u16 = 0xACE8;
-const ATTACK_NAME_TABLE: u16 = 0xAEA6;
+pub(super) const UNIT_NAME_TABLE: u16 = 0xACE8;
+pub(super) const ATTACK_NAME_TABLE: u16 = 0xAEA6;
 /// The length of a face's and an object's row of the picture pointers: `X` is the id times this.
 const PICTURE_ROW: u16 = 3;
 /// The palette's length: the record follows it in [`Family::ObjectPortrait`].
@@ -135,7 +135,7 @@ fn name_wrapper(ctx: &mut Ctx<'_>) {
 }
 
 /// The address of the name a pack gives the id `id` of the name table at `table`, `overlay` being the image's.
-fn slot_name_address(
+pub(super) fn slot_name_address(
     table: u16,
     id: u16,
     overlay: impl Fn(Family, u16) -> Option<u32>,
@@ -174,9 +174,10 @@ fn attribute_add_wrapper(ctx: &mut Ctx<'_>) {
     attribute(ctx, ATTRIBUTE_ADD_KEY);
 }
 
-/// The price of the object in use.
+/// The price of the object in use: the pack shop's, when one runs and lists it, else the pack object's own.
 fn priced(ctx: &mut Ctx<'_>, key: u32) {
-    if let Some(price) = price(ctx, ctx.peek8(d::MENU_ITEM_ID)) {
+    let id = ctx.peek8(d::MENU_ITEM_ID);
+    if let Some(price) = super::shops::price(ctx, id).or_else(|| price(ctx, id)) {
         ctx.set_al(price);
     }
     ctx.resume_at(key);

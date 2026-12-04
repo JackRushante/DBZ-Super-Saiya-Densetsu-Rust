@@ -1,0 +1,9 @@
+# The workshop's cabinet in the first floor of Gero's lab (77): a Medkit, once (flagx 54).
+scene lab_cabinet:
+    text 1010
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 41
+    flagx.set 54
+    end
+full:
+    end

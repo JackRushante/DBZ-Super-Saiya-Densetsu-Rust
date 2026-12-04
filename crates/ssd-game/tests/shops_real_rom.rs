@@ -1,0 +1,302 @@
+//! A pack shop (`docs/mods/shops.md`) against the real game: a pack map with one shopkeeper, a shop that sells an original
+//! object and a pack object at the pack's prices and buys another original object. The party talks to it, buys, sells, leaves,
+//! and is back on the field; the money and the bag change as the prices say, and an object the shop does not buy is refused.
+//!
+//! Needs the game's ROM:
+//! `SSD_ROM_PATH=... cargo test -p ssd-game --release --test shops_real_rom -- --ignored --nocapture`.
+
+use ssd_catalogue::Game;
+use ssd_game::menu::driver::Driver;
+use ssd_menus::Labels;
+use ssd_mod::chapter::Source;
+use ssd_oracle::{
+    DEFAULT_WRAM_SEED, HookTable, HostEvent, Joypad, Machine, MemorySaveStore, NullAudio,
+};
+
+const MAP_ID: usize = 0x01A0;
+const ITEM_LIST: usize = 0x0100;
+const ITEM_COUNT: usize = 0x01B2;
+const ZENI: usize = 0x01B4;
+const SHOP_MODE: usize = 0x07AF;
+const SHOP_STEP: usize = 0x07B0;
+const MESSAGE_STATE: usize = 0x071B;
+const FIELD_STATE: usize = 0x25;
+const MESSAGE_NUMBER: usize = 0x072C;
+/// The shop machine's steps of the lists.
+const BUY_LIST: u8 = 7;
+const SELL_LIST: u8 = 2;
+/// No input: the chapter's session goes past the title into its save.
+const TO_THE_MAP: u32 = 1200;
+/// The shop's lists: an original object and a pack object sold (and eight more originals after them, as a shop sells ten),
+/// an original object bought.
+const SOLD_ORIGINAL: u8 = 1;
+const SOLD_PACK: u8 = 40;
+const BOUGHT: u8 = 2;
+const REFUSED: u8 = 3;
+const PRICE_ORIGINAL: u16 = 12;
+const PRICE_PACK: u16 = 30;
+const PRICE_BOUGHT: u16 = 9;
+/// The rest of the stock: it only fills the list.
+const FILLERS: [u8; 8] = [4, 5, 6, 7, 8, 9, 10, 11];
+
+fn rom() -> Vec<u8> {
+    let path = std::env::var("SSD_ROM_PATH").expect("SSD_ROM_PATH");
+    let bytes = std::fs::read(path).unwrap();
+    let rom = ssd_rom::normalize(&bytes, None).unwrap();
+    assert_eq!(ssd_rom::crc32(&rom.bytes), ssd_rom::CANONICAL_CRC32, "not the canonical ROM");
+    rom.bytes
+}
+
+/// A 128 x 128 PNG of one colour.
+fn picture() -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, 128, 128);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header().unwrap().write_image_data(&[255, 0, 0, 255].repeat(128 * 128)).unwrap();
+    out
+}
+
+/// A 2 x 2 pack map with the shopkeeper (record 9) at (304, 248).
+fn pack_map() -> String {
+    r#"{ "type": "map", "orientation": "orthogonal", "width": 2, "height": 2, "tilewidth": 256, "tileheight": 256,
+  "properties": [ { "name": "music_like", "type": "int", "value": 5 },
+    { "name": "palette_like", "type": "int", "value": 5 } ],
+  "tilesets": [ { "firstgid": 1, "name": "blocks", "tilecount": 120 } ],
+  "layers": [ { "type": "tilelayer", "name": "blocks", "width": 2, "height": 2, "data": [2, 2, 2, 2] },
+    { "type": "objectgroup", "name": "objects", "objects": [ { "x": 304, "y": 248, "properties": [
+      { "name": "object", "type": "int", "value": 9 }, { "name": "message", "type": "int", "value": 0 } ] } ] },
+    { "type": "objectgroup", "name": "zones", "objects": [] },
+    { "type": "objectgroup", "name": "start", "objects": [ { "name": "start", "x": 256, "y": 248 } ] } ] }"#
+        .to_owned()
+}
+
+/// A run of the test chapter as the app drives it: the menu driver reads work RAM and its writes go in.
+struct Run {
+    machine: Machine,
+    driver: Driver,
+}
+
+impl Run {
+    fn start() -> Self {
+        let rom = rom();
+        let manifest = format!(
+            "[pack]\nid = \"test.shops\"\nname = \"Shops\"\nversion = \"1.0.0\"\ngame = \"{:08X}\"\n\n\
+             [[map]]\nid = 64\nfile = \"map.tmj\"\n\n[[triggers]]\nfile = \"triggers.toml\"\n\n\
+             [[tables]]\nfile = \"tables.toml\"\n\n[[chapters]]\nfile = \"chapters.toml\"\n",
+            ssd_rom::crc32(&rom)
+        );
+        let chapter = "[[chapter]]\nid = \"shops\"\nname = \"Shops\"\nmap = 64\nleader = [256, 248]\n\
+                       follower = [128, 128]\nparty = [{ character = 0 }]\n\
+                       items = [{ object = 2, count = 1 }, { object = 3, count = 1 }]\nzeni = 100\n";
+        let fillers: String =
+            FILLERS.map(|id| format!(", {{ object = {id}, price = 90 }}")).concat();
+        let triggers = format!(
+            "[[shop]]\nmap = 64\nobject = 0\n\
+             sells = [{{ object = {SOLD_ORIGINAL}, price = {PRICE_ORIGINAL} }}, {{ object = {SOLD_PACK}, price = {PRICE_PACK} }}{fillers}]\n\
+             buys = [{{ object = {BOUGHT}, price = {PRICE_BOUGHT} }}]\n"
+        );
+        let attributes = rom[0x8000 + 0x4584];
+        let tables = format!(
+            "[[object]]\nid = {SOLD_PACK}\nname = \"Senzu\"\nattributes = {attributes}\nprice = 37\n\
+             help = [\"Test help\"]\nportrait = \"senzu.png\"\neffect_like = 0\n"
+        );
+        let dir = std::env::temp_dir().join(format!("ssd-shops-pack-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, bytes) in [
+            ("pack.toml", manifest.into_bytes()),
+            ("map.tmj", pack_map().into_bytes()),
+            ("triggers.toml", triggers.into_bytes()),
+            ("tables.toml", tables.into_bytes()),
+            ("chapters.toml", chapter.as_bytes().to_vec()),
+            ("senzu.png", picture()),
+        ] {
+            std::fs::write(dir.join(name), bytes).unwrap();
+        }
+        let pack = ssd_mod::Pack::open(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let packs = [pack.unwrap()];
+        let options =
+            ssd_mod::CheckOptions { chapter: Some("shops".to_owned()), ..Default::default() };
+        ssd_mod::check_set(&rom, &packs, options).expect("accepted");
+        let image = ssd_mod::build(&rom, &packs, Some("shops")).unwrap().bytes;
+        let chapter = packs[0].chapters(&packs[0].manifest.chapters[0]).unwrap().unwrap().remove(0);
+        let game = Game::from_rom(&rom).unwrap().with_image(&image);
+        let synthesized = ssd_mod::chapter::synthesize(&game, &chapter, &Source::Fresh).unwrap();
+        let mut saves = MemorySaveStore::default();
+        saves.0.insert("sav".to_owned(), synthesized.save.as_bytes().to_vec());
+        let mut machine =
+            Machine::with_image(image, ssd_rom::crc32(&rom), Box::new(saves), DEFAULT_WRAM_SEED)
+                .unwrap();
+        let mut table = HookTable::new();
+        ssd_game::mods::install(&mut table);
+        machine.set_hook_table(Some(table));
+        let driver = Driver::new(Labels::default());
+        Self { machine, driver }
+    }
+
+    fn step(&mut self, pad: Joypad) {
+        let sram = self.machine.sram().map(<[u8]>::to_vec);
+        let frame = self.driver.frame(self.machine.wram(), sram.as_deref(), pad);
+        for event in &frame.events {
+            if let HostEvent::Wram { address, bytes } = event {
+                self.machine.write_wram(*address, bytes).unwrap();
+            }
+        }
+        self.machine.run_frame(pad, &mut NullAudio).unwrap();
+    }
+
+    fn wait(&mut self, frames: u32) {
+        for _ in 0..frames {
+            self.step(Joypad::default());
+        }
+    }
+
+    /// A press of A held for 4 frames, then `after` frames of nothing.
+    fn press_a(&mut self, after: u32) {
+        for _ in 0..4 {
+            self.step(Joypad { a: true, ..Joypad::default() });
+        }
+        self.wait(after);
+    }
+
+    fn press_down(&mut self, after: u32) {
+        for _ in 0..4 {
+            self.step(Joypad { down: true, ..Joypad::default() });
+        }
+        self.wait(after);
+    }
+
+    fn press_right(&mut self, after: u32) {
+        for _ in 0..4 {
+            self.step(Joypad { right: true, ..Joypad::default() });
+        }
+        self.wait(after);
+    }
+
+    fn press_up(&mut self, after: u32) {
+        for _ in 0..4 {
+            self.step(Joypad { up: true, ..Joypad::default() });
+        }
+        self.wait(after);
+    }
+
+    fn press_b(&mut self, after: u32) {
+        for _ in 0..4 {
+            self.step(Joypad { b: true, ..Joypad::default() });
+        }
+        self.wait(after);
+    }
+
+    fn byte(&self, at: usize) -> u8 {
+        self.machine.wram()[at]
+    }
+
+    fn word(&self, at: usize) -> u16 {
+        u16::from_le_bytes([self.byte(at), self.byte(at + 1)])
+    }
+
+    fn zeni(&self) -> u16 {
+        self.word(ZENI)
+    }
+
+    /// The object ids of the bag.
+    fn bag(&self) -> Vec<u8> {
+        (0..usize::from(self.byte(ITEM_COUNT))).map(|k| self.byte(ITEM_LIST + 2 * k)).collect()
+    }
+}
+
+/// Talks to the shopkeeper: A opens the command menu, A again chooses Talk.
+fn talk(run: &mut Run) {
+    run.press_a(60);
+    run.press_a(250);
+}
+
+/// B closes the list, B again the goodbye; the party is free on the field again.
+fn leave(run: &mut Run) {
+    for _ in 0..6 {
+        if run.byte(SHOP_MODE) == 0 && run.byte(FIELD_STATE) == 0 {
+            break;
+        }
+        run.press_b(100);
+    }
+    assert_eq!((run.byte(SHOP_MODE), run.byte(FIELD_STATE), run.byte(MAP_ID)), (0, 0, 64));
+}
+
+/// Presses A through the shop's messages until the machine is at the step of a list.
+fn back_to(run: &mut Run, step: u8) {
+    for _ in 0..8 {
+        if run.byte(SHOP_STEP) == step && run.byte(MESSAGE_STATE) == 0 {
+            return;
+        }
+        run.press_a(100);
+    }
+    panic!("the shop did not come back to step {step}");
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_pack_shop_sells_at_its_prices_buys_what_it_lists_and_leaves_the_party_on_the_field() {
+    let mut run = Run::start();
+    run.wait(TO_THE_MAP);
+    assert_eq!(run.byte(MAP_ID), 64);
+    // The chapter's bag: the object the shop buys, then one it does not; 100 zeni.
+    assert_eq!((run.bag(), run.zeni()), (vec![BOUGHT, REFUSED], 100));
+    // Walk right into the shopkeeper, which stops the party facing it.
+    for _ in 0..90 {
+        run.step(Joypad { right: true, ..Joypad::default() });
+    }
+    run.wait(10);
+
+    // Talk: the original's shopkeeper message, and the choice between BUY and SELL.
+    talk(&mut run);
+    assert_eq!(run.word(MESSAGE_NUMBER), 0x1B, "the original's shopkeeper message");
+
+    // BUY: the first row is the original object, at the pack's price, not the original's.
+    run.press_a(200);
+    assert_ne!(run.byte(SHOP_MODE) & 0x80, 0, "the shop runs on the pack map");
+    assert_eq!(run.byte(SHOP_STEP), BUY_LIST);
+    run.press_a(250);
+    assert_eq!(run.zeni(), 100 - PRICE_ORIGINAL);
+    assert_eq!(run.bag(), vec![BOUGHT, REFUSED, SOLD_ORIGINAL]);
+    // Back to the list (the thanks, then "anything else"), the second row: the pack object.
+    back_to(&mut run, BUY_LIST);
+    run.press_right(20);
+    run.press_a(250);
+    assert_eq!(run.zeni(), 100 - PRICE_ORIGINAL - PRICE_PACK);
+    assert_eq!(run.bag(), vec![BOUGHT, REFUSED, SOLD_ORIGINAL, SOLD_PACK]);
+
+    // Leave: B on the list says goodbye, B again closes, and the party is free on the field.
+    back_to(&mut run, BUY_LIST);
+    leave(&mut run);
+    let money = run.zeni();
+
+    // SELL: the second choice. Row 1 is an object the shop does not buy: refused, nothing changes.
+    talk(&mut run);
+    run.press_down(10);
+    run.press_a(200);
+    assert_eq!(run.byte(SHOP_STEP), SELL_LIST);
+    run.press_down(10);
+    run.press_a(250);
+    assert_eq!(run.zeni(), money, "an object the shop does not list is not bought");
+    assert_eq!(run.bag(), vec![BOUGHT, REFUSED, SOLD_ORIGINAL, SOLD_PACK]);
+    back_to(&mut run, SELL_LIST);
+    // Row 0 is the object it buys, at the pack's price. The list is the bag again, and one more refusal after the sale.
+    run.press_up(10);
+    run.press_a(250);
+    assert_eq!(run.zeni(), money + PRICE_BOUGHT);
+    back_to(&mut run, SELL_LIST);
+    assert_eq!(run.bag(), vec![REFUSED, SOLD_ORIGINAL, SOLD_PACK]);
+    // After a sale the list is redrawn from the bag, and the shop still refuses what it does not list (row 2, the pack object).
+    run.press_down(10);
+    run.press_down(10);
+    run.press_a(250);
+    assert_eq!(
+        run.zeni(),
+        money + PRICE_BOUGHT,
+        "after a sale the shop still refuses what it does not list"
+    );
+    back_to(&mut run, SELL_LIST);
+    assert_eq!(run.bag(), vec![REFUSED, SOLD_ORIGINAL, SOLD_PACK]);
+    leave(&mut run);
+}

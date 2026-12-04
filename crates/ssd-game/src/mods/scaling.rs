@@ -367,6 +367,10 @@ fn active(ctx: &Ctx<'_>) -> Option<(Scaling, u32)> {
 /// The scaling the pack's slot gives, or `None` without the feature in the image. A slot of the difficulty is one byte (the
 /// bytes after it belong to the next slot and are not read); a slot of offsets is three.
 fn scaling_of(ctx: &Ctx<'_>) -> Option<Scaling> {
+    // A gravity trial makes its enemies for the party's level plus its own offset, whatever the pack's feature gives.
+    if let Some(trial) = trial_of(ctx) {
+        return Some(Scaling::Offsets { random: trial.level, story: trial.level });
+    }
     let slot = overlay(ctx, Family::Feature, ENEMY_SCALING)?;
     let mode = ctx.peek8(slot);
     if mode == SCALING_OFFSETS {
@@ -374,6 +378,11 @@ fn scaling_of(ctx: &Ctx<'_>) -> Option<Scaling> {
     } else {
         Scaling::from_bytes(mode, 0, 0)
     }
+}
+
+/// The gravity trial of the fight in progress (`super::gravity`), if one is on.
+fn trial_of(ctx: &Ctx<'_>) -> Option<super::gravity::Trial> {
+    super::gravity::trial(|address| ctx.peek8(address))
 }
 
 /// `$7F:FB50`: the marker of the kind-of-battle bytes, four bytes.
@@ -400,10 +409,21 @@ fn make_kind_live(ctx: &mut Ctx<'_>) {
     }
 }
 
-/// Whether the pack gives offsets: only then are the two kinds of battle told apart (the difficulty treats them alike, and
-/// leaves work RAM alone).
+/// Whether the two kinds of battle are told apart: the pack gives offsets, or its battles pay money (`battle_money`); the
+/// difficulty alone treats them alike, and leaves work RAM alone.
 fn with_offsets(ctx: &Ctx<'_>) -> bool {
-    matches!(scaling_of(ctx), Some(Scaling::Offsets { .. }))
+    matches!(scaling_of(ctx), Some(Scaling::Offsets { .. })) || super::battle_money::on(ctx)
+}
+
+/// Whether the battle whose records were built last is a random encounter.
+pub(super) fn random_battle(ctx: &Ctx<'_>) -> bool {
+    stored_kind(ctx) == Kind::Random
+}
+
+/// The party's level (see [`party_sixths`]), rounded, and held to what an enemy record's level byte holds.
+pub(super) fn party_level(ctx: &Ctx<'_>) -> Option<u8> {
+    let level = (party_sixths(&fighters(ctx))? + 3) / 6;
+    Some(level.min(u32::from(RECORD_LEVEL_MAX)) as u8)
 }
 
 /// `02:D37C`: a random encounter's group has been picked, and the battle it starts has not built its records yet.
@@ -440,6 +460,7 @@ fn stored_kind(ctx: &Ctx<'_>) -> Kind {
 fn stats_wrapper(ctx: &mut Ctx<'_>) {
     let kind = take_kind(ctx);
     if let Some((scaling, party)) = active(ctx) {
+        let trial = trial_of(ctx);
         let aim = target(party, scaling, kind);
         let first = u32::from(ctx.peek8(ENEMY_COUNT) & 1 == 0);
         let mut highs = [0_u16; ENEMY_SLOTS as usize];
@@ -453,7 +474,10 @@ fn stats_wrapper(ctx: &mut Ctx<'_>) {
             let ratio = aim.ratio(level);
             let before = (ctx.peek16(base + MAX_HP), peek24(ctx, base + BP));
             for at in [HP, MAX_HP] {
-                let scaled = scale_hp(ctx.peek16(base + at), ratio);
+                let mut scaled = scale_hp(ctx.peek16(base + at), ratio);
+                if let Some(trial) = trial {
+                    scaled = super::gravity::percent(u64::from(scaled), trial.hp, 0xFFFF) as u16;
+                }
                 ctx.write16(base + at, scaled);
             }
             for at in [KI, MAX_KI] {
@@ -513,9 +537,11 @@ fn exp_wrapper(ctx: &mut Ctx<'_>) {
             if level != 0 {
                 let reward = peek24(ctx, at + ROW_EXP);
                 let ratio = target(party, scaling, stored_kind(ctx)).ratio(level);
-                let total = peek24(ctx, BATTLE_EXP)
-                    .wrapping_sub(reward)
-                    .wrapping_add(scale_exp(reward, ratio));
+                let mut paid = scale_exp(reward, ratio);
+                if let Some(trial) = trial_of(ctx) {
+                    paid = super::gravity::percent(u64::from(paid), trial.exp, MAX_EXP) as u32;
+                }
+                let total = peek24(ctx, BATTLE_EXP).wrapping_sub(reward).wrapping_add(paid);
                 write24(ctx, BATTLE_EXP, total & 0xFF_FFFF);
             }
         }
@@ -924,6 +950,25 @@ mod tests {
         );
         assert_eq!(scaled_level(6 * 1000, Difficulty::Hard), MAX_LEVEL, "the level is capped");
         assert_eq!(scaled_level(6, Difficulty::Easy), 1, "and never below 1");
+    }
+
+    #[test]
+    fn a_bp_of_twelve_million_scaled_up_is_exact_in_forty_bits_and_never_wraps() {
+        // An android of 12.5 million made for level 60, against a party at level 90 (u 95 over 65): q^3 is about 3.1.
+        let ratio = ratio(6 * 90, Difficulty::Normal, 60);
+        let bp = scale_bp(12_500_000, ratio);
+        assert_eq!(
+            bp,
+            (12_500_000_u128 * 95_u128.pow(3) + 65_u128.pow(3) / 2) as u64 / 65_u64.pow(3)
+        );
+        assert!(bp > 0xFF_FFFF, "past 24 bits: {bp}");
+        let (low, high) = split(bp);
+        assert_eq!(
+            super::super::state::wide(low, high),
+            bp,
+            "the record and the block keep it whole"
+        );
+        assert!(u64::from(low) < bp, "the low part alone would be a wrapped number");
     }
 
     #[test]

@@ -11,12 +11,14 @@
 //! needs_chapter = "androids"      # waits for another chapter of the set to be completed; default none
 //! map = 64                        # 0 to 47 (an original map) or 64 to 127 (a pack map of the set); never 48 to 63 (towns)
 //! leader = [1024, 768]            # the leader's position, in pixels of the map
-//! follower = [896, 648]           # the follower's position
+//! follower = [896, 648]           # the camera's spot: 128 left of and 120 above the leader
 //! party = [{ character = 0 }, { character = 1, level = 20 }]   # 1 to 9 members, each character once; level 1 to 100, default 48
 //! flags = [3, 29]                 # story flags set at the start, 0 to 127; default none
 //! flagx = [1]                     # extended flags set at the start, 0 to 2047; default none
+//! wide_bp = true                  # the wide-BP block is live from the start; default false
 //! items = [{ object = 5, count = 3 }]   # objects of the item list, each entry given `count` times; 24 entries at most; default none
 //! zeni = 200                      # 0 to 999; default 0
+//! level_floor = 60                # 1 to 100; default 48 (see `Source`)
 //!
 //! [[chapter.cast]]                # who a character slot is in this chapter; one table per slot changed; default none
 //! slot = 9                        # 0 to 11, each once
@@ -37,9 +39,10 @@
 //! the same party. The chapter session loads that slot as the game's Continue does, with no title; the extended flags, and what of a level its record cannot hold, go to the
 //! `ssd.mods` sidecar of the slot ([`Synthesized::sidecar`], the one writer of that file for a chapter's slot).
 //!
-//! The levels come from a [`Source`]: a fresh start (each member's own `level`, 48 without one), or a slot of a save of the main
-//! story, whose levels, EXP and BP the members keep, from 48 up to the highest level the set gives them. A slot of the cast starts
-//! at the highest level of the rest of the party.
+//! The levels come from a [`Source`]: a fresh start (each member's own `level`, the chapter's `level_floor` without one), or a
+//! slot of a save of the main story or a chapter's save, whose levels, EXP and BP the members keep, from `level_floor` up to
+//! the highest level the set gives them. A slot of the cast starts at the highest level of the rest of the party, unless a
+//! chapter's save has that cast member: then it keeps its own.
 
 use crate::Family;
 use crate::tables::{self, CharacterLevels, Compiled, CurveDef, OverrideDef, RowDef};
@@ -185,12 +188,18 @@ pub struct Chapter {
     pub items: Vec<ItemCount>,
     /// The money at the start.
     pub zeni: u16,
+    /// Whether the chapter's fighters can pass the record's 24 bits of BP (a Super Saiyan's boost): its start then always
+    /// has a mod state with the wide-BP block, so that the block is live from the first frame.
+    pub wide_bp: bool,
+    /// The level a member without its own starts at on a fresh start, and the lowest one a member keeps from a save (as
+    /// far as the set's table of the character goes): [`START_LEVEL`] when the file gives none.
+    pub level_floor: u16,
     /// The character slots the chapter changes, in the order the file gives them.
     pub cast: Vec<CastSlot>,
 }
 
 /// A party member of a chapter: the character (0 to 11) and the level the member starts at on a fresh start (1 to 100);
-/// [`START_LEVEL`] without one, or the nearest level the set gives the character.
+/// the chapter's [`Chapter::level_floor`] without one, or the nearest level the set gives the character.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Member {
     pub character: u8,
@@ -289,17 +298,39 @@ impl Grown {
 /// Where the levels of a chapter's party come from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
-    /// A new start: each member's `level` of the chapter ([`START_LEVEL`] without one).
+    /// A new start: each member's `level` of the chapter (its [`Chapter::level_floor`] without one).
     Fresh,
     /// A slot (0 to 2) of a save of the main story: `sram` is its `ssd.sav`, `mods` the `ssd.mods` beside it, when there is
     /// one. Only the levels, the EXP and the BP are taken: the items and the money are the chapter's. The files are only read.
     Save { sram: Vec<u8>, mods: Option<Vec<u8>>, slot: u8 },
+    /// The save of a chapter, from its own folder: `sram` and `mods` as above. The slot is its most advanced one
+    /// ([`latest_slot`]). The levels, the EXP and the BP are taken, those of this chapter's cast members that save holds
+    /// under the same unit included. Only read.
+    Chapter { sram: Vec<u8>, mods: Option<Vec<u8>> },
 }
 
-/// The slot of a save of the main story the levels are copied from, with its mod state.
+/// The slot of a chapter's save its levels are taken from: of the slots with a game, the one whose party has the highest
+/// sum of levels, then of EXP; the first of equals. A chapter's start writes slot 1, and the player's own Saves any of the
+/// three, so the most advanced one is the story's furthest. `None` when no slot holds a game.
+#[must_use]
+pub fn latest_slot(sram: &[u8], mods: Option<&[u8]>) -> Option<u8> {
+    let mut best: Option<((u32, u64), u8)> = None;
+    for index in 0..SLOT_COUNT as u8 {
+        let Ok(saved) = Saved::read(sram, mods, index) else { continue };
+        let progress = saved.progress();
+        if best.is_none_or(|(furthest, _)| progress > furthest) {
+            best = Some((progress, index));
+        }
+    }
+    best.map(|(_, slot)| slot)
+}
+
+/// The slot of a save the levels are copied from, with its mod state.
 struct Saved {
     slot: Slot,
     state: ModState,
+    /// A chapter's save, not the main story's.
+    chapter: bool,
 }
 
 impl Saved {
@@ -324,13 +355,38 @@ impl Saved {
             .and_then(|bytes| ModsSidecar::from_bytes(bytes).ok())
             .and_then(|sidecar| sidecar.entry_for(slot, checksum).cloned())
             .unwrap_or_default();
-        Ok(Self { slot: found, state })
+        Ok(Self { slot: found, state, chapter: false })
     }
 
-    /// Character `id` as the save has it, when it joined the story. The BP's high part is kept per party position: a member
-    /// who is not in the party has the record's BP alone.
+    /// The most advanced game of a chapter's save (see [`latest_slot`]).
+    fn of_chapter(sram: &[u8], mods: Option<&[u8]>) -> Result<Self, String> {
+        let slot =
+            latest_slot(sram, mods).ok_or_else(|| "the chapter's save holds no game".to_owned())?;
+        Ok(Self { chapter: true, ..Self::read(sram, mods, slot)? })
+    }
+
+    /// How far the game is: the sum of its party's levels, then of its party's EXP.
+    fn progress(&self) -> (u32, u64) {
+        self.slot.party().iter().fold((0, 0), |(levels, exp), &id| {
+            let Ok(record) = self.slot.record(id) else { return (levels, exp) };
+            let wide = self.wide_of(id);
+            (
+                levels + u32::from(saveedit::level_of(&record, &wide)),
+                exp + (u64::from(record.exp()) | u64::from(wide.exp_high) << 24),
+            )
+        })
+    }
+
+    /// Character `id` as the save has it, when it joined the story.
     fn member(&self, id: u8) -> Option<Grown> {
         let record = self.slot.record(id).ok().filter(|record| saveedit::joined(record, id))?;
+        Some(Grown { record, wide: self.wide_of(id) })
+    }
+
+    /// What the mod state adds to the record of character `id`. The BP's high part is kept per party position; a member
+    /// who is not in the party has it in its snapshot's part in a chapter's save (`docs/mods/state.md`), and in the main
+    /// story's has the record's BP alone.
+    fn wide_of(&self, id: u8) -> Wide {
         let pair = |bytes: &[u8], at: usize| {
             bytes.get(at..at + 2).map_or(0, |part| u16::from_le_bytes([part[0], part[1]]))
         };
@@ -340,35 +396,60 @@ impl Saved {
             (pair(levels, 2 * character), exp)
         });
         let position = self.slot.party().iter().position(|&member| member == id);
-        let bp_high = position
-            .and_then(|position| self.state.high.as_deref().map(|high| pair(high, 2 * position)))
-            .unwrap_or(0);
-        Some(Grown { record, wide: Wide { level, exp_high, bp_high } })
+        let at = position
+            .map(|position| 2 * position)
+            .or_else(|| self.chapter.then_some(SNAPSHOT_HIGH_AT + 2 * character));
+        let bp_high =
+            at.and_then(|at| self.state.high.as_deref().map(|high| pair(high, at))).unwrap_or(0);
+        Wide { level, exp_high, bp_high }
     }
 
-    /// Character `id` of a chapter who joins as `join_order`: the save's levels from [`START_LEVEL`] (as far as the character
-    /// goes) to the highest level of the set. In that range the record is the tables' with the save's level, EXP, BP, HP, KI and
-    /// byte `$0E` (HP and KI full); below it, or above it, the tables' record at that end.
-    fn grown(&self, tables: &dyn Tables, id: u8, join_order: u8) -> Result<Grown, String> {
+    /// The cast member `cast` as a chapter's save has it: a record of its slot under its unit. The main story's save has
+    /// none (its slot is the original character). A cast's level goes to 100, past what the game's own records hold.
+    fn cast_member(&self, cast: &CastSlot) -> Option<Grown> {
+        let record = self.slot.record(cast.slot).ok().filter(|record| {
+            self.chapter
+                && record.character_id() == cast.slot
+                && record.unit_id() == cast.unit
+                && (1..=MAX_LEVEL).contains(&record.level())
+                && record.max_hp() != 0
+        })?;
+        Some(Grown { record, wide: self.wide_of(cast.slot) })
+    }
+
+    /// Character `id` of a chapter who joins as `join_order`: the save's levels from the chapter's `level_floor` (as far
+    /// as the character goes) to the highest level of the set. In that range the record is the tables' with the save's
+    /// values ([`copied`]); below it, or above it, the tables' record at that end.
+    fn grown(
+        &self,
+        tables: &dyn Tables,
+        id: u8,
+        join_order: u8,
+        level_floor: u16,
+    ) -> Result<Grown, String> {
         let (lowest, highest) = tables.levels(id)?;
-        let floor = START_LEVEL.clamp(lowest, highest);
+        let floor = level_floor.clamp(lowest, highest);
         let saved = self.member(id);
         let level = saved.map_or(0, |saved| saved.level());
         let Some(saved) = saved.filter(|_| (floor..=highest).contains(&level)) else {
             return tables.record(id, level.clamp(floor, highest), join_order);
         };
-        let mut record = tables.record(id, floor, join_order)?.record;
-        let from = saved.record;
-        record.set_level(from.level());
-        record.set_bp(from.bp());
-        record.set_exp(from.exp());
-        record.set_max_hp(from.max_hp());
-        record.set_hp(from.max_hp());
-        record.set_max_ki(from.max_ki());
-        record.set_ki(from.max_ki());
-        record.set_byte_0e(from.byte_0e());
-        Ok(Grown { record, wide: saved.wide })
+        Ok(copied(tables.record(id, floor, join_order)?.record, saved))
     }
+}
+
+/// `record` with the level, EXP, BP, maximum HP and KI and byte `$0E` of `saved` (HP and KI full), and its wide parts.
+fn copied(mut record: Record, saved: Grown) -> Grown {
+    let from = saved.record;
+    record.set_level(from.level());
+    record.set_bp(from.bp());
+    record.set_exp(from.exp());
+    record.set_max_hp(from.max_hp());
+    record.set_hp(from.max_hp());
+    record.set_max_ki(from.max_ki());
+    record.set_ki(from.max_ki());
+    record.set_byte_0e(from.byte_0e());
+    Grown { record, wide: saved.wide }
 }
 
 /// The slot a chapter starts from, and what its sidecar keeps beside it.
@@ -393,6 +474,7 @@ impl Synthesized {
             flags: self.flagx.clone(),
             high: self.high.clone(),
             levels: self.levels.clone(),
+            door: None,
         };
         if state.is_empty() {
             return None;
@@ -478,6 +560,10 @@ struct RawChapter {
     items: Vec<RawItem>,
     #[serde(default)]
     zeni: i64,
+    #[serde(default)]
+    wide_bp: bool,
+    #[serde(default)]
+    level_floor: Option<i64>,
     #[serde(default)]
     cast: Vec<RawCast>,
 }
@@ -576,6 +662,7 @@ fn parse_chapter(index: usize, value: &toml::Value) -> Result<Chapter, ChapterEr
     let map = bounded("map", raw.map, 0, i64::from(LAST_MAP)).map_err(fail)? as u8;
     let leader = position("leader", &raw.leader).map_err(fail)?;
     let follower = position("follower", &raw.follower).map_err(fail)?;
+    check_camera(leader, follower).map_err(fail)?;
     let mut party: Vec<Member> = Vec::with_capacity(raw.party.len());
     if raw.party.is_empty() || raw.party.len() > PARTY_MAX {
         return Err(fail(format!(
@@ -633,6 +720,12 @@ fn parse_chapter(index: usize, value: &toml::Value) -> Result<Chapter, ChapterEr
         return Err(fail(format!("the items are {entries} entries: the list holds {ITEM_SLOTS}")));
     }
     let zeni = bounded("zeni", raw.zeni, 0, i64::from(ZENI_MAX)).map_err(fail)? as u16;
+    let level_floor = raw
+        .level_floor
+        .map(|floor| bounded("level_floor", floor, 1, i64::from(MAX_LEVEL)))
+        .transpose()
+        .map_err(fail)?
+        .map_or(START_LEVEL, |floor| floor as u16);
     if let Some(needed) = &raw.needs_chapter
         && (!valid_id(needed) || *needed == raw.id)
     {
@@ -665,8 +758,27 @@ fn parse_chapter(index: usize, value: &toml::Value) -> Result<Chapter, ChapterEr
         flagx,
         items,
         zeni,
+        wide_bp: raw.wide_bp,
+        level_floor,
         cast,
     })
+}
+
+/// Whether the screen at the camera's spot (`follower`) is drawn whole when the chapter's map loads. The game builds the
+/// map's first 35 columns from 136 left of and 128 above the leader (`06:F14D`), then shows the 256 x 224 screen from the
+/// follower, both on the 8 pixel grid: a follower elsewhere shows columns that were never built.
+fn check_camera(leader: Position, follower: Position) -> Result<(), String> {
+    let fits = |leader: u16, follower: u16, back: u16, slack: u16| {
+        let built = leader.saturating_sub(back) & !7;
+        (follower & !7).checked_sub(built).is_some_and(|past| past <= slack)
+    };
+    if fits(leader.x, follower.x, 136, 24) && fits(leader.y, follower.y, 128, 32) {
+        return Ok(());
+    }
+    Err(format!(
+        "the follower ({}, {}) does not fit the leader ({}, {}): the screen is drawn from it, so it is 128 left of and 120          above the leader",
+        follower.x, follower.y, leader.x, leader.y
+    ))
 }
 
 /// The cast of a chapter: each slot checked, a slot once and a unit once (its face is looked up by the unit).
@@ -822,13 +934,13 @@ fn party_records(
         }
         let id = member.character;
         let grown = match saved {
-            Some(saved) => saved.grown(tables, id, join_order(index))?,
+            Some(saved) => saved.grown(tables, id, join_order(index), chapter.level_floor)?,
             None => {
                 let level = match member.level {
                     Some(level) => u16::from(level),
                     None => {
                         let (lowest, highest) = tables.levels(id)?;
-                        START_LEVEL.clamp(lowest, highest)
+                        chapter.level_floor.clamp(lowest, highest)
                     }
                 };
                 tables.record(id, level, join_order(index))?
@@ -847,18 +959,36 @@ fn party_records(
         .map(|(index, (member, grown))| match (grown, cast_of(member)) {
             (Some(grown), _) => Ok(grown),
             (None, Some(slot)) => {
+                if let Some(kept) = saved.and_then(|saved| saved.cast_member(slot)) {
+                    return carried(slot, kept, chapter.level_floor, join_order(index));
+                }
                 // A party of the cast alone has no other level to take.
                 let own = match saved {
                     Some(_) => None,
                     None => member.level.map(u16::from),
                 };
-                let level = highest.or(own).unwrap_or(START_LEVEL).min(u16::from(slot.cap));
+                let level = highest.or(own).unwrap_or(chapter.level_floor).min(u16::from(slot.cap));
                 // The cast's record is the cast's own: the game's tables know the slot as the original character.
                 slot.record(level as u8, join_order(index))
             }
             (None, None) => Err(format!("character {} has no record", member.character)),
         })
         .collect()
+}
+
+/// The cast member `cast` with the levels a chapter's save has for it (`kept`): from `level_floor` to its cap the save's
+/// values on the cast's record; below or above, the cast's record at that end.
+fn carried(
+    cast: &CastSlot,
+    kept: Grown,
+    level_floor: u16,
+    join_order: u8,
+) -> Result<Grown, String> {
+    let cap = u16::from(cast.cap);
+    let floor = level_floor.min(cap);
+    let level = kept.level();
+    let base = cast.record(level.clamp(floor, cap) as u8, join_order)?;
+    Ok(if (floor..=cap).contains(&level) { copied(base.record, kept) } else { base })
 }
 
 /// The symbol of a card that opens a fighter's list of moves (`docs/re/data/cards.md`).
@@ -896,6 +1026,9 @@ pub fn synthesize(
         Source::Fresh => None,
         Source::Save { sram, mods, slot } => {
             Some(Saved::read(sram, mods.as_deref(), *slot).map_err(fail)?)
+        }
+        Source::Chapter { sram, mods } => {
+            Some(Saved::of_chapter(sram, mods.as_deref()).map_err(fail)?)
         }
     };
     let mut party = party_records(tables, chapter, saved.as_ref()).map_err(fail)?;
@@ -939,7 +1072,10 @@ pub fn synthesize(
         bytes
     });
     let kept = chapter.roster.iter().copied().zip(roster);
-    let (high, levels) = wide_parts(&ids, &party, &kept.collect::<Vec<_>>());
+    let (mut high, levels) = wide_parts(&ids, &party, &kept.collect::<Vec<_>>());
+    if chapter.wide_bp && high.is_none() {
+        high = Some(vec![0_u8; HIGH_BYTES]);
+    }
     Ok(Synthesized { save, flagx, high, levels })
 }
 
@@ -1164,6 +1300,11 @@ party = [{ character = 2, level = 1 }]
             (
                 table("c", "C", "64", "[70000, 2]", &good_party, ""),
                 "leader is 70000, it must be 0 to 65535",
+            ),
+            // `follower = [1, 2]`: the screen would be drawn from columns the map's load never built.
+            (
+                table("c", "C", "64", "[536, 312]", &good_party, ""),
+                "the follower (1, 2) does not fit the leader (536, 312)",
             ),
             (table("c", "C", "50", "[1, 2]", &good_party, ""), "map 50 is a town screen"),
             (table("c", "C", "128", "[1, 2]", &good_party, ""), "map is 128, it must be 0 to 127"),
@@ -1467,7 +1608,7 @@ party = [{ character = 2, level = 1 }]
         let sram = save.as_bytes().to_vec();
         let mods = with_sidecar.then(|| {
             let mut sidecar = ModsSidecar::empty();
-            let state = ModState { flags: None, high: Some(high), levels: Some(levels) };
+            let state = ModState { high: Some(high), levels: Some(levels), ..ModState::default() };
             sidecar.store(1, checksum_of(&sram, 1), state);
             sidecar.to_bytes()
         });
@@ -1504,6 +1645,15 @@ party = [{ character = 2, level = 1 }]
         let synthesized = synthesize(&FakeTables::default(), &chapter, &Source::Fresh).unwrap();
         assert_eq!([0, 1, 2].map(|c| level_of(&synthesized, c)), [48, 48, 48]);
         assert_eq!(synthesized.sidecar(), None, "no flag and nothing wide: no sidecar");
+        // A chapter that says its fighters go wide has the wide-BP block from the start, with nothing in it.
+        let wide = levelless(
+            &[0, 1, 2],
+            "wide_bp = true
+",
+        );
+        let synthesized = synthesize(&FakeTables::default(), &wide, &Source::Fresh).unwrap();
+        assert_eq!(synthesized.high, Some(vec![0; HIGH_BYTES]));
+        assert!(synthesized.sidecar().is_some(), "the wide block makes the sidecar");
         // A character whose table ends below 48 starts at its end.
         let synthesized = synthesize(&FakeTables { cap: 3 }, &chapter, &Source::Fresh).unwrap();
         assert_eq!(level_of(&synthesized, 0), 3);
@@ -1731,5 +1881,193 @@ roster = [0, 9]
             Source::Save { sram: synthesized.save.as_bytes().to_vec(), mods: Some(bytes), slot: 0 };
         let again = synthesize(&FakeTables::default(), &chapter, &source).unwrap();
         assert_eq!(level_of(&again, 0), 48, "level 30 is raised to the floor");
+    }
+
+    /// A character of a chapter's save: the id, the unit, the record's level byte, the wide level (0: none) and the high
+    /// part of the BP.
+    type Kept = (u8, u8, u8, u16, u16);
+
+    /// A chapter's save: in each slot given, the `party`'s records (the BP's high part by party position) and those of
+    /// the characters `out` of it (the high part in the snapshot's).
+    fn chapter_save(slots: &[(usize, &[Kept], &[Kept])]) -> Source {
+        let mut save = SaveFile::blank();
+        let mut states = Vec::new();
+        for &(index, party, out) in slots {
+            let mut slot = Slot::empty();
+            let mut levels = vec![0_u8; LEVEL_BYTES];
+            let mut high = vec![0_u8; HIGH_BYTES];
+            let places = party.iter().enumerate().map(|(position, kept)| (2 * position, kept));
+            let snapshots =
+                out.iter().map(|kept| (SNAPSHOT_HIGH_AT + 2 * usize::from(kept.0), kept));
+            for (high_at, &(character, unit, level, wide, bp_high)) in places.chain(snapshots) {
+                let mut record = Record::blank();
+                record.set_flags(0xC0);
+                record.set_unit_id(unit);
+                record.set_character_id(character);
+                record.set_level(level);
+                record.set_bp(1000 + u32::from(character));
+                record.set_exp(2000 + u32::from(character));
+                record.set_max_hp(300);
+                record.set_hp(7);
+                record.set_max_ki(40);
+                record.set_ki(3);
+                slot.set_record(character, &record).unwrap();
+                let at = 2 * usize::from(character);
+                levels[at..at + 2].copy_from_slice(&wide.to_le_bytes());
+                levels[2 * ROSTER_LEN + usize::from(character)] = u8::from(wide > 99);
+                high[high_at..high_at + 2].copy_from_slice(&bp_high.to_le_bytes());
+            }
+            let ids: Vec<u8> = party.iter().map(|kept| kept.0).collect();
+            slot.set_party(&ids).unwrap();
+            save.set_slot(index, &slot).unwrap();
+            states.push((
+                index,
+                ModState { high: Some(high), levels: Some(levels), ..ModState::default() },
+            ));
+        }
+        let sram = save.as_bytes().to_vec();
+        let mut sidecar = ModsSidecar::empty();
+        for (index, state) in states {
+            sidecar.store(index as u8, checksum_of(&sram, index), state);
+        }
+        Source::Chapter { sram, mods: Some(sidecar.to_bytes()) }
+    }
+
+    /// A chapter with Trunks cast in slot 9 (unit 105), Goku in the roster and the extra keys `keys`.
+    fn after_trunks(keys: &str) -> Chapter {
+        let mut text = table(
+            "next",
+            "Next",
+            "64",
+            "[1, 2]",
+            "[{ character = 1 }, { character = 2 }, { character = 9 }]",
+            &format!("roster = [0]\n{keys}"),
+        );
+        text.push_str(&cast(9, "Trunks", 107, 105, 100, CURVE));
+        parse(&text).unwrap().remove(0)
+    }
+
+    fn wide_level_kept(synthesized: &Synthesized, character: usize) -> u16 {
+        let levels = synthesized.levels.as_ref().expect("wide levels");
+        u16::from_le_bytes([levels[2 * character], levels[2 * character + 1]])
+    }
+
+    #[test]
+    fn the_level_floor_is_48_unless_the_chapter_gives_one() {
+        assert_eq!(levelless(&[1], "").level_floor, 48);
+        assert_eq!(levelless(&[1], "level_floor = 60").level_floor, 60);
+        for floor in [0, 101] {
+            let text = table(
+                "c",
+                "C",
+                "64",
+                "[1, 2]",
+                "[{ character = 1 }]",
+                &format!("level_floor = {floor}"),
+            );
+            let why = refusal(&text);
+            assert!(why.contains("level_floor") && why.contains("1 to 100"), "{why}");
+        }
+    }
+
+    #[test]
+    fn the_floor_is_the_new_start_of_a_member_without_a_level_and_raises_a_saves() {
+        let text = table(
+            "c",
+            "C",
+            "64",
+            "[1, 2]",
+            "[{ character = 0, level = 20 }, { character = 1 }]",
+            "roster = [2]\nlevel_floor = 60",
+        );
+        let chapter = parse(&text).unwrap().remove(0);
+        let fresh = synthesize(&CAPPED_999, &chapter, &Source::Fresh).unwrap();
+        assert_eq!([0, 1, 2].map(|c| level_of(&fresh, c)), [20, 60, 60]);
+        // From the main save: 55 is raised, 70 stays, and a character who never joined starts at the floor.
+        let source = main_save(&[(0, 55, 0), (1, 70, 0)], false);
+        let saved = synthesize(&CAPPED_999, &chapter, &source).unwrap();
+        assert_eq!([0, 1, 2].map(|c| level_of(&saved, c)), [60, 70, 60]);
+        // A set whose tables end below the floor stops at their end.
+        let short = synthesize(&FakeTables::default(), &chapter, &source).unwrap();
+        assert_eq!(level_of(&short, 0), 48);
+    }
+
+    #[test]
+    fn from_a_chapters_save_the_levels_are_copied_wide_ones_too_with_the_floor() {
+        // The end of the Trunks chapter: Goku is out of the party, Gohan is past 99, Piccolo is below the floor.
+        let source = chapter_save(&[(
+            0,
+            &[(1, 1, 99, 120, 2), (2, 2, 55, 0, 0), (9, 105, 80, 0, 1)],
+            &[(0, 0, 99, 110, 3)],
+        )]);
+        let synthesized =
+            synthesize(&CAPPED_999, &after_trunks("level_floor = 60"), &source).unwrap();
+        let slot = synthesized.save.slot(0).unwrap();
+        let gohan = slot.record(1).unwrap();
+        assert_eq!((gohan.level(), gohan.bp(), gohan.exp()), (99, 1001, 2001));
+        assert_eq!((gohan.max_hp(), gohan.hp(), gohan.max_ki(), gohan.ki()), (300, 300, 40, 40));
+        assert_eq!(wide_level_kept(&synthesized, 1), 120);
+        assert_eq!(
+            synthesized.levels.as_ref().unwrap()[2 * ROSTER_LEN + 1],
+            1,
+            "the EXP's high byte"
+        );
+        let piccolo = slot.record(2).unwrap();
+        assert_eq!((piccolo.level(), piccolo.max_hp()), (60, 600), "the tables' record at 60");
+        // Trunks keeps his own level of that save, not the party's highest.
+        let trunks = slot.record(9).unwrap();
+        assert_eq!((trunks.level(), trunks.unit_id()), (80, 105));
+        assert_eq!((trunks.bp(), trunks.exp(), trunks.max_hp()), (1009, 2009, 300));
+        let goku = slot.record(0).unwrap();
+        assert_eq!((goku.level(), goku.bp(), goku.flags()), (99, 1000, 0), "in the roster");
+        assert_eq!(wide_level_kept(&synthesized, 0), 110);
+        let high = synthesized.high.as_ref().unwrap();
+        assert_eq!((high[0], high[4]), (2, 1), "the party's high parts, by position");
+        assert_eq!(high[SNAPSHOT_HIGH_AT], 3, "Goku's was in the snapshot, and stays there");
+    }
+
+    #[test]
+    fn a_cast_member_of_a_chapters_save_is_floored_and_may_be_at_100() {
+        let trunks_of = |level: u8| {
+            let source = chapter_save(&[(0, &[(1, 1, 70, 0, 0), (9, 105, level, 0, 0)], &[])]);
+            let chapter = after_trunks("level_floor = 60");
+            let synthesized = synthesize(&CAPPED_999, &chapter, &source).unwrap();
+            synthesized.save.slot(0).unwrap().record(9).unwrap()
+        };
+        let low = trunks_of(50);
+        assert_eq!((low.level(), low.max_hp()), (60, 80 + 10 * 60), "his own table at the floor");
+        let top = trunks_of(100);
+        assert_eq!((top.level(), top.bp()), (100, 1009), "copied");
+        // A record of slot 9 that is another unit's is not this cast's: it takes the party's highest.
+        let source = chapter_save(&[(0, &[(1, 1, 70, 0, 0), (9, 9, 80, 0, 0)], &[])]);
+        let synthesized = synthesize(&CAPPED_999, &after_trunks(""), &source).unwrap();
+        assert_eq!(level_of(&synthesized, 9), 70);
+    }
+
+    #[test]
+    fn a_chapters_save_gives_its_most_advanced_slot() {
+        let early: &[Kept] = &[(1, 1, 61, 0, 0)];
+        let late: &[Kept] = &[(1, 1, 99, 130, 0)];
+        let source = chapter_save(&[(0, early, &[]), (2, late, &[])]);
+        let Source::Chapter { sram, mods } = &source else { panic!("a chapter's save") };
+        assert_eq!(latest_slot(sram, mods.as_deref()), Some(2));
+        let synthesized = synthesize(&CAPPED_999, &after_trunks(""), &source).unwrap();
+        assert_eq!(wide_level_kept(&synthesized, 1), 130);
+        // Without the sidecar both are bytes: 99 is still ahead of 61.
+        assert_eq!(latest_slot(sram, None), Some(2));
+        // Equal levels: the more EXP wins; a full tie, the first slot.
+        let same = chapter_save(&[(1, early, &[]), (2, early, &[])]);
+        let Source::Chapter { sram, mods } = &same else { panic!("a chapter's save") };
+        assert_eq!(latest_slot(sram, mods.as_deref()), Some(1));
+    }
+
+    #[test]
+    fn a_chapters_save_without_a_game_is_refused() {
+        for sram in [SaveFile::blank().as_bytes().to_vec(), vec![0; 3]] {
+            assert_eq!(latest_slot(&sram, None), None);
+            let source = Source::Chapter { sram, mods: None };
+            let why = synthesize(&CAPPED_999, &after_trunks(""), &source).unwrap_err().to_string();
+            assert!(why.contains("the chapter's save holds no game"), "{why}");
+        }
     }
 }

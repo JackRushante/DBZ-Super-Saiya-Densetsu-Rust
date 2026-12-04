@@ -1,0 +1,26 @@
+# Karin's room (map 84, the whole map, not flag 35): Karin gives three senzu (object 40) and Yajirobe wants his thanks
+# (still 24); then Piccolo goes up to the Lookout, which is scene 106.
+# Still 24: Karin drops three beans into Krillin's hand on top of the tower.
+const senzu_beans = 24
+
+scene karin_senzu:
+    flagx.if 49, up            # given: no second gift, only the way on
+    item.room 3, full
+    text 1122
+    still senzu_beans, up
+    wait $30
+    text 1123
+    item.give 40
+    item.give 40
+    item.give 40
+    flagx.set 49
+    text 1125
+    text 1124
+    still.off
+    wait $30
+up:
+    scene 106
+    end
+full:
+    text 1128                   # not flag 35: Karin and Yajirobe start this scene again when spoken to
+    end

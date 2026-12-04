@@ -58,7 +58,7 @@ impl TileCheck {
 }
 
 /// The lines the game builds its picture for.
-const DESIGNED_LINES: u16 = 224;
+pub(super) const DESIGNED_LINES: u16 = 224;
 
 /// Compares, for every tile of the 256 x height picture that shows, the tile map word the game
 /// holds in VRAM for BG2 with the one the lookup gives for the same world position. The world

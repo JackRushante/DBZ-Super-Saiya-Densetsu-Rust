@@ -1,0 +1,257 @@
+{
+ "blend": {
+  "sigma": 13,
+  "noise": 0.3,
+  "sharp": 11
+ },
+ "classes": {
+  "grass": {
+   "stamps": [
+    "grass0",
+    "grass1",
+    "grass_s"
+   ],
+   "file": "X-grass.png",
+   "scale": 0.4,
+   "period": 8
+  },
+  "dirt": {
+   "stamps": [
+    "dirt_s",
+    "dirt_1"
+   ],
+   "file": "X-ground.png",
+   "scale": 0.4,
+   "period": 8,
+   "calm": 6
+  },
+  "water": {
+   "stamps": [
+    "water"
+   ],
+   "file": "X-water.png",
+   "scale": 0.4,
+   "period": 6
+  },
+  "wheat": {
+   "stamps": [
+    "wheat_1"
+   ],
+   "file": "X-wheat.png",
+   "scale": 0.4,
+   "period": 6
+  },
+  "greens": {
+   "stamps": [
+    "greens_1"
+   ],
+   "file": "X-crops.png",
+   "scale": 0.4,
+   "period": 6
+  },
+  "soil": {
+   "stamps": [
+    "soil_1"
+   ],
+   "file": "X-soil.png",
+   "scale": 0.4,
+   "period": 6
+  },
+  "ash": {
+   "stamps": [
+    "ash_1"
+   ],
+   "file": "X-scorch.png",
+   "scale": 0.4,
+   "period": 8,
+   "calm": 8
+  },
+  "woods": {
+   "stamps": [
+    "woods_floor"
+   ],
+   "tex": [
+    "woods_floor"
+   ],
+   "period": 4,
+   "calm": 6
+  }
+ },
+ "props": {
+  "barn": {
+   "mode": "key"
+  },
+  "farmhouse": {
+   "mode": "key"
+  },
+  "dome_house": {
+   "mode": "key"
+  },
+  "windmill": {
+   "mode": "key"
+  },
+  "water_tower": {
+   "mode": "key"
+  },
+  "haystack": {
+   "mode": "key"
+  },
+  "wagon": {
+   "mode": "key"
+  },
+  "pond": {
+   "mode": "key"
+  },
+  "fence_h": {
+   "mode": "key"
+  },
+  "fence_corner": {
+   "mode": "key"
+  },
+  "tree": {
+   "mode": "key"
+  },
+  "forest": {
+   "mode": "key"
+  },
+  "flowers": {
+   "mode": "ellipse"
+  },
+  "crop_green": {
+   "mode": "key"
+  },
+  "crop_brown": {
+   "mode": "key"
+  },
+  "crop_wheat": {
+   "mode": "key"
+  },
+  "crop_veg": {
+   "mode": "key"
+  },
+  "burnt_dome": {
+   "mode": "key"
+  },
+  "wreck_barn": {
+   "mode": "key"
+  },
+  "fence_br_a": {
+   "mode": "key"
+  },
+  "fence_br_b": {
+   "mode": "key"
+  },
+  "wreck_wagon": {
+   "mode": "key"
+  },
+  "field_trampled": {
+   "mode": "key"
+  },
+  "farm_rubble": {
+   "mode": "key"
+  },
+  "tree_burnt": {
+   "mode": "key"
+  },
+  "crater_farm": {
+   "mode": "ellipse"
+  },
+  "plank_bridge": {
+   "mode": "rect",
+   "shadow": 0.2,
+   "fade": 3.0
+  },
+  "woods0_1x1": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods1_1x1": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods2_1x1": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods0_2x1": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods1_2x1": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods2_2x1": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods0_1x2": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods1_1x2": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods2_1x2": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods0_2x2": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods1_2x2": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods2_2x2": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods0_3x3": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods1_3x3": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods2_3x3": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods0_4x3": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods1_4x3": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods0_3x4": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods1_3x4": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods0_4x4": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods1_4x4": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods0_5x3": {
+   "mode": "rect",
+   "ground": "woods"
+  },
+  "woods0_3x5": {
+   "mode": "rect",
+   "ground": "woods"
+  }
+ }
+}

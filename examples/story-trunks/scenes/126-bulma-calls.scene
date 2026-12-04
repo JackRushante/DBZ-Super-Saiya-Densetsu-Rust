@@ -1,0 +1,12 @@
+# After the last fight (map 72, the whole map, flag 36 and not 50; a game saved with the chapter finished gets it too): Bulma
+# calls, a time machine lies in the western woods, and the party goes there (map 85).
+scene bulma_calls:
+    text 1130
+    text 1131
+    text 1132
+    fade $8f
+    wait $20
+    gomap $80, 85, 8, 144
+    fade $0f
+    wait $10
+    end

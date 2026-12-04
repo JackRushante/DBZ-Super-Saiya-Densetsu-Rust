@@ -19,6 +19,8 @@
 //!   rectangle on its map, no trigger starts; when the leader leaves it, the stay is cleared and the set is evaluated again.
 //!   The stay is not saved: after a Continue, the trigger the party stood in last keeps its stay until the party leaves it.
 //!
+//! The pack's doors (`super::doors`) are evaluated first by the same hook, on the same frames.
+//!
 //! A condition is tested as `ssd_mod::trigger::Test` says: a story flag (`$0170`), an extended flag (`scene_ext`), a party
 //! member (`03:F021`'s search: a record of the party with its roster byte at `$C0` or more and that character id), or the
 //! flight bit (`$01BC` bit 0); a `not` negates it. A set without triggers, or a map without any, declines at once.
@@ -36,13 +38,13 @@ pub(super) const DISPATCH_KEY: u32 = 0x03_F163;
 const RETURN: u32 = 0x03_F197;
 /// `$4F`, the frame counter the NMI adds to each frame. On a frame where its low six bits are zero the original runs its zone
 /// check (`02:D37D`) at the start of the dispatch, so no trigger starts on that frame.
-const FRAME: u32 = 0x7E_004F;
-const FRAME_MASK: u8 = 0x3F;
+pub(super) const FRAME: u32 = 0x7E_004F;
+pub(super) const FRAME_MASK: u8 = 0x3F;
 /// The stay: the number of the trigger the party stands in (from 1), 0 for none. It is valid under the extended flags'
 /// marker only (`scene_ext`), the spare bytes before it.
 const STAY: u32 = 0x7F_FCF8;
 /// The bit of `state_1648` that a scene on sets, and of the game mode and the town gate that the dispatch tests.
-const SCENE_ON: u8 = 0x80;
+pub(super) const SCENE_ON: u8 = 0x80;
 const MODE_JUST_ENTERED: u8 = 0x80;
 const TOWN_SCREEN: u8 = 0x80;
 /// The party records (`$0B00`): nine records of 32 bytes; the roster byte at `$C0` or more is a member, and the character id
@@ -71,7 +73,7 @@ struct Decision {
 }
 
 /// The little-endian word at `address`.
-fn word(bus: &impl Bus, address: u32) -> u16 {
+pub(super) fn word(bus: &impl Bus, address: u32) -> u16 {
     u16::from_le_bytes([bus.read(address), bus.read(address + 1)])
 }
 
@@ -104,7 +106,7 @@ fn read_set(bus: &impl Bus, list: u32) -> Vec<Record> {
 
 /// Whether the position `(x, y)` is in the rectangle `[x, y, width, height]`: from its `x` up to, not including, `x + width`,
 /// and likewise for `y`.
-fn inside(rect: [u16; 4], (x, y): (u16, u16)) -> bool {
+pub(super) fn inside(rect: [u16; 4], (x, y): (u16, u16)) -> bool {
     let [left, top, width, height] = rect.map(u32::from);
     let (x, y) = (u32::from(x), u32::from(y));
     left <= x && x < left + width && top <= y && y < top + height
@@ -120,7 +122,7 @@ fn member(bus: &impl Bus, character: u8) -> bool {
 }
 
 /// Whether `test` holds, before any `not`.
-fn test_holds(bus: &impl Bus, test: Test) -> bool {
+pub(super) fn test_holds(bus: &impl Bus, test: Test) -> bool {
     match test {
         Test::Flag(flag) => bus.read(d::STORY_FLAGS + u32::from(flag / 8)) & (1 << (flag % 8)) != 0,
         Test::FlagX(flag) => scene_ext::is_set(bus, flag),
@@ -151,7 +153,7 @@ fn decide(bus: &impl Bus, records: &[Record], map: u8, leader: (u16, u16), stay:
 }
 
 /// Whether the party is free for a scene: the gates of the dispatch, the field state at 0 and no scene on.
-fn party_free(bus: &impl Bus) -> bool {
+pub(super) fn party_free(bus: &impl Bus) -> bool {
     bus.read(d::CONTROL_0716) == 0
         && bus.read(d::GAME_MODE) & MODE_JUST_ENTERED == 0
         && bus.read(d::COPY_GATE) & TOWN_SCREEN == 0
@@ -178,6 +180,10 @@ fn write_stay(bus: &mut impl Bus, stay: u8) {
 /// Evaluates the set for the frame and writes what it does: the stay, and for a start the scene (`scene_id` and
 /// `state_1648`, as `03:F7DE` writes them). Returns the scene that starts, if one does.
 fn evaluate(ctx: &mut Ctx<'_>) -> Option<u8> {
+    // The doors (`super::doors`) come first: a door that acts takes the frame, as a scene's start does.
+    if super::doors::evaluate(ctx) {
+        return Some(0);
+    }
     let list = overlay(ctx, Family::Triggers, 0)?;
     let mut bus = Cpu(ctx);
     if !party_free(&bus) || bus.read(FRAME) & FRAME_MASK == 0 {

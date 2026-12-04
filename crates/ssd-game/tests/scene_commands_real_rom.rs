@@ -8,7 +8,7 @@
 //! `SSD_ROM_PATH=... cargo test -p ssd-game --release --test scene_commands_real_rom -- --ignored --nocapture`.
 
 use ssd_catalogue::Game;
-use ssd_game::mods::chapter::{CHAPTER_END_TAG, chapter_end_events};
+use ssd_game::mods::chapter::{CHAPTER_END_TAG, CHAPTER_ROAM_TAG, chapter_end_events};
 use ssd_game::mods::state;
 use ssd_mod::chapter::Source;
 use ssd_oracle::{
@@ -55,6 +55,25 @@ const END: u8 = 85;
 const JOIN: u8 = 86;
 const PLAIN: u8 = 87;
 const FLEEABLE: u8 = 88;
+/// The scenes of the story battles: lost to the giants, won with chosen fighters' loss label, `hold` and `until`
+/// against a sparring partner that does no harm, and `hold` after an enemy that falls at once has paid its EXP.
+const STORY_LOST: u8 = 89;
+const STORY_WON: u8 = 90;
+const HELD: u8 = 91;
+const BROUGHT_DOWN: u8 = 92;
+const HELD_WITH_EXP: u8 = 93;
+/// The groups of the sparring partner alone, and of the weak enemy with it.
+const SPARRING: u8 = 114;
+const PAYING: u8 = 115;
+const STILL: u8 = 94;
+/// The scene of Piccolo's fusion, and the pack unit it gives him.
+const FUSION: u8 = 95;
+const FUSED: u8 = 108;
+const COMPLETE: u8 = 96;
+/// The scene that takes an object out of the item list.
+const ITEM_TAKE: u8 = 97;
+/// The scene that asks for room before its gift.
+const ITEM_ROOM: u8 = 98;
 /// The battle's flee byte; with bit 5 set no enemy runs away.
 const FLEE_FLAGS: u32 = 0x7E_0EA2;
 /// The story flags the scenes set: the battle's won label, the way past it, and the end of the gift.
@@ -92,15 +111,51 @@ won:
     )
 }
 
+/// A scene with a story battle, `lines` its commands, which tells its two ways on apart by a flag: [`WON_FLAG`] the
+/// won label, [`PAST_FLAG`] the lost one.
+fn story(lines: &str) -> String {
+    format!(
+        "scene story:\n{lines} won, lost\nwon:\n    setflag {WON_FLAG}\n    end\nlost:\n    \
+         setflag {PAST_FLAG}\n    end\n"
+    )
+}
+
 /// The files of the test pack: a chapter on map 5 with Goku, Gohan and Piccolo, two groups of its own, and the scenes.
 fn pack_files(rom: &[u8]) -> Vec<(String, String)> {
     let manifest = format!(
         "[pack]\nid = \"test.scenes\"\nname = \"Scenes\"\nversion = \"1.0.0\"\ngame = \"{:08X}\"\n\n\
          [[tables]]\nfile = \"tables.toml\"\n\n[[chapters]]\nfile = \"chapters.toml\"\n\n\
          [[scene]]\nid = {WON}\nfile = \"won.scene\"\n[[scene]]\nid = {LOST}\nfile = \"lost.scene\"\n\
-         [[scene]]\nid = {GIFT}\nfile = \"gift.scene\"\n[[scene]]\nid = {END}\nfile = \"end.scene\"\n\
+         [[scene]]\nid = {GIFT}\nfile = \"gift.scene\"\n[[scene]]\nid = {END}\nfile = \"end.scene\"\n[[scene]]\nid = {COMPLETE}\nfile = \"complete.scene\"\n\
          [[scene]]\nid = {JOIN}\nfile = \"join.scene\"\n[[scene]]\nid = {PLAIN}\nfile = \"plain.scene\"\n\
-         [[scene]]\nid = {FLEEABLE}\nfile = \"fleeable.scene\"\n",
+         [[scene]]\nid = {FLEEABLE}\nfile = \"fleeable.scene\"\n\
+         [[scene]]\nid = {ITEM_TAKE}\nfile = \"take.scene\"\n\
+         [[scene]]\nid = {ITEM_ROOM}\nfile = \"room.scene\"\n\
+         [[scene]]
+id = {STORY_LOST}
+file = \"story-lost.scene\"
+         [[scene]]
+id = {STORY_WON}
+file = \"story-won.scene\"
+         [[scene]]
+id = {HELD}
+file = \"held.scene\"
+         [[scene]]
+id = {BROUGHT_DOWN}
+file = \"brought-down.scene\"
+         [[scene]]
+id = {HELD_WITH_EXP}
+file = \"held-exp.scene\"
+         [[scene]]
+id = {STILL}
+file = \"still.scene\"
+[[scene]]
+id = {FUSION}
+file = \"fusion.scene\"
+[[still]]
+id = 1
+file = \"still.png\"
+",
         ssd_rom::crc32(rom)
     );
     let unit = |id: u8, name: &str, hp: u32, bp: u32| {
@@ -111,16 +166,33 @@ fn pack_files(rom: &[u8]) -> Vec<(String, String)> {
         )
     };
     let tables = format!(
-        "{}{}[[group]]\nid = {WEAK}\nunits = [105]\n\n[[group]]\nid = {STRONG}\nunits = [106, 106, 106]\n",
+        "{}{}{}[[group]]\nid = {WEAK}\nunits = [105]\n\n[[group]]\nid = {STRONG}\nunits = [106, 106, 106]\n\n\
+         [[group]]\nid = {SPARRING}\nunits = [107]\n\n[[group]]\nid = {PAYING}\nunits = [105, 107]\n",
         unit(105, "Weakling", 1, 1000),
-        unit(106, "Giant", 60000, 16_000_000)
-    );
+        unit(106, "Giant", 60000, 16_000_000),
+        // Its attack factor is 1: it does next to nothing, and it takes many rounds to fall.
+        unit(107, "Partner", 30000, 1000).replace("factor = 200", "factor = 1")
+    ) + &unit(FUSED, "Fused Piccolo", 900, 50_000);
     let chapters =
         "[[chapter]]\nid = \"scenes\"\nname = \"Scenes\"\nmap = 5\nleader = [1024, 768]\n\
                     follower = [896, 648]\nparty = [{ character = 0, level = 20 }, \
                     { character = 1, level = 18 }, { character = 2, level = 19 }]\nroster = [3]\n"
             .to_owned();
     vec![
+        ("story-lost.scene".to_owned(), story(&format!("    battle.lose {STRONG}, $00,"))),
+        ("story-won.scene".to_owned(), story(&format!("    battle.with.lose 2, {WEAK},"))),
+        (
+            "held.scene".to_owned(),
+            story(&format!("    battle.hold 2\n    battle.lose {SPARRING}, $00,")),
+        ),
+        (
+            "brought-down.scene".to_owned(),
+            story(&format!("    battle.until 99\n    battle.lose {SPARRING}, $00,")),
+        ),
+        (
+            "held-exp.scene".to_owned(),
+            story(&format!("    battle.hold 2\n    battle.lose {PAYING}, $00,")),
+        ),
         ("pack.toml".to_owned(), manifest),
         ("tables.toml".to_owned(), tables),
         ("chapters.toml".to_owned(), chapters),
@@ -130,9 +202,41 @@ fn pack_files(rom: &[u8]) -> Vec<(String, String)> {
             "gift.scene".to_owned(),
             format!("scene gift:\n    item.give 5\n    setflag {GIVEN_FLAG}\n    end\n"),
         ),
+        (
+            "take.scene".to_owned(),
+            format!("scene used:\n    item.take 5\n    setflag {GIVEN_FLAG}\n    end\n"),
+        ),
+        (
+            "room.scene".to_owned(),
+            format!(
+                "scene asked:\n    item.room 1, full\n    item.give 5\n    setflag {GIVEN_FLAG}\n    end\n\
+                 full:\n    setflag {PAST_FLAG}\n    end\n"
+            ),
+        ),
         ("end.scene".to_owned(), "scene over:\n    chapter.end\n".to_owned()),
+        (
+            "complete.scene".to_owned(),
+            format!("scene done:\n    chapter.complete\n    setflag {GIVEN_FLAG}\n    end\n"),
+        ),
         ("plain.scene".to_owned(), plain("battle", WEAK)),
         ("fleeable.scene".to_owned(), plain("battle.fleeable", STRONG)),
+        (
+            "still.scene".to_owned(),
+            format!(
+                "scene picture:\n    still 1, right\n    wait 90\n    setflag {WON_FLAG}\n    still.off\n    \
+                 wait 90\n    setflag {PAST_FLAG}\n    still 1, none\n    wait 90\n    end\n"
+            ),
+        ),
+        (
+            "fusion.scene".to_owned(),
+            format!(
+                "scene fusion:
+    unit.fuse 2, {FUSED}
+    setflag {GIVEN_FLAG}
+    end
+"
+            ),
+        ),
         (
             "join.scene".to_owned(),
             format!("scene member:\n    join 3\n    setflag {GIVEN_FLAG}\n    end\n"),
@@ -166,6 +270,11 @@ impl Run {
         for (name, text) in pack_files(&rom) {
             std::fs::write(dir.join(name), text).unwrap();
         }
+        // The still's picture: the checks read its header only.
+        let mut header = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        header.extend([1024_u32, 896].into_iter().flat_map(u32::to_be_bytes));
+        header.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        std::fs::write(dir.join("still.png"), header).unwrap();
         let pack = ssd_mod::Pack::open(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         let packs = [pack.unwrap()];
@@ -475,6 +584,45 @@ fn item_give_adds_an_item_or_says_the_list_is_full() {
     assert_eq!(run.byte(SCENE_STATE), 0);
 }
 
+/// A gift asked for with `item.room`: with a full list the game says so and the gift's flag stays clear; once an
+/// entry is free the same scene gives it.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn item_room_keeps_the_gift_until_an_entry_is_free() {
+    let mut run = Run::start();
+    let full: Vec<u8> = (0..24).flat_map(|_| [1, 0]).collect();
+    run.machine.write_wram(ITEM_LIST, &full).unwrap();
+    run.machine.write_wram(ITEM_COUNT, &[24]).unwrap();
+    run.start_scene(ITEM_ROOM);
+    run.wait(300);
+    assert_eq!(run.byte(MESSAGE_NUMBER), 0x53, "You can't carry any more.");
+    assert!(run.mash_until(600, &mut Vec::new(), |run| run.flag(PAST_FLAG)), "the label");
+    run.wait(60);
+    assert!(!run.flag(GIVEN_FLAG));
+    assert_eq!((run.byte(ITEM_COUNT), run.byte(SCENE_STATE)), (24, 0));
+
+    run.machine.write_wram(ITEM_COUNT, &[23]).unwrap();
+    run.start_scene(ITEM_ROOM);
+    assert!(run.mash_until(600, &mut Vec::new(), |run| run.flag(GIVEN_FLAG)));
+    run.wait(60);
+    assert_eq!((run.byte(ITEM_COUNT), run.byte(ITEM_LIST + 46)), (24, 5));
+}
+
+/// `item.take` takes one entry of the object out of the game's item list; the others close up.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn item_take_removes_the_object_from_the_item_list() {
+    let mut run = Run::start();
+    run.machine.write_wram(ITEM_LIST, &[1, 0x88, 5, 0x28, 2, 0x88]).unwrap();
+    run.machine.write_wram(ITEM_COUNT, &[3]).unwrap();
+    run.start_scene(ITEM_TAKE);
+    assert!(run.mash_until(600, &mut Vec::new(), |run| run.flag(GIVEN_FLAG)));
+    run.wait(60);
+    assert_eq!(run.byte(ITEM_COUNT), 2);
+    assert_eq!(run.bytes(ITEM_LIST, 4), [1, 0x88, 2, 0x88]);
+    assert_eq!(run.byte(SCENE_STATE), 0);
+}
+
 /// `chapter.end` goes to the title through the boot, and its marker is there for the frame that reports it.
 #[test]
 #[ignore = "needs the ROM (SSD_ROM_PATH)"]
@@ -504,6 +652,67 @@ fn chapter_end_reports_the_end_and_goes_to_the_title() {
     // And from there back into the chapter's save, so the console is in a good state.
     run.reach_the_map();
     assert_eq!(run.party().1, [0, 1, 2]);
+}
+
+/// `chapter.complete` reports the end once and the party stays on the field: the scene goes on to its `end`.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn chapter_complete_reports_the_end_and_the_party_stays_on_the_field() {
+    let mut run = Run::start();
+    run.start_scene(COMPLETE);
+    let mut reported = 0;
+    for _ in 0..600 {
+        run.step(Joypad::default());
+        for event in chapter_end_events(run.machine.wram()) {
+            match event {
+                HostEvent::Wram { address, bytes } => {
+                    run.machine.write_wram(address, &bytes).unwrap();
+                }
+                HostEvent::App { tag, .. } => reported += usize::from(tag == CHAPTER_ROAM_TAG),
+            }
+        }
+    }
+    assert_eq!(reported, 1, "once");
+    assert!(run.flag(GIVEN_FLAG), "the scene went on");
+    assert_eq!((run.mode(), run.byte(SCENE_STATE)), (0, 0), "on the field");
+}
+
+/// The end save of a chapter is made from the work RAM of the frame that reports the end, as the application does it: the
+/// boot that follows has not cleared the party yet, so the save holds the party with the levels it has.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn chapter_end_makes_an_end_save_of_the_party_with_its_levels() {
+    let mut run = Run::start();
+    run.start_scene(END);
+    let mut save = None;
+    for _ in 0..1_800 {
+        run.step(Joypad::default());
+        for event in chapter_end_events(run.machine.wram()) {
+            match event {
+                HostEvent::Wram { address, bytes } => {
+                    run.machine.write_wram(address, &bytes).unwrap();
+                }
+                HostEvent::App { tag, .. } if tag == CHAPTER_END_TAG => {
+                    let levels: Vec<u8> =
+                        (0..3).map(|slot| run.byte(PARTY + 0x20 * slot + 2)).collect();
+                    save = Some((ssd_game::mods::chapter::end_save(run.machine.wram()), levels));
+                }
+                HostEvent::App { .. } => {}
+            }
+        }
+        if save.is_some() {
+            break;
+        }
+    }
+    let (end, levels) = save.expect("the end is reported");
+    let end = end.expect("a party in the work RAM of the frame");
+    assert!(levels.iter().all(|&level| level > 1), "the party has its levels: {levels:?}");
+    let file = SaveFile::from_bytes(&end.sram).unwrap();
+    let slot = file.slot(0).unwrap();
+    assert_eq!(slot.party(), [0, 1, 2]);
+    for (id, level) in levels.iter().enumerate() {
+        assert_eq!(slot.record(id as u8).unwrap().level(), *level, "character {id}");
+    }
 }
 
 /// A chapter's session goes past the title into its save: the start of a fresh one, and the spot a later one was
@@ -567,4 +776,149 @@ fn the_main_story_still_shows_its_title() {
     let mut run = Run::power_on(None, |_| {});
     run.wait(ON_THE_TITLE);
     assert_eq!(run.mode(), TITLE);
+}
+
+/// Runs the story scene `id` until one of its two ways on is taken, never through a Game Over. Returns the party at the
+/// battle's first frame.
+fn fight_story(run: &mut Run, id: u8) -> Vec<u8> {
+    run.start_scene(id);
+    let mut seen = Vec::new();
+    assert!(run.mash_until(2_000, &mut seen, |run| run.mode() & 0x7F == BATTLE), "the battle");
+    let first = run.bytes(PARTY, 0x120);
+    let over = run.mash_until(40_000, &mut seen, |run| {
+        run.flag(WON_FLAG) || run.flag(PAST_FLAG) || run.mode() == GAME_OVER
+    });
+    assert!(over && run.mode() != GAME_OVER, "the story goes on (mode {:#04x})", run.mode());
+    run.wait(300);
+    assert_eq!((run.mode(), run.byte(MAP_ID), run.byte(SCENE_STATE)), (0, 5, 0), "on the map");
+    first
+}
+
+/// Every one of the party's three stands with full HP and KI.
+fn assert_rested(run: &Run) {
+    let (records, order, count) = run.party();
+    assert_eq!((order, count), (vec![0, 1, 2], 3));
+    for slot in 0..3 {
+        let record = &records[0x20 * slot..0x20 * (slot + 1)];
+        assert_eq!(record[0] & 0xC0, 0xC0, "slot {slot} stands");
+        assert_eq!(record[3..7], record[0x0A..0x0E], "slot {slot}: full HP and KI");
+    }
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_lost_story_battle_goes_on_to_its_label_with_the_party_restored() {
+    let mut run = Run::start();
+    fight_story(&mut run, STORY_LOST);
+    assert!(run.flag(PAST_FLAG) && !run.flag(WON_FLAG), "the lost label");
+    assert_rested(&run);
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_won_story_battle_takes_its_won_label() {
+    let mut run = Run::start();
+    let exp = run.exp(PICCOLO);
+    fight_story(&mut run, STORY_WON);
+    assert!(run.flag(WON_FLAG) && !run.flag(PAST_FLAG), "the won label");
+    assert!(run.exp(PICCOLO) > exp);
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn hold_ends_a_story_battle_as_lost_with_everyone_still_standing() {
+    let mut run = Run::start();
+    fight_story(&mut run, HELD);
+    assert!(run.flag(PAST_FLAG) && !run.flag(WON_FLAG), "the lost label");
+    assert_rested(&run);
+    // The enemy is still there: the fight ended on the rounds.
+    assert_eq!(run.byte(0x7E_0E00) & 0x40, 0x40, "the partner stands");
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn until_ends_a_story_battle_as_won_with_the_enemy_still_standing() {
+    let mut run = Run::start();
+    fight_story(&mut run, BROUGHT_DOWN);
+    assert!(run.flag(WON_FLAG) && !run.flag(PAST_FLAG), "the won label");
+    assert_eq!(run.byte(0x7E_0E00) & 0x40, 0x40, "the partner stands");
+}
+
+/// The EXP of an enemy that fell in a fight that is then lost is paid to the three.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_lost_story_battle_pays_the_exp_of_the_fight() {
+    let mut run = Run::start();
+    let before: Vec<u32> = (0..3).map(|slot| run.exp(PARTY + 0x20 * slot)).collect();
+    fight_story(&mut run, HELD_WITH_EXP);
+    assert!(run.flag(PAST_FLAG), "the lost label");
+    for (slot, &exp) in before.iter().enumerate() {
+        assert_eq!(run.exp(PARTY + 0x20 * slot as u32), exp + 5, "slot {slot}");
+    }
+    assert_rested(&run);
+}
+
+/// A scene still in the real game: the dispatch of a command that waits runs each frame, so the still fades in and pans
+/// while the scene waits, `still.off` fades it out, and the scene's `end` takes away the one left on screen.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_still_fades_and_pans_while_the_scene_waits_and_goes_with_it() {
+    use ssd_mod::still::{FADE_FRAMES, Pan, STATE, STATE_LEN, State};
+    let mut run = Run::start();
+    let still = |run: &Run| State::from_bytes(&run.bytes(STATE, STATE_LEN));
+    assert_eq!(still(&run), None);
+    run.start_scene(STILL);
+    run.wait(60);
+    let shown = still(&run).expect("a still on screen");
+    assert_eq!((shown.id, shown.pan, shown.level), (1, Pan::Right, FADE_FRAMES));
+    // A frame of the pan for each frame of the wait.
+    run.wait(20);
+    assert_eq!(still(&run).map(|state| state.age), Some(shown.age + 20));
+    assert!(!run.flag(WON_FLAG));
+    // Past `still.off` and its 30 frames.
+    run.wait(60);
+    assert!(run.flag(WON_FLAG) && !run.flag(PAST_FLAG));
+    assert_eq!(still(&run), None, "faded out");
+    run.wait(90);
+    assert!(run.flag(PAST_FLAG));
+    assert_eq!(still(&run).map(|state| state.pan), Some(Pan::None));
+    run.wait(120);
+    assert_eq!((run.byte(SCENE_STATE), still(&run)), (0, None), "gone with the scene");
+}
+
+/// Piccolo's fusion: the scene gives his record the pack unit and its stats, he keeps his level and EXP and his share of
+/// HP, and the save made afterwards has the unit and the stats.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_fusion_gives_piccolo_the_pack_unit_and_keeps_his_level_and_share() {
+    let mut run = Run::start();
+    let max = u16::from_le_bytes(run.bytes(PICCOLO + 0x0A, 2).try_into().unwrap());
+    let half = max / 2;
+    run.machine.write_wram(PICCOLO + 3, &half.to_le_bytes()).unwrap();
+    let before = run.bytes(PICCOLO, 0x20);
+    let (level, exp) = (before[2], run.exp(PICCOLO));
+    assert_ne!(before[1], FUSED);
+    run.start_scene(FUSION);
+    assert!(run.mash_until(600, &mut Vec::new(), |run| run.flag(GIVEN_FLAG)));
+    run.wait(60);
+    let after = run.bytes(PICCOLO, 0x20);
+    assert_eq!(after[1], FUSED, "the pack unit");
+    assert_eq!((after[2], run.exp(PICCOLO)), (level, exp), "his level and EXP");
+    // The row is level 1 with 900 HP: at his level it is 900 * (level + 5) / 6, and never less than he had.
+    let new_max = (900 * (u32::from(level) + 5) / 6).max(u32::from(max)) as u16;
+    assert_eq!(u16::from_le_bytes([after[0x0A], after[0x0B]]), new_max, "the maximum HP");
+    assert!(new_max > max, "a jump in power");
+    let hp = u16::from_le_bytes([after[3], after[4]]);
+    let share =
+        ((u32::from(half) * u32::from(new_max) + u32::from(max) / 2) / u32::from(max)) as u16;
+    assert_eq!(hp, share, "his share of HP");
+    let bp = |record: &[u8]| u32::from_le_bytes([record[7], record[8], record[9], 0]);
+    assert!(bp(&after) > bp(&before), "the BP rose: {} then {}", bp(&before), bp(&after));
+    assert_eq!(run.byte(PICCOLO + 0x1C), 2);
+    // A save made now keeps him fused.
+    let end = ssd_game::mods::chapter::end_save(run.machine.wram()).expect("a party");
+    let file = SaveFile::from_bytes(&end.sram).unwrap();
+    let saved = file.slot(0).unwrap().record(2).unwrap();
+    assert_eq!((saved.unit_id(), saved.level(), saved.max_hp()), (FUSED, level, new_max));
+    assert_eq!(saved.exp(), exp);
 }

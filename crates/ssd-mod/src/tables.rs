@@ -17,6 +17,10 @@
 //! tie = 7                           # 0 to 255 (the tie-break byte of the record)
 //! exp = 1234                        # the EXP reward, 0 to 16777215
 //! sprite_like = 4                   # an original unit (0 to 104) whose battle sprite it uses: required for a new unit
+//! absorbs_ki = true                 # a ki attack heals the unit by its damage, up to its maximum HP (default false)
+//! endless_ki = true                 # the unit's KI never runs out (default false)
+//! drop = 44                         # an object (0 to 127) the unit may leave after a won battle
+//! drop_chance = 30                  # its chance in percent, 1 to 100 (default 100)
 //! [[unit.command]]                  # the command list, slot 0 first: required for a new unit
 //! id = 0                            # a command id, 0 to 255 (255 is the blank line)
 //! attr = 16                         # 0 to 255
@@ -31,6 +35,8 @@
 //! [[group]]                         # id 0 to 111 replaces the original group, 112 to 254 is a new one
 //! id = 112
 //! units = [105, 105]                # 1 to 5 unit ids, the enemies of the group in order
+//! normal_attacks = true             # the group's units use their plain attack only (default false)
+//! loot = 60                         # percent chance of an object of the loot pool after the battle (default none)
 //!
 //! [[character]]                     # ids 0 to 11
 //! id = 0
@@ -55,6 +61,9 @@
 //! effect_like = 0                   # an original object (0 to 32, but not 15) whose effect runs
 //! # or, in its place, an effect of the engine's own: `effect = "defence"` with `amount = 20` (1 to 255), a battle object
 //! # that asks for a member (`attributes = 0x88`)
+//! exp_bonus = 50                    # a weighted object: percent more EXP for who carries it (1 to 255) ...
+//! slow = 40                         # ... and percent less turn-order tie-break (1 to 100); either or both
+//! wearer = 3                        # the character it weighs on (0 to 11); left out: every member
 //! ```
 
 use crate::Family;
@@ -109,6 +118,26 @@ pub const UNIT_ITEM_LEN: usize = 15;
 pub const UNIT_SPRITE_AT: u32 = 14;
 /// The offset of an attack's name in its item: its KI cost and its animation byte come first.
 pub const ATTACK_NAME_AT: u32 = 2;
+/// The bit of a unit's rules ([`Family::UnitRules`]) for `absorbs_ki`.
+pub const UNIT_ABSORBS_KI: u8 = 0x01;
+/// The bit of a unit's rules for `endless_ki`.
+pub const UNIT_ENDLESS_KI: u8 = 0x02;
+/// The bit of a group's rules ([`Family::GroupRules`]) for `normal_attacks`.
+pub const GROUP_NORMAL_ATTACKS: u8 = 0x01;
+/// The byte of a group's rules after the flags: the percent chance that a won battle of the group leaves an object of the
+/// loot pool ([`crate::loot`]); 0 for none.
+pub const GROUP_LOOT_AT: u32 = 1;
+/// The byte of a unit's rules ([`Family::UnitRules`]) after the flags: the object the unit drops, `NO_DROP` for none; then the
+/// chance of the drop, a percent.
+pub const UNIT_DROP_AT: u32 = 1;
+pub const UNIT_DROP_CHANCE_AT: u32 = 2;
+/// The drop byte of a unit that drops nothing.
+pub const NO_DROP: u8 = 0xFF;
+/// The weighted numbers every object carries after its name ([`Family::Object`]): the EXP bonus and the slowing, both percents
+/// (0: none), and the character who wears it ([`NO_WEARER`]: every member).
+pub const OBJECT_WEIGHT_LEN: usize = 3;
+/// The wearer byte of an object that weighs on the whole party.
+pub const NO_WEARER: u8 = 0xFF;
 /// The length of a character's level row.
 pub const LEVEL_ROW_LEN: usize = 11;
 /// The highest id of a unit, an attack or a group: `$FF` is the empty slot of a group.
@@ -195,6 +224,12 @@ struct ObjectDef {
     effect: Option<String>,
     #[serde(default)]
     amount: Option<i64>,
+    #[serde(default)]
+    exp_bonus: Option<i64>,
+    #[serde(default)]
+    slow: Option<i64>,
+    #[serde(default)]
+    wearer: Option<i64>,
 }
 
 /// A checked `[[object]]` row, in the words of the file.
@@ -213,6 +248,12 @@ pub struct ObjectRow {
     pub effect_like: u8,
     /// For `effect = "defence"`, what a use adds to the member's defence factor.
     pub defence: Option<u8>,
+    /// The percent of EXP a battle gives more to the member who carries the object.
+    pub exp_bonus: Option<u8>,
+    /// The percent the carrier's tie-break byte (the turn order's) is lowered by.
+    pub slow: Option<u8>,
+    /// The character the weight is for; `None`: every member.
+    pub wearer: Option<u8>,
 }
 
 /// A `[[unit]]`. Its stats and name are all given, or (for an original unit only) `commands_only = true` gives its command list
@@ -241,6 +282,14 @@ struct UnitDef {
     exp: Option<i64>,
     #[serde(default)]
     sprite_like: Option<i64>,
+    #[serde(default)]
+    absorbs_ki: bool,
+    #[serde(default)]
+    endless_ki: bool,
+    #[serde(default)]
+    drop: Option<i64>,
+    #[serde(default)]
+    drop_chance: Option<i64>,
     #[serde(default)]
     commands_only: bool,
     #[serde(default)]
@@ -274,6 +323,9 @@ struct AttackDef {
 struct GroupDef {
     id: i64,
     units: Vec<i64>,
+    #[serde(default)]
+    normal_attacks: bool,
+    loot: Option<i64>,
 }
 
 /// A `[[character]]`.
@@ -419,12 +471,7 @@ pub fn compile(text: &str) -> Result<Vec<Compiled>, TablesError> {
         |def| def.id,
         |def| attack(def).map(|item| vec![item]),
     )?);
-    items.extend(each(
-        "group",
-        &file.group,
-        |def| def.id,
-        |def| group(def).map(|item| vec![item]),
-    )?);
+    items.extend(each("group", &file.group, |def| def.id, group)?);
     items.extend(each("character", &file.character, |def| def.id, character)?);
     items.extend(each("object", &file.object, |def| def.id, object)?);
     Ok(items)
@@ -451,6 +498,9 @@ pub fn objects(text: &str) -> Result<Vec<ObjectRow>, TablesError> {
                 portrait: def.portrait,
                 effect_like,
                 defence,
+                exp_bonus: def.exp_bonus.map(|bonus| bonus as u8),
+                slow: def.slow.map(|slow| slow as u8),
+                wearer: def.wearer.map(|wearer| wearer as u8),
             })
         })
         .collect()
@@ -490,7 +540,32 @@ fn effect(what: &str, def: &ObjectDef) -> Result<(u8, Option<u8>), TablesError> 
     }
 }
 
-/// An `[[object]]`: its attribute byte, price, model, defence amount and name ([`Family::Object`]), its help as the game reads a string of
+/// The weighted numbers of an `[[object]]` ([`OBJECT_WEIGHT_LEN`] bytes), zeros for an object that weighs nothing.
+fn weight(what: &str, def: &ObjectDef) -> Result<Vec<u8>, TablesError> {
+    if def.exp_bonus.is_none() && def.slow.is_none() {
+        if def.wearer.is_some() {
+            return Err(TablesError::Row(format!(
+                "{what}: `wearer` goes with `exp_bonus` or `slow`"
+            )));
+        }
+        return Ok(vec![0, 0, NO_WEARER]);
+    }
+    let bonus = match def.exp_bonus {
+        Some(bonus) => bounded(format!("{what}: exp_bonus"), bonus, 1, MAX8)? as u8,
+        None => 0,
+    };
+    let slow = match def.slow {
+        Some(slow) => bounded(format!("{what}: slow"), slow, 1, 100)? as u8,
+        None => 0,
+    };
+    let wearer = match def.wearer {
+        Some(wearer) => bounded(format!("{what}: wearer"), wearer, 0, MAX_CHARACTER)? as u8,
+        None => NO_WEARER,
+    };
+    Ok(vec![bonus, slow, wearer])
+}
+
+/// An `[[object]]`: its attribute byte, price, model, defence amount, name and weighted numbers ([`Family::Object`]), its help as the game reads a string of
 /// the item help (each line ended by `$FF`, the page by one more), and the path of its picture, which the image build
 /// replaces by the art it derives.
 fn object(def: &ObjectDef) -> Result<Vec<Compiled>, TablesError> {
@@ -509,6 +584,7 @@ fn object(def: &ObjectDef) -> Result<Vec<Compiled>, TablesError> {
     let (like, defence) = effect(&what, def)?;
     let mut bytes = vec![attributes, price, like, defence.unwrap_or(0)];
     bytes.extend(name_bytes(&what, &def.name)?);
+    bytes.extend(weight(&what, def)?);
     if !(1..=HELP_LINES).contains(&def.help.len()) {
         return Err(TablesError::Row(format!(
             "{what}: the help is 1 to {HELP_LINES} lines, the file has {}",
@@ -630,7 +706,29 @@ fn unit(def: &UnitDef) -> Result<Vec<Compiled>, TablesError> {
     if !commands.is_empty() {
         items.push(Compiled { family: Family::CommandList, id, bytes: command_list(&commands) });
     }
+    let rules = [(def.absorbs_ki, UNIT_ABSORBS_KI), (def.endless_ki, UNIT_ENDLESS_KI)]
+        .into_iter()
+        .filter_map(|(on, bit)| on.then_some(bit))
+        .fold(0, |rules, bit| rules | bit);
+    let drop = drop(&format!("unit {id}"), def)?;
+    if rules != 0 || drop.is_some() {
+        let (object, chance) = drop.unwrap_or((NO_DROP, 0));
+        items.push(Compiled { family: Family::UnitRules, id, bytes: vec![rules, object, chance] });
+    }
     Ok(items)
+}
+
+/// The drop of a `[[unit]]`: the object (0 to 127) and the chance in percent (1 to 100, 100 when left out).
+fn drop(what: &str, def: &UnitDef) -> Result<Option<(u8, u8)>, TablesError> {
+    let Some(object) = def.drop else {
+        if def.drop_chance.is_some() {
+            return Err(TablesError::Row(format!("{what}: `drop_chance` goes with `drop`")));
+        }
+        return Ok(None);
+    };
+    let object = bounded(format!("{what}: drop"), object, 0, MAX_OBJECT)? as u8;
+    let chance = bounded(format!("{what}: drop_chance"), def.drop_chance.unwrap_or(100), 1, 100)?;
+    Ok(Some((object, chance as u8)))
 }
 
 /// A `[[unit]]` with `commands_only = true`: the command list of an original unit (0 to 104), and nothing else. Its stats, name
@@ -654,6 +752,10 @@ fn unit_commands_only(id: i64, def: &UnitDef) -> Result<Vec<Compiled>, TablesErr
         ("tie", def.tie.is_some()),
         ("exp", def.exp.is_some()),
         ("sprite_like", def.sprite_like.is_some()),
+        ("absorbs_ki", def.absorbs_ki),
+        ("endless_ki", def.endless_ki),
+        ("drop", def.drop.is_some()),
+        ("drop_chance", def.drop_chance.is_some()),
     ]
     .into_iter()
     .filter_map(|(field, is_given)| is_given.then_some(field))
@@ -741,6 +843,15 @@ fn command_list(commands: &[[u8; 3]]) -> Vec<u8> {
     bytes
 }
 
+/// The tiles of the plain text `text` as the game reads them in its strings and names.
+///
+/// # Errors
+///
+/// [`TablesError`] for a character without a tile, or a slot or portrait in the text.
+pub fn plain_tiles(text: &str) -> Result<Vec<u8>, TablesError> {
+    tiles_of("the text", text)
+}
+
 /// A name as the game reads it: a length byte, then that many tiles (`names.md`). Plain text only, at least one tile and
 /// at most [`NAME_CELLS`].
 pub(crate) fn name_bytes(what: &str, text: &str) -> Result<Vec<u8>, TablesError> {
@@ -801,7 +912,7 @@ fn attack(def: &AttackDef) -> Result<Compiled, TablesError> {
 
 /// A `[[group]]`: its units, in order, at the screen positions the game gives a group of their number (see
 /// [`positions`]); the other slots are `$FF`.
-fn group(def: &GroupDef) -> Result<Compiled, TablesError> {
+fn group(def: &GroupDef) -> Result<Vec<Compiled>, TablesError> {
     let id = bounded("group id".to_owned(), def.id, 0, MAX_ID)?;
     let what = format!("group {id}");
     bounded(format!("{what}: its number of units"), def.units.len() as i64, 1, 5)?;
@@ -810,7 +921,17 @@ fn group(def: &GroupDef) -> Result<Compiled, TablesError> {
     for (&slot, &unit) in slots.iter().zip(&def.units) {
         bytes[slot] = bounded(format!("{what}: unit of position {slot}"), unit, 0, MAX_ID)? as u8;
     }
-    Ok(Compiled { family: Family::Group, id: id as u16, bytes })
+    let id = id as u16;
+    let mut items = vec![Compiled { family: Family::Group, id, bytes }];
+    let loot = match def.loot {
+        Some(chance) => bounded(format!("{what}: loot"), chance, 1, 100)? as u8,
+        None => 0,
+    };
+    if def.normal_attacks || loot != 0 {
+        let flags = if def.normal_attacks { GROUP_NORMAL_ATTACKS } else { 0 };
+        items.push(Compiled { family: Family::GroupRules, id, bytes: vec![flags, loot] });
+    }
+    Ok(items)
 }
 
 /// The screen positions (the slots of the five-byte group) of the `count` enemies of a group, in order: 1 enemy in slot 0;
@@ -1122,6 +1243,65 @@ units = [{units}]
         assert_eq!(group("1, 2, 3"), [1, 0xFF, 0xFF, 2, 3], "three: slots 0, 3 and 4");
         assert_eq!(group("1, 2, 3, 4"), [0xFF, 1, 2, 3, 4], "four: slots 1 to 4");
         assert_eq!(group("1, 2, 3, 4, 5"), [1, 2, 3, 4, 5], "five: all");
+    }
+
+    #[test]
+    fn a_group_with_loot_keeps_its_chance_in_the_rules_slot() {
+        let text = "[[group]]
+id = 112
+units = [105]
+loot = 60
+                    [[group]]
+id = 113
+units = [105]
+normal_attacks = true
+loot = 100
+";
+        let items = compile(text).unwrap();
+        assert_eq!(item(&items, Family::GroupRules, 112), [0, 60]);
+        assert_eq!(item(&items, Family::GroupRules, 113), [GROUP_NORMAL_ATTACKS, 100]);
+        for bad in ["0", "101"] {
+            let text = format!(
+                "[[group]]
+id = 112
+units = [105]
+loot = {bad}
+"
+            );
+            let error = compile(&text).unwrap_err().to_string();
+            assert!(error.contains("group 112: loot"), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_group_with_normal_attacks_has_a_rules_slot_and_the_others_none() {
+        let items = compile(
+            "[[group]]
+id = 112
+units = [105]
+normal_attacks = true
+             [[group]]
+id = 113
+units = [105]
+             [[group]]
+id = 114
+units = [105]
+normal_attacks = false
+",
+        )
+        .unwrap();
+        assert_eq!(item(&items, Family::Group, 112), [105, 0xFF, 0xFF, 0xFF, 0xFF], "the units");
+        assert_eq!(item(&items, Family::GroupRules, 112), [GROUP_NORMAL_ATTACKS, 0]);
+        let rules = items.iter().filter(|item| item.family == Family::GroupRules).count();
+        assert_eq!(rules, 1, "only the group that asks for it");
+        compile(
+            "[[group]]
+id = 112
+units = [105]
+normal_attacks = 1
+",
+        )
+        .unwrap_err();
     }
 
     #[test]
@@ -1466,6 +1646,7 @@ effect_like = 0
         let items = compile(SENZU).unwrap();
         let mut row = vec![0xC8, 50, 0, 0, 5];
         row.extend(tiles("Senzu"));
+        row.extend([0, 0, NO_WEARER]);
         assert_eq!(
             item(&items, Family::Object, 40),
             row,
@@ -1495,6 +1676,7 @@ effect_like = 0
     fn a_defence_object_compiles_with_the_amount_and_the_boosts_flow() {
         let mut row = vec![0x88, 50, 5, 20, 5];
         row.extend(tiles("Senzu"));
+        row.extend([0, 0, NO_WEARER]);
         assert_eq!(item(&compile(&armour()).unwrap(), Family::Object, 40), row);
         let rows = objects(&armour()).unwrap();
         assert_eq!((rows[0].effect_like, rows[0].defence), (5, Some(20)));
@@ -1574,5 +1756,253 @@ effect_like = 0
         assert!(matches!(compile("[[unit]]\nid = \"105\"\n"), Err(TablesError::Parse(_))));
         assert!(matches!(compile("[[banana]]\nid = 1\n"), Err(TablesError::Parse(_))));
         assert!(compile("").unwrap().is_empty(), "an empty file has no slots");
+    }
+
+    /// A new unit's row with `extra` lines before its command list.
+    fn android(extra: &str) -> String {
+        format!(
+            "[[unit]]
+id = 105
+name = \"Android\"
+class = 1
+level = 5
+hp = 300
+bp = 1000
+ki = 50
+             defence = 30
+tie = 7
+exp = 0
+sprite_like = 4
+{extra}             [[unit.command]]
+id = 0
+attr = 16
+factor = 4
+"
+        )
+    }
+
+    #[test]
+    fn the_androids_rules_are_a_byte_of_flags_in_a_slot_of_their_own() {
+        for (extra, flags) in [
+            (
+                "absorbs_ki = true
+",
+                UNIT_ABSORBS_KI,
+            ),
+            (
+                "endless_ki = true
+",
+                UNIT_ENDLESS_KI,
+            ),
+            (
+                "absorbs_ki = true
+endless_ki = true
+",
+                UNIT_ABSORBS_KI | UNIT_ENDLESS_KI,
+            ),
+        ] {
+            let items = compile(&android(extra)).unwrap();
+            assert_eq!(item(&items, Family::UnitRules, 105), [flags, NO_DROP, 0], "{extra}");
+            assert_eq!(
+                item(&items, Family::Unit, 105).len(),
+                UNIT_ITEM_LEN,
+                "the row is as before"
+            );
+        }
+    }
+
+    #[test]
+    fn a_units_drop_is_its_object_and_chance_after_the_rules_byte() {
+        let items = compile(&android(
+            "drop = 44
+drop_chance = 30
+",
+        ))
+        .unwrap();
+        assert_eq!(item(&items, Family::UnitRules, 105), [0, 44, 30]);
+        let items = compile(&android(
+            "drop = 3
+absorbs_ki = true
+",
+        ))
+        .unwrap();
+        assert_eq!(
+            item(&items, Family::UnitRules, 105),
+            [UNIT_ABSORBS_KI, 3, 100],
+            "the chance is 100 when left out"
+        );
+        let items = compile(&android("")).unwrap();
+        assert!(items.iter().all(|item| item.family != Family::UnitRules), "no drop, no rule");
+    }
+
+    #[test]
+    fn a_drop_has_a_listed_object_and_a_chance_of_1_to_100() {
+        for (extra, wanted) in [
+            (
+                "drop = 128
+",
+                "unit 105: drop is 128",
+            ),
+            (
+                "drop = -1
+",
+                "unit 105: drop is -1",
+            ),
+            (
+                "drop = 44
+drop_chance = 0
+",
+                "unit 105: drop_chance is 0",
+            ),
+            (
+                "drop = 44
+drop_chance = 101
+",
+                "unit 105: drop_chance is 101",
+            ),
+            (
+                "drop_chance = 50
+",
+                "`drop_chance` goes with `drop`",
+            ),
+        ] {
+            let Err(error) = compile(&android(extra)) else { panic!("accepted {extra}") };
+            assert!(error.to_string().contains(wanted), "{extra}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_commands_only_unit_takes_no_drop() {
+        let text = "[[unit]]
+id = 4
+commands_only = true
+drop = 44
+                    [[unit.command]]
+id = 0
+attr = 16
+factor = 4
+";
+        let Err(error) = compile(text) else { panic!("accepted a drop") };
+        assert!(error.to_string().contains("drop"), "{error}");
+    }
+
+    /// A keepsake: no use, cannot be dropped, with the given extra lines.
+    fn cape(extra: &str) -> String {
+        format!(
+            "[[object]]
+id = 45
+name = \"Cape\"
+attributes = 0x04
+price = 10
+             help = [\"Heavy.\"]
+portrait = \"art/cape.png\"
+effect_like = 16
+{extra}"
+        )
+    }
+
+    #[test]
+    fn a_weighted_object_has_its_numbers_after_its_name() {
+        let items = compile(&cape(
+            "exp_bonus = 50
+slow = 40
+wearer = 3
+",
+        ))
+        .unwrap();
+        let mut row = vec![0x04, 10, 16, 0, 4];
+        row.extend(tiles("Cape"));
+        row.extend([50, 40, 3]);
+        assert_eq!(item(&items, Family::Object, 45), row);
+        let both = compile(&cape(
+            "exp_bonus = 50
+",
+        ))
+        .unwrap();
+        let bytes = item(&both, Family::Object, 45);
+        assert_eq!(bytes[bytes.len() - 3..], [50, 0, NO_WEARER], "no wearer: the whole party");
+        let plain = compile(&cape("")).unwrap();
+        let bytes = item(&plain, Family::Object, 45);
+        assert_eq!(bytes[bytes.len() - 3..], [0, 0, NO_WEARER], "an ordinary row weighs nothing");
+        assert_eq!(bytes.len(), 5 + 4 + OBJECT_WEIGHT_LEN, "the numbers follow the name");
+        let rows = objects(&cape(
+            "slow = 20
+",
+        ))
+        .unwrap();
+        assert_eq!(rows[0].slow, Some(20));
+        assert_eq!(rows[0].exp_bonus, None);
+    }
+
+    #[test]
+    fn a_weighted_objects_numbers_have_their_ranges() {
+        for (extra, wanted) in [
+            (
+                "exp_bonus = 0
+",
+                "object 45: exp_bonus is 0",
+            ),
+            (
+                "exp_bonus = 256
+",
+                "object 45: exp_bonus is 256",
+            ),
+            (
+                "slow = 0
+",
+                "object 45: slow is 0",
+            ),
+            (
+                "slow = 101
+",
+                "object 45: slow is 101",
+            ),
+            (
+                "exp_bonus = 5
+wearer = 12
+",
+                "object 45: wearer is 12",
+            ),
+            (
+                "wearer = 3
+",
+                "`wearer` goes with `exp_bonus` or `slow`",
+            ),
+        ] {
+            let Err(error) = compile(&cape(extra)) else { panic!("accepted {extra}") };
+            assert!(error.to_string().contains(wanted), "{extra}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_unit_without_a_rule_has_no_slot_of_rules() {
+        let plain = compile(&android("")).unwrap();
+        assert!(plain.iter().all(|item| item.family != Family::UnitRules));
+        let off = compile(&android(
+            "absorbs_ki = false
+endless_ki = false
+",
+        ))
+        .unwrap();
+        assert_eq!(off, plain, "false is the same as left out");
+    }
+
+    #[test]
+    fn a_commands_only_unit_takes_no_rule() {
+        for key in ["absorbs_ki", "endless_ki"] {
+            let text = format!(
+                "[[unit]]
+id = 4
+commands_only = true
+{key} = true
+                 [[unit.command]]
+id = 0
+attr = 16
+factor = 4
+"
+            );
+            let Err(error) = compile(&text) else { panic!("accepted {key}") };
+            assert!(error.to_string().contains(key), "{error}");
+        }
     }
 }

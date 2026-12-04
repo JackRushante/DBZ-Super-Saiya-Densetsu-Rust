@@ -17,6 +17,7 @@ mod input;
 mod lang;
 mod language_pick;
 mod layout;
+mod music;
 mod options;
 mod packs;
 mod panel;
@@ -48,6 +49,7 @@ use hook_setup::{HookSetup, HookSwitch, HooksArg};
 use ssd_game::Ruleset;
 use ssd_hd::{HdOptions, Look};
 use ssd_menus::options::Values;
+use ssd_menus::packs::LevelsFrom;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -158,10 +160,11 @@ struct Cli {
     /// in its own folder under `saves/chapters/`, and the main saves are never touched. A folder with a save already continues it.
     #[arg(long, value_name = "ID", conflicts_with = "no_mods")]
     chapter: Option<String>,
-    /// With --chapter, on a chapter that has no save yet: take the party's levels, EXP and BP from slot SLOT (1 to 3) of the main
-    /// game's save, which is only read, instead of a new start. A chapter with a save of its own continues it.
-    #[arg(long, value_name = "SLOT", requires = "chapter", value_parser = clap::value_parser!(u8).range(1..=3))]
-    chapter_from: Option<u8>,
+    /// With --chapter, on a chapter that has no save yet: take the party's levels, EXP and BP from slot 1 to 3 of the main
+    /// game's save, or from the save of the chapter with this id (e.g. `trunks`), instead of a new start. The save is only
+    /// read. A chapter with a save of its own continues it.
+    #[arg(long, value_name = "SLOT|ID", requires = "chapter")]
+    chapter_from: Option<LevelsFrom>,
     /// With --chapter, "Start again": the chapter's own save, if it has one, is replaced by a fresh start.
     #[arg(long, requires = "chapter")]
     chapter_again: bool,
@@ -338,6 +341,7 @@ pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
     let commands = loaded.image.as_ref().map(ssd_mod::Image::commands).unwrap_or_default();
     let overlays = loaded.overlays;
     session.set_packs(loaded.image);
+    music::configure(loaded.music);
     // The HD pack of the ROM, built from the art pack beside the game when the HD picture or the HD
     // menus will draw it (Classic never does)
     let need = if cli.install_hd_pack.is_some() {
@@ -470,6 +474,8 @@ pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
 /// The data packs of this run, loaded on `rom`: the image they make (`None` without packs), the HD art of the packs to draw
 /// over the installed art, the packs the run uses with their paths, and why a set the data folder enables is not used.
 struct Loaded {
+    /// The tracks of the music packs of the run.
+    music: music::Library,
     image: Option<ssd_mod::Image>,
     overlays: Vec<ssd_hd::pack::Overlay>,
     applied: Vec<(PathBuf, ssd_mod::Pack)>,
@@ -483,8 +489,13 @@ struct Loaded {
 /// (`ssd_mod::applies`).
 fn load_packs(cli: &Cli, rom: &[u8]) -> Result<Loaded, ExitCode> {
     packs::configure_objects(Vec::new());
-    let without =
-        |notice| Loaded { image: None, overlays: Vec::new(), applied: Vec::new(), notice };
+    let without = |notice| Loaded {
+        music: music::Library::default(),
+        image: None,
+        overlays: Vec::new(),
+        applied: Vec::new(),
+        notice,
+    };
     let from_file =
         cli.mods.is_empty() && !cli.no_mods && cli.mode == ModeArg::Enhanced && persists(cli);
     let paths = if !cli.mods.is_empty() {
@@ -541,7 +552,7 @@ fn load_packs(cli: &Cli, rom: &[u8]) -> Result<Loaded, ExitCode> {
         }
     };
     if let Some(id) = session {
-        let from = cli.chapter_from.map(|slot| slot - 1);
+        let from = cli.chapter_from.as_ref();
         match chapter::start(id, &packs, rom, &image.bytes, from, cli.chapter_again) {
             Ok(session) => chapter::configure(Some(session)),
             Err(message) => {
@@ -556,6 +567,7 @@ fn load_packs(cli: &Cli, rom: &[u8]) -> Result<Loaded, ExitCode> {
         Err(error) => log::warn!("the new objects of the packs have no HD labels: {error}"),
     }
     Ok(Loaded {
+        music: music_of(&paths, &packs),
         image: Some(image),
         overlays,
         applied: paths.into_iter().zip(packs).collect(),
@@ -583,6 +595,8 @@ fn overlays_of(
                 && manifest.face.is_empty()
                 && manifest.pose_variant.is_empty()
                 && manifest.map_prop.is_empty()
+                && manifest.still.is_empty()
+                && manifest.battle_background.is_empty()
                 && image.objects.iter().all(|object| object.pack != id)
             {
                 return None;
@@ -596,6 +610,28 @@ fn overlays_of(
             }
         })
         .collect()
+}
+
+/// The tracks of the music packs among `packs` (at `paths`): a folder's are read from the folder, a zip's from its files
+/// unpacked once into the cache.
+fn music_of(paths: &[PathBuf], packs: &[ssd_mod::Pack]) -> music::Library {
+    let mut folders = Vec::new();
+    for (path, pack) in paths.iter().zip(packs) {
+        if pack.manifest.track.is_empty() {
+            continue;
+        }
+        if path.is_dir() {
+            folders.push((path.clone(), &pack.manifest));
+            continue;
+        }
+        match packs::unpacked(path, pack) {
+            Ok(dir) => folders.push((dir, &pack.manifest)),
+            Err(error) => {
+                log::warn!("the music of the zip pack {} is not played: {error:#}", path.display());
+            }
+        }
+    }
+    music::Library::new(folders.iter().map(|(dir, manifest)| (dir.as_path(), *manifest)))
 }
 
 /// Says why a chapter does not start: on stderr and, in a windowed run, in a message box too. The Data packs screen's
@@ -728,7 +764,13 @@ mod tests {
     #[test]
     fn the_slot_of_the_levels_goes_with_a_chapter_and_counts_from_1() {
         let cli = parse(&["--chapter", "c1", "--chapter-from", "3"]);
-        assert_eq!((cli.chapter.as_deref(), cli.chapter_from), (Some("c1"), Some(3)));
+        assert_eq!(
+            (cli.chapter.as_deref(), cli.chapter_from),
+            (Some("c1"), Some(LevelsFrom::Slot(2)))
+        );
+        // Or the save of a chapter, by its id.
+        let cli = parse(&["--chapter", "c1", "--chapter-from", "trunks"]);
+        assert_eq!(cli.chapter_from, Some(LevelsFrom::Chapter("trunks".to_owned())));
         for args in [&["--chapter-from", "1"][..], &["--chapter", "c1", "--chapter-from", "0"][..]]
         {
             let all = std::iter::once("ssd-recompiled").chain(args.iter().copied());

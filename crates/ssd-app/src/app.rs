@@ -7,6 +7,7 @@ use crate::hd_art;
 use crate::hook_setup::{DEFAULT_DIVERGENCE_DIR, HookSetup, HookSwitch, HooksArg};
 use crate::hotkeys::{self, Speed};
 use crate::input::InputState;
+use crate::music;
 
 use crate::options::audio::AudioSettings;
 
@@ -433,7 +434,12 @@ fn hd_frame(
             }
             (pad, events)
         }
-        None => (frame.pad, frame.events),
+        None => {
+            // The game silences its own music only for the themes the music pack has a track for.
+            let mut events = frame.events;
+            events.extend(ssd_game::mods::music::host_write(machine.wram(), music::mask()));
+            (frame.pad, events)
+        }
     };
     // The ending of the game (the event of `ssd_game::mods::chapter`): the `completed` file of the saves folder. The end
     // of a chapter (`chapter.end`): the chapter's own.
@@ -445,9 +451,16 @@ fn hd_frame(
                     log::warn!("the completion of the game is not recorded: {error:#}");
                 }
             }
-            ssd_game::mods::chapter::CHAPTER_END_TAG => {
+            tag @ (ssd_game::mods::chapter::CHAPTER_END_TAG
+            | ssd_game::mods::chapter::CHAPTER_ROAM_TAG) => {
+                // The end save first: a completed chapter is read from it.
+                if let Err(error) = crate::chapter::write_end_save(machine.wram()) {
+                    log::warn!("the end save of the chapter is not written: {error:#}");
+                }
                 match crate::chapter::write_chapter_completed() {
-                    Ok(Some(id)) => hd.chapter_completed(&id),
+                    Ok(Some(id)) => {
+                        hd.chapter_completed(&id, tag == ssd_game::mods::chapter::CHAPTER_ROAM_TAG);
+                    }
                     Ok(None) => log::warn!("a chapter ended in a run that plays none"),
                     Err(error) => {
                         log::warn!("the completion of the chapter is not recorded: {error:#}");
@@ -1378,6 +1391,8 @@ fn window_frames(
     }
     state.continuous = started && rounds == 1;
     draw_shown(state, machine);
+    // The track of the moment's theme, if the game asks for one.
+    audio.set_theme(ssd_game::mods::music::playing(machine.wram()));
     audio.end_frame();
     state.step_once = false;
     Ok(frames_run)
@@ -1875,6 +1890,7 @@ impl Enhanced {
     fn new(options: HdOptions, rom: &[u8]) -> Self {
         let mut renderer = ssd_hd::Renderer::new();
         renderer.set_art(hd_art::pack(rom));
+        renderer.set_stills(hd_art::stills());
         renderer.set_font(hd_art::font(rom));
         Self { renderer, options, refused: false }
     }
@@ -2067,6 +2083,7 @@ fn windowed_loop(
         &crate::options::read_settings().unwrap_or_default(),
     ));
     machine.set_audio_frequency(audio::Audio::frequency());
+    audio.set_music(music::library());
     let mut events = sdl.event_pump()?;
     // Keyboard keeps working without gamepad support. Opened pads are kept alive here; SDL also
     // announces the pads already connected at start-up as `GamepadAdded` events.

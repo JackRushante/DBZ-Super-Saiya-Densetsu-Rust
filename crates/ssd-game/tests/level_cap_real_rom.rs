@@ -836,6 +836,31 @@ impl Rig {
         self.triple(PARTY + 0x20 * slot + 7) | high << 24
     }
 
+    /// Runs the code from `entry` up to `stop` (M8 X16, D and DBR 0) with `y` in Y, and returns the accumulator's low byte.
+    fn run_between(&mut self, entry: u32, stop: u32, y: u16) -> u8 {
+        let mut registers = self.machine.cpu_registers();
+        registers.pbr = (entry >> 16) as u8;
+        registers.pc = (entry & 0xFFFF) as u16;
+        registers.dbr = 0;
+        registers.d = 0;
+        registers.y = y;
+        registers.p = StatusRegister::from(0x24);
+        self.machine.set_cpu_registers(registers);
+        for stale in self.machine.breakpoints().clone() {
+            self.machine.clear_breakpoint(stale);
+        }
+        self.machine.set_breakpoint(stop);
+        let stops = Stops { frame_end: true, breakpoint: true, ..Stops::default() };
+        for _ in 0..6 {
+            let stopped =
+                self.machine.run(&stops, &mut |_| Joypad::default(), &mut NullAudio, 1).unwrap();
+            if matches!(stopped, Stopped::Breakpoint { .. }) {
+                return self.machine.cpu_registers().a as u8;
+            }
+        }
+        panic!("${entry:06X} did not reach ${stop:06X}");
+    }
+
     /// Runs the code at `entry` as a `JSL` at `ret - 3` would (the 24-bit address of its last byte, `ret`, is on the stack), until it
     /// returns to the instruction after it, with `a` in the accumulator. A short stub in work RAM pushes the address and jumps, so that
     /// the routine is entered as the game enters it.
@@ -1344,4 +1369,62 @@ fn the_party_wide_wish_and_guru_know_the_level_cap() {
         "the original's target"
     );
     assert_eq!(both.bp_of(0), own, "the record is moved by the count-up of the animation");
+}
+
+#[test]
+#[ignore = "needs the game's ROM (SSD_ROM_PATH)"]
+fn a_level_gained_never_takes_maximum_hp_away_and_the_wish_passes_99() {
+    let rom = rom();
+    let mut pack = Rig::new(&rom, true);
+
+    // A member whose maximum HP is above the rows' (a fusion, a chapter's join): the wish's target and a raise keep it.
+    pack.reset();
+    pack.at_level(&rom, 0, 1, 60);
+    pack.write(PARTY + 0x0A, &9000_u16.to_le_bytes());
+    pack.wish(0);
+    assert_eq!(pack.level_of(0, 1), 61);
+    assert_eq!(pack.word(0x7E_0740), 9000, "the wish's maximum HP target is not below his own");
+    pack.reset();
+    pack.at_level(&rom, 0, 1, 60);
+    pack.write(PARTY + 0x0A, &9000_u16.to_le_bytes());
+    pack.write(RAISE_CHARACTER, &[1]);
+    pack.write(RAISE_LEVELS, &[0]);
+    pack.call(0x03_C64A, 0);
+    assert_eq!(pack.level_of(0, 1), 61);
+    assert_eq!(pack.word(PARTY + 0x0A), 9000, "a raise keeps it");
+
+    // The commit of the level wish (`01:E41D`, past its tests) stops the record's level at 99; a member those tests let
+    // through at 99 (a cap of 100) gets level 100.
+    for (from, to) in [(98_u8, 99_u8), (99, 100)] {
+        pack.reset();
+        pack.at_level(&rom, 0, 1, 60);
+        pack.write(PARTY + 2, &[from]);
+        pack.write(0x7E_0748, &0_u16.to_le_bytes());
+        pack.call_from(0x01_E41D, 0x7F_FE03, 0);
+        assert_eq!(pack.bytes(PARTY + 2, 1)[0], to, "from {from}");
+    }
+}
+
+#[test]
+#[ignore = "needs the game's ROM (SSD_ROM_PATH)"]
+fn the_kaioken_multiplier_past_level_48_is_that_of_level_48() {
+    let rom = rom();
+    let mut pack = Rig::new(&rom, true);
+    // The set-up of a Kaioken move reads its multiplier from a table of the levels 11 to 48 (`05:AB75..AB98`).
+    let mut multiplier = |level: u8, card: u8| {
+        pack.reset();
+        let side = 0x7E_1400_u32;
+        pack.write(side + 2, &[level]);
+        pack.write(side + 0x14, &[card]);
+        pack.write(0x7E_01EF, &[0]);
+        // Run from the level's load to just past the table's read.
+        pack.run_between(0x05_AB75, 0x05_AB9B, side as u16)
+    };
+    for card in [1, 8] {
+        let at_48 = multiplier(48, card);
+        assert!((1..=20).contains(&at_48), "{at_48}");
+        for level in [49, 70, 99] {
+            assert_eq!(multiplier(level, card), at_48, "level {level}, card {card}");
+        }
+    }
 }

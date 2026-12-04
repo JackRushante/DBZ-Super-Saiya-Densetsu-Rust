@@ -1,0 +1,96 @@
+{
+ "classes": {
+  "cave": {
+   "stamps": [
+    "floor0",
+    "floor_s"
+   ],
+   "file": "X-cavefloor.png",
+   "scale": 0.45,
+   "calm": 28,
+   "period": 3
+  },
+  "steel": {
+   "stamps": [
+    "metal",
+    "metal_s"
+   ],
+   "file": "X-steel.png",
+   "wrap": true,
+   "calm": 0,
+   "period": 8
+  },
+  "rock": {
+   "stamps": [
+    "rock_top",
+    "rock_top_s"
+   ],
+   "file": "X-rockmass.png",
+   "scale": 0.33,
+   "calm": 26,
+   "contrast": 0.62,
+   "period": 3
+  }
+ },
+ "props": {
+  "rubble": {
+   "mode": "ellipse"
+  },
+  "spire": {
+   "mode": "key"
+  },
+  "hanging_lamp": {
+   "mode": "key"
+  },
+  "plates": {
+   "mode": "rect"
+  },
+  "pipe_wall": {
+   "mode": "rect"
+  },
+  "vault_door": {
+   "mode": "key"
+  },
+  "tube_full": {
+   "mode": "key"
+  },
+  "tube_empty": {
+   "mode": "key"
+  },
+  "console": {
+   "mode": "key"
+  },
+  "wires": {
+   "mode": "rect"
+  },
+  "workbench": {
+   "mode": "key"
+  },
+  "servers": {
+   "mode": "key"
+  },
+  "puddle": {
+   "mode": "key"
+  },
+  "crates": {
+   "mode": "key"
+  },
+  "lab_table": {
+   "mode": "key"
+  },
+  "alarm": {
+   "mode": "key"
+  },
+  "cliff_a": {
+   "mode": "key"
+  },
+  "cliff_b": {
+   "mode": "key"
+  }
+ },
+ "blend": {
+  "sigma": 16,
+  "noise": 0.34,
+  "sharp": 10
+ }
+}

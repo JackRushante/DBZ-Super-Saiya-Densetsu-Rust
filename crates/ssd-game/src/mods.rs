@@ -20,25 +20,40 @@
 //! beside them is [`cast`]'s. The new objects (names, attributes, prices, effects and pictures) are those of [`objects`];
 //! their help is a string ([`families`]).
 
+mod androids;
+mod battle_money;
 mod bp_copies;
 mod bp_damage;
 mod bp_kaioken;
 mod cast;
 pub mod chapter;
+mod contact;
+mod doors;
+mod drops;
 mod families;
 mod features;
+mod field_set;
+mod gravity;
+mod heart_virus;
 mod levels;
 mod maps;
+pub mod music;
 pub(crate) mod objects;
 mod party_boosts;
 mod progression;
 mod redirect;
 mod scaling;
 mod scene_ext;
+mod shops;
 pub mod state;
+mod stills;
+mod story_battle;
+mod super_saiyan;
 mod tables;
 mod talk;
 mod triggers;
+mod wide_numbers;
+mod wrap;
 
 pub use progression::level_cap_in;
 use ssd_oracle::{HookAction, HookEntry, HookMode, HookTable, ReturnKind};
@@ -105,10 +120,16 @@ pub fn hook_entries() -> Vec<HookEntry> {
             maps::BACKGROUND_KEYS[2],
             maps::background_wrapper::<0x06_EB34>,
         ),
+        entry("mod_map_place_98d1", maps::PLACE_KEYS[0], maps::place_wrapper::<0x05_98D1>),
+        entry("mod_map_place_98e1", maps::PLACE_KEYS[1], maps::place_wrapper::<0x05_98E1>),
+        entry("mod_map_place_992a", maps::PLACE_KEYS[2], maps::place_wrapper::<0x05_992A>),
+        entry("mod_map_place_map", maps::PLACE_MAP_KEY, maps::place_map_wrapper),
         // The per-frame trigger dispatch (`triggers`), before the original's gates: it starts a pack's scene when one holds.
         entry("mod_trigger_dispatch", triggers::DISPATCH_KEY, triggers::dispatch_wrapper),
         // The talk to a map object (`talk`), after the object's own action: a pack map's object speaks its pack message.
         entry("mod_object_talk", talk::TALK_KEY, talk::talk_wrapper),
+        // The touch of a map object (`contact`): the people of a pack map start no scene of the original.
+        entry("mod_object_touch", contact::CONTACT_KEY, contact::contact_wrapper),
     ];
     // A battle of chosen fighters (`scene_ext`): the party comes back at the battle's end, and the boot forgets one
     // a reset left open. Both do nothing without such a battle.
@@ -122,6 +143,19 @@ pub fn hook_entries() -> Vec<HookEntry> {
         entry_m8: Some(true),
         ..entry("mod_scene_join", scene_ext::JOIN_KEY, scene_ext::join_wrapper)
     });
+    // The story battles of a pack's scene (`story_battle`): the ends of a round and of an attack, for the objectives,
+    // and the result at the end of the battle. Each does nothing without such a battle.
+    for (name, key, func) in [
+        (
+            "mod_story_round",
+            story_battle::ROUND_KEY,
+            story_battle::round_wrapper as ssd_oracle::RoutineFn,
+        ),
+        ("mod_story_attack", story_battle::ATTACK_KEY, story_battle::attack_wrapper),
+        ("mod_story_result", story_battle::DECIDE_KEY, story_battle::decide_wrapper),
+    ] {
+        entries.push(HookEntry { entry_m8: Some(true), ..entry(name, key, func) });
+    }
     // A battle in a pack's scene: its tables of scene routines end at the original's scenes.
     for (name, key, func) in [
         (
@@ -152,6 +186,29 @@ pub fn hook_entries() -> Vec<HookEntry> {
     entries.extend(chapter::hook_entries());
     // The named features of the packs (`features`): each declines when its slot is not in the image.
     entries.extend(features::hook_entries());
+    // The androids' battle rules (`androids`): units that absorb ki, units with endless ki.
+    entries.extend(androids::hook_entries());
+    // Battle drops and the weighted object (`drops`): each declines for a run without a pack unit's drop or weighted object.
+    entries.extend(drops::hook_entries());
+    // The wide levels and BP on the battle screens (`wide_numbers`): each writes only a number the original cannot show.
+    entries.extend(wide_numbers::hook_entries());
+    // The field sets of the pack maps (`field_set`): new tiles, colours and collision. Each declines for a map without a set.
+    entries.extend(field_set::hook_entries());
+    // The shops of the pack maps (`shops`): the stock and the sell list of the original's shop. Each declines for a place that
+    // is not a pack shop.
+    entries.extend(shops::hook_entries());
+    // The gravity capsule (`gravity`): the selector of a trial. It declines outside a trial's selecting phase.
+    entries.push(HookEntry {
+        entry_m8: Some(true),
+        ..entry("mod_gravity_select", gravity::SELECT_KEY, gravity::select_wrapper)
+    });
+    // A pack scene's `fade` on the field (`scene_ext`): without the original's copy over the sprite tiles.
+    entries.push(HookEntry {
+        entry_m8: Some(true),
+        ..entry("mod_scene_fade", scene_ext::FADE_UPLOAD_KEY, scene_ext::fade_upload_wrapper)
+    });
+    // Themed music (`music`): the sender of the sound commands. Without cues in the image it does nothing.
+    entries.push(entry("mod_music", music::SEND_KEY, music::send_wrapper));
     entries
 }
 
@@ -215,11 +272,19 @@ mod tests {
                 "mod_map_background",
                 "mod_map_background_colours",
                 "mod_map_background_own",
+                "mod_map_place_98d1",
+                "mod_map_place_98e1",
+                "mod_map_place_992a",
+                "mod_map_place_map",
                 "mod_trigger_dispatch",
                 "mod_object_talk",
+                "mod_object_touch",
                 "mod_battle_end",
                 "mod_boot",
                 "mod_scene_join",
+                "mod_story_round",
+                "mod_story_attack",
+                "mod_story_result",
                 "mod_scene_battle_start",
                 "mod_scene_battle_message",
                 "mod_command_list",
@@ -267,6 +332,7 @@ mod tests {
                 "mod_unit_class_start",
                 "mod_unit_class_card",
                 "mod_unit_class_refresh",
+                "mod_unit_class_draw",
                 "mod_unit_defence_level",
                 "mod_unit_defence_join",
                 "mod_unit_exp_low",
@@ -363,6 +429,8 @@ mod tests {
                 "mod_fp_trial_exp_carry",
                 "mod_fp_porunga_card",
                 "mod_fp_porunga_wish",
+                "mod_fp_porunga_level",
+                "mod_fp_kaioken_level",
                 "mod_enemy_scaling_stats",
                 "mod_enemy_scaling_exp",
                 "mod_enemy_scaling_pick",
@@ -377,6 +445,38 @@ mod tests {
                 "mod_party_pick_effect",
                 "mod_vegeta_obeys",
                 "mod_super_saiyan_card",
+                "mod_super_saiyan_ki",
+                "mod_super_saiyan_menu",
+                "mod_super_saiyan_power",
+                "mod_battle_money",
+                "mod_absorb_ki",
+                "mod_absorb_names",
+                "mod_endless_ki_pay",
+                "mod_endless_ki_party_move",
+                "mod_endless_ki_enemy_move",
+                "mod_unit_drops",
+                "mod_weighted_exp",
+                "mod_weighted_tie_best",
+                "mod_weighted_tie_keep",
+                "mod_wide_hud_a",
+                "mod_wide_hud_b",
+                "mod_wide_party_bp",
+                "mod_wide_enemy_bp",
+                "mod_wide_level",
+                "mod_wide_message",
+                "mod_wide_trial_message",
+                "mod_field_set_tiles",
+                "mod_field_set_walk",
+                "mod_field_set_ground",
+                "mod_field_set_palette",
+                "mod_field_set_cycle",
+                "mod_shop_stock",
+                "mod_shop_sell",
+                "mod_shop_refuse",
+                "mod_shop_counter",
+                "mod_gravity_select",
+                "mod_scene_fade",
+                "mod_music",
             ]
         );
         for entry in &entries {
@@ -411,11 +511,19 @@ mod tests {
                 maps::BACKGROUND_KEYS[0],
                 maps::BACKGROUND_KEYS[1],
                 maps::BACKGROUND_KEYS[2],
+                maps::PLACE_KEYS[0],
+                maps::PLACE_KEYS[1],
+                maps::PLACE_KEYS[2],
+                maps::PLACE_MAP_KEY,
                 triggers::DISPATCH_KEY,
                 talk::TALK_KEY,
+                contact::CONTACT_KEY,
                 scene_ext::BATTLE_END_KEY,
                 scene_ext::BOOT_KEY,
                 scene_ext::JOIN_KEY,
+                story_battle::ROUND_KEY,
+                story_battle::ATTACK_KEY,
+                story_battle::DECIDE_KEY,
                 scene_ext::SCENE_START_KEY,
                 scene_ext::SCENE_MESSAGE_KEY,
                 tables::COMMAND_LIST_KEY,
@@ -463,6 +571,7 @@ mod tests {
                 tables::CLASS_START_KEY,
                 tables::CLASS_CARD_KEY,
                 tables::CLASS_REFRESH_KEY,
+                tables::CLASS_DRAW_KEY,
                 tables::DEFENCE_LEVEL_KEY,
                 tables::DEFENCE_JOIN_KEY,
                 tables::EXP_LOW_KEY,
@@ -559,6 +668,8 @@ mod tests {
                 levels::TRIAL_EXP_KEY,
                 levels::CARD_KEY,
                 levels::WISH_KEY,
+                levels::WISH_LEVEL_KEY,
+                levels::KAIOKEN_LEVEL_KEY,
                 scaling::STATS_KEY,
                 scaling::EXP_KEY,
                 scaling::PICK_KEY,
@@ -572,7 +683,39 @@ mod tests {
                 party_boosts::USE_KEY,
                 party_boosts::EFFECT_KEY,
                 features::OBEY_KEY,
-                features::CARD_KEY,
+                super_saiyan::CARD_KEY,
+                super_saiyan::KI_KEY,
+                super_saiyan::MENU_KEY,
+                super_saiyan::POWER_KEY,
+                battle_money::PAY_KEY,
+                androids::ABSORB_KEY,
+                androids::NAMES_KEY,
+                androids::PAY_KEY,
+                androids::AFFORD_KEYS[0].0,
+                androids::AFFORD_KEYS[1].0,
+                drops::DROP_KEY,
+                drops::EXP_KEY,
+                drops::TIE_KEYS[0],
+                drops::TIE_KEYS[1],
+                wide_numbers::HUD_KEYS[0],
+                wide_numbers::HUD_KEYS[1],
+                wide_numbers::PARTY_BP_KEY,
+                wide_numbers::ENEMY_BP_KEY,
+                wide_numbers::LEVEL_KEY,
+                wide_numbers::MESSAGE_KEY,
+                wide_numbers::TRIAL_MESSAGE_KEY,
+                field_set::TILES_KEY,
+                field_set::WALK_KEY,
+                field_set::GROUND_KEY,
+                field_set::PALETTE_KEY,
+                field_set::CYCLE_KEY,
+                shops::STOCK_KEY,
+                shops::SELL_KEY,
+                shops::REFUSE_KEY,
+                shops::COUNTER_KEY,
+                gravity::SELECT_KEY,
+                scene_ext::FADE_UPLOAD_KEY,
+                music::SEND_KEY,
             ]
         );
     }
@@ -586,6 +729,16 @@ mod tests {
         assert_eq!(scene.entry_x8, None, "the wrapper does not use the index widths");
         assert_eq!(scene.cycles, Some(0));
         assert_eq!(scene.mode, HookMode::Patch);
+    }
+
+    /// The table keeps one entry a key: a second redirector at an address would replace the first without a word.
+    #[test]
+    fn no_two_redirectors_share_a_key() {
+        let mut keys = entry_points();
+        keys.sort_unstable();
+        let shared: Vec<String> =
+            keys.windows(2).filter(|w| w[0] == w[1]).map(|w| format!("${:06X}", w[0])).collect();
+        assert!(shared.is_empty(), "{shared:?}");
     }
 
     #[test]

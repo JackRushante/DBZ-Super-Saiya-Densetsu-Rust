@@ -1,0 +1,4 @@
+# The countryside's way east before Goku has recovered (a locked door, triggers.toml).
+scene east_not_yet:
+    text 1080
+    end

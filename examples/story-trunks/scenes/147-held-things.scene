@@ -1,0 +1,50 @@
+# The farm road's gardener (map 71) keeps what a scene that plays once could not put in a full bag. Flags: 55 the Senzu of
+# scene 90, 56 the Senzu of scene 100, 57 the Medkit of scene 101, 58 the Proto Android's Senzu and Armor (129), 59
+# Gero's remote (98). With nothing held the gardener says their own line (620).
+scene held_things:
+    flagx.if 55, held
+    flagx.if 56, held
+    flagx.if 57, held
+    flagx.if 58, held
+    flagx.if 59, held
+    text 620
+    end
+held:
+    text 1087
+    flagx.if 55, first_senzu
+    jump after_first
+first_senzu:
+    item.room 1, done
+    item.give 40
+    flagx.clear 55
+after_first:
+    flagx.if 56, second_senzu
+    jump after_second
+second_senzu:
+    item.room 1, done
+    item.give 40
+    flagx.clear 56
+after_second:
+    flagx.if 57, medkit
+    jump after_medkit
+medkit:
+    item.room 1, done
+    item.give 41
+    flagx.clear 57
+after_medkit:
+    flagx.if 58, lab_gift
+    jump after_lab
+lab_gift:
+    item.room 2, done
+    item.give 40
+    item.give 42
+    flagx.clear 58
+after_lab:
+    flagx.if 59, remote
+    jump done
+remote:
+    item.room 1, done
+    item.give 44
+    flagx.clear 59
+done:
+    end

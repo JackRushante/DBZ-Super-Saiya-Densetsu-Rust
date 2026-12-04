@@ -1,0 +1,15 @@
+# The old man of the farm road gives a Medkit once (flag 37); the object is a machine (triggers.toml) so that his talk starts
+# this scene.
+scene gift_old_man:
+    flagx.if 37, again
+    text 760
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 41
+    text 761
+    flagx.set 37
+    end
+full:
+    end
+again:
+    text 762
+    end

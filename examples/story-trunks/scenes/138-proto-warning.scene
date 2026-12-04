@@ -1,0 +1,4 @@
+# The mouth of the tank room on the second floor (map 78): a warning, until the Proto Android in there is beaten (flag 45).
+scene proto_warning:
+    text 1005
+    end

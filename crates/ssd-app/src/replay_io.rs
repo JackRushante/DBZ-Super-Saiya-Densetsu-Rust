@@ -574,6 +574,12 @@ mod tests {
             feature: Vec::new(),
             pose_variant: Vec::new(),
             map_prop: Vec::new(),
+            still: Vec::new(),
+            battle_background: Vec::new(),
+            field_set: Vec::new(),
+            track: Vec::new(),
+            music: None,
+            themes: Vec::new(),
         };
         let files = [(file, vec![byte; 64])].into_iter().collect();
         let pack = ssd_mod::Pack { manifest, files, art: ssd_mod::LeftArt::default() };

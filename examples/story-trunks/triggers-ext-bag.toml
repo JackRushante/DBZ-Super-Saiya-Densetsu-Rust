@@ -1,0 +1,17 @@
+# "The Androids": the full bag. The gardener of the farm road (map 71, object 0) keeps what a scene that plays once could
+# not give (scene 147); Karin and Yajirobe (map 84) start Karin's gift again when the bag had no room for it.
+
+[[machine]]
+map = 71
+object = 0
+scene = 147
+
+[[machine]]
+map = 84
+object = 0
+scene = 125
+
+[[machine]]
+map = 84
+object = 1
+scene = 125

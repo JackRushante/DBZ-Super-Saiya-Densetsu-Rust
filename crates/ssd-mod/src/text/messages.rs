@@ -70,7 +70,7 @@ impl Window {
     pub fn lines(self) -> usize {
         match self {
             Self::Dialogue => 5,
-            Self::Narration => 4,
+            Self::Narration => 3,
         }
     }
 
@@ -362,6 +362,26 @@ pages = [
             matches!(refused(field), MessageError::File(_)),
             "a misspelt field is a file error"
         );
+    }
+
+    /// The narration box is shorter than the dialogue's: a fourth line is drawn below its frame.
+    #[test]
+    fn a_narration_page_holds_the_three_lines_its_window_shows() {
+        let message = |window: &str, lines: &str| {
+            format!(
+                "[[message]]
+id = 400
+window = \"{window}\"
+pages = [[{lines}]]
+"
+            )
+        };
+        compile(&message("narration", "\"a\", \"b\", \"c\"")).expect("three lines fit");
+        assert!(matches!(
+            refused(&message("narration", "\"a\", \"b\", \"c\", \"d\"")),
+            MessageError::TooManyLines { id: 400, page: 1, lines: 4, .. }
+        ));
+        compile(&message("dialogue", "\"a\", \"b\", \"c\", \"d\", \"e\"")).expect("five lines fit");
     }
 
     #[test]

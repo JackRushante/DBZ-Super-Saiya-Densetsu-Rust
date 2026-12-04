@@ -46,6 +46,10 @@ defence = 30       # 0 to 255, the defence factor of the damage formula
 tie = 7            # 0 to 255, the tie-break when two fighters act at the same time
 exp = 0            # the EXP the unit gives when it is beaten, 0 to 16777215
 sprite_like = 4    # an original unit (0 to 104) whose battle picture the unit uses
+absorbs_ki = false # a ki attack heals the unit instead of hurting it (default false)
+endless_ki = false # the unit's KI never runs out (default false)
+drop = 44          # an object, 0 to 127, the unit may leave after a won battle (default none)
+drop_chance = 30   # its chance in percent, 1 to 100 (default 100)
 
 [[unit.command]]   # the command list, slot 0 first
 id = 0             # a command id, 0 to 255 (255 is a blank line)
@@ -86,6 +90,15 @@ factor = 255
 The name is plain text of one to fifteen tiles: letters, digits, a space and `! ? . , ' -`, the ellipsis and the quote
 marks. A name with a `{...}` slot is refused.
 
+**A name in a battle message.** The battle's window holds 17 cells in a line, and the game breaks the lines of its messages
+by hand for its own, shorter names. When a battle message writes the name of a pack's unit (or object or attack) and a
+line would pass the window, the game lays the page out again for that message: from the first line that is too long, the
+line ends become spaces and a line end goes where the next word would not fit ("Android 19 drained 84 HP from Vegeta!"
+is written as "Android 19", "drained 84 HP", "from Vegeta!"). A message without a pack's name, and a message that fits, is
+the original's. A name of up to 13 characters fits every battle message. A name of 14 or 15 characters can still pass
+the window in five rare messages that stick the name to other characters with no space (the quoted name of a found item,
+the quoted name that ends a line, one attack message): keep names to 13 characters if they matter.
+
 A new unit borrows its battle picture from `sprite_like`: the pose set of the original unit is used, and the unit's own
 row gives its stats. The picture is borrowed on both sides of a battle: an enemy, and a party member whose unit is this
 one (a chapter's cast, `chapters.md`). The command list of a unit is what the battle menu and the counter-attacks of the enemy read.
@@ -95,7 +108,38 @@ What else the game keeps by unit id has the original's units only. A unit that b
 `sprite_like` in the tables that choose a fighter's animations, and shows that unit's face when the set gives it none of
 its own (in a battle too: `art.md`, "Faces"). Special behaviour that the game ties to the borrowed unit's animations comes with them. As an enemy, a new unit
 (105 and up) uses the moves of its command list in turn, slot 0 first, the blank lines left out, and a card gives it no
-special move.
+special move; in a group with `normal_attacks` ("Encounter groups") it uses slot 0 alone.
+
+### The androids' rules: `absorbs_ki` and `endless_ki`
+
+Two optional keys of a `[[unit]]` that gives all its stats (a new unit, or a replaced one). A unit with `commands_only` or
+`commands_append` takes neither.
+
+**`absorbs_ki = true`.** A ki attack that hits the unit heals it by the damage it would have done, up to its maximum HP.
+At full HP it gains nothing and loses nothing. The heal is shown with the game's own message of a draining move, with the
+unit first: "Android drained 300 HP from Gohan!"; the number is the HP the unit gained, 0 at full HP.
+
+- A **ki attack** is a move whose KI cost is above 0: the `ki` of the pack's `[[attack]]`, else the original attack's
+  cost. So a pack decides which of its own moves can be absorbed: one with `ki = 0` is a blow.
+- The plain attack, a counter-attack, the special attack (which strikes with the plain attack) and the Kaioken are blows:
+  they hurt the unit as any other.
+- A dodge, a miss or a graze does what it does to any unit: nothing. So does a hit on a side the story protects.
+- The heal takes the place of the damage: the unit is not knocked out by that hit, and it does not reach the HP at
+  which some story enemies withdraw. The damage cheats do not multiply the heal.
+- In a gravity trial of the spaceship, which has its own short list of messages, a heal may show no message.
+
+**`endless_ki = true`.** The unit pays no KI for its moves, and when the game chooses a move for it (an enemy, or a party
+member on Auto) no move is too expensive: its KI stays what it started the battle with, whatever the `ki` of its row.
+The commands menu of a party member still compares a move's cost with that KI, so give an ally enough `ki` for its most
+expensive move.
+
+```toml
+[[unit]]
+id = 110
+name = "Android 19"
+# ... the stats, `sprite_like` and the command list ...
+absorbs_ki = true
+```
 
 ## Attacks
 
@@ -126,6 +170,23 @@ The units are placed where the game puts a group of their number: one enemy in s
 slots 0, 3 and 4; four in slots 1 to 4; five in all. The other slots are empty. A group is used by a battle the scripts
 start by its number, or picked by a random encounter of a map that names it. A new group (112 and up) drops no item:
 the game's table of drops has the original groups only (a scene gives an item with `item.give`).
+
+```toml
+[[group]]
+id = 113
+units = [105, 105]
+normal_attacks = true  # the enemies use their plain attack only (default false)
+```
+
+**`loot = N`** (1 to 100) gives a won battle of the group an `N` percent chance to leave one object of the loot pool
+("The loot pool"), in a free place of the battle's three drops. A gravity trial leaves no loot.
+
+**`normal_attacks = true`** makes the group's enemies use the plain attack, the move of slot 0 of their command list: on
+every turn that move, and no special move of a card. Without it a new unit goes through its whole list in turn, which
+suits a boss or a story fight. The rule belongs to the group, so one unit can stand in a random battle with its plain
+attack and in a story battle with all its moves. It does not change the party's moves (on Auto too). The favourite card
+(a card whose symbol is the fighter's class, or 7) works as in the original: it makes the attack hit the whole party,
+for the enemies of such a group too.
 
 ## Characters: levels and caps
 
@@ -159,6 +220,62 @@ for the level; the EXP is the threshold of the level. A character with a cap bel
 
 A chapter may give a character slot other levels, with a name, a unit and a face, for that chapter alone
 (`chapters.md`, "The cast"). A `[[character]]` row that applies in that chapter for the same id is refused.
+
+### Battle drops: `drop` and `drop_chance`
+
+Two optional keys of a `[[unit]]` that gives all its stats (a unit with `commands_only` or `commands_append` takes neither).
+After a won battle the game gives the party the objects it has picked (up to three), each with its message "Got X!", and
+refuses one when the item list is full (24), as it does for its own drops. A unit with `drop = <object id>` may add its object
+to that pick: the object is an original one (0 to 39) or one a pack gives (`[[object]]`, 40 to 127), and `drop_chance` is
+its chance in percent (100 when left out). `drop_chance` without `drop` is refused.
+
+- Each unit of the battle's group is rolled once, whether it stands or has been beaten; a group of three robots with
+  `drop_chance = 30` leaves up to three parts, each at its own roll. A group whose units drop nothing leaves what it left.
+- The roll is the game's own random bytes (the same that pick the original's drops), moved by the unit's place in the group,
+  so two units do not share a roll. The result follows the game's state, so the same replay drops the same.
+- The three places are shared with the original's table for a group of the original game (`$0EA3` below 112): the table's
+  drops come first and the pack's take the free places. A new group has no table, so only the pack's units drop. When the
+  three places are full the rest is lost.
+
+### Money after battles
+
+With the feature `battle_money` (`features.md`) a won battle pays zeni. It is paid as the original pays its only gift of
+money, the story's event: added to the party's money, which stops at 999, with the money multipliers of the difficulty and
+the cheats. The victory's message gets a second line: "N XP gained!" then "Got N Zeni!".
+
+The amount follows how hard the enemy team is, a number from 0 to 100:
+
+```text
+hardness = 15 * (enemies - 1)                      # 1 to 5 enemies: 0 to 60
+         + 3 * (clamp(over, -5, 5) + 5)            # over = the enemies' mean level - the party's level: 0 to 30
+         + class * 10 / 6                          # the enemies' mean class, 0 to 6: 0 to 10
+
+random encounter:    zeni = 10 + 140 * hardness / 100        # 10 to 150
+any other battle:    zeni = 50 + 150 * hardness / 100        # 50 to 200
+```
+
+All divisions drop the remainder. The levels are the ones of the battle's records, so with `enemy_scaling` they are the
+scaled ones, and the party's level is the one the scaling reads (the mean of its three highest fighters, at most 99, as an
+enemy record holds). For example, with enemies of class 3 three levels under the party, a random battle of one to five
+enemies pays 25, 46, 67, 88 and 109; three levels over, a boss pays 93 and a pair of them 116.
+
+A battle that is lost, a story loss included, pays nothing, and neither does a gravity trial, which can be repeated at will.
+
+### The loot pool
+
+The objects a battle can leave and a shop can sell: **every object of the game and of the packs but the story's and the
+debug ones**. The one list of the exclusions is `ssd_mod::loot` (`crates/ssd-mod/src/loot.rs`):
+
+- the game's story objects: 15 (Porunga, which keeps its wishes with its entry of the item list), 23 (the radar),
+  24 and 32 (the frogs), 26 (Gohan) and 33 to 39 (the Dragon Balls);
+- the game's debug objects, which no shop, drop or scene of the original hands out: 27, 30 and 31;
+- a pack's story objects: the ones with bit 5 of `attributes` ("Attributes").
+
+That leaves 25 objects of the game and every other pack object. A group's `loot` picks among them with equal chances, and
+`mod-check` refuses a unit whose `drop` is outside the pool, and a shop that lists such an object (`shops.md`).
+
+For scale: in the original game, a won random battle leaves an object about 6 times in 10 (the mean over the groups of its
+random encounters).
 
 ## Objects
 
@@ -212,6 +329,29 @@ colours chosen from the picture. The Enhanced picture and the HD menus draw the 
 runs out of the list. The HD Item screen has more room.
 
 **Help.** The help is the one page the Item screen shows.
+
+**Weighted objects.** An object may weigh on a member while it is in the item list: more EXP from battles and a later place
+in the turn order.
+
+```toml
+exp_bonus = 50                 # 1 to 255: percent more of a battle's EXP for the carrier
+slow = 40                      # 1 to 100: percent less of the carrier's tie-break byte
+wearer = 2                     # the character it is for, 0 to 11; left out, every member of the party
+```
+
+A row gives `exp_bonus`, `slow` or both; `wearer` goes with one of them. The game has no equipment and its item list is the
+whole party's, so "carried" is "in the item list" (the bag's first 24 entries, which are the ones the game reads): there is
+no wearing it or taking it off. The object is a keepsake in practice: give it the attributes `0x24` (a story object, which
+cannot be used or dropped) and no price.
+
+- **EXP.** Each member of the battle who is a wearer gets the battle's award raised by the sum of the `exp_bonus` of the
+  weighted objects that are for them (an award of 400 with +50% is 600). The "N XP gain" message still shows the plain
+  award. Two capes add up; the level-up check sees the whole amount, and a chapter's level cap keeps the carry as for any
+  award.
+- **Speed.** The game picks who acts next by the first two values of the cards in play; a tie goes to the fighter with the higher
+  tie-break byte (`tie` in the level rows), and an equal byte to chance. A wearer's byte is lowered by the sum of the `slow`
+  of the weighted objects that are for them (a byte of 6 at 40% counts as 3), so the wearer loses more of the ties. Cards
+  and damage are not touched: there is no other speed in the game.
 
 **Scope.** Every `[[object]]` is a new row, which the main story cannot reach by itself. A tables file limited to
 chapters (`chapters = [...]` on its `[[tables]]` entry, `README.md`, "Chapter scope") gives its objects in those

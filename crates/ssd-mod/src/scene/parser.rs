@@ -224,6 +224,11 @@ fn command(
     if expecting_operand && !operands.is_empty() {
         return Err(SceneError::at(line, end_column(text), "a comma is followed by no operand"));
     }
+    // `battle.until` takes a second operand, the enemy it counts: that is the command `$47`.
+    let op = match ops::by_code(0x47) {
+        Some(with_enemy) if op.keyword == "battle.until" && operands.len() == 2 => with_enemy,
+        _ => op,
+    };
     if operands.len() != op.operands.len() {
         let expected = op.operands.len();
         let noun = if expected == 1 { "operand" } else { "operands" };

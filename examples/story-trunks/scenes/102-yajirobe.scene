@@ -1,0 +1,18 @@
+# Yajirobe's senzu, and the end of the second slice. The senzu heal the whole party (`party.restore`), after a lost fight and
+# after a won one alike. Only scene 101 and the road's trigger start it. The party then goes on to the countryside (map 71),
+# where scene 103 follows: the third slice, which ends the chapter (`chapter.complete`, scene 107).
+scene yajirobe:
+    text 610
+    text 611
+    text 612
+    party.restore
+    text 613
+    text 614
+    text 615
+    fade $8f
+    wait $20
+    gomap $80, 71, 8, 368
+    fade $0f
+    wait $20
+    scene 103
+    end

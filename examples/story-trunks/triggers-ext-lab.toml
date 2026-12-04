@@ -1,0 +1,72 @@
+# "The Androids", the extension: Gero's two lower floors, 77 the robot hangar and 78 research (the layouts are
+# tools/mods/layouts/lab-floor-1-77.json and lab-floor-2-78.json). The way from the cave to the awakening is 68, 77, 78, 69,
+# joined both ways by plain doors (no `back`: one return point only). The flags are in scenes/108-lab-hangar.scene.
+
+# The first floor: the lock in the west wall back to the cave, the vault door in the east down to the second floor.
+[[door]]
+map = 77
+rect = [0, 240, 32, 48]
+to = 68
+x = 632
+y = 344
+facing = "down"
+
+[[door]]
+map = 77
+rect = [720, 208, 16, 48]
+to = 78
+x = 40
+y = 264
+facing = "right"
+
+# The second floor: back up in the west, on to the awakening room in the east.
+[[door]]
+map = 78
+rect = [0, 240, 32, 48]
+to = 77
+x = 632
+y = 264
+facing = "down"
+
+[[door]]
+map = 78
+rect = [720, 208, 16, 48]
+to = 69
+x = 136
+y = 216
+facing = "right"
+
+# The hangar wakes at the way in from the cave (a saved game that is past the awakening, flag 28, sees none of this). Not
+# the whole floor: the party would stay in the trigger, and the cabinet's could not start on this visit.
+[[trigger]]
+map = 77
+rect = [0, 224, 112, 80]
+when = ["flagx 27", "not flagx 28", "not flagx 46"]
+scene = 108
+
+# The computer: the whole console room, which every way east crosses.
+[[trigger]]
+map = 78
+rect = [432, 128, 128, 192]
+when = ["not flagx 28", "not flagx 44"]
+scene = 128
+
+# The side room: the warning at its mouth, then the Proto Android where he stands (his prop is at 504, 472).
+[[trigger]]
+map = 78
+rect = [480, 320, 48, 48]
+when = ["not flagx 45"]
+scene = 138
+
+[[trigger]]
+map = 78
+rect = [448, 416, 112, 64]
+when = ["not flagx 45"]
+scene = 129
+
+# The cabinet at the end of the workshop, a dead end under the first floor's way in: a Medkit, once (flagx 54).
+[[trigger]]
+map = 77
+rect = [128, 368, 16, 32]
+when = ["not flagx 54"]
+scene = 146

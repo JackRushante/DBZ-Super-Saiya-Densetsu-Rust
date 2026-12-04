@@ -1,0 +1,2329 @@
+palette = "tiles/wild/wild.pal.toml"
+
+[[stamp]]
+name = "rope_bridge~00"
+picture = "tiles/wild/rope_bridge~00.png"
+hd = "tiles/wild/rope_bridge~00.hd.png"
+row = [5, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 4, 2, 2, 2, 2, 2, 2, 5, 2, 4, 4, 2, 4, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2]
+walk = ["wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rope_bridge~01"
+picture = "tiles/wild/rope_bridge~01.png"
+hd = "tiles/wild/rope_bridge~01.hd.png"
+row = [5, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 4, 2, 2, 2, 2, 2, 2, 5, 2, 4, 4, 2, 4, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2]
+walk = ["wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rope_bridge~02"
+picture = "tiles/wild/rope_bridge~02.png"
+hd = "tiles/wild/rope_bridge~02.hd.png"
+row = [5, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 4, 2, 2, 2, 2, 2, 2, 5, 2, 4, 4, 2, 4, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2]
+walk = ["wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rope_bridge~10"
+picture = "tiles/wild/rope_bridge~10.png"
+hd = "tiles/wild/rope_bridge~10.hd.png"
+row = [5, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 4, 2, 2, 2, 2, 2, 2, 5, 2, 4, 4, 2, 4, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2]
+walk = ["wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rope_bridge~11"
+picture = "tiles/wild/rope_bridge~11.png"
+hd = "tiles/wild/rope_bridge~11.hd.png"
+row = [5, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 4, 2, 2, 2, 2, 2, 2, 5, 2, 4, 4, 2, 4, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2]
+walk = ["wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rope_bridge~12"
+picture = "tiles/wild/rope_bridge~12.png"
+hd = "tiles/wild/rope_bridge~12.hd.png"
+row = [5, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 4, 2, 2, 2, 2, 2, 2, 5, 2, 4, 4, 2, 4, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2]
+walk = ["wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rope_bridge~20"
+picture = "tiles/wild/rope_bridge~20.png"
+hd = "tiles/wild/rope_bridge~20.hd.png"
+row = [5, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 4, 2, 2, 2, 2, 2, 2, 5, 2, 4, 4, 2, 4, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2]
+walk = ["wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rope_bridge~21"
+picture = "tiles/wild/rope_bridge~21.png"
+hd = "tiles/wild/rope_bridge~21.hd.png"
+row = [5, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 4, 2, 2, 2, 2, 2, 2, 5, 2, 4, 4, 2, 4, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2]
+walk = ["wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rope_bridge~22"
+picture = "tiles/wild/rope_bridge~22.png"
+hd = "tiles/wild/rope_bridge~22.hd.png"
+row = [5, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 4, 2, 2, 2, 2, 2, 2, 5, 2, 4, 4, 2, 4, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2]
+walk = ["wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall", "wall wall free free free free free free free free wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "boulders~00"
+picture = "tiles/wild/boulders~00.png"
+hd = "tiles/wild/boulders~00.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 2, 2, 4, 2, 4, 2, 4, 4, 2, 2, 4, 4, 2, 2, 4, 2, 2, 2, 4, 4, 2, 2, 2, 4, 2, 2, 5, 2, 4, 2, 4, 2, 2, 2, 4, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 4, 4, 5, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2]
+walk = ["free free free free free free free free", "free free free free free free free free", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "boulders~01"
+picture = "tiles/wild/boulders~01.png"
+hd = "tiles/wild/boulders~01.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 2, 2, 4, 2, 4, 2, 4, 4, 2, 2, 4, 4, 2, 2, 4, 2, 2, 2, 4, 4, 2, 2, 2, 4, 2, 2, 5, 2, 4, 2, 4, 2, 2, 2, 4, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 4, 4, 5, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2]
+walk = ["free free free free free free free free", "free free free free free free free free", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "boulders~02"
+picture = "tiles/wild/boulders~02.png"
+hd = "tiles/wild/boulders~02.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 2, 2, 4, 2, 4, 2, 4, 4, 2, 2, 4, 4, 2, 2, 4, 2, 2, 2, 4, 4, 2, 2, 2, 4, 2, 2, 5, 2, 4, 2, 4, 2, 2, 2, 4, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 4, 4, 5, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2]
+walk = ["free free free free free free free free", "free free free free free free free free", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "boulders~10"
+picture = "tiles/wild/boulders~10.png"
+hd = "tiles/wild/boulders~10.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 2, 2, 4, 2, 4, 2, 4, 4, 2, 2, 4, 4, 2, 2, 4, 2, 2, 2, 4, 4, 2, 2, 2, 4, 2, 2, 5, 2, 4, 2, 4, 2, 2, 2, 4, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 4, 4, 5, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2]
+walk = ["free free free free free free free free", "free free free free free free free free", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "boulders~11"
+picture = "tiles/wild/boulders~11.png"
+hd = "tiles/wild/boulders~11.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 2, 2, 4, 2, 4, 2, 4, 4, 2, 2, 4, 4, 2, 2, 4, 2, 2, 2, 4, 4, 2, 2, 2, 4, 2, 2, 5, 2, 4, 2, 4, 2, 2, 2, 4, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 4, 4, 5, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2]
+walk = ["free free free free free free free free", "free free free free free free free free", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "boulders~12"
+picture = "tiles/wild/boulders~12.png"
+hd = "tiles/wild/boulders~12.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 2, 2, 4, 2, 4, 2, 4, 4, 2, 2, 4, 4, 2, 2, 4, 2, 2, 2, 4, 4, 2, 2, 2, 4, 2, 2, 5, 2, 4, 2, 4, 2, 2, 2, 4, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 4, 4, 5, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2]
+walk = ["free free free free free free free free", "free free free free free free free free", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "boulders~20"
+picture = "tiles/wild/boulders~20.png"
+hd = "tiles/wild/boulders~20.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 2, 2, 4, 2, 4, 2, 4, 4, 2, 2, 4, 4, 2, 2, 4, 2, 2, 2, 4, 4, 2, 2, 2, 4, 2, 2, 5, 2, 4, 2, 4, 2, 2, 2, 4, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 4, 4, 5, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2]
+walk = ["free free free free free free free free", "free free free free free free free free", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "boulders~21"
+picture = "tiles/wild/boulders~21.png"
+hd = "tiles/wild/boulders~21.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 2, 2, 4, 2, 4, 2, 4, 4, 2, 2, 4, 4, 2, 2, 4, 2, 2, 2, 4, 4, 2, 2, 2, 4, 2, 2, 5, 2, 4, 2, 4, 2, 2, 2, 4, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 4, 4, 5, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2]
+walk = ["free free free free free free free free", "free free free free free free free free", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "boulders~22"
+picture = "tiles/wild/boulders~22.png"
+hd = "tiles/wild/boulders~22.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 2, 2, 4, 2, 4, 2, 4, 4, 2, 2, 4, 4, 2, 2, 4, 2, 2, 2, 4, 4, 2, 2, 2, 4, 2, 2, 5, 2, 4, 2, 4, 2, 2, 2, 4, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 4, 4, 5, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2]
+walk = ["free free free free free free free free", "free free free free free free free free", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth~00"
+picture = "tiles/wild/cave_mouth~00.png"
+hd = "tiles/wild/cave_mouth~00.hd.png"
+row = [5, 5, 5, 2, 5, 5, 5, 5, 5, 5, 2, 5, 5, 5, 2, 2, 2, 5, 5, 2, 2, 2, 5, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 4, 4, 2, 2, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 4, 2, 4, 5, 2, 4, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth~01"
+picture = "tiles/wild/cave_mouth~01.png"
+hd = "tiles/wild/cave_mouth~01.hd.png"
+row = [5, 5, 5, 2, 5, 5, 5, 5, 5, 5, 2, 5, 5, 5, 2, 2, 2, 5, 5, 2, 2, 2, 5, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 4, 4, 2, 2, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 4, 2, 4, 5, 2, 4, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth~02"
+picture = "tiles/wild/cave_mouth~02.png"
+hd = "tiles/wild/cave_mouth~02.hd.png"
+row = [5, 5, 5, 2, 5, 5, 5, 5, 5, 5, 2, 5, 5, 5, 2, 2, 2, 5, 5, 2, 2, 2, 5, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 4, 4, 2, 2, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 4, 2, 4, 5, 2, 4, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth~10"
+picture = "tiles/wild/cave_mouth~10.png"
+hd = "tiles/wild/cave_mouth~10.hd.png"
+row = [5, 5, 5, 2, 5, 5, 5, 5, 5, 5, 2, 5, 5, 5, 2, 2, 2, 5, 5, 2, 2, 2, 5, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 4, 4, 2, 2, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 4, 2, 4, 5, 2, 4, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth~11"
+picture = "tiles/wild/cave_mouth~11.png"
+hd = "tiles/wild/cave_mouth~11.hd.png"
+row = [5, 5, 5, 2, 5, 5, 5, 5, 5, 5, 2, 5, 5, 5, 2, 2, 2, 5, 5, 2, 2, 2, 5, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 4, 4, 2, 2, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 4, 2, 4, 5, 2, 4, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth~12"
+picture = "tiles/wild/cave_mouth~12.png"
+hd = "tiles/wild/cave_mouth~12.hd.png"
+row = [5, 5, 5, 2, 5, 5, 5, 5, 5, 5, 2, 5, 5, 5, 2, 2, 2, 5, 5, 2, 2, 2, 5, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 4, 4, 2, 2, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 4, 2, 4, 5, 2, 4, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth~20"
+picture = "tiles/wild/cave_mouth~20.png"
+hd = "tiles/wild/cave_mouth~20.hd.png"
+row = [5, 5, 5, 2, 5, 5, 5, 5, 5, 5, 2, 5, 5, 5, 2, 2, 2, 5, 5, 2, 2, 2, 5, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 4, 4, 2, 2, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 4, 2, 4, 5, 2, 4, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth~21"
+picture = "tiles/wild/cave_mouth~21.png"
+hd = "tiles/wild/cave_mouth~21.hd.png"
+row = [5, 5, 5, 2, 5, 5, 5, 5, 5, 5, 2, 5, 5, 5, 2, 2, 2, 5, 5, 2, 2, 2, 5, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 4, 4, 2, 2, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 4, 2, 4, 5, 2, 4, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth~22"
+picture = "tiles/wild/cave_mouth~22.png"
+hd = "tiles/wild/cave_mouth~22.hd.png"
+row = [5, 5, 5, 2, 5, 5, 5, 5, 5, 5, 2, 5, 5, 5, 2, 2, 2, 5, 5, 2, 2, 2, 5, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 4, 4, 2, 2, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 4, 2, 4, 5, 2, 4, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "mesa~00"
+picture = "tiles/wild/mesa~00.png"
+hd = "tiles/wild/mesa~00.hd.png"
+row = [2, 2, 4, 5, 5, 5, 5, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 4, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 4, 2, 2, 2, 2, 2, 2, 4, 4, 2, 4, 2, 4, 4, 4, 2, 4, 4, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "mesa~01"
+picture = "tiles/wild/mesa~01.png"
+hd = "tiles/wild/mesa~01.hd.png"
+row = [2, 2, 4, 5, 5, 5, 5, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 4, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 4, 2, 2, 2, 2, 2, 2, 4, 4, 2, 4, 2, 4, 4, 4, 2, 4, 4, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "mesa~02"
+picture = "tiles/wild/mesa~02.png"
+hd = "tiles/wild/mesa~02.hd.png"
+row = [2, 2, 4, 5, 5, 5, 5, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 4, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 4, 2, 2, 2, 2, 2, 2, 4, 4, 2, 4, 2, 4, 4, 4, 2, 4, 4, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "mesa~10"
+picture = "tiles/wild/mesa~10.png"
+hd = "tiles/wild/mesa~10.hd.png"
+row = [2, 2, 4, 5, 5, 5, 5, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 4, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 4, 2, 2, 2, 2, 2, 2, 4, 4, 2, 4, 2, 4, 4, 4, 2, 4, 4, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "mesa~11"
+picture = "tiles/wild/mesa~11.png"
+hd = "tiles/wild/mesa~11.hd.png"
+row = [2, 2, 4, 5, 5, 5, 5, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 4, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 4, 2, 2, 2, 2, 2, 2, 4, 4, 2, 4, 2, 4, 4, 4, 2, 4, 4, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "mesa~12"
+picture = "tiles/wild/mesa~12.png"
+hd = "tiles/wild/mesa~12.hd.png"
+row = [2, 2, 4, 5, 5, 5, 5, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 4, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 4, 2, 2, 2, 2, 2, 2, 4, 4, 2, 4, 2, 4, 4, 4, 2, 4, 4, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "mesa~20"
+picture = "tiles/wild/mesa~20.png"
+hd = "tiles/wild/mesa~20.hd.png"
+row = [2, 2, 4, 5, 5, 5, 5, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 4, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 4, 2, 2, 2, 2, 2, 2, 4, 4, 2, 4, 2, 4, 4, 4, 2, 4, 4, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "mesa~21"
+picture = "tiles/wild/mesa~21.png"
+hd = "tiles/wild/mesa~21.hd.png"
+row = [2, 2, 4, 5, 5, 5, 5, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 4, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 4, 2, 2, 2, 2, 2, 2, 4, 4, 2, 4, 2, 4, 4, 4, 2, 4, 4, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "mesa~22"
+picture = "tiles/wild/mesa~22.png"
+hd = "tiles/wild/mesa~22.hd.png"
+row = [2, 2, 4, 5, 5, 5, 5, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 4, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 4, 2, 2, 2, 2, 2, 2, 4, 4, 2, 4, 2, 4, 4, 4, 2, 4, 4, 2]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "spire~00"
+picture = "tiles/wild/spire~00.png"
+hd = "tiles/wild/spire~00.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 4, 4, 2, 4, 2, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 4, 4, 2, 2, 2, 4, 4, 4, 4, 2, 2, 4, 5, 4, 4, 2, 4, 5, 2, 4, 4, 4, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "spire~01"
+picture = "tiles/wild/spire~01.png"
+hd = "tiles/wild/spire~01.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 4, 4, 2, 4, 2, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 4, 4, 2, 2, 2, 4, 4, 4, 4, 2, 2, 4, 5, 4, 4, 2, 4, 5, 2, 4, 4, 4, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "spire~02"
+picture = "tiles/wild/spire~02.png"
+hd = "tiles/wild/spire~02.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 4, 4, 2, 4, 2, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 4, 4, 2, 2, 2, 4, 4, 4, 4, 2, 2, 4, 5, 4, 4, 2, 4, 5, 2, 4, 4, 4, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "spire~10"
+picture = "tiles/wild/spire~10.png"
+hd = "tiles/wild/spire~10.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 4, 4, 2, 4, 2, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 4, 4, 2, 2, 2, 4, 4, 4, 4, 2, 2, 4, 5, 4, 4, 2, 4, 5, 2, 4, 4, 4, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "spire~11"
+picture = "tiles/wild/spire~11.png"
+hd = "tiles/wild/spire~11.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 4, 4, 2, 4, 2, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 4, 4, 2, 2, 2, 4, 4, 4, 4, 2, 2, 4, 5, 4, 4, 2, 4, 5, 2, 4, 4, 4, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "spire~12"
+picture = "tiles/wild/spire~12.png"
+hd = "tiles/wild/spire~12.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 4, 4, 2, 4, 2, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 4, 4, 2, 2, 2, 4, 4, 4, 4, 2, 2, 4, 5, 4, 4, 2, 4, 5, 2, 4, 4, 4, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "spire~20"
+picture = "tiles/wild/spire~20.png"
+hd = "tiles/wild/spire~20.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 4, 4, 2, 4, 2, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 4, 4, 2, 2, 2, 4, 4, 4, 4, 2, 2, 4, 5, 4, 4, 2, 4, 5, 2, 4, 4, 4, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "spire~21"
+picture = "tiles/wild/spire~21.png"
+hd = "tiles/wild/spire~21.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 4, 4, 2, 4, 2, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 4, 4, 2, 2, 2, 4, 4, 4, 4, 2, 2, 4, 5, 4, 4, 2, 4, 5, 2, 4, 4, 4, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "spire~22"
+picture = "tiles/wild/spire~22.png"
+hd = "tiles/wild/spire~22.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 4, 4, 2, 4, 2, 2, 4, 4, 2, 2, 2, 4, 4, 2, 2, 2, 5, 4, 4, 2, 2, 2, 4, 4, 4, 4, 2, 2, 4, 5, 4, 4, 2, 4, 5, 2, 4, 4, 4, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "dead_tree~00"
+picture = "tiles/wild/dead_tree~00.png"
+hd = "tiles/wild/dead_tree~00.hd.png"
+row = [2, 4, 2, 5, 2, 2, 4, 5, 5, 4, 4, 5, 4, 5, 4, 4, 4, 5, 2, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 2, 2, 4, 4, 4, 4, 4, 2, 5, 4, 4, 4, 5, 2, 2, 5, 4, 2, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "dead_tree~01"
+picture = "tiles/wild/dead_tree~01.png"
+hd = "tiles/wild/dead_tree~01.hd.png"
+row = [2, 4, 2, 5, 2, 2, 4, 5, 5, 4, 4, 5, 4, 5, 4, 4, 4, 5, 2, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 2, 2, 4, 4, 4, 4, 4, 2, 5, 4, 4, 4, 5, 2, 2, 5, 4, 2, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "dead_tree~02"
+picture = "tiles/wild/dead_tree~02.png"
+hd = "tiles/wild/dead_tree~02.hd.png"
+row = [2, 4, 2, 5, 2, 2, 4, 5, 5, 4, 4, 5, 4, 5, 4, 4, 4, 5, 2, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 2, 2, 4, 4, 4, 4, 4, 2, 5, 4, 4, 4, 5, 2, 2, 5, 4, 2, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "dead_tree~10"
+picture = "tiles/wild/dead_tree~10.png"
+hd = "tiles/wild/dead_tree~10.hd.png"
+row = [2, 4, 2, 5, 2, 2, 4, 5, 5, 4, 4, 5, 4, 5, 4, 4, 4, 5, 2, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 2, 2, 4, 4, 4, 4, 4, 2, 5, 4, 4, 4, 5, 2, 2, 5, 4, 2, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "dead_tree~11"
+picture = "tiles/wild/dead_tree~11.png"
+hd = "tiles/wild/dead_tree~11.hd.png"
+row = [2, 4, 2, 5, 2, 2, 4, 5, 5, 4, 4, 5, 4, 5, 4, 4, 4, 5, 2, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 2, 2, 4, 4, 4, 4, 4, 2, 5, 4, 4, 4, 5, 2, 2, 5, 4, 2, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "dead_tree~12"
+picture = "tiles/wild/dead_tree~12.png"
+hd = "tiles/wild/dead_tree~12.hd.png"
+row = [2, 4, 2, 5, 2, 2, 4, 5, 5, 4, 4, 5, 4, 5, 4, 4, 4, 5, 2, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 2, 2, 4, 4, 4, 4, 4, 2, 5, 4, 4, 4, 5, 2, 2, 5, 4, 2, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "dead_tree~20"
+picture = "tiles/wild/dead_tree~20.png"
+hd = "tiles/wild/dead_tree~20.hd.png"
+row = [2, 4, 2, 5, 2, 2, 4, 5, 5, 4, 4, 5, 4, 5, 4, 4, 4, 5, 2, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 2, 2, 4, 4, 4, 4, 4, 2, 5, 4, 4, 4, 5, 2, 2, 5, 4, 2, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "dead_tree~21"
+picture = "tiles/wild/dead_tree~21.png"
+hd = "tiles/wild/dead_tree~21.hd.png"
+row = [2, 4, 2, 5, 2, 2, 4, 5, 5, 4, 4, 5, 4, 5, 4, 4, 4, 5, 2, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 2, 2, 4, 4, 4, 4, 4, 2, 5, 4, 4, 4, 5, 2, 2, 5, 4, 2, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "dead_tree~22"
+picture = "tiles/wild/dead_tree~22.png"
+hd = "tiles/wild/dead_tree~22.hd.png"
+row = [2, 4, 2, 5, 2, 2, 4, 5, 5, 4, 4, 5, 4, 5, 4, 4, 4, 5, 2, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 2, 2, 4, 4, 4, 4, 4, 2, 5, 4, 4, 4, 5, 2, 2, 5, 4, 2, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free", "free free wall wall free free"]
+ground = "plain"
+
+[[stamp]]
+name = "crater~00"
+picture = "tiles/wild/crater~00.png"
+hd = "tiles/wild/crater~00.hd.png"
+row = [5, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 5, 4, 4, 4, 4, 2, 5, 4, 2, 4, 4, 2, 4, 5, 4, 2, 4, 5, 5, 2, 4, 4, 5, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "crater~01"
+picture = "tiles/wild/crater~01.png"
+hd = "tiles/wild/crater~01.hd.png"
+row = [5, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 5, 4, 4, 4, 4, 2, 5, 4, 2, 4, 4, 2, 4, 5, 4, 2, 4, 5, 5, 2, 4, 4, 5, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "crater~02"
+picture = "tiles/wild/crater~02.png"
+hd = "tiles/wild/crater~02.hd.png"
+row = [5, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 5, 4, 4, 4, 4, 2, 5, 4, 2, 4, 4, 2, 4, 5, 4, 2, 4, 5, 5, 2, 4, 4, 5, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "crater~10"
+picture = "tiles/wild/crater~10.png"
+hd = "tiles/wild/crater~10.hd.png"
+row = [5, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 5, 4, 4, 4, 4, 2, 5, 4, 2, 4, 4, 2, 4, 5, 4, 2, 4, 5, 5, 2, 4, 4, 5, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "crater~11"
+picture = "tiles/wild/crater~11.png"
+hd = "tiles/wild/crater~11.hd.png"
+row = [5, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 5, 4, 4, 4, 4, 2, 5, 4, 2, 4, 4, 2, 4, 5, 4, 2, 4, 5, 5, 2, 4, 4, 5, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "crater~12"
+picture = "tiles/wild/crater~12.png"
+hd = "tiles/wild/crater~12.hd.png"
+row = [5, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 5, 4, 4, 4, 4, 2, 5, 4, 2, 4, 4, 2, 4, 5, 4, 2, 4, 5, 5, 2, 4, 4, 5, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "crater~20"
+picture = "tiles/wild/crater~20.png"
+hd = "tiles/wild/crater~20.hd.png"
+row = [5, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 5, 4, 4, 4, 4, 2, 5, 4, 2, 4, 4, 2, 4, 5, 4, 2, 4, 5, 5, 2, 4, 4, 5, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "crater~21"
+picture = "tiles/wild/crater~21.png"
+hd = "tiles/wild/crater~21.hd.png"
+row = [5, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 5, 4, 4, 4, 4, 2, 5, 4, 2, 4, 4, 2, 4, 5, 4, 2, 4, 5, 5, 2, 4, 4, 5, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "crater~22"
+picture = "tiles/wild/crater~22.png"
+hd = "tiles/wild/crater~22.hd.png"
+row = [5, 4, 4, 4, 4, 2, 2, 4, 2, 2, 4, 5, 4, 4, 4, 4, 2, 5, 4, 2, 4, 4, 2, 4, 5, 4, 2, 4, 5, 5, 2, 4, 4, 5, 4, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground"
+picture = "tiles/wild/ground.png"
+hd = "tiles/wild/ground.hd.png"
+row = 2
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_107"
+picture = "tiles/wild/ground2_107.png"
+hd = "tiles/wild/ground2_107.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_111"
+picture = "tiles/wild/ground2_111.png"
+hd = "tiles/wild/ground2_111.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_121"
+picture = "tiles/wild/ground2_121.png"
+hd = "tiles/wild/ground2_121.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_123"
+picture = "tiles/wild/ground2_123.png"
+hd = "tiles/wild/ground2_123.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_125"
+picture = "tiles/wild/ground2_125.png"
+hd = "tiles/wild/ground2_125.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_127"
+picture = "tiles/wild/ground2_127.png"
+hd = "tiles/wild/ground2_127.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_143"
+picture = "tiles/wild/ground2_143.png"
+hd = "tiles/wild/ground2_143.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_15"
+picture = "tiles/wild/ground2_15.png"
+hd = "tiles/wild/ground2_15.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_158"
+picture = "tiles/wild/ground2_158.png"
+hd = "tiles/wild/ground2_158.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_159"
+picture = "tiles/wild/ground2_159.png"
+hd = "tiles/wild/ground2_159.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_175"
+picture = "tiles/wild/ground2_175.png"
+hd = "tiles/wild/ground2_175.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_188"
+picture = "tiles/wild/ground2_188.png"
+hd = "tiles/wild/ground2_188.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_189"
+picture = "tiles/wild/ground2_189.png"
+hd = "tiles/wild/ground2_189.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_190"
+picture = "tiles/wild/ground2_190.png"
+hd = "tiles/wild/ground2_190.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_191"
+picture = "tiles/wild/ground2_191.png"
+hd = "tiles/wild/ground2_191.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_199"
+picture = "tiles/wild/ground2_199.png"
+hd = "tiles/wild/ground2_199.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_207"
+picture = "tiles/wild/ground2_207.png"
+hd = "tiles/wild/ground2_207.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_214"
+picture = "tiles/wild/ground2_214.png"
+hd = "tiles/wild/ground2_214.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_215"
+picture = "tiles/wild/ground2_215.png"
+hd = "tiles/wild/ground2_215.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_222"
+picture = "tiles/wild/ground2_222.png"
+hd = "tiles/wild/ground2_222.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_223"
+picture = "tiles/wild/ground2_223.png"
+hd = "tiles/wild/ground2_223.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_227"
+picture = "tiles/wild/ground2_227.png"
+hd = "tiles/wild/ground2_227.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_231"
+picture = "tiles/wild/ground2_231.png"
+hd = "tiles/wild/ground2_231.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_235"
+picture = "tiles/wild/ground2_235.png"
+hd = "tiles/wild/ground2_235.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_239"
+picture = "tiles/wild/ground2_239.png"
+hd = "tiles/wild/ground2_239.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_240"
+picture = "tiles/wild/ground2_240.png"
+hd = "tiles/wild/ground2_240.hd.png"
+row = 2
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_241"
+picture = "tiles/wild/ground2_241.png"
+hd = "tiles/wild/ground2_241.hd.png"
+row = [5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_242"
+picture = "tiles/wild/ground2_242.png"
+hd = "tiles/wild/ground2_242.hd.png"
+row = [2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_243"
+picture = "tiles/wild/ground2_243.png"
+hd = "tiles/wild/ground2_243.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_244"
+picture = "tiles/wild/ground2_244.png"
+hd = "tiles/wild/ground2_244.hd.png"
+row = [2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_245"
+picture = "tiles/wild/ground2_245.png"
+hd = "tiles/wild/ground2_245.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_246"
+picture = "tiles/wild/ground2_246.png"
+hd = "tiles/wild/ground2_246.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_247"
+picture = "tiles/wild/ground2_247.png"
+hd = "tiles/wild/ground2_247.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_248"
+picture = "tiles/wild/ground2_248.png"
+hd = "tiles/wild/ground2_248.hd.png"
+row = [5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_249"
+picture = "tiles/wild/ground2_249.png"
+hd = "tiles/wild/ground2_249.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_250"
+picture = "tiles/wild/ground2_250.png"
+hd = "tiles/wild/ground2_250.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_251"
+picture = "tiles/wild/ground2_251.png"
+hd = "tiles/wild/ground2_251.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_252"
+picture = "tiles/wild/ground2_252.png"
+hd = "tiles/wild/ground2_252.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_253"
+picture = "tiles/wild/ground2_253.png"
+hd = "tiles/wild/ground2_253.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_254"
+picture = "tiles/wild/ground2_254.png"
+hd = "tiles/wild/ground2_254.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_255"
+picture = "tiles/wild/ground2_255.png"
+hd = "tiles/wild/ground2_255.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_31"
+picture = "tiles/wild/ground2_31.png"
+hd = "tiles/wild/ground2_31.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_47"
+picture = "tiles/wild/ground2_47.png"
+hd = "tiles/wild/ground2_47.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_61"
+picture = "tiles/wild/ground2_61.png"
+hd = "tiles/wild/ground2_61.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_63"
+picture = "tiles/wild/ground2_63.png"
+hd = "tiles/wild/ground2_63.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_79"
+picture = "tiles/wild/ground2_79.png"
+hd = "tiles/wild/ground2_79.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground2_95"
+picture = "tiles/wild/ground2_95.png"
+hd = "tiles/wild/ground2_95.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_107"
+picture = "tiles/wild/path_107.png"
+hd = "tiles/wild/path_107.hd.png"
+row = [5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_111"
+picture = "tiles/wild/path_111.png"
+hd = "tiles/wild/path_111.hd.png"
+row = [5, 5, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3, 5, 5, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3, 5, 5, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_121"
+picture = "tiles/wild/path_121.png"
+hd = "tiles/wild/path_121.hd.png"
+row = [5, 4, 5, 4, 5, 4, 4, 5, 4, 5, 4, 5, 5, 4, 5, 4, 5, 4, 4, 5, 4, 5, 4, 5, 5, 4, 5, 4, 5, 4, 4, 5, 4, 5, 4, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_123"
+picture = "tiles/wild/path_123.png"
+hd = "tiles/wild/path_123.hd.png"
+row = [5, 3, 5, 3, 5, 3, 4, 4, 4, 4, 4, 4, 5, 3, 5, 3, 5, 3, 4, 4, 4, 4, 4, 4, 5, 3, 5, 3, 5, 3, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_125"
+picture = "tiles/wild/path_125.png"
+hd = "tiles/wild/path_125.hd.png"
+row = [5, 4, 5, 4, 5, 4, 3, 4, 3, 4, 3, 4, 5, 4, 5, 4, 5, 4, 3, 4, 3, 4, 3, 4, 5, 4, 5, 4, 5, 4, 3, 4, 3, 4, 3, 4]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_127"
+picture = "tiles/wild/path_127.png"
+hd = "tiles/wild/path_127.hd.png"
+row = [5, 3, 5, 3, 5, 3, 3, 3, 3, 3, 3, 3, 5, 3, 5, 3, 5, 3, 3, 3, 3, 3, 3, 3, 5, 3, 5, 3, 5, 3, 3, 3, 3, 3, 3, 3]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_143"
+picture = "tiles/wild/path_143.png"
+hd = "tiles/wild/path_143.hd.png"
+row = [3, 5, 3, 5, 3, 5, 5, 5, 5, 5, 5, 5, 3, 5, 3, 5, 3, 5, 5, 5, 5, 5, 5, 5, 3, 5, 3, 5, 3, 5, 5, 5, 5, 5, 5, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_15"
+picture = "tiles/wild/path_15.png"
+hd = "tiles/wild/path_15.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_158"
+picture = "tiles/wild/path_158.png"
+hd = "tiles/wild/path_158.hd.png"
+row = [4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_159"
+picture = "tiles/wild/path_159.png"
+hd = "tiles/wild/path_159.hd.png"
+row = [3, 3, 3, 3, 3, 3, 5, 5, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3, 5, 5, 5, 5, 5, 5, 3, 3, 3, 3, 3, 3, 5, 5, 5, 5, 5, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_175"
+picture = "tiles/wild/path_175.png"
+hd = "tiles/wild/path_175.hd.png"
+row = [3, 5, 3, 5, 3, 5, 5, 3, 5, 3, 5, 3, 3, 5, 3, 5, 3, 5, 5, 3, 5, 3, 5, 3, 3, 5, 3, 5, 3, 5, 5, 3, 5, 3, 5, 3]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_188"
+picture = "tiles/wild/path_188.png"
+hd = "tiles/wild/path_188.hd.png"
+row = [4, 5, 4, 5, 4, 5, 5, 4, 5, 4, 5, 4, 4, 5, 4, 5, 4, 5, 5, 4, 5, 4, 5, 4, 4, 5, 4, 5, 4, 5, 5, 4, 5, 4, 5, 4]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_189"
+picture = "tiles/wild/path_189.png"
+hd = "tiles/wild/path_189.hd.png"
+row = [3, 4, 3, 4, 3, 4, 5, 4, 5, 4, 5, 4, 3, 4, 3, 4, 3, 4, 5, 4, 5, 4, 5, 4, 3, 4, 3, 4, 3, 4, 5, 4, 5, 4, 5, 4]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_190"
+picture = "tiles/wild/path_190.png"
+hd = "tiles/wild/path_190.hd.png"
+row = [4, 4, 4, 4, 4, 4, 5, 3, 5, 3, 5, 3, 4, 4, 4, 4, 4, 4, 5, 3, 5, 3, 5, 3, 4, 4, 4, 4, 4, 4, 5, 3, 5, 3, 5, 3]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_191"
+picture = "tiles/wild/path_191.png"
+hd = "tiles/wild/path_191.hd.png"
+row = [3, 3, 3, 3, 3, 3, 5, 3, 5, 3, 5, 3, 3, 3, 3, 3, 3, 3, 5, 3, 5, 3, 5, 3, 3, 3, 3, 3, 3, 3, 5, 3, 5, 3, 5, 3]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_199"
+picture = "tiles/wild/path_199.png"
+hd = "tiles/wild/path_199.hd.png"
+row = [4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_207"
+picture = "tiles/wild/path_207.png"
+hd = "tiles/wild/path_207.hd.png"
+row = [3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_214"
+picture = "tiles/wild/path_214.png"
+hd = "tiles/wild/path_214.hd.png"
+row = [5, 4, 5, 4, 5, 4, 4, 5, 4, 5, 4, 5, 5, 4, 5, 4, 5, 4, 4, 5, 4, 5, 4, 5, 5, 4, 5, 4, 5, 4, 4, 5, 4, 5, 4, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_215"
+picture = "tiles/wild/path_215.png"
+hd = "tiles/wild/path_215.hd.png"
+row = [4, 3, 4, 3, 4, 3, 4, 5, 4, 5, 4, 5, 4, 3, 4, 3, 4, 3, 4, 5, 4, 5, 4, 5, 4, 3, 4, 3, 4, 3, 4, 5, 4, 5, 4, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_222"
+picture = "tiles/wild/path_222.png"
+hd = "tiles/wild/path_222.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 5, 3, 5, 3, 5, 4, 4, 4, 4, 4, 4, 3, 5, 3, 5, 3, 5, 4, 4, 4, 4, 4, 4, 3, 5, 3, 5, 3, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_223"
+picture = "tiles/wild/path_223.png"
+hd = "tiles/wild/path_223.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 5, 3, 5, 3, 5, 3, 3, 3, 3, 3, 3, 3, 5, 3, 5, 3, 5, 3, 3, 3, 3, 3, 3, 3, 5, 3, 5, 3, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_227"
+picture = "tiles/wild/path_227.png"
+hd = "tiles/wild/path_227.hd.png"
+row = [4, 5, 4, 5, 4, 5, 5, 4, 5, 4, 5, 4, 4, 5, 4, 5, 4, 5, 5, 4, 5, 4, 5, 4, 4, 5, 4, 5, 4, 5, 5, 4, 5, 4, 5, 4]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_231"
+picture = "tiles/wild/path_231.png"
+hd = "tiles/wild/path_231.hd.png"
+row = [4, 5, 4, 5, 4, 5, 4, 3, 4, 3, 4, 3, 4, 5, 4, 5, 4, 5, 4, 3, 4, 3, 4, 3, 4, 5, 4, 5, 4, 5, 4, 3, 4, 3, 4, 3]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_235"
+picture = "tiles/wild/path_235.png"
+hd = "tiles/wild/path_235.hd.png"
+row = [3, 5, 3, 5, 3, 5, 4, 4, 4, 4, 4, 4, 3, 5, 3, 5, 3, 5, 4, 4, 4, 4, 4, 4, 3, 5, 3, 5, 3, 5, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_239"
+picture = "tiles/wild/path_239.png"
+hd = "tiles/wild/path_239.hd.png"
+row = [3, 5, 3, 5, 3, 5, 3, 3, 3, 3, 3, 3, 3, 5, 3, 5, 3, 5, 3, 3, 3, 3, 3, 3, 3, 5, 3, 5, 3, 5, 3, 3, 3, 3, 3, 3]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_240"
+picture = "tiles/wild/path_240.png"
+hd = "tiles/wild/path_240.hd.png"
+row = 2
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_241"
+picture = "tiles/wild/path_241.png"
+hd = "tiles/wild/path_241.hd.png"
+row = [5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_242"
+picture = "tiles/wild/path_242.png"
+hd = "tiles/wild/path_242.hd.png"
+row = [2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_243"
+picture = "tiles/wild/path_243.png"
+hd = "tiles/wild/path_243.hd.png"
+row = [4, 3, 4, 3, 4, 3, 5, 4, 5, 4, 5, 4, 4, 3, 4, 3, 4, 3, 5, 4, 5, 4, 5, 4, 4, 3, 4, 3, 4, 3, 5, 4, 5, 4, 5, 4]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_244"
+picture = "tiles/wild/path_244.png"
+hd = "tiles/wild/path_244.hd.png"
+row = [2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_245"
+picture = "tiles/wild/path_245.png"
+hd = "tiles/wild/path_245.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_246"
+picture = "tiles/wild/path_246.png"
+hd = "tiles/wild/path_246.hd.png"
+row = [5, 4, 5, 4, 5, 4, 4, 3, 4, 3, 4, 3, 5, 4, 5, 4, 5, 4, 4, 3, 4, 3, 4, 3, 5, 4, 5, 4, 5, 4, 4, 3, 4, 3, 4, 3]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_247"
+picture = "tiles/wild/path_247.png"
+hd = "tiles/wild/path_247.hd.png"
+row = [4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_248"
+picture = "tiles/wild/path_248.png"
+hd = "tiles/wild/path_248.hd.png"
+row = [5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_249"
+picture = "tiles/wild/path_249.png"
+hd = "tiles/wild/path_249.hd.png"
+row = [3, 4, 3, 4, 3, 4, 4, 5, 4, 5, 4, 5, 3, 4, 3, 4, 3, 4, 4, 5, 4, 5, 4, 5, 3, 4, 3, 4, 3, 4, 4, 5, 4, 5, 4, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_250"
+picture = "tiles/wild/path_250.png"
+hd = "tiles/wild/path_250.hd.png"
+row = 5
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_251"
+picture = "tiles/wild/path_251.png"
+hd = "tiles/wild/path_251.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_252"
+picture = "tiles/wild/path_252.png"
+hd = "tiles/wild/path_252.hd.png"
+row = [4, 5, 4, 5, 4, 5, 3, 4, 3, 4, 3, 4, 4, 5, 4, 5, 4, 5, 3, 4, 3, 4, 3, 4, 4, 5, 4, 5, 4, 5, 3, 4, 3, 4, 3, 4]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_253"
+picture = "tiles/wild/path_253.png"
+hd = "tiles/wild/path_253.hd.png"
+row = [3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_254"
+picture = "tiles/wild/path_254.png"
+hd = "tiles/wild/path_254.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_255"
+picture = "tiles/wild/path_255.png"
+hd = "tiles/wild/path_255.hd.png"
+row = 3
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_31"
+picture = "tiles/wild/path_31.png"
+hd = "tiles/wild/path_31.hd.png"
+row = [5, 3, 5, 3, 5, 3, 5, 5, 5, 5, 5, 5, 5, 3, 5, 3, 5, 3, 5, 5, 5, 5, 5, 5, 5, 3, 5, 3, 5, 3, 5, 5, 5, 5, 5, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_47"
+picture = "tiles/wild/path_47.png"
+hd = "tiles/wild/path_47.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 3, 5, 3, 5, 3, 5, 5, 5, 5, 5, 5, 5, 3, 5, 3, 5, 3, 5, 5, 5, 5, 5, 5, 5, 3, 5, 3, 5, 3]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_61"
+picture = "tiles/wild/path_61.png"
+hd = "tiles/wild/path_61.hd.png"
+row = [5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_63"
+picture = "tiles/wild/path_63.png"
+hd = "tiles/wild/path_63.hd.png"
+row = [5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_79"
+picture = "tiles/wild/path_79.png"
+hd = "tiles/wild/path_79.hd.png"
+row = [5, 5, 5, 5, 5, 5, 3, 5, 3, 5, 3, 5, 5, 5, 5, 5, 5, 5, 3, 5, 3, 5, 3, 5, 5, 5, 5, 5, 5, 5, 3, 5, 3, 5, 3, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "path_95"
+picture = "tiles/wild/path_95.png"
+hd = "tiles/wild/path_95.hd.png"
+row = [5, 3, 5, 3, 5, 3, 3, 5, 3, 5, 3, 5, 5, 3, 5, 3, 5, 3, 3, 5, 3, 5, 3, 5, 5, 3, 5, 3, 5, 3, 3, 5, 3, 5, 3, 5]
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_111_11"
+picture = "tiles/wild/plateau_f1_111_11.png"
+hd = "tiles/wild/plateau_f1_111_11.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_125_10"
+picture = "tiles/wild/plateau_f1_125_10.png"
+hd = "tiles/wild/plateau_f1_125_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_127_10"
+picture = "tiles/wild/plateau_f1_127_10.png"
+hd = "tiles/wild/plateau_f1_127_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_127_11"
+picture = "tiles/wild/plateau_f1_127_11.png"
+hd = "tiles/wild/plateau_f1_127_11.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_159_00"
+picture = "tiles/wild/plateau_f1_159_00.png"
+hd = "tiles/wild/plateau_f1_159_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_175_01"
+picture = "tiles/wild/plateau_f1_175_01.png"
+hd = "tiles/wild/plateau_f1_175_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_189_00"
+picture = "tiles/wild/plateau_f1_189_00.png"
+hd = "tiles/wild/plateau_f1_189_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_191_00"
+picture = "tiles/wild/plateau_f1_191_00.png"
+hd = "tiles/wild/plateau_f1_191_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_191_01"
+picture = "tiles/wild/plateau_f1_191_01.png"
+hd = "tiles/wild/plateau_f1_191_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_215_00"
+picture = "tiles/wild/plateau_f1_215_00.png"
+hd = "tiles/wild/plateau_f1_215_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_223_00"
+picture = "tiles/wild/plateau_f1_223_00.png"
+hd = "tiles/wild/plateau_f1_223_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_223_10"
+picture = "tiles/wild/plateau_f1_223_10.png"
+hd = "tiles/wild/plateau_f1_223_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_231_01"
+picture = "tiles/wild/plateau_f1_231_01.png"
+hd = "tiles/wild/plateau_f1_231_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_239_01"
+picture = "tiles/wild/plateau_f1_239_01.png"
+hd = "tiles/wild/plateau_f1_239_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_239_11"
+picture = "tiles/wild/plateau_f1_239_11.png"
+hd = "tiles/wild/plateau_f1_239_11.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_245_00"
+picture = "tiles/wild/plateau_f1_245_00.png"
+hd = "tiles/wild/plateau_f1_245_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_247_00"
+picture = "tiles/wild/plateau_f1_247_00.png"
+hd = "tiles/wild/plateau_f1_247_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_247_01"
+picture = "tiles/wild/plateau_f1_247_01.png"
+hd = "tiles/wild/plateau_f1_247_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_253_00"
+picture = "tiles/wild/plateau_f1_253_00.png"
+hd = "tiles/wild/plateau_f1_253_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_253_10"
+picture = "tiles/wild/plateau_f1_253_10.png"
+hd = "tiles/wild/plateau_f1_253_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_255_00"
+picture = "tiles/wild/plateau_f1_255_00.png"
+hd = "tiles/wild/plateau_f1_255_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_255_01"
+picture = "tiles/wild/plateau_f1_255_01.png"
+hd = "tiles/wild/plateau_f1_255_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_255_10"
+picture = "tiles/wild/plateau_f1_255_10.png"
+hd = "tiles/wild/plateau_f1_255_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_255_11"
+picture = "tiles/wild/plateau_f1_255_11.png"
+hd = "tiles/wild/plateau_f1_255_11.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f1_95_10"
+picture = "tiles/wild/plateau_f1_95_10.png"
+hd = "tiles/wild/plateau_f1_95_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_107_11"
+picture = "tiles/wild/plateau_f2_107_11.png"
+hd = "tiles/wild/plateau_f2_107_11.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_111_11"
+picture = "tiles/wild/plateau_f2_111_11.png"
+hd = "tiles/wild/plateau_f2_111_11.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_121_10"
+picture = "tiles/wild/plateau_f2_121_10.png"
+hd = "tiles/wild/plateau_f2_121_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_123_10"
+picture = "tiles/wild/plateau_f2_123_10.png"
+hd = "tiles/wild/plateau_f2_123_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_123_11"
+picture = "tiles/wild/plateau_f2_123_11.png"
+hd = "tiles/wild/plateau_f2_123_11.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_125_10"
+picture = "tiles/wild/plateau_f2_125_10.png"
+hd = "tiles/wild/plateau_f2_125_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_127_10"
+picture = "tiles/wild/plateau_f2_127_10.png"
+hd = "tiles/wild/plateau_f2_127_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_127_11"
+picture = "tiles/wild/plateau_f2_127_11.png"
+hd = "tiles/wild/plateau_f2_127_11.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_159_00"
+picture = "tiles/wild/plateau_f2_159_00.png"
+hd = "tiles/wild/plateau_f2_159_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_175_01"
+picture = "tiles/wild/plateau_f2_175_01.png"
+hd = "tiles/wild/plateau_f2_175_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_189_00"
+picture = "tiles/wild/plateau_f2_189_00.png"
+hd = "tiles/wild/plateau_f2_189_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_191_00"
+picture = "tiles/wild/plateau_f2_191_00.png"
+hd = "tiles/wild/plateau_f2_191_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_191_01"
+picture = "tiles/wild/plateau_f2_191_01.png"
+hd = "tiles/wild/plateau_f2_191_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_215_00"
+picture = "tiles/wild/plateau_f2_215_00.png"
+hd = "tiles/wild/plateau_f2_215_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_223_00"
+picture = "tiles/wild/plateau_f2_223_00.png"
+hd = "tiles/wild/plateau_f2_223_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_223_10"
+picture = "tiles/wild/plateau_f2_223_10.png"
+hd = "tiles/wild/plateau_f2_223_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_227_01"
+picture = "tiles/wild/plateau_f2_227_01.png"
+hd = "tiles/wild/plateau_f2_227_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_231_01"
+picture = "tiles/wild/plateau_f2_231_01.png"
+hd = "tiles/wild/plateau_f2_231_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_235_01"
+picture = "tiles/wild/plateau_f2_235_01.png"
+hd = "tiles/wild/plateau_f2_235_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_235_11"
+picture = "tiles/wild/plateau_f2_235_11.png"
+hd = "tiles/wild/plateau_f2_235_11.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_239_01"
+picture = "tiles/wild/plateau_f2_239_01.png"
+hd = "tiles/wild/plateau_f2_239_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_239_11"
+picture = "tiles/wild/plateau_f2_239_11.png"
+hd = "tiles/wild/plateau_f2_239_11.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_241_00"
+picture = "tiles/wild/plateau_f2_241_00.png"
+hd = "tiles/wild/plateau_f2_241_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_243_00"
+picture = "tiles/wild/plateau_f2_243_00.png"
+hd = "tiles/wild/plateau_f2_243_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_243_01"
+picture = "tiles/wild/plateau_f2_243_01.png"
+hd = "tiles/wild/plateau_f2_243_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_245_00"
+picture = "tiles/wild/plateau_f2_245_00.png"
+hd = "tiles/wild/plateau_f2_245_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_247_00"
+picture = "tiles/wild/plateau_f2_247_00.png"
+hd = "tiles/wild/plateau_f2_247_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_247_01"
+picture = "tiles/wild/plateau_f2_247_01.png"
+hd = "tiles/wild/plateau_f2_247_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_249_00"
+picture = "tiles/wild/plateau_f2_249_00.png"
+hd = "tiles/wild/plateau_f2_249_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_249_10"
+picture = "tiles/wild/plateau_f2_249_10.png"
+hd = "tiles/wild/plateau_f2_249_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_251_00"
+picture = "tiles/wild/plateau_f2_251_00.png"
+hd = "tiles/wild/plateau_f2_251_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_251_01"
+picture = "tiles/wild/plateau_f2_251_01.png"
+hd = "tiles/wild/plateau_f2_251_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_251_10"
+picture = "tiles/wild/plateau_f2_251_10.png"
+hd = "tiles/wild/plateau_f2_251_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_251_11"
+picture = "tiles/wild/plateau_f2_251_11.png"
+hd = "tiles/wild/plateau_f2_251_11.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_253_00"
+picture = "tiles/wild/plateau_f2_253_00.png"
+hd = "tiles/wild/plateau_f2_253_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_253_10"
+picture = "tiles/wild/plateau_f2_253_10.png"
+hd = "tiles/wild/plateau_f2_253_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_255_00"
+picture = "tiles/wild/plateau_f2_255_00.png"
+hd = "tiles/wild/plateau_f2_255_00.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_255_01"
+picture = "tiles/wild/plateau_f2_255_01.png"
+hd = "tiles/wild/plateau_f2_255_01.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_255_10"
+picture = "tiles/wild/plateau_f2_255_10.png"
+hd = "tiles/wild/plateau_f2_255_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_255_11"
+picture = "tiles/wild/plateau_f2_255_11.png"
+hd = "tiles/wild/plateau_f2_255_11.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_f2_95_10"
+picture = "tiles/wild/plateau_f2_95_10.png"
+hd = "tiles/wild/plateau_f2_95_10.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t111"
+picture = "tiles/wild/plateau_t111.png"
+hd = "tiles/wild/plateau_t111.hd.png"
+row = [5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t111f"
+picture = "tiles/wild/plateau_t111f.png"
+hd = "tiles/wild/plateau_t111f.hd.png"
+row = [5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t125"
+picture = "tiles/wild/plateau_t125.png"
+hd = "tiles/wild/plateau_t125.hd.png"
+row = [5, 4, 5, 4, 5, 4, 2, 4, 2, 4, 2, 4, 5, 4, 5, 4, 5, 4, 2, 4, 2, 4, 2, 4, 5, 4, 5, 4, 5, 4, 2, 4, 2, 4, 2, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t125f"
+picture = "tiles/wild/plateau_t125f.png"
+hd = "tiles/wild/plateau_t125f.hd.png"
+row = [5, 4, 5, 4, 5, 4, 2, 4, 2, 4, 2, 4, 5, 4, 5, 4, 5, 4, 2, 4, 2, 4, 2, 4, 5, 4, 5, 4, 5, 4, 2, 4, 2, 4, 2, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t127"
+picture = "tiles/wild/plateau_t127.png"
+hd = "tiles/wild/plateau_t127.hd.png"
+row = [5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t127f"
+picture = "tiles/wild/plateau_t127f.png"
+hd = "tiles/wild/plateau_t127f.hd.png"
+row = [5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t158"
+picture = "tiles/wild/plateau_t158.png"
+hd = "tiles/wild/plateau_t158.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t158f"
+picture = "tiles/wild/plateau_t158f.png"
+hd = "tiles/wild/plateau_t158f.hd.png"
+row = [5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4, 5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4, 5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t159"
+picture = "tiles/wild/plateau_t159.png"
+hd = "tiles/wild/plateau_t159.hd.png"
+row = [2, 2, 2, 2, 2, 2, 5, 4, 5, 4, 5, 4, 2, 2, 2, 2, 2, 2, 5, 4, 5, 4, 5, 4, 2, 2, 2, 2, 2, 2, 5, 4, 5, 4, 5, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t159f"
+picture = "tiles/wild/plateau_t159f.png"
+hd = "tiles/wild/plateau_t159f.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 4, 2, 4, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, 4, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, 4, 2, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t175"
+picture = "tiles/wild/plateau_t175.png"
+hd = "tiles/wild/plateau_t175.hd.png"
+row = [2, 5, 2, 5, 2, 5, 5, 2, 5, 2, 5, 2, 2, 5, 2, 5, 2, 5, 5, 2, 5, 2, 5, 2, 2, 5, 2, 5, 2, 5, 5, 2, 5, 2, 5, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t175f"
+picture = "tiles/wild/plateau_t175f.png"
+hd = "tiles/wild/plateau_t175f.hd.png"
+row = [2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t188"
+picture = "tiles/wild/plateau_t188.png"
+hd = "tiles/wild/plateau_t188.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4]
+walk = ["wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t188f"
+picture = "tiles/wild/plateau_t188f.png"
+hd = "tiles/wild/plateau_t188f.hd.png"
+row = [5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4, 5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4, 5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4]
+walk = ["wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t189"
+picture = "tiles/wild/plateau_t189.png"
+hd = "tiles/wild/plateau_t189.hd.png"
+row = [2, 4, 2, 4, 2, 4, 5, 4, 5, 4, 5, 4, 2, 4, 2, 4, 2, 4, 5, 4, 5, 4, 5, 4, 2, 4, 2, 4, 2, 4, 5, 4, 5, 4, 5, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t189f"
+picture = "tiles/wild/plateau_t189f.png"
+hd = "tiles/wild/plateau_t189f.hd.png"
+row = [2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t190"
+picture = "tiles/wild/plateau_t190.png"
+hd = "tiles/wild/plateau_t190.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2, 5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2, 5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t190f"
+picture = "tiles/wild/plateau_t190f.png"
+hd = "tiles/wild/plateau_t190f.hd.png"
+row = [5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t191"
+picture = "tiles/wild/plateau_t191.png"
+hd = "tiles/wild/plateau_t191.hd.png"
+row = [2, 2, 2, 2, 2, 2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2, 5, 2, 5, 2, 5, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t191f"
+picture = "tiles/wild/plateau_t191f.png"
+hd = "tiles/wild/plateau_t191f.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t214"
+picture = "tiles/wild/plateau_t214.png"
+hd = "tiles/wild/plateau_t214.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4]
+walk = ["free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t214f"
+picture = "tiles/wild/plateau_t214f.png"
+hd = "tiles/wild/plateau_t214f.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4]
+walk = ["free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t215"
+picture = "tiles/wild/plateau_t215.png"
+hd = "tiles/wild/plateau_t215.hd.png"
+row = [5, 2, 5, 2, 5, 2, 5, 4, 5, 4, 5, 4, 5, 2, 5, 2, 5, 2, 5, 4, 5, 4, 5, 4, 5, 2, 5, 2, 5, 2, 5, 4, 5, 4, 5, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t215f"
+picture = "tiles/wild/plateau_t215f.png"
+hd = "tiles/wild/plateau_t215f.hd.png"
+row = [5, 2, 5, 2, 5, 2, 5, 4, 5, 4, 5, 4, 5, 2, 5, 2, 5, 2, 5, 4, 5, 4, 5, 4, 5, 2, 5, 2, 5, 2, 5, 4, 5, 4, 5, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t222"
+picture = "tiles/wild/plateau_t222.png"
+hd = "tiles/wild/plateau_t222.hd.png"
+row = [5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4, 5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4, 5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t222f"
+picture = "tiles/wild/plateau_t222f.png"
+hd = "tiles/wild/plateau_t222f.hd.png"
+row = [5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4, 5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4, 5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t223"
+picture = "tiles/wild/plateau_t223.png"
+hd = "tiles/wild/plateau_t223.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 4, 2, 4, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, 4, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, 4, 2, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t223f"
+picture = "tiles/wild/plateau_t223f.png"
+hd = "tiles/wild/plateau_t223f.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 4, 2, 4, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, 4, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2, 4, 2, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t231"
+picture = "tiles/wild/plateau_t231.png"
+hd = "tiles/wild/plateau_t231.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2, 5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2, 5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t231f"
+picture = "tiles/wild/plateau_t231f.png"
+hd = "tiles/wild/plateau_t231f.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2, 5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2, 5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t239"
+picture = "tiles/wild/plateau_t239.png"
+hd = "tiles/wild/plateau_t239.hd.png"
+row = [2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t239f"
+picture = "tiles/wild/plateau_t239f.png"
+hd = "tiles/wild/plateau_t239f.hd.png"
+row = [2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t244"
+picture = "tiles/wild/plateau_t244.png"
+hd = "tiles/wild/plateau_t244.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4]
+walk = ["free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t244f"
+picture = "tiles/wild/plateau_t244f.png"
+hd = "tiles/wild/plateau_t244f.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 4, 5, 4]
+walk = ["free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t245"
+picture = "tiles/wild/plateau_t245.png"
+hd = "tiles/wild/plateau_t245.hd.png"
+row = [5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t245f"
+picture = "tiles/wild/plateau_t245f.png"
+hd = "tiles/wild/plateau_t245f.hd.png"
+row = [5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4, 5, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t246"
+picture = "tiles/wild/plateau_t246.png"
+hd = "tiles/wild/plateau_t246.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2, 5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2, 5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2]
+walk = ["free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t246f"
+picture = "tiles/wild/plateau_t246f.png"
+hd = "tiles/wild/plateau_t246f.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2, 5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2, 5, 5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 2]
+walk = ["free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t247"
+picture = "tiles/wild/plateau_t247.png"
+hd = "tiles/wild/plateau_t247.hd.png"
+row = [5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t247f"
+picture = "tiles/wild/plateau_t247f.png"
+hd = "tiles/wild/plateau_t247f.hd.png"
+row = [5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t252"
+picture = "tiles/wild/plateau_t252.png"
+hd = "tiles/wild/plateau_t252.hd.png"
+row = [5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4, 5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4, 5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4]
+walk = ["wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t252f"
+picture = "tiles/wild/plateau_t252f.png"
+hd = "tiles/wild/plateau_t252f.hd.png"
+row = [5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4, 5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4, 5, 5, 5, 5, 5, 5, 2, 4, 2, 4, 2, 4]
+walk = ["wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t253"
+picture = "tiles/wild/plateau_t253.png"
+hd = "tiles/wild/plateau_t253.hd.png"
+row = [2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t253f"
+picture = "tiles/wild/plateau_t253f.png"
+hd = "tiles/wild/plateau_t253f.hd.png"
+row = [2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t254"
+picture = "tiles/wild/plateau_t254.png"
+hd = "tiles/wild/plateau_t254.hd.png"
+row = [5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t254f"
+picture = "tiles/wild/plateau_t254f.png"
+hd = "tiles/wild/plateau_t254f.hd.png"
+row = [5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t255"
+picture = "tiles/wild/plateau_t255.png"
+hd = "tiles/wild/plateau_t255.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t255f"
+picture = "tiles/wild/plateau_t255f.png"
+hd = "tiles/wild/plateau_t255f.hd.png"
+row = 2
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t95"
+picture = "tiles/wild/plateau_t95.png"
+hd = "tiles/wild/plateau_t95.hd.png"
+row = [5, 2, 5, 2, 5, 2, 2, 4, 2, 4, 2, 4, 5, 2, 5, 2, 5, 2, 2, 4, 2, 4, 2, 4, 5, 2, 5, 2, 5, 2, 2, 4, 2, 4, 2, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "plateau_t95f"
+picture = "tiles/wild/plateau_t95f.png"
+hd = "tiles/wild/plateau_t95f.hd.png"
+row = [5, 2, 5, 2, 5, 2, 2, 4, 2, 4, 2, 4, 5, 2, 5, 2, 5, 2, 2, 4, 2, 4, 2, 4, 5, 2, 5, 2, 5, 2, 2, 4, 2, 4, 2, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "bush~00"
+picture = "tiles/wild/bush~00.png"
+hd = "tiles/wild/bush~00.hd.png"
+row = [5, 5, 4, 2, 4, 4, 2, 4, 4, 4, 4, 4, 2, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "bush~01"
+picture = "tiles/wild/bush~01.png"
+hd = "tiles/wild/bush~01.hd.png"
+row = [5, 5, 4, 2, 4, 4, 2, 4, 4, 4, 4, 4, 2, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "bush~02"
+picture = "tiles/wild/bush~02.png"
+hd = "tiles/wild/bush~02.hd.png"
+row = [5, 5, 4, 2, 4, 4, 2, 4, 4, 4, 4, 4, 2, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "bush~10"
+picture = "tiles/wild/bush~10.png"
+hd = "tiles/wild/bush~10.hd.png"
+row = [5, 5, 4, 2, 4, 4, 2, 4, 4, 4, 4, 4, 2, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "bush~11"
+picture = "tiles/wild/bush~11.png"
+hd = "tiles/wild/bush~11.hd.png"
+row = [5, 5, 4, 2, 4, 4, 2, 4, 4, 4, 4, 4, 2, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "bush~12"
+picture = "tiles/wild/bush~12.png"
+hd = "tiles/wild/bush~12.hd.png"
+row = [5, 5, 4, 2, 4, 4, 2, 4, 4, 4, 4, 4, 2, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "bush~20"
+picture = "tiles/wild/bush~20.png"
+hd = "tiles/wild/bush~20.hd.png"
+row = [5, 5, 4, 2, 4, 4, 2, 4, 4, 4, 4, 4, 2, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "bush~21"
+picture = "tiles/wild/bush~21.png"
+hd = "tiles/wild/bush~21.hd.png"
+row = [5, 5, 4, 2, 4, 4, 2, 4, 4, 4, 4, 4, 2, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "bush~22"
+picture = "tiles/wild/bush~22.png"
+hd = "tiles/wild/bush~22.hd.png"
+row = [5, 5, 4, 2, 4, 4, 2, 4, 4, 4, 4, 4, 2, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "karin_tower"
+picture = "tiles/wild/karin_tower.png"
+hd = "tiles/wild/karin_tower.hd.png"
+row = [2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 4, 4, 4, 2, 2, 2, 4, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 2, 4, 2, 4, 2, 2, 4, 5, 4, 4, 4, 4, 4, 5, 5, 4, 4, 4, 2, 2, 2, 4, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 4, 4, 5, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 2, 2, 4, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 4, 4, 4, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 2, 4, 2, 2, 2, 2, 4, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 4, 4, 4, 4, 4, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 4, 4, 5, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 4, 5, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 2, 5, 5]
+walk = ["wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "free free wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "free wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "free wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "free wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "free wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "free wall wall wall wall wall wall wall free free free free wall wall wall wall wall wall wall free", "free free wall wall wall wall wall wall free free free free wall wall wall wall wall wall free free", "free free free free free free wall wall free free free free wall wall wall wall free free free free", "free free free free free free free free free free free free free free wall free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "meadow"
+picture = "tiles/wild/meadow.png"
+hd = "tiles/wild/meadow.hd.png"
+row = [5, 5, 2, 5, 5, 5, 5, 5, 2, 5, 5, 5, 5, 5, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 4, 2, 5, 5, 5, 2, 5, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 5, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 5, 4, 4, 4, 2, 2, 2, 2, 4, 4, 5, 5, 5, 5, 5, 4, 5, 5, 5, 4, 5, 4, 5, 2]
+walk = ["free free free free free free free free free free free free", "free free free free free free free free free free free free", "free free free free free free free free free free free free", "free free free free free free free free free free free free", "free free free free free free free free free free free free", "free free free free free free free free free free free free", "free free free free free free free free free free free free", "free free free free free free free free free free free free", "free free free free free free free free free free free free", "free free free free free free free free free free free free", "free free free free free free free free free free free free", "free free free free free free free free free free free free", "free free free free free free free free free free free free", "free free free free free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "grove"
+picture = "tiles/wild/grove.png"
+hd = "tiles/wild/grove.hd.png"
+row = [5, 2, 2, 2, 4, 2, 4, 2, 2, 4, 2, 5, 4, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 4, 4, 4, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 4, 4, 4, 2, 4, 2, 4, 2, 2, 2, 2, 2, 2, 4, 2, 2, 4, 4, 4, 2, 2, 2, 2, 2, 4, 4, 2, 4, 4, 4, 4, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 2, 4, 4, 4, 2, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 2, 4, 5, 5, 4, 4, 4, 5]
+walk = ["free free wall wall wall wall wall wall wall free free free", "free wall wall wall wall wall wall wall wall wall wall free", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall", "free wall wall wall wall wall wall wall wall wall wall free", "free free free free free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "totem_a"
+picture = "tiles/wild/totem_a.png"
+hd = "tiles/wild/totem_a.hd.png"
+row = [4, 5, 4, 4, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 4, 4, 2, 2, 4, 4, 2, 2, 4, 4, 2, 2, 4, 4, 4, 2, 4, 2, 2, 2, 4, 4, 4, 4, 2]
+walk = ["free free free free", "free free free free", "free wall wall free", "free wall wall free", "free wall wall free", "free wall wall free", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "totem_b"
+picture = "tiles/wild/totem_b.png"
+hd = "tiles/wild/totem_b.hd.png"
+row = [4, 5, 4, 4, 4, 4, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 2, 2, 4, 4, 4, 2, 2, 4, 2, 4, 2, 4, 4, 2, 4, 4, 4, 2, 2, 4, 2, 2, 4, 2]
+walk = ["free free free free", "free free free free", "free wall wall free", "free wall wall free", "free wall wall free", "free wall wall free", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "lantern"
+picture = "tiles/wild/lantern.png"
+hd = "tiles/wild/lantern.hd.png"
+row = [5, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 4, 4, 5, 4, 4, 5, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "thicket"
+picture = "tiles/wild/thicket.png"
+hd = "tiles/wild/thicket.hd.png"
+row = [2, 4, 2, 2, 2, 2, 4, 2, 2, 2, 4, 4, 2, 2, 4, 2, 4, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 4, 4, 2, 4, 2, 4, 2, 4, 2, 2, 4, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 4, 2, 2, 2, 2, 4, 2]
+walk = ["wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "thicket_h"
+picture = "tiles/wild/thicket_h.png"
+hd = "tiles/wild/thicket_h.hd.png"
+row = [2, 4, 2, 2, 2, 2, 4, 2, 2, 2, 4, 4, 2, 2, 4, 2, 4, 2, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 4, 4, 2, 4]
+walk = ["wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall"]
+ground = "plain"

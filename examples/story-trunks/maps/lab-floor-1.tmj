@@ -1,0 +1,208 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.10",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "compressionlevel": -1,
+ "width": 3,
+ "height": 2,
+ "tilewidth": 256,
+ "tileheight": 256,
+ "nextlayerid": 5,
+ "nextobjectid": 102,
+ "properties": [
+  {
+   "name": "music_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "palette_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "sprites_like",
+   "type": "int",
+   "value": 9
+  },
+  {
+   "name": "field_set",
+   "type": "string",
+   "value": "cavelab"
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "blocks",
+   "image": "blocks.png",
+   "imagewidth": 3072,
+   "imageheight": 2560,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tilecount": 120,
+   "columns": 12,
+   "margin": 0,
+   "spacing": 0
+  },
+  {
+   "firstgid": 121,
+   "name": "new",
+   "tilecount": 6,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tiles": [
+    {
+     "id": 0,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, pipe_wall:0, pipe_wall:1, pipe_wall:2, pipe_wall:3, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top_s:0, steel_top:0, pipe_wall:6, pipe_wall:7, pipe_wall:8, pipe_wall:9, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top_s:0, steel_top:0, pipe_wall:12, pipe_wall:13, pipe_wall:14, pipe_wall:15, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top_s:0, steel_top:0, steel_top:0, steel_top:0, pipe_wall:18, pipe_wall:19, pipe_wall:20, pipe_wall:21, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top_s:0, steel_top:0, metal_s:0, metal_s:0, metal_s:0, metal_s:0, metal_s:0, metal_s:0, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top_s:0, steel_top:0, console:0, console:1, console:2, console:3, console:4, console:5, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top_s:0, steel_top:0, console:6, console:7, console:8, console:9, console:10, console:11, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top_s:0, steel_top:0, console:12, console:13, console:14, console:15, console:16, console:17, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top_s:0, steel_top:0, console:18, console:19, console:20, console:21, console:22, console:23, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top_s:0, steel_top:0, metal:0, metal:1, metal:0, metal:1, metal_s:0, metal_s:0, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top_s:0, steel_top:0, metal:2, metal:3, metal:2, metal:3, metal_s:0, plates:0, rock_top_s:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, metal:0, metal:1, metal:0, metal:1, metal_s:0, plates:4, lab_exit_w:0, lab_exit_w:1, metal:0, metal:1, metal:0, metal:1, metal:0, metal:1, metal:0, metal:1, metal:2, metal:3, metal:2, metal:3, metal_s:0, plates:8"
+      }
+     ]
+    },
+    {
+     "id": 1,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top_s:0, rock_top_s:0, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, steel_top:0, steel_top:0, steel_top:0, steel_top:0, pipe_wall:4, pipe_wall:5, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, steel_top:0, metal:0, metal:1, metal:0, pipe_wall:10, pipe_wall:11, tube_empty:0, tube_empty:1, tube_empty:2, tube_empty:0, tube_empty:1, tube_empty:2, steel_top:0, steel_top:0, rock_top:0, rock_top:1, steel_top:0, metal:2, metal:3, metal:2, pipe_wall:16, pipe_wall:17, tube_empty:3, tube_empty:4, tube_empty:5, tube_empty:3, tube_empty:4, tube_empty:5, metal_s:0, steel_top:0, rock_top:2, rock_top:3, steel_top:0, metal:0, metal:1, metal_s:0, pipe_wall:22, pipe_wall:23, tube_empty:6, tube_empty:7, tube_empty:8, tube_empty:6, tube_empty:7, tube_empty:8, metal_s:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, metal:2, metal:3, metal_s:0, metal:0, metal:1, tube_empty:9, tube_empty:10, tube_empty:11, tube_empty:9, tube_empty:10, tube_empty:11, metal_s:0, alarm:0, alarm:1, steel_top:0, steel_top:0, metal:0, metal:1, metal_s:0, metal:2, metal:3, metal:0, metal:1, hanging_lamp:0, hanging_lamp:1, hanging_lamp:2, metal_s:0, metal_s:0, alarm:2, alarm:3, steel_top:0, steel_top:0, metal:2, metal:3, metal_s:0, metal:0, metal:1, metal:2, metal:3, hanging_lamp:3, hanging_lamp:4, hanging_lamp:5, steel_top:0, steel_top:0, metal:0, metal:1, metal:0, metal:1, metal:0, metal:1, metal_s:0, metal:2, metal:3, steel_top:0, steel_top:0, hanging_lamp:6, hanging_lamp:7, hanging_lamp:8, steel_top:0, steel_top:0, metal:2, metal:3, metal:2, metal:3, metal:2, metal:3, metal_s:0, metal:0, metal:1, steel_top:0, steel_top:0, hanging_lamp:9, hanging_lamp:10, hanging_lamp:11, metal:0, metal:1, metal:0, metal:1, metal_s:0, metal_s:0, metal_s:0, metal_s:0, metal_s:0, metal:2, metal:3, metal_s:0, metal_s:0, metal_s:0, metal_s:0, metal_s:0, metal:2, metal:3, metal:2, metal:3, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, plates:1, plates:2, plates:3, metal_s:0, workbench:0, workbench:1, workbench:2, workbench:3, workbench:4, workbench:5, metal_s:0, steel_top:0, rock_top:0, rock_top:1, rock_top:0, rock_top:1, plates:5, plates:6, plates:7, metal_s:0, workbench:6, workbench:7, workbench:8, workbench:9, workbench:10, workbench:11, metal_s:0, steel_top:0, rock_top:2, rock_top:3, rock_top:2, rock_top:3, plates:9, plates:10, plates:11, metal_s:0, workbench:12, workbench:13, workbench:14, workbench:15, workbench:16, workbench:17, metal_s:0, steel_top:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, metal:1, metal_s:0, metal_s:0, metal_s:0, metal:0, metal:1, metal:0, metal:1, metal_s:0, steel_top:0, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, metal:3, tube_full:0, tube_full:1, tube_full:2, metal:2, metal:3, metal:2, metal:3, metal_s:0, steel_top:0, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, metal_s:0, tube_full:3, tube_full:4, tube_full:5, metal_s:0, metal_s:0, metal:0, metal:1, metal_s:0, steel_top:0, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, steel_top:0, tube_full:6, tube_full:7, tube_full:8, metal_s:0, steel_top:0, metal:2, metal:3, metal_s:0, steel_top:0, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, steel_top:0, tube_full:9, tube_full:10, tube_full:11, metal_s:0, steel_top:0, metal:0, metal:1, metal_s:0, steel_top:0, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, steel_top:0, metal_s:0, metal_s:0, metal_s:0, metal_s:0, steel_top:0, metal:2, metal:3, metal_s:0, steel_top:0, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, metal:0, metal:1, metal_s:0, steel_top:0, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, steel_top:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, steel_top:0, metal:2, metal:3, metal_s:0, steel_top:0, steel_top:0, steel_top:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, steel_top:0, rock_top_s:0, servers:0, servers:1, servers:2, servers:3, metal:0, metal:1, metal:0, metal:1, metal_s:0, vault_door:0, vault_door:1, vault_door:2, vault_door:3, vault_door:4, steel_top:0, rock_top_s:0, servers:4, servers:5, servers:6, servers:7, metal:2, metal:3, metal:2, metal:3, metal_s:0, vault_door:5, vault_door:6, vault_door:7, vault_door:8, vault_door:9, rock_top_s:0, rock_top_s:0, servers:8, servers:9, servers:10, servers:11, metal:0, metal:1, metal:0, metal:1, metal_s:0, vault_door:10, vault_door:11, vault_door:12, vault_door:13, vault_door:14, rock_top_s:0, steel_top:0, servers:12, servers:13, servers:14, servers:15, metal:2, metal:3, metal:2, metal:3, metal_s:0, vault_door:15, vault_door:16, vault_door:17, vault_door:18, vault_door:19, rock_top_s:0, steel_top:0, crates:0, crates:1, crates:2, metal:0, metal:1, metal:0, metal:1, metal:0, metal:1, metal:0, metal:1, metal:0, metal:1, steel_top:0"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "lab_exit_w:2, lab_exit_w:3, metal:2, metal:3, metal:2, metal:3, metal:2, metal:3, metal:2, metal:3, metal:0, metal:1, metal:0, metal:1, metal_s:0, plates:12, lab_exit_w:4, lab_exit_w:5, metal_s:0, metal_s:0, metal_s:0, metal:0, metal:1, metal_s:0, metal_s:0, metal_s:0, metal:2, metal:3, metal:2, metal:3, metal:0, metal:1, rock_top_s:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, metal:2, metal:3, steel_top:0, steel_top:0, steel_top:0, crates:0, crates:1, crates:2, metal_s:0, metal:2, metal:3, rock_top_s:0, steel_top:0, metal:0, metal:1, metal:0, metal:1, metal:0, metal:1, metal_s:0, steel_top:0, crates:3, crates:4, crates:5, metal:0, metal:1, metal:0, rock_top_s:0, steel_top:0, metal:2, metal:3, metal:2, metal:3, metal:2, metal:3, metal_s:0, steel_top:0, crates:6, crates:7, crates:8, metal:2, metal:3, metal:2, rock_top_s:0, steel_top:0, workbench:0, workbench:1, workbench:2, workbench:3, workbench:4, workbench:5, metal_s:0, steel_top:0, metal:0, metal:1, metal:0, metal:1, crates:0, crates:1, rock_top_s:0, steel_top:0, workbench:6, workbench:7, workbench:8, workbench:9, workbench:10, workbench:11, metal_s:0, steel_top:0, metal:2, metal:3, metal:2, metal:3, crates:3, crates:4, rock_top_s:0, steel_top:0, workbench:12, workbench:13, workbench:14, workbench:15, workbench:16, workbench:17, metal_s:0, steel_top:0, metal_s:0, metal_s:0, metal_s:0, metal_s:0, crates:6, crates:7, rock_top_s:0, steel_top:0, workbench:18, workbench:19, workbench:20, workbench:21, workbench:22, workbench:23, metal_s:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, rock_top_s:0, steel_top:0, wires:0, wires:1, wires:2, wires:3, tube_empty:0, tube_empty:1, tube_empty:2, steel_top:0, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top_s:0, steel_top:0, wires:4, wires:5, wires:6, wires:7, tube_empty:3, tube_empty:4, tube_empty:5, steel_top:0, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top_s:0, steel_top:0, wires:8, wires:9, wires:10, wires:11, tube_empty:6, tube_empty:7, tube_empty:8, steel_top:0, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top_s:0, steel_top:0, wires:12, wires:13, wires:14, wires:15, tube_empty:9, tube_empty:10, tube_empty:11, steel_top:0, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top_s:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "plates:13, plates:14, plates:15, metal_s:0, workbench:18, workbench:19, workbench:20, workbench:21, workbench:22, workbench:23, metal_s:0, steel_top:0, rock_top_s:0, cliff_a:0, cliff_a:1, cliff_a:2, metal_s:0, metal_s:0, metal_s:0, metal:0, metal:1, metal:0, metal:1, metal:0, metal:1, metal:0, metal:1, steel_top:0, rock_top_s:0, cliff_a:5, cliff_a:6, cliff_a:7, metal_s:0, steel_top:0, steel_top:0, metal:2, metal:3, metal:2, metal:3, metal:2, metal:3, metal:2, metal:3, steel_top:0, rock_top_s:0, cliff_a:10, cliff_a:11, cliff_a:12, metal:1, steel_top:0, steel_top:0, metal:0, metal:1, wires:0, wires:1, wires:2, wires:3, metal:0, metal:1, steel_top:0, rock_top_s:0, cliff_a:15, cliff_a:16, cliff_a:17, metal:3, steel_top:0, steel_top:0, metal:2, metal:3, wires:4, wires:5, wires:6, wires:7, metal:2, metal:3, floor0:0, floor0:1, floor0:0, floor0:1, floor0:0, crates:2, steel_top:0, steel_top:0, metal:0, metal:1, wires:8, wires:9, wires:10, wires:11, metal:0, metal:1, floor0:2, floor0:3, floor0:2, floor0:3, floor0:2, crates:5, steel_top:0, steel_top:0, metal:2, metal:3, wires:12, wires:13, wires:14, wires:15, metal:2, metal:3, floor_s:0, floor_s:0, floor_s:0, floor_s:0, floor_s:0, crates:8, steel_top:0, steel_top:0, metal_s:0, metal_s:0, metal_s:0, metal_s:0, metal_s:0, metal_s:0, metal_s:0, metal_s:0, steel_top:0, rock_top_s:0, floor_s:0, puddle:0, puddle:1, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, rock_top_s:0, floor_s:0, puddle:4, puddle:5, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top_s:0, floor_s:0, puddle:8, puddle:9, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top_s:0, floor0:0, floor0:1, floor0:0, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top_s:0, floor0:2, floor0:3, floor0:2, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top_s:0, rock_top:2, rock_top:3, rock_top:2, rock_top:3"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "cliff_a:3, cliff_a:4, crates:3, crates:4, crates:5, metal:2, metal:3, metal:2, metal:3, metal:2, metal:3, metal:2, metal:3, metal:2, metal:3, steel_top:0, cliff_a:8, cliff_a:9, crates:6, crates:7, crates:8, metal:0, metal:1, metal:0, metal:1, metal:0, metal:1, metal:0, metal:1, metal:0, metal:1, steel_top:0, cliff_a:13, cliff_a:14, metal_s:0, metal_s:0, metal_s:0, metal:2, metal:3, metal:2, metal:3, metal:2, metal:3, metal:2, metal:3, metal:2, metal:3, steel_top:0, cliff_a:18, cliff_a:19, cliff_b:0, cliff_b:1, cliff_b:2, cliff_b:3, floor0:0, floor0:1, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, steel_top:0, floor0:1, floor_s:0, cliff_b:4, cliff_b:5, cliff_b:6, cliff_b:7, floor0:2, floor0:3, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, floor0:3, floor_s:0, cliff_b:8, cliff_b:9, cliff_b:10, cliff_b:11, floor0:0, floor0:1, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, floor_s:0, floor_s:0, cliff_b:12, cliff_b:13, cliff_b:14, cliff_b:15, floor0:2, floor0:3, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, puddle:2, puddle:3, rubble:0, rubble:1, rubble:2, rubble:3, floor_s:0, floor_s:0, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, puddle:6, puddle:7, rubble:4, rubble:5, rubble:6, rubble:7, spire:0, spire:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, puddle:10, puddle:11, rubble:8, rubble:9, rubble:10, rubble:11, spire:2, spire:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, floor0:1, floor_s:0, rubble:12, rubble:13, rubble:14, rubble:15, spire:4, spire:5, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, floor0:3, floor_s:0, floor_s:0, floor_s:0, floor_s:0, floor_s:0, spire:6, spire:7, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:0, rock_top:1, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3, rock_top:2, rock_top:3"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "blocks",
+   "type": "tilelayer",
+   "width": 3,
+   "height": 2,
+   "data": [
+    121,
+    122,
+    123,
+    124,
+    125,
+    126
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 2,
+   "name": "objects",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 3,
+   "name": "zones",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 101,
+     "name": "",
+     "x": 0,
+     "y": 0,
+     "width": 768,
+     "height": 512,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "level",
+       "type": "int",
+       "value": 1
+      },
+      {
+       "name": "groups",
+       "type": "string",
+       "value": "149,150,150,151,152,153,153,154"
+      }
+     ]
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 4,
+   "name": "start",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "name": "",
+     "point": true,
+     "x": 40,
+     "y": 264,
+     "width": 0,
+     "height": 0,
+     "id": 1
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ]
+}

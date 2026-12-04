@@ -323,19 +323,73 @@ id = 10
 attr = 14
 factor = 24
 
-# Encounter groups: 112 to 114 are the random battles of the map's zones, from the start to the landing site.
+# Encounter groups: 112 to 114 and 142 to 148 are the random battles of the map's zones, from the start to the landing site.
+# Their enemies use the plain attack only (`normal_attacks`); the same units in the vanguard use all their moves.
 
 [[group]]
 id = 112
 units = [109, 109]
+normal_attacks = true
+loot = 60
 
 [[group]]
 id = 113
 units = [109, 110, 109]
+normal_attacks = true
+loot = 60
 
 [[group]]
 id = 114
 units = [110, 111, 110]
+normal_attacks = true
+loot = 60
+
+# The other sizes of a random battle, as the original's are of one to five enemies: 142 to 144 (one Trooper, four and five
+# soldiers) go with 112 and 113 near the start, 145 to 148 (an Elite alone, a pair, four and five) with 113 and 114 farther
+# on. A zone picks among eight groups: one of one enemy, two each of two, three and four, one of five. A bigger group has
+# weaker soldiers, a lone enemy is a stronger one.
+
+[[group]]
+id = 142
+units = [110]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 143
+units = [109, 109, 110, 109]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 144
+units = [109, 109, 109, 109, 109]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 145
+units = [111]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 146
+units = [110, 111]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 147
+units = [109, 110, 110, 109]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 148
+units = [109, 109, 110, 109, 109]
+normal_attacks = true
+loot = 60
 
 # The vanguard. On the screen a group of five stands, from the left, as its units 4 or 5, 2, 1, 3, 5 or 4: the first
 # unit is in the middle.
@@ -354,32 +408,3 @@ units = [108]
 [[group]]
 id = 118                    # Goku's test
 units = [106]
-
-# Objects. Their pictures are the chapter's art (pack.toml), not tracked.
-
-[[object]]
-id = 40
-name = "Senzu"
-attributes = 0xC8
-help = ["Fully restores", "one fighter's", "HP and KI."]
-portrait = "art/hd/objects/senzu.png"
-effect_like = 8             # the original's best heal of one fighter: all HP and KI
-
-[[object]]
-id = 41
-name = "Medkit"
-attributes = 0xCA
-price = 20
-help = ["Restores HP", "and KI for", "everyone."]
-portrait = "art/hd/objects/medkit.png"
-effect_like = 14            # the original's only heal of the whole party
-
-[[object]]
-id = 42
-name = "Armor"
-attributes = 0x88
-price = 30
-help = ["Raises defence", "for one battle."]
-portrait = "art/hd/objects/armor.png"
-effect = "defence"
-amount = 16

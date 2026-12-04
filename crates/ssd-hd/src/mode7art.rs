@@ -112,7 +112,34 @@ impl Index {
     pub fn find(&self, key: u64) -> Option<usize> {
         self.plane.iter().position(|entry| entry.key_value() == key)
     }
+
+    /// The plane that `vram` shows: by its [`plane_key`], else by what it draws ([`drawn_key`], for the
+    /// planes of [`DRAWN`]).
+    #[must_use]
+    pub fn find_vram(&self, vram: &[u16]) -> Option<usize> {
+        self.find_among(vram, &DRAWN)
+    }
+
+    /// [`Self::find_vram`] with the pairs (drawn key, plane key) given.
+    fn find_among(&self, vram: &[u16], drawn: &[(u64, u64)]) -> Option<usize> {
+        self.find(plane_key(vram)).or_else(|| {
+            let seen = drawn_key(vram);
+            drawn.iter().filter(|&&(d, _)| d == seen).find_map(|&(_, key)| self.find(key))
+        })
+    }
 }
+
+/// Planes known by what they draw, as (their [`drawn_key`], the [`plane_key`] their art is filed under),
+/// as `hd-art m7scan` prints both. These are hashes, not data of the game.
+const DRAWN: [(u64, u64); 7] = [
+    (0x5703_66F2_172B_7548, 0x219A_647C_22AA_36ED),
+    (0x69F4_CAE3_152E_8C23, 0x32BE_4FFE_E2C5_CB9E),
+    (0xF4D2_A80E_7201_93D6, 0x5577_DB32_C09D_7744),
+    (0x0D84_6FAD_FEDE_9A8E, 0x97E4_DF88_0007_0192),
+    (0xE4BD_D7EA_1514_6679, 0xBEFD_F8BB_2B9E_0D7C),
+    (0x0F34_D290_05B9_16E6, 0xDDF5_23C3_0FAE_B0EA),
+    (0xDC4F_2C7C_3E69_F681, 0xE2DA_2F6F_37D0_2CB0),
+];
 
 /// The key of a plane: a hash (FNV-1a, 64 bits) of the words of VRAM the plane is made of.
 #[must_use]
@@ -121,6 +148,29 @@ pub fn plane_key(vram: &[u16]) -> u64 {
     for &word in &vram[..PLANE_WORDS.min(vram.len())] {
         for byte in word.to_le_bytes() {
             hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01B3);
+        }
+    }
+    hash
+}
+
+/// The key of what a plane draws: a hash (FNV-1a, 64 bits) of the tile map, then of the characters
+/// the map uses, each preceded by its number. The characters no entry of the map names are whatever
+/// the screen before left in VRAM, so one picture has several [`plane_key`]s and one drawn key.
+#[must_use]
+pub fn drawn_key(vram: &[u16]) -> u64 {
+    let mut hash = 0xCBF2_9CE4_8422_2325_u64;
+    let mut feed = |byte: u8| hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01B3);
+    let words = &vram[..PLANE_WORDS.min(vram.len())];
+    let mut used = [false; 256];
+    for &word in words {
+        let [tile, _] = word.to_le_bytes();
+        used[usize::from(tile)] = true;
+        feed(tile);
+    }
+    for tile in (0..=u8::MAX).filter(|&tile| used[usize::from(tile)]) {
+        feed(tile);
+        for word in words.iter().skip(usize::from(tile) * 64).take(64) {
+            feed(word.to_le_bytes()[1]);
         }
     }
     hash
@@ -315,6 +365,32 @@ mod tests {
         let art = PlaneArt::new(side, &rgba, [[0; 3]; 256]);
         let c = art.sample(40_000, 52_000, 512);
         assert!((120..=136).contains(&c[0]), "{c:?}");
+    }
+
+    #[test]
+    fn a_plane_is_found_again_when_only_unused_characters_differ() {
+        let mut vram = vec![0_u16; PLANE_WORDS];
+        vram[0] = 0x0001; // the map names character 1 (and 0 everywhere else)
+        vram[64] |= 0x2200;
+        let (key, drawn) = (plane_key(&vram), drawn_key(&vram));
+        let index = Index {
+            plane: vec![Entry {
+                id: "p".to_owned(),
+                key: format!("{key:016x}"),
+                tiles: String::new(),
+                palette: Vec::new(),
+            }],
+        };
+        let known = [(drawn, key)];
+        // character 7 holds what the screen before left
+        vram[7 * 64] |= 0x3300;
+        assert_ne!(plane_key(&vram), key);
+        assert_eq!(drawn_key(&vram), drawn);
+        assert_eq!(index.find_among(&vram, &known), Some(0));
+        // a character the map uses makes another picture
+        vram[64] ^= 0x0100;
+        assert_ne!(drawn_key(&vram), drawn);
+        assert_eq!(index.find_among(&vram, &known), None);
     }
 
     #[test]

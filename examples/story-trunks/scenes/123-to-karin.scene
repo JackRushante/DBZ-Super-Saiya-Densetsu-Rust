@@ -1,0 +1,14 @@
+# The old town's east edge, once the fusion is not done (not flag 35): the way to Karin's Tower (map 83). Until Goku is up
+# (flag 33) it only says so; then Piccolo wants the senzu first.
+scene to_karin:
+    flagx.if 33, go
+    text 755
+    end
+go:
+    text 1120
+    fade $8f
+    wait $20
+    gomap $80, 83, 256, 272
+    fade $0f
+    wait $10
+    end

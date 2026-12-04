@@ -1,0 +1,2241 @@
+palette = "tiles/cave/cave.pal.toml"
+
+[[stamp]]
+name = "hanging_lamp~00"
+picture = "tiles/cave/hanging_lamp~00.png"
+hd = "tiles/cave/hanging_lamp~00.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 5, 5, 4, 4, 4, 4, 3, 4, 3, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "hanging_lamp~01"
+picture = "tiles/cave/hanging_lamp~01.png"
+hd = "tiles/cave/hanging_lamp~01.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 5, 5, 4, 4, 4, 4, 3, 4, 3, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "hanging_lamp~02"
+picture = "tiles/cave/hanging_lamp~02.png"
+hd = "tiles/cave/hanging_lamp~02.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 5, 5, 4, 4, 4, 4, 3, 4, 3, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "hanging_lamp~10"
+picture = "tiles/cave/hanging_lamp~10.png"
+hd = "tiles/cave/hanging_lamp~10.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 5, 5, 4, 4, 4, 4, 3, 4, 3, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "hanging_lamp~11"
+picture = "tiles/cave/hanging_lamp~11.png"
+hd = "tiles/cave/hanging_lamp~11.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 5, 5, 4, 4, 4, 4, 3, 4, 3, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "hanging_lamp~12"
+picture = "tiles/cave/hanging_lamp~12.png"
+hd = "tiles/cave/hanging_lamp~12.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 5, 5, 4, 4, 4, 4, 3, 4, 3, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "hanging_lamp~20"
+picture = "tiles/cave/hanging_lamp~20.png"
+hd = "tiles/cave/hanging_lamp~20.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 5, 5, 4, 4, 4, 4, 3, 4, 3, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "hanging_lamp~21"
+picture = "tiles/cave/hanging_lamp~21.png"
+hd = "tiles/cave/hanging_lamp~21.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 5, 5, 4, 4, 4, 4, 3, 4, 3, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "hanging_lamp~22"
+picture = "tiles/cave/hanging_lamp~22.png"
+hd = "tiles/cave/hanging_lamp~22.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 5, 5, 4, 4, 4, 4, 3, 4, 3, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "plates~00"
+picture = "tiles/cave/plates~00.png"
+hd = "tiles/cave/plates~00.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 4, 5, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "plates~01"
+picture = "tiles/cave/plates~01.png"
+hd = "tiles/cave/plates~01.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 4, 5, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "plates~02"
+picture = "tiles/cave/plates~02.png"
+hd = "tiles/cave/plates~02.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 4, 5, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "plates~10"
+picture = "tiles/cave/plates~10.png"
+hd = "tiles/cave/plates~10.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 4, 5, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "plates~11"
+picture = "tiles/cave/plates~11.png"
+hd = "tiles/cave/plates~11.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 4, 5, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "plates~12"
+picture = "tiles/cave/plates~12.png"
+hd = "tiles/cave/plates~12.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 4, 5, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "plates~20"
+picture = "tiles/cave/plates~20.png"
+hd = "tiles/cave/plates~20.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 4, 5, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "plates~21"
+picture = "tiles/cave/plates~21.png"
+hd = "tiles/cave/plates~21.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 4, 5, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "plates~22"
+picture = "tiles/cave/plates~22.png"
+hd = "tiles/cave/plates~22.hd.png"
+row = [5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 5, 5, 5, 4, 4, 5, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "stalagmite~00"
+picture = "tiles/cave/stalagmite~00.png"
+hd = "tiles/cave/stalagmite~00.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 4, 4, 3, 3, 4, 4, 3, 3, 4, 4, 3, 3, 3, 4, 3, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "stalagmite~01"
+picture = "tiles/cave/stalagmite~01.png"
+hd = "tiles/cave/stalagmite~01.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 4, 4, 3, 3, 4, 4, 3, 3, 4, 4, 3, 3, 3, 4, 3, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "stalagmite~02"
+picture = "tiles/cave/stalagmite~02.png"
+hd = "tiles/cave/stalagmite~02.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 4, 4, 3, 3, 4, 4, 3, 3, 4, 4, 3, 3, 3, 4, 3, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "stalagmite~10"
+picture = "tiles/cave/stalagmite~10.png"
+hd = "tiles/cave/stalagmite~10.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 4, 4, 3, 3, 4, 4, 3, 3, 4, 4, 3, 3, 3, 4, 3, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "stalagmite~11"
+picture = "tiles/cave/stalagmite~11.png"
+hd = "tiles/cave/stalagmite~11.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 4, 4, 3, 3, 4, 4, 3, 3, 4, 4, 3, 3, 3, 4, 3, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "stalagmite~12"
+picture = "tiles/cave/stalagmite~12.png"
+hd = "tiles/cave/stalagmite~12.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 4, 4, 3, 3, 4, 4, 3, 3, 4, 4, 3, 3, 3, 4, 3, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "stalagmite~20"
+picture = "tiles/cave/stalagmite~20.png"
+hd = "tiles/cave/stalagmite~20.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 4, 4, 3, 3, 4, 4, 3, 3, 4, 4, 3, 3, 3, 4, 3, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "stalagmite~21"
+picture = "tiles/cave/stalagmite~21.png"
+hd = "tiles/cave/stalagmite~21.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 4, 4, 3, 3, 4, 4, 3, 3, 4, 4, 3, 3, 3, 4, 3, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "stalagmite~22"
+picture = "tiles/cave/stalagmite~22.png"
+hd = "tiles/cave/stalagmite~22.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 4, 4, 3, 3, 4, 4, 3, 3, 4, 4, 3, 3, 3, 4, 3, 3, 3, 4, 3, 3, 3, 3, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "vault_door~00"
+picture = "tiles/cave/vault_door~00.png"
+hd = "tiles/cave/vault_door~00.hd.png"
+row = [3, 3, 3, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 5, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 5, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 4, 3, 3]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "vault_door~01"
+picture = "tiles/cave/vault_door~01.png"
+hd = "tiles/cave/vault_door~01.hd.png"
+row = [3, 3, 3, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 5, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 5, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 4, 3, 3]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "vault_door~02"
+picture = "tiles/cave/vault_door~02.png"
+hd = "tiles/cave/vault_door~02.hd.png"
+row = [3, 3, 3, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 5, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 5, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 4, 3, 3]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "vault_door~10"
+picture = "tiles/cave/vault_door~10.png"
+hd = "tiles/cave/vault_door~10.hd.png"
+row = [3, 3, 3, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 5, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 5, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 4, 3, 3]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "vault_door~11"
+picture = "tiles/cave/vault_door~11.png"
+hd = "tiles/cave/vault_door~11.hd.png"
+row = [3, 3, 3, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 5, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 5, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 4, 3, 3]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "vault_door~12"
+picture = "tiles/cave/vault_door~12.png"
+hd = "tiles/cave/vault_door~12.hd.png"
+row = [3, 3, 3, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 5, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 5, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 4, 3, 3]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "vault_door~20"
+picture = "tiles/cave/vault_door~20.png"
+hd = "tiles/cave/vault_door~20.hd.png"
+row = [3, 3, 3, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 5, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 5, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 4, 3, 3]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "vault_door~21"
+picture = "tiles/cave/vault_door~21.png"
+hd = "tiles/cave/vault_door~21.hd.png"
+row = [3, 3, 3, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 5, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 5, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 4, 3, 3]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "vault_door~22"
+picture = "tiles/cave/vault_door~22.png"
+hd = "tiles/cave/vault_door~22.hd.png"
+row = [3, 3, 3, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 5, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 5, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 5, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 4, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 4, 3, 3]
+walk = ["wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall", "wall wall wall wall free free wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth_w~00"
+picture = "tiles/cave/cave_mouth_w~00.png"
+hd = "tiles/cave/cave_mouth_w~00.hd.png"
+row = [4, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth_w~01"
+picture = "tiles/cave/cave_mouth_w~01.png"
+hd = "tiles/cave/cave_mouth_w~01.hd.png"
+row = [4, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth_w~02"
+picture = "tiles/cave/cave_mouth_w~02.png"
+hd = "tiles/cave/cave_mouth_w~02.hd.png"
+row = [4, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth_w~10"
+picture = "tiles/cave/cave_mouth_w~10.png"
+hd = "tiles/cave/cave_mouth_w~10.hd.png"
+row = [4, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth_w~11"
+picture = "tiles/cave/cave_mouth_w~11.png"
+hd = "tiles/cave/cave_mouth_w~11.hd.png"
+row = [4, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth_w~12"
+picture = "tiles/cave/cave_mouth_w~12.png"
+hd = "tiles/cave/cave_mouth_w~12.hd.png"
+row = [4, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth_w~20"
+picture = "tiles/cave/cave_mouth_w~20.png"
+hd = "tiles/cave/cave_mouth_w~20.hd.png"
+row = [4, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth_w~21"
+picture = "tiles/cave/cave_mouth_w~21.png"
+hd = "tiles/cave/cave_mouth_w~21.hd.png"
+row = [4, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "cave_mouth_w~22"
+picture = "tiles/cave/cave_mouth_w~22.png"
+hd = "tiles/cave/cave_mouth_w~22.hd.png"
+row = [4, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 2, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "crates~00"
+picture = "tiles/cave/crates~00.png"
+hd = "tiles/cave/crates~00.hd.png"
+row = [5, 5, 5, 4, 4, 4, 5, 5, 5, 4, 5, 5, 5, 5, 5, 4, 5, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 3, 3, 4, 4, 4, 4, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "crates~01"
+picture = "tiles/cave/crates~01.png"
+hd = "tiles/cave/crates~01.hd.png"
+row = [5, 5, 5, 4, 4, 4, 5, 5, 5, 4, 5, 5, 5, 5, 5, 4, 5, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 3, 3, 4, 4, 4, 4, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "crates~02"
+picture = "tiles/cave/crates~02.png"
+hd = "tiles/cave/crates~02.hd.png"
+row = [5, 5, 5, 4, 4, 4, 5, 5, 5, 4, 5, 5, 5, 5, 5, 4, 5, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 3, 3, 4, 4, 4, 4, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "crates~10"
+picture = "tiles/cave/crates~10.png"
+hd = "tiles/cave/crates~10.hd.png"
+row = [5, 5, 5, 4, 4, 4, 5, 5, 5, 4, 5, 5, 5, 5, 5, 4, 5, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 3, 3, 4, 4, 4, 4, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "crates~11"
+picture = "tiles/cave/crates~11.png"
+hd = "tiles/cave/crates~11.hd.png"
+row = [5, 5, 5, 4, 4, 4, 5, 5, 5, 4, 5, 5, 5, 5, 5, 4, 5, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 3, 3, 4, 4, 4, 4, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "crates~12"
+picture = "tiles/cave/crates~12.png"
+hd = "tiles/cave/crates~12.hd.png"
+row = [5, 5, 5, 4, 4, 4, 5, 5, 5, 4, 5, 5, 5, 5, 5, 4, 5, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 3, 3, 4, 4, 4, 4, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "crates~20"
+picture = "tiles/cave/crates~20.png"
+hd = "tiles/cave/crates~20.hd.png"
+row = [5, 5, 5, 4, 4, 4, 5, 5, 5, 4, 5, 5, 5, 5, 5, 4, 5, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 3, 3, 4, 4, 4, 4, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "crates~21"
+picture = "tiles/cave/crates~21.png"
+hd = "tiles/cave/crates~21.hd.png"
+row = [5, 5, 5, 4, 4, 4, 5, 5, 5, 4, 5, 5, 5, 5, 5, 4, 5, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 3, 3, 4, 4, 4, 4, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "crates~22"
+picture = "tiles/cave/crates~22.png"
+hd = "tiles/cave/crates~22.hd.png"
+row = [5, 5, 5, 4, 4, 4, 5, 5, 5, 4, 5, 5, 5, 5, 5, 4, 5, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 3, 3, 4, 4, 4, 4, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "floor"
+picture = "tiles/cave/floor.png"
+hd = "tiles/cave/floor.hd.png"
+row = 4
+walk = ["free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "puddle~00"
+picture = "tiles/cave/puddle~00.png"
+hd = "tiles/cave/puddle~00.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 5, 5, 4, 4, 4, 5, 4, 4, 5, 5, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free wall wall wall wall free free", "free free wall wall wall wall free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "puddle~01"
+picture = "tiles/cave/puddle~01.png"
+hd = "tiles/cave/puddle~01.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 5, 5, 4, 4, 4, 5, 4, 4, 5, 5, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free wall wall wall wall free free", "free free wall wall wall wall free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "puddle~02"
+picture = "tiles/cave/puddle~02.png"
+hd = "tiles/cave/puddle~02.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 5, 5, 4, 4, 4, 5, 4, 4, 5, 5, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free wall wall wall wall free free", "free free wall wall wall wall free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "puddle~10"
+picture = "tiles/cave/puddle~10.png"
+hd = "tiles/cave/puddle~10.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 5, 5, 4, 4, 4, 5, 4, 4, 5, 5, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free wall wall wall wall free free", "free free wall wall wall wall free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "puddle~11"
+picture = "tiles/cave/puddle~11.png"
+hd = "tiles/cave/puddle~11.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 5, 5, 4, 4, 4, 5, 4, 4, 5, 5, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free wall wall wall wall free free", "free free wall wall wall wall free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "puddle~12"
+picture = "tiles/cave/puddle~12.png"
+hd = "tiles/cave/puddle~12.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 5, 5, 4, 4, 4, 5, 4, 4, 5, 5, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free wall wall wall wall free free", "free free wall wall wall wall free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "puddle~20"
+picture = "tiles/cave/puddle~20.png"
+hd = "tiles/cave/puddle~20.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 5, 5, 4, 4, 4, 5, 4, 4, 5, 5, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free wall wall wall wall free free", "free free wall wall wall wall free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "puddle~21"
+picture = "tiles/cave/puddle~21.png"
+hd = "tiles/cave/puddle~21.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 5, 5, 4, 4, 4, 5, 4, 4, 5, 5, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free wall wall wall wall free free", "free free wall wall wall wall free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "puddle~22"
+picture = "tiles/cave/puddle~22.png"
+hd = "tiles/cave/puddle~22.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 5, 5, 4, 4, 4, 5, 4, 4, 5, 5, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free wall wall wall wall free free", "free free wall wall wall wall free free", "free free free free free free free free", "free free free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_111_11"
+picture = "tiles/cave/rock_f1_111_11.png"
+hd = "tiles/cave/rock_f1_111_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_125_10"
+picture = "tiles/cave/rock_f1_125_10.png"
+hd = "tiles/cave/rock_f1_125_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_127_10"
+picture = "tiles/cave/rock_f1_127_10.png"
+hd = "tiles/cave/rock_f1_127_10.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_127_11"
+picture = "tiles/cave/rock_f1_127_11.png"
+hd = "tiles/cave/rock_f1_127_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_159_00"
+picture = "tiles/cave/rock_f1_159_00.png"
+hd = "tiles/cave/rock_f1_159_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_175_01"
+picture = "tiles/cave/rock_f1_175_01.png"
+hd = "tiles/cave/rock_f1_175_01.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_189_00"
+picture = "tiles/cave/rock_f1_189_00.png"
+hd = "tiles/cave/rock_f1_189_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_191_00"
+picture = "tiles/cave/rock_f1_191_00.png"
+hd = "tiles/cave/rock_f1_191_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_191_01"
+picture = "tiles/cave/rock_f1_191_01.png"
+hd = "tiles/cave/rock_f1_191_01.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_215_00"
+picture = "tiles/cave/rock_f1_215_00.png"
+hd = "tiles/cave/rock_f1_215_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_223_00"
+picture = "tiles/cave/rock_f1_223_00.png"
+hd = "tiles/cave/rock_f1_223_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_223_10"
+picture = "tiles/cave/rock_f1_223_10.png"
+hd = "tiles/cave/rock_f1_223_10.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_231_01"
+picture = "tiles/cave/rock_f1_231_01.png"
+hd = "tiles/cave/rock_f1_231_01.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_239_01"
+picture = "tiles/cave/rock_f1_239_01.png"
+hd = "tiles/cave/rock_f1_239_01.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_239_11"
+picture = "tiles/cave/rock_f1_239_11.png"
+hd = "tiles/cave/rock_f1_239_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_245_00"
+picture = "tiles/cave/rock_f1_245_00.png"
+hd = "tiles/cave/rock_f1_245_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_247_00"
+picture = "tiles/cave/rock_f1_247_00.png"
+hd = "tiles/cave/rock_f1_247_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_247_01"
+picture = "tiles/cave/rock_f1_247_01.png"
+hd = "tiles/cave/rock_f1_247_01.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_253_00"
+picture = "tiles/cave/rock_f1_253_00.png"
+hd = "tiles/cave/rock_f1_253_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_253_10"
+picture = "tiles/cave/rock_f1_253_10.png"
+hd = "tiles/cave/rock_f1_253_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_255_00"
+picture = "tiles/cave/rock_f1_255_00.png"
+hd = "tiles/cave/rock_f1_255_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_255_01"
+picture = "tiles/cave/rock_f1_255_01.png"
+hd = "tiles/cave/rock_f1_255_01.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_255_10"
+picture = "tiles/cave/rock_f1_255_10.png"
+hd = "tiles/cave/rock_f1_255_10.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_255_11"
+picture = "tiles/cave/rock_f1_255_11.png"
+hd = "tiles/cave/rock_f1_255_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f1_95_10"
+picture = "tiles/cave/rock_f1_95_10.png"
+hd = "tiles/cave/rock_f1_95_10.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_107_11"
+picture = "tiles/cave/rock_f2_107_11.png"
+hd = "tiles/cave/rock_f2_107_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_111_11"
+picture = "tiles/cave/rock_f2_111_11.png"
+hd = "tiles/cave/rock_f2_111_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_121_10"
+picture = "tiles/cave/rock_f2_121_10.png"
+hd = "tiles/cave/rock_f2_121_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_123_10"
+picture = "tiles/cave/rock_f2_123_10.png"
+hd = "tiles/cave/rock_f2_123_10.hd.png"
+row = [3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_123_11"
+picture = "tiles/cave/rock_f2_123_11.png"
+hd = "tiles/cave/rock_f2_123_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_125_10"
+picture = "tiles/cave/rock_f2_125_10.png"
+hd = "tiles/cave/rock_f2_125_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_127_10"
+picture = "tiles/cave/rock_f2_127_10.png"
+hd = "tiles/cave/rock_f2_127_10.hd.png"
+row = [3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_127_11"
+picture = "tiles/cave/rock_f2_127_11.png"
+hd = "tiles/cave/rock_f2_127_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_159_00"
+picture = "tiles/cave/rock_f2_159_00.png"
+hd = "tiles/cave/rock_f2_159_00.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_175_01"
+picture = "tiles/cave/rock_f2_175_01.png"
+hd = "tiles/cave/rock_f2_175_01.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_189_00"
+picture = "tiles/cave/rock_f2_189_00.png"
+hd = "tiles/cave/rock_f2_189_00.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_191_00"
+picture = "tiles/cave/rock_f2_191_00.png"
+hd = "tiles/cave/rock_f2_191_00.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_191_01"
+picture = "tiles/cave/rock_f2_191_01.png"
+hd = "tiles/cave/rock_f2_191_01.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_215_00"
+picture = "tiles/cave/rock_f2_215_00.png"
+hd = "tiles/cave/rock_f2_215_00.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_223_00"
+picture = "tiles/cave/rock_f2_223_00.png"
+hd = "tiles/cave/rock_f2_223_00.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_223_10"
+picture = "tiles/cave/rock_f2_223_10.png"
+hd = "tiles/cave/rock_f2_223_10.hd.png"
+row = [3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_227_01"
+picture = "tiles/cave/rock_f2_227_01.png"
+hd = "tiles/cave/rock_f2_227_01.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_231_01"
+picture = "tiles/cave/rock_f2_231_01.png"
+hd = "tiles/cave/rock_f2_231_01.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_235_01"
+picture = "tiles/cave/rock_f2_235_01.png"
+hd = "tiles/cave/rock_f2_235_01.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_235_11"
+picture = "tiles/cave/rock_f2_235_11.png"
+hd = "tiles/cave/rock_f2_235_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_239_01"
+picture = "tiles/cave/rock_f2_239_01.png"
+hd = "tiles/cave/rock_f2_239_01.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_239_11"
+picture = "tiles/cave/rock_f2_239_11.png"
+hd = "tiles/cave/rock_f2_239_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_241_00"
+picture = "tiles/cave/rock_f2_241_00.png"
+hd = "tiles/cave/rock_f2_241_00.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_243_00"
+picture = "tiles/cave/rock_f2_243_00.png"
+hd = "tiles/cave/rock_f2_243_00.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_243_01"
+picture = "tiles/cave/rock_f2_243_01.png"
+hd = "tiles/cave/rock_f2_243_01.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_245_00"
+picture = "tiles/cave/rock_f2_245_00.png"
+hd = "tiles/cave/rock_f2_245_00.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_247_00"
+picture = "tiles/cave/rock_f2_247_00.png"
+hd = "tiles/cave/rock_f2_247_00.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_247_01"
+picture = "tiles/cave/rock_f2_247_01.png"
+hd = "tiles/cave/rock_f2_247_01.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_249_00"
+picture = "tiles/cave/rock_f2_249_00.png"
+hd = "tiles/cave/rock_f2_249_00.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_249_10"
+picture = "tiles/cave/rock_f2_249_10.png"
+hd = "tiles/cave/rock_f2_249_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_251_00"
+picture = "tiles/cave/rock_f2_251_00.png"
+hd = "tiles/cave/rock_f2_251_00.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_251_01"
+picture = "tiles/cave/rock_f2_251_01.png"
+hd = "tiles/cave/rock_f2_251_01.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_251_10"
+picture = "tiles/cave/rock_f2_251_10.png"
+hd = "tiles/cave/rock_f2_251_10.hd.png"
+row = [3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_251_11"
+picture = "tiles/cave/rock_f2_251_11.png"
+hd = "tiles/cave/rock_f2_251_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_253_00"
+picture = "tiles/cave/rock_f2_253_00.png"
+hd = "tiles/cave/rock_f2_253_00.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_253_10"
+picture = "tiles/cave/rock_f2_253_10.png"
+hd = "tiles/cave/rock_f2_253_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_255_00"
+picture = "tiles/cave/rock_f2_255_00.png"
+hd = "tiles/cave/rock_f2_255_00.hd.png"
+row = [4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_255_01"
+picture = "tiles/cave/rock_f2_255_01.png"
+hd = "tiles/cave/rock_f2_255_01.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_255_10"
+picture = "tiles/cave/rock_f2_255_10.png"
+hd = "tiles/cave/rock_f2_255_10.hd.png"
+row = [3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_255_11"
+picture = "tiles/cave/rock_f2_255_11.png"
+hd = "tiles/cave/rock_f2_255_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_f2_95_10"
+picture = "tiles/cave/rock_f2_95_10.png"
+hd = "tiles/cave/rock_f2_95_10.hd.png"
+row = [3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_107_11"
+picture = "tiles/cave/rock_low_f1_107_11.png"
+hd = "tiles/cave/rock_low_f1_107_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_111_11"
+picture = "tiles/cave/rock_low_f1_111_11.png"
+hd = "tiles/cave/rock_low_f1_111_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_121_10"
+picture = "tiles/cave/rock_low_f1_121_10.png"
+hd = "tiles/cave/rock_low_f1_121_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_123_10"
+picture = "tiles/cave/rock_low_f1_123_10.png"
+hd = "tiles/cave/rock_low_f1_123_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_123_11"
+picture = "tiles/cave/rock_low_f1_123_11.png"
+hd = "tiles/cave/rock_low_f1_123_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_125_10"
+picture = "tiles/cave/rock_low_f1_125_10.png"
+hd = "tiles/cave/rock_low_f1_125_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_127_10"
+picture = "tiles/cave/rock_low_f1_127_10.png"
+hd = "tiles/cave/rock_low_f1_127_10.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_127_11"
+picture = "tiles/cave/rock_low_f1_127_11.png"
+hd = "tiles/cave/rock_low_f1_127_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_159_00"
+picture = "tiles/cave/rock_low_f1_159_00.png"
+hd = "tiles/cave/rock_low_f1_159_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_175_01"
+picture = "tiles/cave/rock_low_f1_175_01.png"
+hd = "tiles/cave/rock_low_f1_175_01.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_189_00"
+picture = "tiles/cave/rock_low_f1_189_00.png"
+hd = "tiles/cave/rock_low_f1_189_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_191_00"
+picture = "tiles/cave/rock_low_f1_191_00.png"
+hd = "tiles/cave/rock_low_f1_191_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_191_01"
+picture = "tiles/cave/rock_low_f1_191_01.png"
+hd = "tiles/cave/rock_low_f1_191_01.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_215_00"
+picture = "tiles/cave/rock_low_f1_215_00.png"
+hd = "tiles/cave/rock_low_f1_215_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_223_00"
+picture = "tiles/cave/rock_low_f1_223_00.png"
+hd = "tiles/cave/rock_low_f1_223_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_223_10"
+picture = "tiles/cave/rock_low_f1_223_10.png"
+hd = "tiles/cave/rock_low_f1_223_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_227_01"
+picture = "tiles/cave/rock_low_f1_227_01.png"
+hd = "tiles/cave/rock_low_f1_227_01.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_231_01"
+picture = "tiles/cave/rock_low_f1_231_01.png"
+hd = "tiles/cave/rock_low_f1_231_01.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_235_01"
+picture = "tiles/cave/rock_low_f1_235_01.png"
+hd = "tiles/cave/rock_low_f1_235_01.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_235_11"
+picture = "tiles/cave/rock_low_f1_235_11.png"
+hd = "tiles/cave/rock_low_f1_235_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_239_01"
+picture = "tiles/cave/rock_low_f1_239_01.png"
+hd = "tiles/cave/rock_low_f1_239_01.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_239_11"
+picture = "tiles/cave/rock_low_f1_239_11.png"
+hd = "tiles/cave/rock_low_f1_239_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_241_00"
+picture = "tiles/cave/rock_low_f1_241_00.png"
+hd = "tiles/cave/rock_low_f1_241_00.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall", "free free free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_243_00"
+picture = "tiles/cave/rock_low_f1_243_00.png"
+hd = "tiles/cave/rock_low_f1_243_00.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_243_01"
+picture = "tiles/cave/rock_low_f1_243_01.png"
+hd = "tiles/cave/rock_low_f1_243_01.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_245_00"
+picture = "tiles/cave/rock_low_f1_245_00.png"
+hd = "tiles/cave/rock_low_f1_245_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_247_00"
+picture = "tiles/cave/rock_low_f1_247_00.png"
+hd = "tiles/cave/rock_low_f1_247_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_247_01"
+picture = "tiles/cave/rock_low_f1_247_01.png"
+hd = "tiles/cave/rock_low_f1_247_01.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_249_00"
+picture = "tiles/cave/rock_low_f1_249_00.png"
+hd = "tiles/cave/rock_low_f1_249_00.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_249_10"
+picture = "tiles/cave/rock_low_f1_249_10.png"
+hd = "tiles/cave/rock_low_f1_249_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_251_00"
+picture = "tiles/cave/rock_low_f1_251_00.png"
+hd = "tiles/cave/rock_low_f1_251_00.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_251_01"
+picture = "tiles/cave/rock_low_f1_251_01.png"
+hd = "tiles/cave/rock_low_f1_251_01.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_251_10"
+picture = "tiles/cave/rock_low_f1_251_10.png"
+hd = "tiles/cave/rock_low_f1_251_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_251_11"
+picture = "tiles/cave/rock_low_f1_251_11.png"
+hd = "tiles/cave/rock_low_f1_251_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_253_00"
+picture = "tiles/cave/rock_low_f1_253_00.png"
+hd = "tiles/cave/rock_low_f1_253_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_253_10"
+picture = "tiles/cave/rock_low_f1_253_10.png"
+hd = "tiles/cave/rock_low_f1_253_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_255_00"
+picture = "tiles/cave/rock_low_f1_255_00.png"
+hd = "tiles/cave/rock_low_f1_255_00.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_255_01"
+picture = "tiles/cave/rock_low_f1_255_01.png"
+hd = "tiles/cave/rock_low_f1_255_01.hd.png"
+row = [3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_255_10"
+picture = "tiles/cave/rock_low_f1_255_10.png"
+hd = "tiles/cave/rock_low_f1_255_10.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3, 3, 3, 4, 3, 4, 3, 4]
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_255_11"
+picture = "tiles/cave/rock_low_f1_255_11.png"
+hd = "tiles/cave/rock_low_f1_255_11.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_f1_95_10"
+picture = "tiles/cave/rock_low_f1_95_10.png"
+hd = "tiles/cave/rock_low_f1_95_10.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t111"
+picture = "tiles/cave/rock_low_t111.png"
+hd = "tiles/cave/rock_low_t111.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t111f"
+picture = "tiles/cave/rock_low_t111f.png"
+hd = "tiles/cave/rock_low_t111f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t125"
+picture = "tiles/cave/rock_low_t125.png"
+hd = "tiles/cave/rock_low_t125.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t125f"
+picture = "tiles/cave/rock_low_t125f.png"
+hd = "tiles/cave/rock_low_t125f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t127"
+picture = "tiles/cave/rock_low_t127.png"
+hd = "tiles/cave/rock_low_t127.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t127f"
+picture = "tiles/cave/rock_low_t127f.png"
+hd = "tiles/cave/rock_low_t127f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t158"
+picture = "tiles/cave/rock_low_t158.png"
+hd = "tiles/cave/rock_low_t158.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t158f"
+picture = "tiles/cave/rock_low_t158f.png"
+hd = "tiles/cave/rock_low_t158f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t159"
+picture = "tiles/cave/rock_low_t159.png"
+hd = "tiles/cave/rock_low_t159.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t159f"
+picture = "tiles/cave/rock_low_t159f.png"
+hd = "tiles/cave/rock_low_t159f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t175"
+picture = "tiles/cave/rock_low_t175.png"
+hd = "tiles/cave/rock_low_t175.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t175f"
+picture = "tiles/cave/rock_low_t175f.png"
+hd = "tiles/cave/rock_low_t175f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t188"
+picture = "tiles/cave/rock_low_t188.png"
+hd = "tiles/cave/rock_low_t188.hd.png"
+row = 3
+walk = ["wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t188f"
+picture = "tiles/cave/rock_low_t188f.png"
+hd = "tiles/cave/rock_low_t188f.hd.png"
+row = 3
+walk = ["wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t189"
+picture = "tiles/cave/rock_low_t189.png"
+hd = "tiles/cave/rock_low_t189.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t189f"
+picture = "tiles/cave/rock_low_t189f.png"
+hd = "tiles/cave/rock_low_t189f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t190"
+picture = "tiles/cave/rock_low_t190.png"
+hd = "tiles/cave/rock_low_t190.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t190f"
+picture = "tiles/cave/rock_low_t190f.png"
+hd = "tiles/cave/rock_low_t190f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t191"
+picture = "tiles/cave/rock_low_t191.png"
+hd = "tiles/cave/rock_low_t191.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t191f"
+picture = "tiles/cave/rock_low_t191f.png"
+hd = "tiles/cave/rock_low_t191f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t214"
+picture = "tiles/cave/rock_low_t214.png"
+hd = "tiles/cave/rock_low_t214.hd.png"
+row = 3
+walk = ["free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t214f"
+picture = "tiles/cave/rock_low_t214f.png"
+hd = "tiles/cave/rock_low_t214f.hd.png"
+row = 3
+walk = ["free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t215"
+picture = "tiles/cave/rock_low_t215.png"
+hd = "tiles/cave/rock_low_t215.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t215f"
+picture = "tiles/cave/rock_low_t215f.png"
+hd = "tiles/cave/rock_low_t215f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t222"
+picture = "tiles/cave/rock_low_t222.png"
+hd = "tiles/cave/rock_low_t222.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t222f"
+picture = "tiles/cave/rock_low_t222f.png"
+hd = "tiles/cave/rock_low_t222f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t223"
+picture = "tiles/cave/rock_low_t223.png"
+hd = "tiles/cave/rock_low_t223.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t223f"
+picture = "tiles/cave/rock_low_t223f.png"
+hd = "tiles/cave/rock_low_t223f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t231"
+picture = "tiles/cave/rock_low_t231.png"
+hd = "tiles/cave/rock_low_t231.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t231f"
+picture = "tiles/cave/rock_low_t231f.png"
+hd = "tiles/cave/rock_low_t231f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t239"
+picture = "tiles/cave/rock_low_t239.png"
+hd = "tiles/cave/rock_low_t239.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t239f"
+picture = "tiles/cave/rock_low_t239f.png"
+hd = "tiles/cave/rock_low_t239f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t244"
+picture = "tiles/cave/rock_low_t244.png"
+hd = "tiles/cave/rock_low_t244.hd.png"
+row = 3
+walk = ["free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t244f"
+picture = "tiles/cave/rock_low_t244f.png"
+hd = "tiles/cave/rock_low_t244f.hd.png"
+row = 3
+walk = ["free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t245"
+picture = "tiles/cave/rock_low_t245.png"
+hd = "tiles/cave/rock_low_t245.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t245f"
+picture = "tiles/cave/rock_low_t245f.png"
+hd = "tiles/cave/rock_low_t245f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t246"
+picture = "tiles/cave/rock_low_t246.png"
+hd = "tiles/cave/rock_low_t246.hd.png"
+row = 3
+walk = ["free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t246f"
+picture = "tiles/cave/rock_low_t246f.png"
+hd = "tiles/cave/rock_low_t246f.hd.png"
+row = 3
+walk = ["free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t247"
+picture = "tiles/cave/rock_low_t247.png"
+hd = "tiles/cave/rock_low_t247.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t247f"
+picture = "tiles/cave/rock_low_t247f.png"
+hd = "tiles/cave/rock_low_t247f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t252"
+picture = "tiles/cave/rock_low_t252.png"
+hd = "tiles/cave/rock_low_t252.hd.png"
+row = 3
+walk = ["wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t252f"
+picture = "tiles/cave/rock_low_t252f.png"
+hd = "tiles/cave/rock_low_t252f.hd.png"
+row = 3
+walk = ["wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t253"
+picture = "tiles/cave/rock_low_t253.png"
+hd = "tiles/cave/rock_low_t253.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t253f"
+picture = "tiles/cave/rock_low_t253f.png"
+hd = "tiles/cave/rock_low_t253f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t254"
+picture = "tiles/cave/rock_low_t254.png"
+hd = "tiles/cave/rock_low_t254.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t254f"
+picture = "tiles/cave/rock_low_t254f.png"
+hd = "tiles/cave/rock_low_t254f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t255"
+picture = "tiles/cave/rock_low_t255.png"
+hd = "tiles/cave/rock_low_t255.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t255f"
+picture = "tiles/cave/rock_low_t255f.png"
+hd = "tiles/cave/rock_low_t255f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t95"
+picture = "tiles/cave/rock_low_t95.png"
+hd = "tiles/cave/rock_low_t95.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_low_t95f"
+picture = "tiles/cave/rock_low_t95f.png"
+hd = "tiles/cave/rock_low_t95f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t111"
+picture = "tiles/cave/rock_t111.png"
+hd = "tiles/cave/rock_t111.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t111f"
+picture = "tiles/cave/rock_t111f.png"
+hd = "tiles/cave/rock_t111f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t125"
+picture = "tiles/cave/rock_t125.png"
+hd = "tiles/cave/rock_t125.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t125f"
+picture = "tiles/cave/rock_t125f.png"
+hd = "tiles/cave/rock_t125f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t127"
+picture = "tiles/cave/rock_t127.png"
+hd = "tiles/cave/rock_t127.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t127f"
+picture = "tiles/cave/rock_t127f.png"
+hd = "tiles/cave/rock_t127f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t158"
+picture = "tiles/cave/rock_t158.png"
+hd = "tiles/cave/rock_t158.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t158f"
+picture = "tiles/cave/rock_t158f.png"
+hd = "tiles/cave/rock_t158f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t159"
+picture = "tiles/cave/rock_t159.png"
+hd = "tiles/cave/rock_t159.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t159f"
+picture = "tiles/cave/rock_t159f.png"
+hd = "tiles/cave/rock_t159f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t175"
+picture = "tiles/cave/rock_t175.png"
+hd = "tiles/cave/rock_t175.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t175f"
+picture = "tiles/cave/rock_t175f.png"
+hd = "tiles/cave/rock_t175f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t188"
+picture = "tiles/cave/rock_t188.png"
+hd = "tiles/cave/rock_t188.hd.png"
+row = 3
+walk = ["wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t188f"
+picture = "tiles/cave/rock_t188f.png"
+hd = "tiles/cave/rock_t188f.hd.png"
+row = 3
+walk = ["wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t189"
+picture = "tiles/cave/rock_t189.png"
+hd = "tiles/cave/rock_t189.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t189f"
+picture = "tiles/cave/rock_t189f.png"
+hd = "tiles/cave/rock_t189f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t190"
+picture = "tiles/cave/rock_t190.png"
+hd = "tiles/cave/rock_t190.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t190f"
+picture = "tiles/cave/rock_t190f.png"
+hd = "tiles/cave/rock_t190f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t191"
+picture = "tiles/cave/rock_t191.png"
+hd = "tiles/cave/rock_t191.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t191f"
+picture = "tiles/cave/rock_t191f.png"
+hd = "tiles/cave/rock_t191f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t214"
+picture = "tiles/cave/rock_t214.png"
+hd = "tiles/cave/rock_t214.hd.png"
+row = 3
+walk = ["free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t214f"
+picture = "tiles/cave/rock_t214f.png"
+hd = "tiles/cave/rock_t214f.hd.png"
+row = 3
+walk = ["free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t215"
+picture = "tiles/cave/rock_t215.png"
+hd = "tiles/cave/rock_t215.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t215f"
+picture = "tiles/cave/rock_t215f.png"
+hd = "tiles/cave/rock_t215f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t222"
+picture = "tiles/cave/rock_t222.png"
+hd = "tiles/cave/rock_t222.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t222f"
+picture = "tiles/cave/rock_t222f.png"
+hd = "tiles/cave/rock_t222f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t223"
+picture = "tiles/cave/rock_t223.png"
+hd = "tiles/cave/rock_t223.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t223f"
+picture = "tiles/cave/rock_t223f.png"
+hd = "tiles/cave/rock_t223f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t231"
+picture = "tiles/cave/rock_t231.png"
+hd = "tiles/cave/rock_t231.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t231f"
+picture = "tiles/cave/rock_t231f.png"
+hd = "tiles/cave/rock_t231f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t239"
+picture = "tiles/cave/rock_t239.png"
+hd = "tiles/cave/rock_t239.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t239f"
+picture = "tiles/cave/rock_t239f.png"
+hd = "tiles/cave/rock_t239f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t244"
+picture = "tiles/cave/rock_t244.png"
+hd = "tiles/cave/rock_t244.hd.png"
+row = 3
+walk = ["free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t244f"
+picture = "tiles/cave/rock_t244f.png"
+hd = "tiles/cave/rock_t244f.hd.png"
+row = 3
+walk = ["free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall", "free free free free free free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t245"
+picture = "tiles/cave/rock_t245.png"
+hd = "tiles/cave/rock_t245.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t245f"
+picture = "tiles/cave/rock_t245f.png"
+hd = "tiles/cave/rock_t245f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t246"
+picture = "tiles/cave/rock_t246.png"
+hd = "tiles/cave/rock_t246.hd.png"
+row = 3
+walk = ["free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t246f"
+picture = "tiles/cave/rock_t246f.png"
+hd = "tiles/cave/rock_t246f.hd.png"
+row = 3
+walk = ["free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall", "free wall free wall free wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t247"
+picture = "tiles/cave/rock_t247.png"
+hd = "tiles/cave/rock_t247.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t247f"
+picture = "tiles/cave/rock_t247f.png"
+hd = "tiles/cave/rock_t247f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t252"
+picture = "tiles/cave/rock_t252.png"
+hd = "tiles/cave/rock_t252.hd.png"
+row = 3
+walk = ["wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t252f"
+picture = "tiles/cave/rock_t252f.png"
+hd = "tiles/cave/rock_t252f.hd.png"
+row = 3
+walk = ["wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall", "wall free wall free wall free", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t253"
+picture = "tiles/cave/rock_t253.png"
+hd = "tiles/cave/rock_t253.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t253f"
+picture = "tiles/cave/rock_t253f.png"
+hd = "tiles/cave/rock_t253f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t254"
+picture = "tiles/cave/rock_t254.png"
+hd = "tiles/cave/rock_t254.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t254f"
+picture = "tiles/cave/rock_t254f.png"
+hd = "tiles/cave/rock_t254f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t255"
+picture = "tiles/cave/rock_t255.png"
+hd = "tiles/cave/rock_t255.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t255f"
+picture = "tiles/cave/rock_t255f.png"
+hd = "tiles/cave/rock_t255f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t95"
+picture = "tiles/cave/rock_t95.png"
+hd = "tiles/cave/rock_t95.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "rock_t95f"
+picture = "tiles/cave/rock_t95f.png"
+hd = "tiles/cave/rock_t95f.hd.png"
+row = 3
+walk = ["wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall", "wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "alarm~00"
+picture = "tiles/cave/alarm~00.png"
+hd = "tiles/cave/alarm~00.hd.png"
+row = [4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 4, 5, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "alarm~01"
+picture = "tiles/cave/alarm~01.png"
+hd = "tiles/cave/alarm~01.hd.png"
+row = [4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 4, 5, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "alarm~02"
+picture = "tiles/cave/alarm~02.png"
+hd = "tiles/cave/alarm~02.hd.png"
+row = [4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 4, 5, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "alarm~10"
+picture = "tiles/cave/alarm~10.png"
+hd = "tiles/cave/alarm~10.hd.png"
+row = [4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 4, 5, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "alarm~11"
+picture = "tiles/cave/alarm~11.png"
+hd = "tiles/cave/alarm~11.hd.png"
+row = [4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 4, 5, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "alarm~12"
+picture = "tiles/cave/alarm~12.png"
+hd = "tiles/cave/alarm~12.hd.png"
+row = [4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 4, 5, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "alarm~20"
+picture = "tiles/cave/alarm~20.png"
+hd = "tiles/cave/alarm~20.hd.png"
+row = [4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 4, 5, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "alarm~21"
+picture = "tiles/cave/alarm~21.png"
+hd = "tiles/cave/alarm~21.hd.png"
+row = [4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 4, 5, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "alarm~22"
+picture = "tiles/cave/alarm~22.png"
+hd = "tiles/cave/alarm~22.hd.png"
+row = [4, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 4, 5, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"

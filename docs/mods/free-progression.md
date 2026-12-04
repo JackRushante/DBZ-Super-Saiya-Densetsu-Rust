@@ -168,8 +168,8 @@ equal. The game also reads the acting fighter's level to pick a band of attack a
 - **EXP** is scaled by `q^2` where the original adds it (`1D:8C33`, one defeated enemy, or one that withdraws at its floor of
   HP, below), from the unit's own row. A stronger enemy pays more, and a weaker one less, and the EXP cheat multiplies the
   scaled award afterwards.
-- **Zeni**: a battle pays none (`battle.md`: the story's events and the shops are the only writers), so there is nothing to
-  scale.
+- **Zeni**: the original's battles pay none (`battle.md`: the story's events and the shops are the only writers), so there
+  is nothing to scale. A pack's `battle_money` pays by the enemies' strength (`tables.md`, "Money after battles").
 - **Drops** are the original's.
 
 ## Bosses and scripted fights
@@ -271,6 +271,8 @@ chapter of a data pack is the exception: there the curve of those characters goe
 | `03:C64A` (entry) | the level routine of the story: the gifts of Piccolo's fusions and of Guru are scaled with the level, and Goku's raise after the medical pod follows the party, see below; the floors are the original's |
 | `03:C845` | the end of the load of the last fight (effect `$3C`): Goku, built from the roster, is raised to the party's level, see below |
 | `01:E3FC` | the commit of Porunga's level wish on the chosen member (the Item effect): a member at the game's cap (47, 48) is given a level up to the level cap, on the extended rows (the party-wide wish of `party_boosts` does the same for the others) |
+| `01:E42A` | the same commit's store of the new level, which the original has just stopped at 99: a member the cap test let through at 99 or above (a cap over 99: a slot of the cast, a `[[character]]` row) gets level 100 and on |
+| `05:AB83` | the level the Kaioken's multiplier is looked up by (`1D:8E7B`, levels 11 to 48): a higher level takes the row of 48; the original would read past the table |
 | `05:8E3F` | the win of a gravity trial of the spaceship (a fight that ends with `$01D6` bit 7 set), which gives the first record two levels: the original sets its EXP to the start of the level two above by reading the table row of each level (`05:C93A`, twice) and lowers the level byte by two before the check; past the 48th row that is the bytes that follow the table, so the EXP became a few hundred and Goku stayed at 48. The hook sets the EXP to the start of the level two above on the extended rows (at most the cap), runs the level-up check and goes on after it |
 | `03:CD87` | the EXP the gravity trials' last stage pays (effect `$52`, the first record): the carry of its 24-bit add goes to the EXP's high byte |
 | `05:C8D5` | the Porunga card, after its target is chosen and its own cap is set (47, 48 for Gohan): the original refuses a member at that level, and below it gives one level by copying the EXP of the next table row (`05:C93A`, which reads past the 48th row). From the card's cap up, the hook gives one level up to the level cap: the EXP is the start of the next level on the extended rows, then the level-up check runs (BP, HP, KI follow) and the message shows the real level; a member at the level cap is refused. Below the card's cap the original runs (a level and its EXP, no stats) |
@@ -341,14 +343,18 @@ level. All of them act only with `level_cap`; without it every routine is the or
   original that are not the cap stay (flags bits 1 and 5, Goku with the Kaioken on), and a member at the level cap is refused. A member
   below the game's cap is given his level by the original's own code. With the pack `party-boosts` the other members get the same, each
   by the rule that fits him.
+  A level gained, by this wish or any other way on the cap's rows, never takes maximum HP away: a member above his
+  row (a fused fighter, a chapter's join) keeps his own until the rows pass it.
 - **Guru** (+50 percent BP) and King Kai's object (+25 percent) cut the BP at 9 999 999 and read only its 24 low bits: with a wide BP the
   original's step *lowered* the member (a BP of 52 million became 9 999 999). With the level cap a member whose BP is above 6 666 666
   gets the whole rise in 40 bits instead (the chosen member, and the others with the pack `party-boosts`).
 
 ### The displays
 
-The original's screens (the field menu, the Status page, the battle's level-up message) show the record's byte as two digits: they
-read "99" from level 99 on, and the BP they show is the low 24 bits of the wide BP. The Enhanced screens read the real values:
+The original's screens show the record's byte as two digits: they read "99" from level 99 on, and the BP they show is the low
+24 bits of the wide BP. On the battle's screens (the HUD of an attack, the command window, the enemy list's BP and the level-up
+message) hooks draw the wide level and the whole BP (`state.md`, "Wide numbers on the battle screens"). The Enhanced screens
+read the real values:
 the HD Status screen (the level, the whole BP, the EXP with its high byte, and the EXP to the next level on the extended curve up to
 the cap) and the Save screen's leader level read them from the mod state (`mods::state::level_in`, the same rule as the game's
 reader), and the save editor reads and sets them: with a pack whose `level_cap` is set (read from the image the game runs) it takes a
@@ -451,8 +457,8 @@ A BP past 24 bits is kept as the mod state's wide BP is (`state.md`): the low 24
 slot's part of the block at `$7F:FB00 + $12 + 2 * slot`. The block is made live (its used bytes and scratch zeroed, then the
 marker) only when an enemy needs it, so a run whose BP all fit 24 bits never touches it; once live, every build writes all five
 high parts (zero for a BP that fits), so a part from a stronger battle does not stay. The damage routine and the copies of the
-wide BP (`state.md`) then take the enemy's high part as they take any record's. The readers that show a BP, such as the battle
-HUD digits, take the low 24 bits (`state.md`).
+wide BP (`state.md`) then take the enemy's high part as they take any record's. The battle HUD and the enemy list show the whole
+BP (`state.md`, "Wide numbers on the battle screens").
 
 ## What is not covered
 

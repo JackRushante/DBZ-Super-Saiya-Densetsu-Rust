@@ -185,6 +185,21 @@ impl Renderer {
         options: HdOptions,
     ) -> Result<HdFrame, Unsupported> {
         assert!((1..=crate::MAX_SCALE).contains(&options.scale), "the scale is 1 to 8");
+        let filled = crate::faceslot::filled(log);
+        let log = filled.as_ref().unwrap_or(log);
+        let mut picture = self.render_hd_picture(log, options)?;
+        if let Some(still) = self.still {
+            crate::still::draw(&mut picture, log, still, self.stills.as_deref(), 0);
+        }
+        Ok(picture)
+    }
+
+    /// [`Renderer::render_hd`] without a scene still over it.
+    fn render_hd_picture(
+        &mut self,
+        log: &FrameLog,
+        options: HdOptions,
+    ) -> Result<HdFrame, Unsupported> {
         if self.art.as_ref().is_some_and(|art| art.has_art()) {
             return self.render_hd_art(log, options);
         }

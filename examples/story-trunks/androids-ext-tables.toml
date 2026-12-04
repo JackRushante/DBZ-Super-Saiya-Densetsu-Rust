@@ -1,0 +1,140 @@
+# "The Androids", the extension: the enemies of the lab's
+# floors and of the villages. Limited to the chapter (pack.toml), like androids-tables.toml, whose moves (76, 78 and 79) and
+# units (115 and 116) it uses. Units 122 to 124, groups 149 to 158; every unit is made for level 60 and moves with the party.
+
+# The guard robot of the lower floors, in other colours (its pictures are made from unit 116's).
+[[unit]]
+id = 122
+name = "Heavy Robot"
+class = 3
+level = 60
+hp = 110
+bp = 4000000
+ki = 260
+defence = 25
+tie = 3
+exp = 2300
+sprite_like = 25
+drop = 45                   # robot parts
+drop_chance = 35
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 6
+
+[[unit.command]]
+id = 79
+attr = 16
+factor = 18
+
+# The optional boss of the lab's side room: an ordinary battle, so a loss is a Game Over.
+[[unit]]
+id = 123
+name = "Proto Android"
+class = 3
+level = 60
+hp = 480
+bp = 4200000
+ki = 700
+defence = 30
+tie = 6
+exp = 30000
+sprite_like = 14
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 8
+
+[[unit.command]]
+id = 76
+attr = 14
+factor = 26
+
+[[unit.command]]
+id = 79
+attr = 16
+factor = 20
+
+# The looters of the ruined villages.
+[[unit]]
+id = 124
+name = "Looter"
+class = 3
+level = 60
+hp = 52
+bp = 2800000
+ki = 200
+defence = 12
+tie = 5
+exp = 1500
+sprite_like = 45
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 4
+
+[[unit.command]]
+id = 78
+attr = 14
+factor = 22
+
+# 149 to 154 are the random battles of the lab's floors (the zones' eight picks: 149, 150, 150, 151, 152, 153, 153, 154):
+# their enemies use the plain attack only and may leave loot. The villages' zones use the groups of the other file.
+
+[[group]]
+id = 149
+units = [122]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 150
+units = [115, 116]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 151
+units = [116, 122, 116]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 152
+units = [115, 122, 115]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 153
+units = [122, 116, 115, 116]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 154
+units = [116, 115, 122, 115, 116]
+normal_attacks = true
+loot = 60
+
+# The fixed fights: 155 the Proto Android, 156 the farm village's looters, 157 the robot left in the market town, 158 the
+# old town's looters.
+
+[[group]]
+id = 155
+units = [123]
+
+[[group]]
+id = 156
+units = [124, 124, 124]
+
+[[group]]
+id = 157
+units = [122, 116]
+
+[[group]]
+id = 158
+units = [124, 122, 124]

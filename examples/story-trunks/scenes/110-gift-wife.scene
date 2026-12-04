@@ -1,0 +1,14 @@
+# The farmer's wife gives a piece of Armor once (flag 38).
+scene gift_wife:
+    flagx.if 38, again
+    text 765
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 42
+    text 766
+    flagx.set 38
+    end
+full:
+    end
+again:
+    text 767
+    end

@@ -429,11 +429,20 @@ fn pack_image(
         let id = pack.manifest.pack.id.as_str();
         if path.is_dir() {
             overlays.push(ssd_hd::pack::Overlay::of_pack(&image, id, path));
-        } else if !pack.manifest.map_art.is_empty() || !pack.manifest.face.is_empty() {
+        } else if !pack.manifest.map_art.is_empty()
+            || !pack.manifest.face.is_empty()
+            || !pack.manifest.still.is_empty()
+        {
             eprintln!("the HD art of the zip pack {id} is not drawn: unzip the pack into a folder");
         }
     }
     Ok((image.bytes, overlays))
+}
+
+/// The scene stills of the data packs of the run.
+fn stills(overlays: &[ssd_hd::pack::Overlay]) -> Arc<ssd_hd::Stills> {
+    let files = overlays.iter().flat_map(|overlay| overlay.stills.iter().cloned());
+    Arc::new(ssd_hd::Stills::new(files))
 }
 
 /// The pack with the HD art of the data packs of the run on top (`--mods`, see [`pack_image`]).
@@ -618,6 +627,7 @@ pub fn run(
             hd_font = Some(Arc::clone(&font));
             let mut run = WideRun::new(world.as_deref().unwrap_or(rom));
             run.set_art(Some(pack));
+            run.set_stills(Some(stills(&overlays)));
             run.set_font(Some(font));
             machine.set_line_log(true);
             Some((run, HdOptions { scale, look: args.look }))

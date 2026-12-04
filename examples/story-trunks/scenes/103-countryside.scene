@@ -1,0 +1,40 @@
+# "The Androids", slice 3: the countryside, the ruined town, the Lookout and the end (scenes 103 to 112)
+#
+# Maps: 71 the countryside (10 x 9: farmland, a farmhouse, Goku's house in the north, the shop in the south, the road east), 72
+#       the old town (48 x 48 cells, the designer's plan on the pack's own tiles: a street, a corner with the weighted cape, a
+#       house), 73 Goku's house, 74 the shop, 75 a house (interiors, doors in triggers.toml) and 76 Kami's Lookout (also a designer's
+#       plan). Maps 71 to 75 are the original's blocks or painted rooms for now. Random battles on 71 and 72 only. The road's two ends are doors (71 and 72, triggers.toml).
+# Extended flags: 32 the party has reached the countryside (scene 103), 33 Goku has recovered and is back in the party (104),
+#       34 the trail has been seen in the old town (105), 35 Piccolo has fused with Kami (106), 36 Piccolo has met Seventeen
+#       (107), 37 the old man's Medkit is taken, 38 the farmer's wife's Armor, 39 the weighted cape is found, 40 the Senzu bean
+#       in the grass is found.
+# Scenes: 103 the arrival (Trunks gives the heart medicine), 104 Goku's recovery (in his house), 105 the old town and its trail
+#       (still 8), 106 the way up to the Lookout and the fusion (the east edge of the old town; it says "not yet" until Goku is
+#       up; still 9, `unit.fuse`), 107 Piccolo against Seventeen, the news of Cell (still 10) and `chapter.complete` (the last fight
+#       is held five rounds or brought to 40 percent of his HP, a loss goes on too), 109 the old man's Medkit, 110 the farmer's wife's Armor, 111 the cape in the rubble, 112 the Senzu bean.
+# Groups: 130 Android 17 alone, 131 the two guard robots and 133 the four units of the ship's gravity room in the island city (the trial of 100 times is group 122);
+#       the random battles are the wasteland's and the mountains' groups (119 to 122, 127 to 129). Units: 121 Piccolo with Kami.
+#       Faces: 167 Piccolo with Kami, 168 Kami, 170 a villager, 171 Chi-Chi. Stills: 8 the old town's street, 9 the fusion, 10
+#       the news of Cell. Messages: 620 to 775 (text/androids.toml). Objects: 43 the heart medicine (Trunks gives it here), 45
+#       the robot parts, 46 the cape.
+#
+# The directory of the image holds 648 entries and the chapter is near it: every message costs two (its list and its string),
+# so lines of one speaker that follow each other are one message of several pages, and the objects that start a scene carry one
+# shared message (642).
+#
+# The arrival: the party is on the farm road three days after the mountain road (scene 102 leads in, and a save made between
+# the two starts it anywhere on the map).
+scene countryside_arrival:
+    text 650
+    text 651
+    text 652
+    item.room 1, kept
+    item.give 43
+    jump had
+kept:
+    text 1085                   # Trunks carries it: Chi-Chi takes it in scene 114 either way
+had:
+    text 653
+    text 654
+    flagx.set 32
+    end

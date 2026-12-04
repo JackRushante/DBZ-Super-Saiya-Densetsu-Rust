@@ -108,7 +108,7 @@ pages = [["\"Are you hurt?", "Here, take this.\""], ["\"It is a Senzu", "Bean. I
 [[message]]
 id = 431
 window = "narration"
-pages = [["The young man hands", "a Senzu Bean to Gohan.", "It may save a life", "one day."]]
+pages = [["The young man hands", "a Senzu Bean to Gohan."], ["It may save a life", "one day."]]
 
 [[message]]
 id = 440
@@ -203,4 +203,4 @@ pages = [["\"Incredible. You", "are even stronger", "than I heard.\""], ["\"Now 
 [[message]]
 id = 455
 window = "narration"
-pages = [["The young man leaves", "for his own time.", "The Z Fighters will", "train for three years."]]
+pages = [["The young man leaves", "for his own time."], ["The Z Fighters will", "train for three years."]]

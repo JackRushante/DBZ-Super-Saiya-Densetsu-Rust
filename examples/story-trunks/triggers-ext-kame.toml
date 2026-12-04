@@ -1,0 +1,50 @@
+# "The Androids", the extension: Kame House (maps 81 and 82). The flags: flagx 41 Goku is at Kame House (scene 114), 53 the
+# arrival has been seen (115), 33 Goku has recovered (104), 50 the story's end. A rectangle holds the leader's position, in
+# pixels. The triggers of Goku's house (73) and of the recovery (104, on map 82) are in triggers.toml.
+
+# The first time on the island: Master Roshi takes Goku in (still 22). The rectangle holds the landing only: a party
+# that stays in a trigger starts no other, and the jetty is on this map.
+[[trigger]]
+map = 81
+rect = [336, 368, 96, 64]
+when = ["flagx 41", "not flagx 53"]
+scene = 115
+
+# The end of the jetty, south: to the farm village, or to the old town once Goku is up (scene 120 chooses).
+[[trigger]]
+map = 81
+rect = [368, 464, 32, 32]
+scene = 120
+
+# The house: the door in the middle of its front, and the mat of the room. A party that a scene put in the room (the call of
+# the radio) has no way back saved, and comes out in front of the house.
+[[door]]
+map = 81
+rect = [368, 208, 32, 48]
+to = 82
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 82
+rect = [240, 352, 32, 32]
+back = true
+to = 81
+x = 384
+y = 264
+facing = "down"
+
+# After the end: the new path to the south edge of the countryside (map 71) leads to the island.
+[[trigger]]
+map = 71
+rect = [896, 736, 32, 32]
+when = ["flagx 50"]
+scene = 144
+
+# The same path before the story's end: the sea is not where the party is going.
+[[trigger]]
+map = 71
+rect = [896, 736, 32, 32]
+when = ["not flagx 50"]
+scene = 145

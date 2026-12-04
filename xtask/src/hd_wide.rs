@@ -230,12 +230,15 @@ impl WidthOutcome {
             && (self.width > 256 || self.extra_pixels == 0)
     }
 
-    fn compare(&mut self, number: u64, wide: &WideFrame, classic: &Frame) {
+    /// `field`: a wide view of the field reads the map below the 224 lines the game maintains,
+    /// where the Classic frame may show stale rows: those lines are not compared there.
+    fn compare(&mut self, number: u64, wide: &WideFrame, classic: &Frame, field: bool) {
         self.rendered += 1;
         let offset = wide.logical.x as usize;
         let width = wide.frame.width;
         let (mut plain, mut extra) = (0, 0);
-        for y in 0..classic.height {
+        let height = if field && width > 256 { classic.height.min(224) } else { classic.height };
+        for y in 0..height {
             for x in 0..classic.width {
                 let (wide_pixel, classic_pixel) = (
                     wide.frame.pixels[y * width + offset + x],
@@ -403,7 +406,10 @@ fn check_replay(
                         width_outcome.outside_not_black += outside_not_black(&wide);
                     }
                     match visit.classic {
-                        Some(classic) => width_outcome.compare(visit.number, &wide, classic),
+                        Some(classic) => {
+                            let field = wide.scene == Scene::Field;
+                            width_outcome.compare(visit.number, &wide, classic, field);
+                        }
                         None => {
                             width_outcome.rejected += 1;
                             width_outcome.rejected_first.get_or_insert((

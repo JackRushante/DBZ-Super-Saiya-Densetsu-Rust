@@ -1,0 +1,13 @@
+# The arrival at the market town (map 80): a villager's account of the three driving off.
+# Still 23: the pickup leaving, Seventeen at the wheel, Eighteen in her new jacket, Sixteen in the back.
+const androids_truck = 23
+
+scene town_arrival:
+    text 1034
+    still androids_truck, right
+    wait $30
+    text 1035
+    still.off
+    wait $30
+    flagx.set 48
+    end

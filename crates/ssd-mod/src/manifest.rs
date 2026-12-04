@@ -4,6 +4,7 @@
 //! Versions and the game's CRC32 are kept as text here and checked by [`crate::check_set`], which
 //! names the pack and the value in its refusal.
 
+use crate::music::{MusicSettings, ThemesEntry, TrackEntry};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -55,6 +56,65 @@ pub struct Manifest {
     /// drawn by Enhanced only).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub map_prop: Vec<MapPropEntry>,
+    /// The `[[still]]` entries: a picture a scene shows full screen (see [`crate::still`]; drawn by Enhanced only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub still: Vec<StillEntry>,
+    /// The `[[field_set]]` entries: a set of new field tiles, colours and collision a pack map draws its blocks with (see
+    /// [`crate::field_set`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub field_set: Vec<FieldSetEntry>,
+    /// The `[[battle_background]]` entries: the picture of a battle background on pack maps (see [`crate::battle_art`];
+    /// drawn by Enhanced only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub battle_background: Vec<BattleBackgroundEntry>,
+    /// The `[[track]]` entries: the recorded music of a theme (see [`crate::music`]; host data, never in the image).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub track: Vec<TrackEntry>,
+    /// The `[music]` table: how the tracks are played.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<MusicSettings>,
+    /// The `[[themes]]` entries: one file of music cues (see [`crate::music`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub themes: Vec<ThemesEntry>,
+}
+
+/// A `[[battle_background]]` entry, for the battles on `maps`. It is one of three: the picture `file` (a PNG or WebP,
+/// relative to the pack) drawn in place of the HD art of the battle background layer `replaces`; with `hide`, nothing
+/// drawn for the near layer `replaces`; or `like`, the original map whose battle background the maps take.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BattleBackgroundEntry {
+    /// The picture, relative to the pack, of the layer's size at 4x.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// The layer of the HD art it takes the place of, by its id (`far-earth-plain`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<String>,
+    /// The pack maps (`[[map]]` ids of this pack) whose battles show it.
+    pub maps: Vec<u8>,
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
+    /// The near layer `replaces` is not drawn: the far layer shows where it was.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide: bool,
+    /// The original map (`0` to `47`) whose battle background the maps take, in place of that of their `palette_like`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub like: Option<u8>,
+}
+
+/// A `[[still]]` entry: the picture `file` (a PNG or WebP at 4 x the game's size, relative to the pack) that the scene
+/// command `still <id>, <pan>` shows full screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StillEntry {
+    /// The number the scenes show it by.
+    pub id: u8,
+    /// The picture, relative to the pack.
+    pub file: String,
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
 }
 
 /// A `[[pose_variant]]` entry: the picture `file` (a PNG, relative to the pack) is drawn in place of the art of the battle pose
@@ -207,6 +267,17 @@ pub struct TablesEntry {
 #[serde(deny_unknown_fields)]
 pub struct ChaptersEntry {
     /// The file of the chapters, relative to the pack's folder or zip root.
+    pub file: String,
+}
+
+/// A `[[field_set]]` entry: the set `id` is described by the TOML file `file` (relative to the pack), see
+/// [`crate::field_set`]. A map names its set with the Tiled map property `field_set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldSetEntry {
+    /// The set's name, 1 to 64 characters of `[a-z0-9._-]`.
+    pub id: String,
+    /// The set file, relative to the pack's folder or zip root.
     pub file: String,
 }
 

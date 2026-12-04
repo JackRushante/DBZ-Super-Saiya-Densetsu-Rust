@@ -296,6 +296,9 @@ mod tests {
                 portrait: "a.png".into(),
                 effect_like: 0,
                 defence: None,
+                exp_bonus: None,
+                slow: None,
+                wearer: None,
             },
             picture: Vec::new(),
         };

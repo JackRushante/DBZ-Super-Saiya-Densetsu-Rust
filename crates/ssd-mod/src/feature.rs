@@ -46,6 +46,18 @@ pub const VEGETA_OBEYS: u16 = 5;
 /// (`docs/mods/features.md`).
 pub const SUPER_SAIYAN_CARD: u16 = 6;
 
+/// The id of `battle_money`, won battles that pay zeni (`docs/mods/features.md`).
+pub const BATTLE_MONEY: u16 = 7;
+
+/// The first byte of the slot of `super_saiyan_card` when it names its characters (`ki_cost`, `goku`, `vegeta`). The first
+/// set's slot begins with its attack, which is never 0.
+pub const SAIYAN_CHARACTERS: u8 = 0;
+
+/// What `super_saiyan_card` keeps for a character it names: one of these two (`"always"`, `"never"` in the manifest), or the
+/// number of the extended flag that unlocks the form.
+pub const UNLOCK_ALWAYS: u16 = 0xFFFE;
+pub const UNLOCK_NEVER: u16 = 0xFFFF;
+
 /// The first byte of the slot of `free_progression` when it has a `level_cap`; the values 0 to 3 are the first set's `ginyu_arrival`.
 pub const LEVEL_CAP_SET: u8 = 0x80;
 
@@ -138,17 +150,41 @@ const KNOWN: &[Known] = &[
         }],
     },
     Known {
-        name: "super_saiyan_card",
-        id: SUPER_SAIYAN_CARD,
+        name: "battle_money",
+        id: BATTLE_MONEY,
+        // A switch: 1 has a won battle pay zeni by the strength of its enemy team.
         sets: &[ParameterSet {
             prefix: &[],
-            parameters: &[
-                // The command: an attack in Goku's command list, the original's or a pack's.
-                Parameter { name: "attack", min: 1, max: 254, width: 1 },
-                // The battle power of the Super Saiyan, as a percentage of what Goku has when he turns.
-                Parameter { name: "bp_percent", min: 100, max: 1000, width: 2 },
-            ],
+            parameters: &[Parameter { name: "on", min: 0, max: 1, width: 1 }],
         }],
+    },
+    Known {
+        name: "super_saiyan_card",
+        id: SUPER_SAIYAN_CARD,
+        sets: &[
+            // The first set: Goku alone, with no KI cost.
+            ParameterSet {
+                prefix: &[],
+                parameters: &[
+                    // The command: an attack in the character's command list, the original's or a pack's.
+                    Parameter { name: "attack", min: 1, max: 254, width: 1 },
+                    // The battle power of the Super Saiyan, as a percentage of what the fighter has when he turns.
+                    Parameter { name: "bp_percent", min: 100, max: 1000, width: 2 },
+                ],
+            },
+            // The second: the characters that may turn, and the KI each move of a Super Saiyan costs.
+            ParameterSet {
+                prefix: &[SAIYAN_CHARACTERS],
+                parameters: &[
+                    Parameter { name: "attack", min: 1, max: 254, width: 1 },
+                    Parameter { name: "bp_percent", min: 100, max: 1000, width: 2 },
+                    Parameter { name: "ki_cost", min: 0, max: 255, width: 1 },
+                    // The range is the extended flags'; the names of [`NAMED`] stand outside it.
+                    Parameter { name: "goku", min: 0, max: 2047, width: 2 },
+                    Parameter { name: "vegeta", min: 0, max: 2047, width: 2 },
+                ],
+            },
+        ],
     },
     Known {
         name: "enemy_scaling",
@@ -180,13 +216,27 @@ struct Names {
     names: &'static [(&'static str, i64)],
 }
 
+/// The names of an unlock of `super_saiyan_card`.
+const UNLOCK_NAMES: &[(&str, i64)] =
+    &[("never", UNLOCK_NEVER as i64), ("always", UNLOCK_ALWAYS as i64)];
+
 /// The parameters that have names. A parameter with names takes only them (the manifest says `difficulty = "hard"`, not `2`),
-/// and a parameter without takes only whole numbers.
-const NAMED: &[Names] = &[Names {
-    feature: "enemy_scaling",
-    parameter: "difficulty",
-    names: &[("easy", 0), ("normal", 1), ("hard", 2)],
-}];
+/// unless [`takes_numbers_too`] says otherwise, and a parameter without takes only whole numbers.
+const NAMED: &[Names] = &[
+    Names {
+        feature: "enemy_scaling",
+        parameter: "difficulty",
+        names: &[("easy", 0), ("normal", 1), ("hard", 2)],
+    },
+    Names { feature: "super_saiyan_card", parameter: "goku", names: UNLOCK_NAMES },
+    Names { feature: "super_saiyan_card", parameter: "vegeta", names: UNLOCK_NAMES },
+];
+
+/// Whether a parameter with names takes a number of its range as well: the unlocks of `super_saiyan_card`, a name or an
+/// extended flag.
+fn takes_numbers_too(feature: &str, parameter: &str) -> bool {
+    feature == "super_saiyan_card" && matches!(parameter, "goku" | "vegeta")
+}
 
 /// The names of a feature's parameter and the values they stand for, or `None` for a parameter that takes numbers.
 fn names_of(feature: &str, parameter: &str) -> Option<&'static [(&'static str, i64)]> {
@@ -306,7 +356,9 @@ pub fn compile(entries: &[FeatureEntry]) -> Result<Vec<Compiled>, FeatureError> 
                             names.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", ")
                         ))
                     })?,
-                (Some(names), ParamValue::Number(number)) => {
+                (Some(names), ParamValue::Number(number))
+                    if !takes_numbers_too(known.name, parameter.name) =>
+                {
                     return Err(refused(format!(
                         "`{}` is {number}, it must be a name: one of {}",
                         parameter.name,
@@ -319,9 +371,12 @@ pub fn compile(entries: &[FeatureEntry]) -> Result<Vec<Compiled>, FeatureError> 
                         parameter.name, parameter.min, parameter.max
                     )));
                 }
-                (None, &ParamValue::Number(value)) => value,
+                (_, &ParamValue::Number(value)) => value,
             };
-            if !(parameter.min..=parameter.max).contains(&value) {
+            // A name's value is the feature's own and may stand outside the range of the numbers.
+            if matches!(given, ParamValue::Number(_))
+                && !(parameter.min..=parameter.max).contains(&value)
+            {
                 return Err(refused(format!(
                     "`{}` is {value}, it must be {} to {}",
                     parameter.name, parameter.min, parameter.max
@@ -612,16 +667,76 @@ mod tests {
                 .find(|p| p.name == named.parameter)
                 .expect("a known parameter");
             let values: Vec<i64> = names.iter().map(|&(_, value)| value).collect();
-            assert!(
-                values.iter().all(|value| (parameter.min..=parameter.max).contains(value)),
-                "{feature}: the names stay inside the parameter's range"
-            );
+            let inside = |value: &i64| (parameter.min..=parameter.max).contains(value);
+            if takes_numbers_too(feature, named.parameter) {
+                assert!(
+                    !values.iter().any(inside),
+                    "{feature}: a name is not also one of the numbers"
+                );
+            } else {
+                assert!(
+                    values.iter().all(inside),
+                    "{feature}: the names stay inside the parameter's range"
+                );
+            }
             let mut distinct = values.clone();
             distinct.sort_unstable();
             distinct.dedup();
             assert_eq!(distinct.len(), values.len(), "{feature}: two names share a value");
         }
         assert!(known_names().contains(&"enemy_scaling"));
+    }
+
+    /// `super_saiyan_card` with the characters named: each of `goku` and `vegeta` a name or an extended flag's number.
+    fn saiyans(ki_cost: i64, goku: ParamValue, vegeta: ParamValue) -> FeatureEntry {
+        let mut entry = entry(
+            "super_saiyan_card",
+            &[("attack", 74), ("bp_percent", 150), ("ki_cost", ki_cost)],
+        );
+        entry.params.insert("goku".to_owned(), goku);
+        entry.params.insert("vegeta".to_owned(), vegeta);
+        entry
+    }
+
+    #[test]
+    fn the_old_form_of_super_saiyan_card_compiles_to_the_same_three_bytes() {
+        let old = entry("super_saiyan_card", &[("attack", 74), ("bp_percent", 150)]);
+        assert_eq!(
+            compile(&[old]).unwrap(),
+            [Compiled { family: Family::Feature, id: SUPER_SAIYAN_CARD, bytes: vec![74, 150, 0] }]
+        );
+    }
+
+    #[test]
+    fn super_saiyan_card_with_characters_has_a_prefix_a_ki_cost_and_each_unlock() {
+        let slots = compile(&[saiyans(10, "always".into(), ParamValue::Number(300))]).unwrap();
+        assert_eq!(slots[0].bytes, [SAIYAN_CHARACTERS, 74, 150, 0, 10, 0xFE, 0xFF, 44, 1]);
+        let slots = compile(&[saiyans(0, ParamValue::Number(2047), "never".into())]).unwrap();
+        assert_eq!(slots[0].bytes, [SAIYAN_CHARACTERS, 74, 150, 0, 0, 0xFF, 7, 0xFF, 0xFF]);
+        assert_eq!((UNLOCK_ALWAYS, UNLOCK_NEVER), (0xFFFE, 0xFFFF));
+    }
+
+    #[test]
+    fn super_saiyan_card_refuses_a_wrong_unlock_and_a_half_given_form() {
+        let text = |entry: FeatureEntry| compile(&[entry]).unwrap_err().to_string();
+        for number in [-1, 2048, i64::from(UNLOCK_ALWAYS)] {
+            let refused = text(saiyans(10, "always".into(), ParamValue::Number(number)));
+            assert!(
+                refused.contains(&format!("`vegeta` is {number}, it must be 0 to 2047")),
+                "{refused}"
+            );
+        }
+        let refused = text(saiyans(10, "sometimes".into(), "never".into()));
+        assert!(
+            refused.contains("`goku` is `sometimes`, it must be one of never, always"),
+            "{refused}"
+        );
+        let refused = text(saiyans(256, "always".into(), "never".into()));
+        assert!(refused.contains("`ki_cost` is 256, it must be 0 to 255"), "{refused}");
+        let half =
+            entry("super_saiyan_card", &[("attack", 74), ("bp_percent", 150), ("ki_cost", 10)]);
+        let refused = text(half);
+        assert!(refused.contains("its parameter `goku` is missing"), "{refused}");
     }
 
     #[test]

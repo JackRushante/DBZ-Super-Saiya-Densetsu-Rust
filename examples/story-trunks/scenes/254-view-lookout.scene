@@ -1,0 +1,5 @@
+# The view from the Lookout's south belvedere, once (map 76, a trigger, flag 134).
+scene view_lookout:
+    text 924
+    flagx.set 134
+    end

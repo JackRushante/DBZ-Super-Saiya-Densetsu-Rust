@@ -1,0 +1,28 @@
+# The story's objects, for both chapters. Their pictures are the pack's art (pack.toml), not tracked.
+
+[[object]]
+id = 40
+name = "Senzu"
+attributes = 0xC8
+help = ["Fully restores", "one fighter's", "HP and KI."]
+portrait = "art/hd/objects/senzu.png"
+effect_like = 8             # the original's best heal of one fighter: all HP and KI
+
+[[object]]
+id = 41
+name = "Medkit"
+attributes = 0xCA
+price = 20
+help = ["Restores HP", "and KI for", "everyone."]
+portrait = "art/hd/objects/medkit.png"
+effect_like = 14            # the original's only heal of the whole party
+
+[[object]]
+id = 42
+name = "Armor"
+attributes = 0x88
+price = 30
+help = ["Raises defence", "for one battle."]
+portrait = "art/hd/objects/armor.png"
+effect = "defence"
+amount = 16

@@ -1,0 +1,65 @@
+# "The Androids", the extension: the lines of Gero's lower floors (scenes 108, 128, 129 and 138). Messages 1000 to 1019.
+
+# The robot hangar wakes (108).
+[[message]]
+id = 1000
+window = "narration"
+pages = [["Lamps flicker on. All", "down the hall, metal", "begins to stir."]]
+
+[[message]]
+id = 1001
+window = "dialogue"
+portrait = 150
+pages = [["\"He built an army", "down here.\""], ["\"Stay close. The way", "down is somewhere", "past this hall.\""]]
+
+# The computer (128, still 21).
+[[message]]
+id = 1002
+window = "narration"
+pages = [["One screen still glows.", "A tiny curled creature", "floats in a glass tank."], ["Beside it a clock", "counts on. It has not", "stopped for years."], ["Notes list cells from", "the strongest fighters", "on Earth."]]
+
+[[message]]
+id = 1003
+window = "dialogue"
+portrait = 150
+pages = [["\"What is this? In my", "time there was only", "the Androids."], ["I never heard of", "this.\""]]
+
+[[message]]
+id = 1004
+window = "dialogue"
+portrait = 1
+pages = [["\"Later. He is", "getting away.", "Move!\""]]
+
+# The mouth of the tank room (138).
+[[message]]
+id = 1005
+window = "narration"
+pages = [["Something big is", "humming in there."]]
+
+# The Proto Android (129).
+[[message]]
+id = 1006
+window = "narration"
+pages = [["Cables snap. A figure,", "half skin, half steel,", "stands up."]]
+
+[[message]]
+id = 1007
+window = "dialogue"
+portrait = 181
+pages = [["\"Intruders. Test", "subject zero is now", "awake.\""]]
+
+[[message]]
+id = 1008
+window = "narration"
+pages = [["The machine falls and", "does not move again."]]
+
+[[message]]
+id = 1009
+window = "narration"
+pages = [["In a locker by the", "tanks lie a Senzu bean", "and a set of armor."]]
+
+# The cabinet of the hangar's workshop (146).
+[[message]]
+id = 1010
+window = "narration"
+pages = [["A cabinet by the bench", "holds a Medkit."]]

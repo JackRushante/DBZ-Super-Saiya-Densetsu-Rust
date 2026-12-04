@@ -462,6 +462,63 @@ fn a_unit_of_a_pack_is_scaled_from_the_level_its_own_row_gives_the_record() {
     );
 }
 
+/// A pack unit of 12.5 million BP made for level 60 (an android of the Androids chapter), in a group of its own (113).
+const BIG: &str = r#"
+[[unit]]
+id = 105
+name = "Android"
+class = 1
+level = 60
+hp = 3500
+bp = 12500000
+ki = 500
+defence = 30
+tie = 7
+exp = 0
+sprite_like = 4
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 4
+
+[[group]]
+id = 113
+units = [105]
+"#;
+
+#[test]
+#[ignore = "needs SSD_ROM_PATH"]
+fn an_enemy_of_twelve_million_bp_scaled_up_keeps_the_whole_bp_in_the_records_and_the_block() {
+    let mut pack = pack(None);
+    pack.manifest
+        .tables
+        .push(ssd_mod::TablesEntry { file: "tables.toml".into(), chapters: Vec::new() });
+    pack.files.insert("tables.toml".into(), BIG.as_bytes().to_vec());
+    let mut plain_pack = pack.clone();
+    plain_pack.manifest.feature.clear();
+    let party = [(0_u8, 90_u8), (1, 90), (2, 90)];
+    let mut plain = boot(&[plain_pack], true, None);
+    stage_party(&mut plain, &party);
+    let unscaled = battle(&mut plain, 113);
+    assert!(!block_is_live(&plain), "nothing wide without the scaling");
+    let mut machine = boot(&[pack], true, None);
+    stage_party(&mut machine, &party);
+    let scaled = battle(&mut machine, 113);
+    let want = expected(&unscaled[0], 6 * 90, Difficulty::Normal);
+    assert_eq!(scaled[0], want);
+    assert!(unscaled[0].bp > 11_000_000 && unscaled[0].bp < 14_000_000, "{}", unscaled[0].bp);
+    assert!(want.bp > 0xFF_FFFF && want.bp > 2 * unscaled[0].bp, "scaled up: {}", want.bp);
+    assert!(block_is_live(&machine), "the block holds the high part");
+    let low = triple(&machine, enemy_record(0) + BP);
+    assert_eq!(u64::from(low), want.bp & 0xFF_FFFF, "the record keeps the low 24 bits");
+    assert_eq!(
+        word(&machine, BLOCK + ENEMY_HIGH as u32),
+        (want.bp >> 24) as u16,
+        "the block keeps the rest"
+    );
+}
+
 // ---- The offsets: a random encounter at the random offset, every other battle at the boss offset ----
 
 /// `$7E:0D8B`: the zone the pick reads, and `$7E:0051`: the random byte it indexes the zone's eight groups with.

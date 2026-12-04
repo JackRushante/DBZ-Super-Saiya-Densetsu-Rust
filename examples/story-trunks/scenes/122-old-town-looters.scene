@@ -1,0 +1,11 @@
+# The looters on the old town's main street.
+# After the fight the map is loaded again, the party just west of where the enemies stood.
+scene old_town_looters:
+    text 1040
+    battle 158, $00, won
+    end
+won:
+    flagx.set 51
+    gomap $80, 72, 232, 208
+    text 1041
+    end

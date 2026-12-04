@@ -69,7 +69,7 @@ The windows hold a fixed number of cells. A cell is one character, a space inclu
 | Window | Cells per line | Lines per page |
 |---|---|---|
 | `dialogue` | 20 | 5 |
-| `narration` | 25 | 4 |
+| `narration` | 25 | 3 |
 
 - A name token counts 15 cells, a number token 8 cells (the most each can take), and a portrait token none.
 - On a dialogue page, every line after the first starts with a space, which is a cell: it counts toward the 20.

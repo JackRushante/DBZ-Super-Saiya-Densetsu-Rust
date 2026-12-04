@@ -1,0 +1,167 @@
+{
+ "classes": {
+  "pave": {
+   "stamps": [
+    "pave0",
+    "pave1",
+    "pave_s"
+   ],
+   "file": "X-pave.png",
+   "scale": 0.4,
+   "calm": 8,
+   "period": 8
+  },
+  "grass": {
+   "stamps": [
+    "grass0",
+    "grass_s"
+   ],
+   "tex": [
+    "grass0"
+   ]
+  },
+  "scorch": {
+   "stamps": [
+    "scorch0",
+    "scorch1"
+   ],
+   "file": "X-scorch.png",
+   "scale": 0.4,
+   "calm": 10,
+   "period": 8
+  },
+  "rubble": {
+   "stamps": [],
+   "file": "X-rubble.png",
+   "scale": 0.45,
+   "calm": 6,
+   "period": 8
+  }
+ },
+ "props": {
+  "house_red": {
+   "mode": "key"
+  },
+  "diner": {
+   "mode": "key"
+  },
+  "bungalow": {
+   "mode": "key"
+  },
+  "ruin_tower": {
+   "mode": "key"
+  },
+  "ruin_glass": {
+   "mode": "key"
+  },
+  "ruin_flats": {
+   "mode": "key"
+  },
+  "ruin_shop": {
+   "mode": "key"
+  },
+  "townhouses": {
+   "mode": "key"
+  },
+  "crater_v0": {
+   "mode": "ellipse"
+  },
+  "crater_h0": {
+   "mode": "ellipse"
+  },
+  "crater_h1": {
+   "mode": "ellipse"
+  },
+  "bushes": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "bushes_f": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "bushes_g": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "ruin_house": {
+   "mode": "key"
+  },
+  "ruin_dome": {
+   "mode": "key"
+  },
+  "ruin_shell": {
+   "mode": "key"
+  },
+  "ruin_heap_house": {
+   "mode": "key"
+  },
+  "ruin_house_g": {
+   "mode": "key"
+  },
+  "ruin_shell_g": {
+   "mode": "key"
+  },
+  "ruin_red": {
+   "mode": "key"
+  },
+  "ruin_grey": {
+   "mode": "key"
+  },
+  "ruin_grey2": {
+   "mode": "key"
+  },
+  "rubble0": {
+   "mode": "key",
+   "ground": "rubble"
+  },
+  "rubble1": {
+   "mode": "key",
+   "ground": "rubble"
+  },
+  "collapse": {
+   "mode": "key",
+   "ground": "rubble"
+  },
+  "bricks": {
+   "mode": "key",
+   "ground": "rubble"
+  },
+  "bricks2": {
+   "mode": "key",
+   "ground": "rubble"
+  },
+  "fire1": {
+   "mode": "ellipse"
+  },
+  "fire2": {
+   "mode": "ellipse"
+  },
+  "burnt": {
+   "mode": "ellipse"
+  },
+  "lamp_broken": {
+   "mode": "key"
+  },
+  "barrier": {
+   "mode": "key"
+  },
+  "crater_big": {
+   "mode": "ellipse"
+  },
+  "rubble_big": {
+   "mode": "key",
+   "ground": "rubble"
+  },
+  "bushes_3": {
+   "mode": "key",
+   "ground": "grass"
+  }
+ },
+ "roads": {"verge": "grass", "hard": ["pave"], "soot": 0.78},
+ "blend": {
+  "sigma": 16,
+  "noise": 0.34,
+  "sharp": 10
+ }
+}

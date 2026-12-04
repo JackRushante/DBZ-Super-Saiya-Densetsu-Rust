@@ -64,6 +64,82 @@ spaces.
 Two rectangles of one map may overlap. While the party is in both, the first trigger in the order of the set whose
 conditions hold starts. While the party stands in the trigger that started, no trigger starts.
 
+## Doors
+
+A door is a rectangle of a map that takes the party to another map, and back. It is a `[[door]]` table in a triggers file,
+beside the `[[trigger]]` tables, with the same rectangle and the same conditions. A house, a shop or a cave is a pack map of its
+own (`maps.md`, "Interiors"): the outdoor map has a way in, the interior has a way out, and the pack never lists the place
+the party returns to.
+
+```toml
+[[door]]                       # the way in
+map = 64                       # the map the door is on, 0 to 127
+rect = [960, 704, 32, 16]      # x, y, width, height in pixels, tested on the leader as a trigger's is
+when = ["flag 3"]              # optional: the door opens only when all hold
+to = 65                        # the map it leads to, 0 to 127
+x = 256                        # where the leader stands there, in pixels, 0 to 65535
+y = 248
+facing = "up"                  # optional: "down", "up", "left" or "right"
+locked_scene = 90              # optional: the scene that starts when the conditions do not hold
+
+[[door]]                       # the way out
+map = 65
+rect = [200, 400, 112, 40]
+back = true
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `map` | yes | the map the door is on |
+| `rect` | yes | `x`, `y`, `width`, `height`, as a trigger's |
+| `when` | no | the conditions, as a trigger's (`flag`, `flagx`, `member`, `flying`, each with an optional `not`) |
+| `to`, `x`, `y` | a way in: yes | the map and the leader's place. They go together |
+| `facing` | no | the facing the party has there. Without it the party keeps the facing it has |
+| `back` | a way out: yes | `true` makes the door a way out |
+| `locked_scene` | no | the scene to start when the rectangle holds the leader and the conditions do not |
+
+A door needs `to`, `x` and `y`, or `back = true`, or both. Any other key is an error, and an error names the door by its number
+among the doors of the file, counted from 1. A set holds at most 255 doors.
+
+**The rectangle of a way into a building** is as wide as the doorway and reaches one cell (16 pixels) past it, onto the ground
+in front: the leader's position is a point, so a rectangle of the doorway alone opens only to a party lined up with it to the
+pixel. (The original's entrances on the world map have a box of 12 or 16 pixels to each side.) Nobody may be set down inside
+a door by a start, a `gomap` or a door's own `to`: such an arrival goes through the door at once.
+
+**A way in** keeps where the party goes in from: the map, the leader's exact position, its facing and the door's number. This
+return point is part of the mod state, so a save made inside the house keeps it (it is written to the save's `ssd.mods`
+sidecar with the extended flags) and a load brings it back. One return point is kept: a way in taken from inside an interior
+replaces it, so interiors do not nest.
+
+**A way out** (`back = true`) takes the party to the place and facing the last way in saved, and forgets it. Its own `facing`
+replaces the saved one. If no way in was taken (a chapter that starts inside a house, an old save), a way out that also has
+`to`, `x` and `y` goes there; one that has not does nothing.
+
+**The leader's place.** `x` and `y` are where the leader stands, unlike `gomap`, which takes a place 128 pixels to the left and
+120 above. The party must not start inside the rectangle of a way out, or of a way in: put the arrival place beside the
+doors.
+
+**The transition** is the original's: the screen fades out, the map loads, the screen fades in, and the game's own map load places
+the followers. The walking figure is seen. The map's music follows `music_like` as on any pack map. The party is free again once
+the map is loaded.
+
+**One door at a time.** The first door of the map, in the order of the set, whose rectangle holds the leader and whose
+conditions hold, acts. A door whose conditions do not hold is skipped, so two doors on the same rectangle can lead to different
+places by a flag (`when = ["flag 5"]` and `when = ["not flag 5"]`). A door does not act again while the party stands in the
+rectangle it last acted in: a way out that returns the party into the rectangle of the way in does not send it back in. It can
+act again once the party has left the rectangle and comes back. This stay is not saved.
+
+**A locked door.** When the leader is in the rectangle and the conditions do not hold, a door with a `locked_scene` starts that
+scene once, until the party leaves the rectangle. The scene is an ordinary pack scene, so the message is `text N` and `end`
+(`scenes.md`); it may set a flag, or give an item. A door without a `locked_scene` is just not there while its conditions do not
+hold.
+
+**Encounters.** A door changes nothing about them: a map has random battles only where its zones say so (`maps.md`, "Zones"),
+so an interior with no zone has none.
+
+A door is not an object: it has no picture. The map's art draws the doorway, and the door's rectangle covers the place the
+party walks through.
+
 ## Points of interest on the world map
 
 While the party flies, the world map is map `0`. A trigger with `map = 0` and the condition `flying` is a point of interest:
@@ -118,7 +194,9 @@ On a pack map, an object speaks the message its record gives it: the `message` p
 | scene | `0` to `255` |
 | numbers in `when` | `flag` `0` to `127`, `flagx` `0` to `2047`, `member` `0` to `11` |
 
-A triggers file that is refused stops the pack from loading, and the checks say why.
+A triggers file that is refused stops the pack from loading, and the checks say why. A `[[trigger]]` file may also hold `[[door]]`
+tables, and the doors have their own error numbers, `[[shop]]` tables (`shops.md`), and the `[[machine]]` and `[[gravity]]`
+tables of the gravity capsule (`gravity.md`).
 
 ## What this version does not do
 

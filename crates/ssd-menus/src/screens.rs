@@ -23,8 +23,8 @@ pub mod order;
 pub use order::{OrderMember, OrderNav, OrderView, order_screen};
 
 use crate::view::{
-    BagView, CheatsView, MenuView, ModsView, OptionsView, PackState, Picture, Screen, Selected,
-    Sheet, SpawnerView, Tab, VideoAsk,
+    BagView, ChapterSaveLine, CheatsView, MenuView, ModsView, OptionsView, PackState, Picture,
+    Screen, Selected, Sheet, SpawnerView, Tab, VideoAsk,
 };
 
 pub mod cards;
@@ -1102,7 +1102,7 @@ fn mods_button(list: &mut DrawList, rect: Rect, label: &str, chosen: bool) {
 /// "Start this chapter?" for a chapter without a save, or one that starts again: where its levels come from (New start,
 /// From a saved game, Cancel).
 fn mods_levels_question(list: &mut DrawList, unsaved: bool, choice: u8) {
-    let mut lines = vec!["Where do the levels come from?", "The main saves are only read."];
+    let mut lines = vec!["Where do the levels come from?", "Your saved games are only read."];
     lines.extend(unsaved.then_some(UNSAVED));
     mods_three_choices(
         list,
@@ -1126,33 +1126,57 @@ fn mods_saved_question(list: &mut DrawList, title: &str, unsaved: bool, choice: 
     );
 }
 
-/// "Which saved game?": a line for each slot of the main save (its leader's level and place, or why it cannot be used), then
-/// Cancel, the cursor on the choice.
-fn mods_slot_question(list: &mut DrawList, slots: &[SlotState; SAVE_SLOTS], choice: u8) {
-    let window = Rect::new(330.0, 190.0, 620.0, 320.0);
-    list.push(Op::Window { rect: window });
-    let x = window.x + 70.0;
-    list.text(x, window.y + 34.0, "Which saved game?", LARGE_TEXT, palette::BLACK, Align::Left);
+/// The lines "Which saved game?" shows at once; a longer list scrolls with the cursor.
+const SLOT_ROWS: usize = 7;
+/// The width a chapter's name has on its line, its " - end" and level beside it.
+const SAVE_NAME_WIDTH: f32 = 320.0;
+
+/// "Which saved game?": a line for each slot of the main save (its leader's level and place, or why it cannot be used), a
+/// line for each chapter's save (the chapter's name, "- end" once it is completed, and the leader's level), then Cancel,
+/// the cursor on the choice.
+fn mods_slot_question(
+    list: &mut DrawList,
+    slots: &[SlotState; SAVE_SLOTS],
+    chapters: &[ChapterSaveLine],
+    choice: u8,
+) {
+    // What a slot holds, as its line says it: `place` for the main save's, whose maps have names.
+    let holds = |slot: &SlotState, place: bool| match slot {
+        SlotState::Used(Some(game)) => {
+            let place =
+                game.place.filter(|_| place).map_or_else(String::new, |p| format!("   {p}"));
+            (format!("LV {}{place}", game.level), palette::BLACK)
+        }
+        SlotState::Used(None) => ("Unreadable".to_owned(), palette::GREY),
+        SlotState::Empty => ("Empty".to_owned(), palette::GREY),
+    };
     let mut lines: Vec<(String, Color)> = slots
         .iter()
         .zip(1..)
         .map(|(slot, number)| {
-            let (what, colour) = match slot {
-                SlotState::Used(Some(game)) => {
-                    let place = game.place.map_or_else(String::new, |place| format!("   {place}"));
-                    (format!("LV {}{place}", game.level), palette::BLACK)
-                }
-                SlotState::Used(None) => ("Unreadable".to_owned(), palette::GREY),
-                SlotState::Empty => ("Empty".to_owned(), palette::GREY),
-            };
+            let (what, colour) = holds(slot, true);
             (format!("File {number:02}   {what}"), colour)
         })
         .collect();
+    lines.extend(chapters.iter().map(|save| {
+        let (what, colour) = holds(&save.state, false);
+        let name = fit(&save.name, MODS_NAME_TEXT, SAVE_NAME_WIDTH);
+        let end = if save.completed { " - end" } else { "" };
+        (format!("{name}{end}   {what}"), colour)
+    }));
     lines.push(("Cancel".to_owned(), palette::BLACK));
-    for (at, (line, colour)) in (0_u8..).zip(&lines) {
-        let middle = window.y + 100.0 + 52.0 * f32::from(at);
+    let rows = lines.len().min(SLOT_ROWS);
+    let first = (usize::from(choice) + 1).saturating_sub(rows);
+    // With no chapter's save, the window of the three slots and Cancel; one line taller for each line more.
+    let height = 320.0 + 52.0 * (rows as f32 - 4.0);
+    let window = Rect::new(330.0, 190.0, 620.0, height);
+    list.push(Op::Window { rect: window });
+    let x = window.x + 70.0;
+    list.text(x, window.y + 34.0, "Which saved game?", LARGE_TEXT, palette::BLACK, Align::Left);
+    for (row, (at, (line, colour))) in lines.iter().enumerate().skip(first).take(rows).enumerate() {
+        let middle = window.y + 100.0 + 52.0 * row as f32;
         list.text(x, middle, line, MODS_NAME_TEXT, *colour, Align::Left);
-        if choice == at {
+        if usize::from(choice) == at {
             list.push(Op::Cursor { x: x - 34.0, y: middle - CURSOR_HEIGHT / 2.0 });
         }
     }
@@ -1169,7 +1193,9 @@ const CHAPTER_AFTER_APPLY: &str = "To play a chapter, press A on it instead.";
 fn mods_question(list: &mut DrawList, view: &ModsView, ask: ModsAsk, choice: u8) {
     match ask {
         ModsAsk::Chapter(_) => return mods_levels_question(list, view.unsaved, choice),
-        ModsAsk::Slot(_) => return mods_slot_question(list, &view.slots, choice),
+        ModsAsk::Slot(_) => {
+            return mods_slot_question(list, &view.slots, &view.chapter_saves, choice);
+        }
         ModsAsk::Continue(_) => {
             return mods_saved_question(list, "Continue this chapter?", view.unsaved, choice);
         }
@@ -3185,6 +3211,7 @@ mod tests {
                 SlotState::Empty,
                 SlotState::Used(None),
             ],
+            chapter_saves: Vec::new(),
         }
     }
 
@@ -3269,7 +3296,7 @@ mod tests {
         for text in [
             "Start this chapter?",
             "Where do the levels come from?",
-            "The main saves are only read.",
+            "Your saved games are only read.",
             "New start",
             "From a saved game",
             "Cancel",
@@ -3305,6 +3332,64 @@ mod tests {
         let (cancel, apply) = (cursor_at(&on_cancel), cursor_at(&on_apply));
         assert_eq!(cancel.len(), 1, "one cursor in the question");
         assert!(cancel[0].0 > apply[0].0, "Cancel is to the right of Apply: {cancel:?} {apply:?}");
+    }
+
+    #[test]
+    fn which_saved_game_lists_the_chapters_saves_after_the_main_slots() {
+        let used = |level| SlotState::Used(Some(Summary { level, ..Summary::default() }));
+        let save = |name: &str, completed, level| crate::view::ChapterSaveLine {
+            name: name.to_owned(),
+            completed,
+            state: used(level),
+        };
+        let mut view = mods_view(3, Some((ModsAsk::Slot(3), 3)));
+        view.chapter_saves = vec![
+            save("The Boy from the Future", true, 128),
+            save("A chapter with a name far too long for any window of the game", false, 61),
+        ];
+        let list = mods_screen(&view);
+        let shown = texts(&list);
+        for text in ["The Boy from the Future - end   LV 128", "File 01   LV 61", "Cancel"] {
+            assert!(shown.contains(&text), "{text}: {shown:?}");
+        }
+        let long = shown.iter().find(|text| text.starts_with("A chapter with")).expect("listed");
+        assert!(long.contains('\u{2026}') && long.ends_with("LV 61"), "cut to fit: {long}");
+        // The widest line, a long name completed with a level of three digits, stays inside the window.
+        let widest =
+            format!("{} - end   LV 999", fit(&"W".repeat(60), MODS_NAME_TEXT, SAVE_NAME_WIDTH));
+        let (_, window, _) = slot_question_rows(&list);
+        assert!(70.0 + crate::layout::text_width(&widest, MODS_NAME_TEXT) <= window.w - 20.0);
+        assert_eq!(slot_question_rows(&list).0, 6, "3 slots, 2 chapters and Cancel");
+        // A list longer than the window shows scrolls with the cursor, and stays on the picture.
+        view.chapter_saves = (1..=9).map(|n| save(&format!("Part {n}"), false, 60 + n)).collect();
+        for choice in 0..13 {
+            view.ask = Some((ModsAsk::Slot(3), choice));
+            let list = mods_screen(&view);
+            let (rows, window, cursor) = slot_question_rows(&list);
+            assert_eq!(rows, SLOT_ROWS, "choice {choice}");
+            assert!(window.bottom() <= 720.0, "{window:?}");
+            assert!(cursor > window.y && cursor < window.bottom(), "choice {choice}: {cursor}");
+        }
+        view.ask = Some((ModsAsk::Slot(3), 12));
+        assert!(texts(&mods_screen(&view)).contains(&"Cancel"));
+    }
+
+    /// Of the "Which saved game?" window of `list`: its lines, its frame and the cursor's height.
+    fn slot_question_rows(list: &DrawList) -> (usize, Rect, f32) {
+        let start =
+            list.ops().iter().rposition(|op| matches!(op, Op::Window { .. })).expect("a question");
+        let Op::Window { rect } = list.ops()[start] else { unreachable!() };
+        let mut cursor = 0.0;
+        let mut texts = 0;
+        for op in &list.ops()[start + 1..] {
+            match op {
+                Op::Cursor { y, .. } => cursor = *y,
+                Op::Text { .. } => texts += 1,
+                _ => {}
+            }
+        }
+        // The title is not a line.
+        (texts - 1, rect, cursor)
     }
 
     /// The labels of a question's buttons drawn as selected: white text on a red fill.

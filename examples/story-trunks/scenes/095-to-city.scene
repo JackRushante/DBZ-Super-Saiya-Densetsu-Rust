@@ -1,0 +1,8 @@
+# The way west from the wasteland back to the city: the leader arrives at (888, 472), west of the way east.
+scene to_city:
+    fade $8f
+    wait $10
+    gomap $80, 65, 760, 352
+    fade $0f
+    wait $10
+    end

@@ -1,0 +1,8 @@
+# After the end: from map 66 to map 67 (triggers.toml, "After the end"). The leader arrives at (136, 648).
+scene ruins_to_mountains:
+    fade $8f
+    wait $10
+    gomap $80, 67, 8, 528
+    fade $0f
+    wait $10
+    end

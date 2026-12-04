@@ -1,0 +1,1318 @@
+# "The Androids", the island city and the wasteland: the chapter's lines (pack.toml limits the file to the chapter).
+# Portraits: 0 Goku, 1 Piccolo, 9 Gohan, 10 Krillin, 11 Tien, 12 Yamcha, 80 Vegeta, 113 Android 19, 114 Android 20 and
+# 162 Super Saiyan Vegeta (pack.toml). Ids from 460: 460-467 the wait and Bulma's talk, 470-488 the city and the
+# way to the wasteland, 490-496 Goku against Nineteen, 500-508 Vegeta's arrival, 510-515 Vegeta against Nineteen,
+# 520-523 the end of the first slice. Slice 2: 530-532 the chase begins, 540-550 the chase and Trunks, 560-577 the lab,
+# 580-588 Eighteen against Vegeta, 590-602 Seventeen and Sixteen, 610-615 Yajirobe's senzu. Portraits, new:
+# 118 Android 17, 119 Android 18, 120 Android 16, 150 Trunks, 166 Yajirobe. People of the towns (pack.toml): 170 a
+# farmer, 175 the clerk, 176 a farm woman, 177 a city woman, 178 the nurse, 179 a city man, 180 Mr. Popo.
+
+[[message]]
+id = 460
+window = "narration"
+pages = [["May 12, nine in the", "morning. A bright city"], ["on an island south-", "west of South City."]]
+
+[[message]]
+id = 461
+window = "narration"
+pages = [["The fighters have come", "to meet the Androids."], ["Nobody knows where", "they will show up."]]
+
+[[message]]
+id = 462
+window = "dialogue"
+portrait = 10
+pages = [["\"Nine o'clock. If", "Trunks was right,", "they come today.\""]]
+
+[[message]]
+id = 463
+window = "dialogue"
+portrait = 1
+pages = [["\"I feel nothing.", "Not a ripple of ki", "in the whole city.\""], ["\"Either they are", "late, or they hide", "it very well.\""]]
+
+[[message]]
+id = 464
+window = "dialogue"
+portrait = 11
+pages = [["\"Then let us watch", "the streets. The", "first to feel them", "calls the others.\""]]
+
+[[message]]
+id = 465
+window = "dialogue"
+portrait = 12
+pages = [["\"Fine by me. And if", "they come, I go", "first. I am done", "watching from the", "back!\""]]
+
+[[message]]
+id = 466
+window = "dialogue"
+portrait = 0
+pages = [["\"Easy, Yamcha. Let's", "take a look around", "the plaza, to the", "east. Stay sharp.\""]]
+
+[[message]]
+id = 467
+window = "narration"
+pages = [["Bulma rocks baby Trunks."], ["\"He is asleep. I had", "to see these machines", "with my own eyes."], ["Please be careful!\""]]
+
+[[message]]
+id = 470
+window = "narration"
+pages = [["A shadow crosses the", "plaza. Two strangers"], ["stroll in, as calm as", "tourists."]]
+
+[[message]]
+id = 471
+window = "dialogue"
+portrait = 114
+pages = [["\"What a fine crowd.", "All the heroes of", "the Earth in one", "place!\""]]
+
+[[message]]
+id = 472
+window = "dialogue"
+portrait = 1
+pages = [["\"Not a trace of ki.", "And yet I feel them", "staring at us.\""]]
+
+[[message]]
+id = 473
+window = "dialogue"
+portrait = 114
+pages = [["\"I am Doctor Gero.", "Call me Twenty.", "This is my pupil,", "Nineteen.\""]]
+
+[[message]]
+id = 474
+window = "dialogue"
+portrait = 113
+pages = [["\"We came for Goku.", "Which one of you", "is he?\""]]
+
+[[message]]
+id = 475
+window = "dialogue"
+portrait = 0
+pages = [["\"I am Goku. What do", "you want with me?\""]]
+
+[[message]]
+id = 476
+window = "dialogue"
+portrait = 114
+pages = [["\"An old debt, boy.", "My dream died with", "the Red Ribbon, and", "you were there.\""]]
+
+[[message]]
+id = 477
+window = "dialogue"
+portrait = 12
+pages = [["\"Enough talk! I will", "do it myself!\""]]
+
+[[message]]
+id = 478
+window = "narration"
+pages = [["Yamcha charges, fists", "ready. Twenty does not", "even try to dodge."]]
+
+[[message]]
+id = 479
+window = "narration"
+pages = [["His hand shoots through", "Yamcha's chest, and the"], ["fighter's strength", "drains out of him."]]
+
+[[message]]
+id = 480
+window = "dialogue"
+portrait = 10
+pages = [["\"YAMCHA!\""]]
+
+[[message]]
+id = 481
+window = "dialogue"
+portrait = 114
+pages = [["\"Such fine energy.", "Now you see what my", "machines are for.\""]]
+
+[[message]]
+id = 482
+window = "narration"
+pages = [["Bulma's capsule car", "races in. She lifts"], ["Yamcha inside and", "flies him to a doctor."]]
+
+[[message]]
+id = 483
+window = "dialogue"
+portrait = 1
+pages = [["\"Their hands take ki", "by touch! Never", "let them grab you!\""]]
+
+[[message]]
+id = 484
+window = "dialogue"
+portrait = 0
+pages = [["\"Not here. People", "live in this city.", "Follow me to the", "wasteland east of", "town!\""]]
+
+[[message]]
+id = 485
+window = "dialogue"
+portrait = 113
+pages = [["\"Run, then. We will", "follow.\""]]
+
+[[message]]
+id = 486
+window = "narration"
+pages = [["The wasteland. Nineteen", "waits where the cliffs"], ["open into a wide", "stone floor."]]
+
+[[message]]
+id = 487
+window = "dialogue"
+portrait = 0
+pages = [["\"This will do. Stay", "back, all of you.", "This one is mine.\""]]
+
+[[message]]
+id = 488
+window = "dialogue"
+portrait = 114
+pages = [["\"Test him, Nineteen.", "I shall watch from", "the rocks.\""]]
+
+[[message]]
+id = 490
+window = "dialogue"
+portrait = 113
+pages = [["\"Your ki will feed", "me, Son Goku!\""]]
+
+[[message]]
+id = 491
+window = "narration"
+pages = [["Goku keeps the upper", "hand. Then, in the"], ["middle of a blow, he", "stops cold."]]
+
+[[message]]
+id = 492
+window = "dialogue"
+portrait = 0
+pages = [["\"Ugh... my chest.", "What is this?\""]]
+
+[[message]]
+id = 493
+window = "dialogue"
+portrait = 9
+pages = [["\"Dad! Dad!\""]]
+
+[[message]]
+id = 494
+window = "narration"
+pages = [["A sickness that hid in", "his heart for years"], ["drags Goku to his", "knees."]]
+
+[[message]]
+id = 495
+window = "narration"
+pages = [["Goku drives Nineteen", "to the ground, faster"], ["than anyone thought", "he could."]]
+
+[[message]]
+id = 496
+window = "narration"
+pages = [["Piccolo picks a Senzu", "out of the dust and", "keeps it safe."]]
+
+[[message]]
+id = 500
+window = "dialogue"
+portrait = 113
+pages = [["\"The strong one is", "down. Who is next?\""]]
+
+[[message]]
+id = 501
+window = "dialogue"
+portrait = 10
+pages = [["\"Close ranks around", "Goku, everyone!", "Keep it off him!\""]]
+
+[[message]]
+id = 502
+window = "narration"
+pages = [["A blazing ki tears", "over the cliffs. Even"], ["Nineteen turns to", "look."]]
+
+[[message]]
+id = 503
+window = "dialogue"
+portrait = 162
+pages = [["\"Out of my way,", "tin can.\""]]
+
+[[message]]
+id = 504
+window = "dialogue"
+portrait = 113
+pages = [["\"Another one? Who", "are you?\""]]
+
+[[message]]
+id = 505
+window = "dialogue"
+portrait = 162
+pages = [["\"Three years of", "training. Look,", "you will see it", "only once.\""]]
+
+[[message]]
+id = 506
+window = "narration"
+pages = [["Vegeta's hair blazes", "gold, and his ki rolls"], ["across the stones like", "a storm."]]
+
+[[message]]
+id = 507
+window = "dialogue"
+portrait = 1
+pages = [["\"A Super Saiyan!", "He is stronger than", "Goku was on Namek.\""]]
+
+[[message]]
+id = 508
+window = "dialogue"
+portrait = 162
+pages = [["\"Kakarot wastes", "himself on a toy.", "I will end this.\""]]
+
+[[message]]
+id = 510
+window = "dialogue"
+portrait = 162
+pages = [["\"Take my energy, if", "you can.\""]]
+
+[[message]]
+id = 511
+window = "narration"
+pages = [["A ball of light, and", "Nineteen is nothing but"], ["scrap and sparks."]]
+
+[[message]]
+id = 512
+window = "dialogue"
+portrait = 162
+pages = [["\"Scrap. This was the", "great threat?\""]]
+
+[[message]]
+id = 513
+window = "narration"
+pages = [["Behind the rocks a", "small figure slips"], ["away. Doctor Gero has", "fled."]]
+
+[[message]]
+id = 514
+window = "dialogue"
+portrait = 1
+pages = [["\"Twenty is gone! He", "will wake the rest.", "We must find his", "lab, fast!\""]]
+
+[[message]]
+id = 515
+window = "dialogue"
+portrait = 162
+pages = [["\"Follow the old man,", "if you like. I will", "hunt him my way.\""]]
+
+[[message]]
+id = 520
+window = "dialogue"
+portrait = 10
+pages = [["\"First, Goku. He is", "burning up.\""]]
+
+[[message]]
+id = 521
+window = "dialogue"
+portrait = 9
+pages = [["\"I will take Dad", "home to Mom. Go on", "without me!\""]]
+
+[[message]]
+id = 522
+window = "narration"
+pages = [["Goku is carried home", "while the others begin", "the hunt."]]
+
+[[message]]
+id = 523
+window = "narration"
+pages = [["Piccolo lifts his head."], ["Far to the north, a", "small figure climbs", "into the mountains."]]
+
+[[message]]
+id = 530
+window = "narration"
+pages = [["Piccolo lifts his head,", "listening. Far to the"], ["north, boots scrape on", "the rocks."]]
+
+[[message]]
+id = 531
+window = "dialogue"
+portrait = 1
+pages = [["\"There! The old man", "runs for the", "mountains. Follow", "him, now!\""]]
+
+[[message]]
+id = 532
+window = "dialogue"
+portrait = 80
+pages = [["\"Hmph. Do not slow", "me down.\""]]
+
+[[message]]
+id = 533
+window = "narration"
+pages = [["The party races north", "over broken slopes. The", "air smells of oil."]]
+
+[[message]]
+id = 540
+window = "narration"
+pages = [["High on the slope an", "old man limps toward a", "dark cave mouth."]]
+
+[[message]]
+id = 541
+window = "dialogue"
+portrait = 114
+pages = [["\"You again! My work", "is not done. I will", "not be stopped!\""]]
+
+[[message]]
+id = 542
+window = "dialogue"
+portrait = 1
+pages = [["\"Where are the other", "androids, Gero?", "Speak!\""]]
+
+[[message]]
+id = 543
+window = "dialogue"
+portrait = 114
+pages = [["\"They sleep below.", "Soon they wake, and", "you will beg!\""]]
+
+[[message]]
+id = 544
+window = "narration"
+pages = [["Gero staggers, sparks", "spitting from his coat,", "and ducks into the cave."]]
+
+[[message]]
+id = 545
+window = "narration"
+pages = [["A figure drops from the", "sky, sword gleaming.", "A boy with lavender hair."]]
+
+[[message]]
+id = 546
+window = "dialogue"
+portrait = 150
+pages = [["\"Wait! Do not follow", "him alone! I know", "this place from my", "time.\""]]
+
+[[message]]
+id = 547
+window = "dialogue"
+portrait = 80
+pages = [["\"The boy again.", "Fine. Show us the", "way.\""]]
+
+[[message]]
+id = 548
+window = "dialogue"
+portrait = 150
+pages = [["\"The lab is in that", "cave. If Gero wakes", "them, all is lost.\""]]
+
+[[message]]
+id = 549
+window = "dialogue"
+portrait = 10
+pages = [["\"Then what are we", "waiting for?\""]]
+
+[[message]]
+id = 550
+window = "narration"
+pages = [["Trunks joins the party."]]
+
+[[message]]
+id = 560
+window = "narration"
+pages = [["Machines hum in the", "dark. Rows of pods,", "two of them glowing."]]
+
+[[message]]
+id = 561
+window = "dialogue"
+portrait = 114
+pages = [["\"Fools! You are too", "late. My finest", "work wakes now!\""]]
+
+[[message]]
+id = 562
+window = "dialogue"
+portrait = 1
+pages = [["\"Stop him! Now!\""]]
+
+[[message]]
+id = 563
+window = "narration"
+pages = [["Gero slams a switch.", "Two pods hiss open", "in a cloud of steam."]]
+
+[[message]]
+id = 564
+window = "dialogue"
+portrait = 118
+pages = [["\"Who woke me up?", "Hm. An old man in", "a funny coat.\""]]
+
+[[message]]
+id = 565
+window = "dialogue"
+portrait = 114
+pages = [["\"Seventeen! Destroy", "these intruders!", "I am your maker!\""]]
+
+[[message]]
+id = 566
+window = "dialogue"
+portrait = 118
+pages = [["\"You made me? That", "is the one thing I", "cannot forgive.\""]]
+
+[[message]]
+id = 567
+window = "narration"
+pages = [["A flash. A cry, cut off.", "When the smoke clears,", "Doctor Gero is gone."]]
+
+[[message]]
+id = 568
+window = "dialogue"
+portrait = 119
+pages = [["\"Seventeen, must you", "be so loud?\""]]
+
+[[message]]
+id = 569
+window = "dialogue"
+portrait = 118
+pages = [["\"Ha! Our maker had", "a remote to stop", "us. Not anymore.\""]]
+
+[[message]]
+id = 570
+window = "dialogue"
+portrait = 150
+pages = [["\"The remote! It fell", "from his coat.", "I will keep it.\""]]
+
+[[message]]
+id = 571
+window = "narration"
+pages = [["Trunks takes Gero's", "remote."]]
+
+[[message]]
+id = 572
+window = "narration"
+pages = [["A third pod opens. A", "huge, silent figure", "steps out of it."]]
+
+[[message]]
+id = 573
+window = "dialogue"
+portrait = 120
+pages = [["\"My orders are for", "Goku. He is not", "here.\""]]
+
+[[message]]
+id = 574
+window = "dialogue"
+portrait = 150
+pages = [["\"Everyone out! I", "will bring the roof", "down on them!\""]]
+
+[[message]]
+id = 575
+window = "narration"
+pages = [["Trunks' blast tears the", "ceiling open. Rock and", "fire fall on the lab."]]
+
+[[message]]
+id = 576
+window = "narration"
+pages = [["The lab is gone. Out of", "the smoke three figures", "walk, unhurt."]]
+
+[[message]]
+id = 577
+window = "dialogue"
+portrait = 118
+pages = [["\"Nice fireworks. We", "leave. We have a", "world to see.\""]]
+
+[[message]]
+id = 580
+window = "narration"
+pages = [["The party reaches a", "mountain road. The", "androids block it."]]
+
+[[message]]
+id = 581
+window = "dialogue"
+portrait = 162
+pages = [["\"I am done waiting.", "The girl is mine.", "Stay back.\""]]
+
+[[message]]
+id = 582
+window = "dialogue"
+portrait = 119
+pages = [["\"A Super Saiyan?", "Cute. Let us see if", "it is just hair.\""]]
+
+[[message]]
+id = 583
+window = "narration"
+pages = [["Eighteen catches his", "fist, twists, and a dull", "crack rings out."]]
+
+[[message]]
+id = 584
+window = "dialogue"
+portrait = 162
+pages = [["\"Gaaah! My arm...", "I am not done...\""]]
+
+[[message]]
+id = 585
+window = "dialogue"
+portrait = 119
+pages = [["\"You hit hard. But", "I hit harder.\""]]
+
+[[message]]
+id = 586
+window = "narration"
+pages = [["Vegeta's blow lands.", "Eighteen drops to a", "knee... and smiles."]]
+
+[[message]]
+id = 587
+window = "dialogue"
+portrait = 119
+pages = [["\"Good. Now it is my", "turn.\""]]
+
+[[message]]
+id = 590
+window = "dialogue"
+portrait = 1
+pages = [["\"Vegeta, fall back!", "Gohan, Trunks, with", "me!\""]]
+
+[[message]]
+id = 591
+window = "dialogue"
+portrait = 118
+pages = [["\"A team, then. Let", "us see how fast you", "fall.\""]]
+
+[[message]]
+id = 592
+window = "dialogue"
+portrait = 120
+pages = [["\"I will fight if", "I must.\""]]
+
+[[message]]
+id = 593
+window = "narration"
+pages = [["But the androids were", "only playing. Now they", "strike for real."], ["One by one the fighters", "drop. Even Piccolo can", "barely stand."]]
+
+[[message]]
+id = 594
+window = "dialogue"
+portrait = 118
+pages = [["\"Told you. Come on,", "Eighteen.\""]]
+
+[[message]]
+id = 595
+window = "narration"
+pages = [["Krillin crawls up. A", "shadow falls over him.", "Eighteen stands there."]]
+
+[[message]]
+id = 596
+window = "dialogue"
+portrait = 10
+pages = [["\"G-go ahead.", "Finish it.\""]]
+
+[[message]]
+id = 597
+window = "dialogue"
+portrait = 119
+pages = [["\"You are too small", "to bother with.\""]]
+
+[[message]]
+id = 598
+window = "narration"
+pages = [["Eighteen leans close", "and plants a light kiss"], ["on his cheek. Then she", "walks away."]]
+
+[[message]]
+id = 599
+window = "dialogue"
+portrait = 10
+pages = [["\"W-what?!\""]]
+
+[[message]]
+id = 600
+window = "narration"
+pages = [["The party's blows come", "faster than Seventeen"], ["can guard. He steps", "back, grinning."]]
+
+[[message]]
+id = 601
+window = "dialogue"
+portrait = 118
+pages = [["\"Not bad. Now I stop", "playing.\""]]
+
+[[message]]
+id = 610
+window = "narration"
+pages = [["The androids are gone.", "Fire and dust hang over", "the road."]]
+
+[[message]]
+id = 611
+window = "dialogue"
+portrait = 166
+pages = [["\"Hey! Is anybody", "alive down here?\""]]
+
+[[message]]
+id = 612
+window = "dialogue"
+portrait = 166
+pages = [["\"I brought senzu", "beans. Eat! All of", "you! Hurry!\""]]
+
+[[message]]
+id = 613
+window = "narration"
+pages = [["The senzu work at once.", "Everyone stands again,", "even Vegeta."]]
+
+[[message]]
+id = 614
+window = "dialogue"
+portrait = 80
+pages = [["\"Humiliating. Next", "time, I win.\""]]
+
+[[message]]
+id = 615
+window = "dialogue"
+portrait = 1
+pages = [["\"Goku is recovering", "at home. We have", "time to train.\""]]
+
+[[message]]
+id = 588
+window = "narration"
+pages = [["A Senzu rolls out of", "the dust. Krillin keeps", "it safe."]]
+
+[[message]]
+id = 602
+window = "narration"
+pages = [["A Medkit falls from", "the rocks. Tien keeps", "it safe."]]
+
+# Slice 3: the countryside, the ruined town, the lookout and the end (scenes 103 to 112; the design note is at the top of
+# scenes/103-countryside.scene). Ids: 620-624 the farmers of the countryside, 630-631 the old town's, 640-642 the houses and the
+# talk of objects that start a scene instead (642 is the line they all carry), 650-654 the arrival, 660-669 Goku's recovery,
+# 675-680 the trail, 685-694 the way to the Lookout, 700-707 the fusion, 720-736 Piccolo against Seventeen, 740-745 the news of
+# Cell, 753-755 the gate, 760-775 the gifts and finds. Portraits, new (pack.toml): 167 Piccolo with Kami, 168
+# Kami, 170 a villager, 171 Chi-Chi.
+
+[[message]]
+id = 620
+window = "dialogue"
+portrait = 170
+pages = [["\"Two youngsters came", "through my wheat", "yesterday. Walked", "right over it, and", "never said a word.\""]]
+
+[[message]]
+id = 623
+window = "dialogue"
+portrait = 170
+pages = [["\"A giant with red", "hair sat in the", "grass. A bird sat", "on his hand, and it", "was not afraid.\""]]
+
+[[message]]
+id = 624
+window = "dialogue"
+portrait = 170
+pages = [["\"The old town to the", "east fell in one", "night. Nobody lives", "there now. Mind the", "machines.\""]]
+
+[[message]]
+id = 630
+window = "dialogue"
+portrait = 170
+pages = [["\"They took the whole", "street apart in a", "minute. Then they", "left, as if bored.\""]]
+
+[[message]]
+id = 631
+window = "dialogue"
+portrait = 170
+pages = [["\"The dome house on", "the corner is still", "powered. It holds a", "strange machine.", "Heavy as lead.\""]]
+
+[[message]]
+id = 640
+window = "dialogue"
+portrait = 171
+pages = [["\"Gohan, you look so", "tired. Have a bite", "before you go out", "again.\""]]
+
+[[message]]
+id = 642
+window = "dialogue"
+portrait = 170
+pages = [["\"Welcome! Look", "around.\""]]
+
+[[message]]
+id = 650
+window = "narration"
+pages = [["Three days later. The", "trail of the Androids"], ["leads into the", "countryside."]]
+
+[[message]]
+id = 651
+window = "dialogue"
+portrait = 9
+pages = [["\"Fields and farms.", "No sign of them.", "They could be", "anywhere.\""]]
+
+[[message]]
+id = 652
+window = "dialogue"
+portrait = 150
+pages = [["\"In my time Goku", "died of this virus.", "The medicine must", "reach him today.\""]]
+
+[[message]]
+id = 653
+window = "narration"
+pages = [["Trunks hands over the", "heart medicine."]]
+
+[[message]]
+id = 654
+window = "dialogue"
+portrait = 1
+pages = [["\"Goku's home is the", "farm north of the", "road. Get it there", "before the Androids", "find him.\""]]
+
+[[message]]
+id = 660
+window = "narration"
+pages = [["Goku turns in the bed.", "His forehead is dry, the", "fever has broken."]]
+
+[[message]]
+id = 661
+window = "dialogue"
+portrait = 9
+pages = [["\"Dad? Dad, can you", "hear me? It is me,", "Gohan.\""]]
+
+[[message]]
+id = 662
+window = "narration"
+pages = [["Goku opens his eyes."]]
+
+[[message]]
+id = 663
+window = "dialogue"
+portrait = 171
+pages = [["\"His fever is going!", "Oh, thank you all.", "Thank you!\""]]
+
+[[message]]
+id = 665
+window = "dialogue"
+portrait = 0
+pages = [["\"Whoa... I feel like", "I slept for a year.", "Did I miss much?\""]]
+
+[[message]]
+id = 666
+window = "dialogue"
+portrait = 1
+pages = [["\"Three days. The", "Androids are still", "out there, stronger", "than we thought.\""]]
+
+[[message]]
+id = 667
+window = "dialogue"
+portrait = 0
+pages = [["\"Then I need to get", "back in shape fast.", "Count me in. Where", "do we start?\""]]
+
+[[message]]
+id = 668
+window = "dialogue"
+portrait = 150
+pages = [["\"The Androids' trail", "runs east, to the", "old town. Somebody", "there may know", "more.\""]]
+
+[[message]]
+id = 669
+window = "narration"
+pages = [["Goku is back in the", "party."]]
+
+[[message]]
+id = 675
+window = "narration"
+pages = [["The old town lies in", "ruins. Whole streets are", "torn open."]]
+
+[[message]]
+id = 676
+window = "dialogue"
+portrait = 9
+pages = [["\"This was done in", "minutes. Not one", "building is whole.\""]]
+
+[[message]]
+id = 677
+window = "dialogue"
+portrait = 150
+pages = [["\"It is the same as", "in my time. They do", "not hurry. They", "walk and destroy.\""]]
+
+[[message]]
+id = 678
+window = "dialogue"
+portrait = 1
+pages = [["\"The craters point", "east, to the sea.", "They did not stay", "long.\""]]
+
+[[message]]
+id = 680
+window = "dialogue"
+portrait = 1
+pages = [["\"One more thing. We", "cannot beat them as", "we are. I shall go", "to the Lookout when", "Goku is up.\""]]
+
+[[message]]
+id = 685
+window = "dialogue"
+portrait = 1
+pages = [["\"Stay here. I go", "alone from this", "point. I am off to", "the Lookout.\""]]
+
+[[message]]
+id = 686
+window = "dialogue"
+portrait = 0
+pages = [["\"To Kami? Why now?\""]]
+
+[[message]]
+id = 687
+window = "dialogue"
+portrait = 1
+pages = [["\"We were one being", "once. If we join", "again, I may stand", "against them.\""]]
+
+[[message]]
+id = 688
+window = "dialogue"
+portrait = 9
+pages = [["\"We will wait. Good", "luck, Mr. Piccolo.\""]]
+
+[[message]]
+id = 689
+window = "narration"
+pages = [["Piccolo flies up, higher", "and higher, above the", "clouds."]]
+
+[[message]]
+id = 690
+window = "narration"
+pages = [["Kami's Lookout, high", "above the Earth."]]
+
+[[message]]
+id = 691
+window = "dialogue"
+portrait = 168
+pages = [["\"Piccolo. I knew you", "would come. I felt", "the Androids in the", "sea of ki.\""]]
+
+[[message]]
+id = 692
+window = "dialogue"
+portrait = 1
+pages = [["\"I need your power.", "All of it.\""]]
+
+[[message]]
+id = 693
+window = "dialogue"
+portrait = 168
+pages = [["\"We were one before", "we were two. If we", "join, I will not be", "gone. I will be", "with you.\""]]
+
+[[message]]
+id = 694
+window = "dialogue"
+portrait = 1
+pages = [["\"Do it.\""]]
+
+[[message]]
+id = 700
+window = "narration"
+pages = [["Kami raises his staff.", "A bright light grows", "around them."]]
+
+[[message]]
+id = 701
+window = "narration"
+pages = [["Light fills the Lookout.", "Two ki become one."]]
+
+[[message]]
+id = 702
+window = "narration"
+pages = [["Piccolo's ki climbs far", "beyond anything on", "Earth."]]
+
+[[message]]
+id = 703
+window = "dialogue"
+portrait = 167
+pages = [["\"Kami... I hear you.", "I remember all of", "it. Every year.\""], ["\"This power is not", "for pride. It is", "for them. Let us go", "home.\""]]
+
+[[message]]
+id = 705
+window = "narration"
+pages = [["Piccolo comes down to", "the old town."]]
+
+[[message]]
+id = 706
+window = "dialogue"
+portrait = 9
+pages = [["\"Mr. Piccolo? Your", "ki is enormous!\""]]
+
+[[message]]
+id = 707
+window = "dialogue"
+portrait = 167
+pages = [["\"Someone is coming.", "Stay back, all of", "you.\""]]
+
+[[message]]
+id = 720
+window = "dialogue"
+portrait = 118
+pages = [["\"There you are. I", "was going to sit on", "this wall all day.", "Fine, you will do.\""]]
+
+[[message]]
+id = 721
+window = "dialogue"
+portrait = 167
+pages = [["\"You are alone,", "Android?\""]]
+
+[[message]]
+id = 722
+window = "dialogue"
+portrait = 118
+pages = [["\"Eighteen got bored", "and went shopping.", "So, who is first?\""]]
+
+[[message]]
+id = 723
+window = "dialogue"
+portrait = 167
+pages = [["\"Me. Only me.\""]]
+
+[[message]]
+id = 730
+window = "narration"
+pages = [["Seventeen staggers back", "and wipes his mouth,", "amazed."]]
+
+[[message]]
+id = 731
+window = "dialogue"
+portrait = 118
+pages = [["\"Huh. You are better", "than I thought.", "That is fun, but I", "am out.\""], ["\"Not today. Come and", "find me when it", "matters.\""]]
+
+[[message]]
+id = 735
+window = "narration"
+pages = [["Piccolo holds Seventeen", "at bay. Neither side", "gives an inch."]]
+
+[[message]]
+id = 736
+window = "dialogue"
+portrait = 118
+pages = [["\"Heh. You are tough.", "But I have better", "places to be.\""]]
+
+[[message]]
+id = 740
+window = "narration"
+pages = [["Far away, the sound of", "running feet."]]
+
+[[message]]
+id = 741
+window = "dialogue"
+portrait = 170
+pages = [["\"Please! A monster", "is attacking the", "town to the north!", "A green thing with", "wings!\""]]
+
+[[message]]
+id = 742
+window = "dialogue"
+portrait = 9
+pages = [["\"A monster? Not the", "Androids?\""]]
+
+[[message]]
+id = 743
+window = "narration"
+pages = [["A strange green creature", "stands in a ruined"], ["street. Nobody knows", "what it is."]]
+
+[[message]]
+id = 744
+window = "dialogue"
+portrait = 167
+pages = [["\"That ki... It is", "not human, and it", "is not an Android.", "Something else is", "here.\""]]
+
+[[message]]
+id = 745
+window = "dialogue"
+portrait = 150
+pages = [["\"No... It cannot be.", "It is too soon.\""]]
+
+[[message]]
+id = 755
+window = "dialogue"
+portrait = 9
+pages = [["\"Wait. Dad first.", "The medicine must", "reach him.\""]]
+
+[[message]]
+id = 760
+window = "dialogue"
+portrait = 170
+pages = [["\"You look like folks", "who get hurt a lot.", "Take this, my wife", "made it for the", "road.\""]]
+
+[[message]]
+id = 761
+window = "narration"
+pages = [["You got a Medkit."]]
+
+[[message]]
+id = 762
+window = "dialogue"
+portrait = 170
+pages = [["\"Good luck out", "there.\""]]
+
+[[message]]
+id = 765
+window = "dialogue"
+portrait = 176
+pages = [["\"My husband's padded", "jacket. It has no", "use here. Take it,", "dear.\""]]
+
+[[message]]
+id = 766
+window = "narration"
+pages = [["You got a piece of", "Armor."]]
+
+[[message]]
+id = 770
+window = "narration"
+pages = [["Under a fallen beam lies", "a heavy cape, thick as", "a blanket."], ["Piccolo's weighted cape!", "Wearing it trains the", "body, but it slows him."]]
+
+[[message]]
+id = 775
+window = "narration"
+pages = [["Something shines in the", "grass. A Senzu bean!"]]
+
+# The island city's places (slice 1, after the rebuild on the pack's own field tiles): 900 the shopkeeper's (the shop opens
+# instead), 901 the neighbour in the red house, 902 the nurse of the clinic, 903 the operator of the ship's gravity room, 910 to 914
+# the capsules.
+[[message]]
+id = 900
+window = "narration"
+pages = [["\"Welcome! Look around.\""]]
+
+[[message]]
+id = 901
+window = "dialogue"
+portrait = 177
+pages = [["\"The street went", "quiet at sunrise.", "Even the gulls left", "the beach.\""], ["\"My radio says", "fighters are in", "town today. Good", "luck to you.\""]]
+
+[[message]]
+id = 902
+window = "dialogue"
+portrait = 178
+pages = [["\"You look worn out.", "Sit down, all of", "you. The beds are", "free today.\""]]
+
+[[message]]
+id = 903
+window = "dialogue"
+portrait = 179
+pages = [["\"The gravity room is", "ready. Pick how", "heavy the air", "should be, and"], ["mind the big", "numbers.\""]]
+
+[[message]]
+id = 910
+window = "narration"
+pages = [["A capsule lies in the", "sand of the beach.", "A Senzu is inside."]]
+
+[[message]]
+id = 911
+window = "narration"
+pages = [["A capsule rests by the", "garden path of the", "homes. A Medkit is in."]]
+
+[[message]]
+id = 912
+window = "narration"
+pages = [["A capsule rests by the", "fountain park.", "An Armor is inside."]]
+
+[[message]]
+id = 913
+window = "narration"
+pages = [["A capsule hides among", "the palms of the south", "park. A Senzu is inside."]]
+
+[[message]]
+id = 914
+window = "narration"
+pages = [["A capsule stands among", "the towers of town.", "A Medkit is inside."]]
+
+# The old town's capsule house, an ordinary home (map 75): 904 the woman inside.
+[[message]]
+id = 904
+window = "dialogue"
+portrait = 176
+pages = [["\"We keep no gravity", "room here. Capsule", "Corp's ship in the", "city has one.\""]]
+
+# Three townspeople of the island city (map 65).
+[[message]]
+id = 468
+window = "dialogue"
+portrait = 179
+pages = [["\"The ship in the", "plaza? Bulma's", "family built it. It", "is safe, I think.\""]]
+
+[[message]]
+id = 469
+window = "dialogue"
+portrait = 177
+pages = [["\"They say two", "strangers were seen", "on the beach. I", "stay inside.\""]]
+
+[[message]]
+id = 489
+window = "dialogue"
+portrait = 179
+pages = [["\"The clinic is quiet", "today. Good. Quiet", "is how I like it.\""]]
+
+# Small finds on the rebuilt maps (66 the ruined city, 76 the Lookout): 920 to 923, and 924 the view from the Lookout's south
+# belvedere; 925 is Mr. Popo's greeting on the Lookout.
+
+[[message]]
+id = 920
+window = "narration"
+pages = [["A Senzu bean hides in", "the grass behind the", "empty houses."]]
+
+[[message]]
+id = 921
+window = "narration"
+pages = [["A Medkit lies under the", "rubble, packed up and", "never collected."]]
+
+[[message]]
+id = 922
+window = "narration"
+pages = [["A Senzu bean rests in", "the planter by the", "palm tree."]]
+
+[[message]]
+id = 923
+window = "narration"
+pages = [["A Medkit has been left", "in the garden, as if", "for the next visitor."]]
+
+[[message]]
+id = 924
+window = "narration"
+pages = [["Far below, the clouds", "roll on and on. From"], ["here, the whole world", "looks so small."]]
+
+[[message]]
+id = 925
+window = "dialogue"
+portrait = 180
+pages = [["\"Please be at ease.", "The air up here", "heals the weary.\""]]
+
+[[message]]
+id = 767
+window = "dialogue"
+portrait = 176
+pages = [["\"Take good care of", "yourselves, dears.\""]]
+
+[[message]]
+id = 776
+window = "narration"
+pages = [["Everyone is fully healed!"]]
+
+# The still scenes added to the story (stills 11 to 20): 950-977, in the order of the scenes.
+
+[[message]]
+id = 950
+window = "dialogue"
+portrait = 10
+pages = [["\"Goku! Here, eat a", "senzu, quick!\""]]
+
+[[message]]
+id = 951
+window = "dialogue"
+portrait = 1
+pages = [["\"It will not help. A", "bean mends wounds,", "not a sickness.\""]]
+
+[[message]]
+id = 952
+window = "dialogue"
+portrait = 0
+pages = [["\"Not now... Not", "today..."], ["Three years of", "training...", "wasted?\""]]
+
+[[message]]
+id = 953
+window = "dialogue"
+portrait = 113
+pages = [["\"How kind. Your own", "heart does my work", "for me.\""]]
+
+[[message]]
+id = 954
+window = "dialogue"
+portrait = 113
+pages = [["\"Stay back! Your", "ki... it only keeps", "rising!\""]]
+
+[[message]]
+id = 955
+window = "dialogue"
+portrait = 162
+pages = [["\"You love ki so", "much? Then swallow", "this one whole!\""]]
+
+[[message]]
+id = 956
+window = "dialogue"
+portrait = 162
+pages = [["\"BIG BANG ATTACK!\""]]
+
+[[message]]
+id = 957
+window = "dialogue"
+portrait = 114
+pages = [["\"Nineteen,", "scrapped..."], ["I cannot win this", "fight here.\""]]
+
+[[message]]
+id = 958
+window = "dialogue"
+portrait = 114
+pages = [["\"My finest work", "still sleeps. I", "must get to it!\""]]
+
+[[message]]
+id = 959
+window = "dialogue"
+portrait = 114
+pages = [["\"They were too wild", "to obey me."], ["I swore to let them", "sleep...\""]]
+
+[[message]]
+id = 960
+window = "dialogue"
+portrait = 150
+pages = [["\"Don't do it! You", "have no idea what", "they will do!\""]]
+
+[[message]]
+id = 961
+window = "dialogue"
+portrait = 10
+pages = [["\"Vegeta! Her fist", "went right through", "his guard!\""]]
+
+[[message]]
+id = 962
+window = "dialogue"
+portrait = 150
+pages = [["\"Even a Super", "Saiyan..."], ["This is how my world", "began to die.\""]]
+
+[[message]]
+id = 963
+window = "dialogue"
+portrait = 9
+pages = [["\"I can not get up...", "Trunks? Say", "something!\""]]
+
+[[message]]
+id = 964
+window = "dialogue"
+portrait = 118
+pages = [["\"Three years of hard", "training, and that", "is all? How dull.\""]]
+
+[[message]]
+id = 965
+window = "dialogue"
+portrait = 119
+pages = [["\"Bye-bye. Get", "stronger, if you", "like."], ["Take your time.\""]]
+
+[[message]]
+id = 966
+window = "dialogue"
+portrait = 118
+pages = [["\"Come on. We have a", "game to play. Find", "Son Goku.\""]]
+
+[[message]]
+id = 967
+window = "dialogue"
+portrait = 120
+pages = [["\"Son Goku. That is", "my only order.\""]]
+
+[[message]]
+id = 968
+window = "narration"
+pages = [["The three walk off down", "the mountain road,", "talking about a car."]]
+
+[[message]]
+id = 969
+window = "dialogue"
+portrait = 1
+pages = [["\"They let us live.", "We are not worth", "the trouble...\""]]
+
+[[message]]
+id = 970
+window = "dialogue"
+portrait = 0
+pages = [["\"Gohan? ...You have", "grown."], ["And something smells", "good.\""]]
+
+[[message]]
+id = 971
+window = "dialogue"
+portrait = 171
+pages = [["\"Not one step out of", "that bed until you", "have eaten!\""]]
+
+[[message]]
+id = 972
+window = "dialogue"
+portrait = 0
+pages = [["\"Stronger than all", "of us, huh?"], ["I can not wait to", "see them.\""]]
+
+[[message]]
+id = 973
+window = "dialogue"
+portrait = 180
+pages = [["\"Kami! Without you,", "the Dragon Balls", "turn to stone!\""]]
+
+[[message]]
+id = 974
+window = "dialogue"
+portrait = 168
+pages = [["\"I know, Popo. First", "this world has to", "live.\""]]
+
+[[message]]
+id = 975
+window = "dialogue"
+portrait = 1
+pages = [["\"Keep your speeches.", "I only care that we", "win.\""]]
+
+[[message]]
+id = 976
+window = "dialogue"
+portrait = 118
+pages = [["\"You look different.", "Have you eaten", "somebody?\""]]
+
+[[message]]
+id = 977
+window = "dialogue"
+portrait = 167
+pages = [["\"Then I will end", "this before your", "friends return.\""]]

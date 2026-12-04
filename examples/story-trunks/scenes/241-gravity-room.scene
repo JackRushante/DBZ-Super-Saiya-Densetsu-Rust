@@ -1,0 +1,9 @@
+# The operator of the ship's gravity room (map 121, a machine of triggers.toml): the words, then the original's selector and a
+# trial of the gravity chosen. A win and a loss both end here; the party stands up after a loss, as after any story fight.
+scene gravity_room:
+    text 903
+    gravity won, lost
+won:
+    end
+lost:
+    end

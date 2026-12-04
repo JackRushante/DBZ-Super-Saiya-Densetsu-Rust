@@ -1,0 +1,9 @@
+# A capsule lying on the beach on the island city's map (flag 122, props in pack.toml): an Armor, once.
+scene capsule_3:
+    text 912
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 42
+    flagx.set 122
+    end
+full:
+    end

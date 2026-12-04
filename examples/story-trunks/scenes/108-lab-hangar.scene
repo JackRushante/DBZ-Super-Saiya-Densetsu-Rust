@@ -1,0 +1,8 @@
+# The first floor of Gero's lab below the cave (map 77): the robot hangar wakes as the party comes in, once (a trigger on the
+# whole map; flag 46). The flags of the lab: 27 the cave is open, 28 the androids are awake, 44 the computer has been seen,
+# 45 the Proto Android is beaten, 46 the hangar has woken.
+scene lab_hangar:
+    text 1000
+    text 1001
+    flagx.set 46
+    end

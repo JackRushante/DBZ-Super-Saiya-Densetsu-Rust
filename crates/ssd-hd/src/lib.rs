@@ -23,6 +23,7 @@ pub mod bgart;
 mod binding;
 pub mod cards;
 mod enhanced;
+mod faceslot;
 pub mod font;
 pub mod mapart;
 mod menu_art;
@@ -33,6 +34,7 @@ pub mod png;
 mod pool;
 mod screen;
 mod sprites;
+mod still;
 mod tooltip;
 mod transfer;
 pub mod translate;
@@ -55,6 +57,7 @@ pub use font::{Font, FontError};
 pub use menu_art::MenuPicture;
 pub use pack::{Index, TileRef};
 pub use ssd_oracle::{LineRegs, SpriteLine};
+pub use still::Stills;
 pub use tooltip::symbol_words;
 
 /// Width of the frame the renderer produces (and of the PPU's, without hi-res).
@@ -182,6 +185,9 @@ pub struct Renderer {
     pub(crate) only_rows: Option<(usize, usize)>,
     /// The pack's art, when the pictures draw it (see [`Renderer::set_art`]).
     pub(crate) art: Option<Box<art::ArtState>>,
+    /// The pictures of the scene stills (see [`Renderer::set_stills`]), and the still of the next frame.
+    stills: Option<Arc<Stills>>,
+    still: Option<ssd_mod::still::State>,
     /// The HD text font, when the pictures draw their text from it (see [`Renderer::set_font`]).
     font: Option<Arc<Font>>,
     /// The text cells of the frame being drawn, noted while `text_on`.
@@ -212,6 +218,8 @@ impl Renderer {
             hidden_objects: 0,
             only_rows: None,
             art: None,
+            stills: None,
+            still: None,
             font: None,
             text: font::TextCapture::default(),
             text_on: false,
@@ -231,6 +239,12 @@ impl Renderer {
         self.art = pack.map(|pack| Box::new(art::ArtState::new(pack)));
     }
 
+    /// The pictures of the scene stills of the data packs. A still on screen (the conditions say) whose picture is not
+    /// among them, or with `None`, is drawn black.
+    pub fn set_stills(&mut self, stills: Option<Arc<Stills>>) {
+        self.stills = stills;
+    }
+
     /// Makes the pictures with art measure the colours the poses draw against the original's
     /// ([`ArtStats::drawn`]).
     pub fn set_art_measure(&mut self, on: bool) {
@@ -242,6 +256,7 @@ impl Renderer {
     /// The conditions of the frame the next picture with art is drawn from: the pack's pose variants whose condition holds
     /// are drawn ([`Conditions::of_work_ram`] reads them from the work RAM).
     pub fn set_conditions(&mut self, conditions: Conditions) {
+        self.still = conditions.still();
         if let Some(art) = self.art.as_mut() {
             art.conditions = conditions;
         }

@@ -1,8 +1,8 @@
 # The landing: Mecha Frieza and King Cold step out, a young man gets there first. He beats Mecha Frieza alone, then the
 # whole party, with him, fights King Cold.
 #
-# After each won battle the scene loads the map again (`gomap`): coming back from a battle, a scene that has moved the
-# party does not get the field drawn as it was. The first byte of a `gomap` says whether the party's walking figure is
+# After each won battle the scene loads the map again (`gomap`): the battle's return shows the walking figure again and
+# the map's object table is empty. The first byte of a `gomap` says whether the party's walking figure is
 # seen on the map it loads: `$00` leaves it out (the figures' scenes), `$80` shows it (the last load, after which the
 # player walks on).
 #
@@ -14,19 +14,19 @@
 # The scene goes on into Goku's return (scene 85), at the same place.
 scene landing:
     # The party goes to the spot the figures are seen from.
-    gomap $00, 64, 896, 392
+    gomap $00, 64, 168, 112
     text 420
     wait $30
     text 421
     text 422
     text 423
-    # Trunks (record 11) at (1028, 496): object 0 of the map's table.
+    # Trunks (record 11) at (264, 240): object 0 of the map's table.
     poke $1180, $8e
     poke $1181, $3b
-    poke $1182, $04
-    poke $1183, $04
+    poke $1182, $08
+    poke $1183, $01
     poke $1184, $f0
-    poke $1185, $01
+    poke $1185, $00
     poke $1186, $00
     wait $30
     text 424
@@ -37,7 +37,7 @@ scene landing:
     end
 frieza_beaten:
     flagx.set 5
-    gomap $00, 64, 896, 392
+    gomap $00, 64, 168, 112
     wait $20
     text 426
     text 427
@@ -45,8 +45,9 @@ frieza_beaten:
     battle 117, $00, cold_beaten
     end
 cold_beaten:
+    theme story
     flagx.set 3
-    gomap $80, 64, 896, 392
+    gomap $80, 64, 168, 112
     text 429
     text 430
     item.give 40

@@ -1,0 +1,8 @@
+# After the end: from map 71 to map 70 (triggers.toml, "After the end"). The leader arrives at (632, 168).
+scene farms_to_road:
+    fade $8f
+    wait $10
+    gomap $80, 70, 504, 48
+    fade $0f
+    wait $10
+    end

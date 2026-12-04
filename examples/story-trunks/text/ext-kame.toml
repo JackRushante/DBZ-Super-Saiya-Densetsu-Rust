@@ -1,0 +1,74 @@
+# "The Androids", the extension: Kame House (pack.toml limits the file to the chapter). Ids 1070 to 1089.
+# Portraits: 1 Piccolo, 9 Gohan, 10 Krillin, 171 Chi-Chi, 184 Master Roshi.
+
+# Roshi, outside his house (map 81, a talk).
+[[message]]
+id = 1070
+window = "dialogue"
+portrait = 184
+pages = [["\"Goku is safe here.", "Off you go, before", "those machines hurt", "someone else.\""]]
+
+# Chi-Chi, by the bed (map 82, a talk).
+[[message]]
+id = 1071
+window = "dialogue"
+portrait = 171
+pages = [["\"I am staying with", "him. You look after", "my Gohan.\""]]
+
+# Scene 114.
+[[message]]
+id = 1072
+window = "narration"
+pages = [["Chi-Chi takes the heart", "medicine and holds it", "close."]]
+
+[[message]]
+id = 1073
+window = "dialogue"
+portrait = 171
+pages = [["\"I will give it to", "him. But it takes", "days, and he cannot", "even stand.\""]]
+
+[[message]]
+id = 1074
+window = "dialogue"
+portrait = 10
+pages = [["\"They are coming for", "him. Kame House!"], ["Nobody will look in", "the middle of the", "sea.\""]]
+
+[[message]]
+id = 1075
+window = "narration"
+pages = [["They wrap Goku in a", "blanket and fly out", "over the sea."]]
+
+# Scene 115.
+[[message]]
+id = 1076
+window = "narration"
+pages = [["Kame House, a speck of", "sand in a blue sea."]]
+
+[[message]]
+id = 1077
+window = "dialogue"
+portrait = 184
+pages = [["\"Bring him in, boys.", "Mind the step.", "My best bed is", "his.\""]]
+
+[[message]]
+id = 1078
+window = "narration"
+pages = [["The radio crackles. A", "farm village was raided."], ["Three strangers drove", "off in a pickup."]]
+
+[[message]]
+id = 1079
+window = "dialogue"
+portrait = 10
+pages = [["\"That is them. The", "jetty faces their", "way. Let us go and", "see.\""]]
+
+# Scene 142: the countryside's way east, locked.
+[[message]]
+id = 1080
+window = "narration"
+pages = [["The road east can wait.", "Goku comes first."]]
+
+# Scene 145: the countryside's way south before the end.
+[[message]]
+id = 1081
+window = "narration"
+pages = [["That path goes down to", "the sea. There is no", "time for it now."]]

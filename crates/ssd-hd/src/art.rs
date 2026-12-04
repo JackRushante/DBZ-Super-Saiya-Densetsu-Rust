@@ -396,6 +396,7 @@ pub(crate) struct PlaneFrame {
 const KAIOKEN_STATE: usize = 0x0C36;
 /// The story flags, the extended flags of the packs and the four bytes that mark them valid.
 const STORY_FLAGS: usize = 0x0170;
+const MAP_ID: usize = 0x01A0;
 const EXTENDED_FLAGS: usize = 0x1_FD00;
 const EXTENDED_MARKER: usize = 0x1_FCFC;
 /// The party records: nine of them from `$0B00`, `$20` bytes each, the unit in the second byte.
@@ -409,6 +410,11 @@ const SUPER_SAIYAN_GOKU: u8 = 0x3B;
 /// two side records, and the byte whose one value marks the frames of a party side that no record names.
 const MAIN_LOOP_STATE: usize = 0x0024;
 const FORMATION_VIEW: u8 = 2;
+/// The mode a battle that was fled is left in: the formation stays on screen while it fades out.
+const LEAVING_VIEW: u8 = 0;
+/// `$7E:0061`: 1 while the game is in a battle.
+const GAME_MODE: usize = 0x0061;
+const IN_A_BATTLE: u8 = 1;
 const ACTION_VIEW: u8 = 4;
 /// The state of a special attack's close-up (the Mode 7 flight at the other side).
 const CLOSE_UP_VIEW: u8 = 0x0C;
@@ -443,7 +449,15 @@ pub struct Conditions {
     kaioken: bool,
     super_saiyan_goku: bool,
     units: [Option<u8>; 8],
+    /// The units of the enemies drawn as BG tiles at the two ends of the formation, left and right.
+    ends: [Option<u8>; 2],
     closeup: Option<u8>,
+    /// A battle that is being left (see [`leaving_battle`]).
+    leaving: bool,
+    /// The scene still on screen ([`ssd_mod::still`]).
+    still: Option<ssd_mod::still::State>,
+    /// The map the party is on (`$01A0`): the battle backgrounds of a data pack's maps are drawn by it.
+    map: u8,
 }
 
 impl Conditions {
@@ -472,13 +486,33 @@ impl Conditions {
             }
         });
         Self {
+            map: wram.get(MAP_ID).copied().unwrap_or(0),
             story,
             extended,
             kaioken: on && goku,
             super_saiyan_goku: goku,
             units: palette_units(wram),
+            ends: end_units(wram),
             closeup: attacking_unit(wram),
+            leaving: leaving_battle(wram),
+            still: {
+                let at = (ssd_mod::still::STATE - 0x7E_0000) as usize;
+                wram.get(at..at + ssd_mod::still::STATE_LEN)
+                    .and_then(ssd_mod::still::State::from_bytes)
+            },
         }
+    }
+
+    /// Whether the frame, in the main loop state `state` (`$0024`), is one of the field's. A battle that is being left
+    /// is in a field's state but still shows its fighters.
+    pub(crate) fn field_state(&self, state: u8) -> bool {
+        !self.leaving && matches!(state & 0x7F, 0x00 | 0x01 | 0x03 | 0x05 | 0x06)
+    }
+
+    /// The scene still on screen, if one is.
+    #[must_use]
+    pub fn still(&self) -> Option<ssd_mod::still::State> {
+        self.still
     }
 
     /// The unit whose figure a battle's Mode 7 close-up shows: the attacking side's, in the states of an action.
@@ -505,16 +539,20 @@ impl Conditions {
         })
     }
 
-    /// Whether `condition` holds for the pose `pose`. A unit's condition holds only for a fighter drawn as sprites with a
-    /// palette that shows that unit: effects use the same palettes, and a fighter drawn as BG tiles is not named.
-    fn holds(self, condition: ssd_mod::pose::Condition, pose: &Pose) -> bool {
+    /// Whether `condition` holds for the pose `pose` of a frame whose middle column is `middle`. A unit's condition holds
+    /// for a fighter drawn as sprites with a palette that shows that unit (effects use the same palettes), and for a
+    /// fighter drawn as BG tiles at the end of the formation that shows it: left or right of `middle`.
+    fn holds(self, condition: ssd_mod::pose::Condition, pose: &Pose, middle: i32) -> bool {
         match condition {
             ssd_mod::pose::Condition::Kaioken => self.kaioken,
             ssd_mod::pose::Condition::Always => true,
             ssd_mod::pose::Condition::Unit(unit) => {
-                pose.fighter
-                    && !pose.bg
-                    && self.units.get(usize::from(pose.palette)) == Some(&Some(unit))
+                let named = if pose.bg {
+                    Some(&self.ends[usize::from(pose.org.0 + pose.w as i32 / 2 >= middle)])
+                } else {
+                    self.units.get(usize::from(pose.palette))
+                };
+                pose.fighter && named == Some(&Some(unit))
             }
         }
     }
@@ -548,15 +586,38 @@ fn attacking_unit(wram: &[u8]) -> Option<u8> {
     wram.get(if enemy { ENEMY_SIDE_UNIT } else { PARTY_SIDE_UNIT }).copied()
 }
 
+/// Whether a battle is being left: mode 0 of the main loop with the game still in a battle (`$0061`), as after a flee,
+/// while the formation fades out.
+fn leaving_battle(wram: &[u8]) -> bool {
+    wram.get(MAIN_LOOP_STATE).is_some_and(|state| state & 0x7F == LEAVING_VIEW)
+        && wram.get(GAME_MODE) == Some(&IN_A_BATTLE)
+}
+
+/// The units of the enemies of the slots 3 and 4, which the formation view draws as BG tiles at the left and the right
+/// end of the row (`docs/re/data/battle.md`, "Which fighter a palette shows"): those that are in the battle.
+fn end_units(wram: &[u8]) -> [Option<u8>; 2] {
+    let state = wram.get(MAIN_LOOP_STATE).map(|state| state & 0x7F);
+    if state != Some(FORMATION_VIEW) && !leaving_battle(wram) {
+        return [None; 2];
+    }
+    std::array::from_fn(|end| {
+        let record = ENEMY_SLOTS + RECORD_STRIDE * (SPRITE_ENEMIES + end);
+        let flags = *wram.get(record)?;
+        (flags & IN_BATTLE != 0).then(|| wram.get(record + 1).copied())?
+    })
+}
+
 /// The unit of the fighter each OBJ palette shows, by the main loop's state (`docs/re/data/battle.md`, "Which fighter a
 /// palette shows"). In the formation view the palettes 1 to 3 are the enemies of the first three slots that are in the
 /// battle. In an action palette 1 is the party side (nobody while the refusal scene's byte is set) and palette 2 the enemy
-/// side. No other state and no other palette names a fighter.
+/// side. A battle being left (mode 0, the game still in a battle) shows the formation as it fades out. No other state and
+/// no other palette names a fighter.
 fn palette_units(wram: &[u8]) -> [Option<u8>; 8] {
     let byte = |at: usize| wram.get(at).copied();
     let mut units = [None; 8];
+    let leaving = leaving_battle(wram);
     match byte(MAIN_LOOP_STATE).map(|state| state & 0x7F) {
-        Some(FORMATION_VIEW) => {
+        Some(state) if state == FORMATION_VIEW || leaving => {
             for slot in 0..SPRITE_ENEMIES {
                 let record = ENEMY_SLOTS + RECORD_STRIDE * slot;
                 if byte(record).is_some_and(|flags| flags & IN_BATTLE != 0) {
@@ -824,7 +885,7 @@ impl ArtState {
         }
         let at = match close_up {
             Some(index) => CLOSE_UP_ENTRY | index as u32,
-            None => self.pack.mode7.find(crate::mode7art::plane_key(&log.vram))? as u32,
+            None => self.pack.mode7.find_vram(&log.vram)? as u32,
         };
         let mut lines = vec![None; usize::from(log.height) + 2];
         for entry in &log.entries {
@@ -932,18 +993,43 @@ impl ArtState {
 
     /// The art of background entry `at` at the picture's scale, with its source.
     fn bg_image(&mut self, at: u32) -> Option<Arc<BgImage>> {
-        if let Some(loaded) = self.bg_images.get(&at) {
+        // A data pack's picture for the map the party is on is held apart from the installed one
+        let own = self.pack.bg.layer.get(at as usize).and_then(|entry| {
+            self.pack
+                .battle
+                .iter()
+                .position(|art| art.replaces == entry.id && art.maps.contains(&self.conditions.map))
+        });
+        let key = at | own.map_or(0, |own| (own as u32 + 1) << 16);
+        if let Some(loaded) = self.bg_images.get(&key) {
             return loaded.clone();
         }
-        let loaded = self.load_bg(at);
+        let loaded = match own.map(|own| self.pack.battle[own].file.as_deref()) {
+            // A hidden layer: a picture with nothing in it, so that the layer under it shows
+            Some(None) => Some(self.empty_bg(at)),
+            Some(Some(file)) => self.load_bg(at, Some(file)).or_else(|| self.load_bg(at, None)),
+            None => self.load_bg(at, None),
+        };
         if self.bg_images.len() >= 4 {
             self.bg_images.clear();
         }
-        self.bg_images.insert(at, loaded.clone());
+        self.bg_images.insert(key, loaded.clone());
         loaded
     }
 
-    fn load_bg(&self, at: u32) -> Option<Arc<BgImage>> {
+    /// A transparent picture of the size of entry `at`.
+    fn empty_bg(&self, at: u32) -> Arc<BgImage> {
+        let entry = &self.pack.bg.layer[at as usize];
+        let large = self.lookup.bg_slots.iter().any(|slot| slot.entry == at && slot.large);
+        let (width, height) = entry.art_size(large);
+        let (width, height) = (width * self.scale, height * self.scale);
+        let art = Image::new(width, height, vec![0; width * height * 4]);
+        Arc::new(BgImage { art: BgArt::Whole(art), base: None, source: None })
+    }
+
+    /// Reads the art of entry `at`, or in its place the picture `own` of a data pack (same size; the source and the
+    /// palette stay the entry's, so a fade of the game's colours dims it alike).
+    fn load_bg(&self, at: u32, own: Option<&str>) -> Option<Arc<BgImage>> {
         let entry = &self.pack.bg.layer[at as usize];
         let large = self.lookup.bg_slots.iter().any(|slot| slot.entry == at && slot.large);
         let (width, height) = entry.art_size(large);
@@ -952,9 +1038,12 @@ impl ArtState {
             let (w, h, rgba) = crate::png::read_rgba(&bytes).ok()?;
             Some((w as usize, h as usize, rgba))
         };
-        let (aw, ah, art) = read(&entry.art)?;
+        let (aw, ah, art) = read(own.unwrap_or(&entry.art))?;
         // The files are what the index says: the layer's rows at the art's scale, and at 1x
         if (aw, ah) != (width * bgart::SCALE, height * bgart::SCALE) {
+            if let Some(file) = own {
+                log::warn!("the battle background {file} is {aw} x {ah}: not the layer's size");
+            }
             return None;
         }
         let source = if entry.source.is_empty() {
@@ -1926,7 +2015,8 @@ impl ArtState {
         let holding: Vec<usize> = (0..variants.len())
             .filter(|&index| {
                 let variant = &variants[index];
-                variant.art == id && self.conditions.holds(variant.when, pose)
+                variant.art == id
+                    && self.conditions.holds(variant.when, pose, self.width as i32 / 2)
             })
             .collect();
         let chosen = ssd_mod::pose::drawn(holding.iter().map(|&index| variants[index].when))?;

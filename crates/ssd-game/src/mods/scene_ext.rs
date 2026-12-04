@@ -1,6 +1,7 @@
 //! The extension commands of the scene language (M10, Task 3b): `flagx.set` (`$33`), `flagx.clear` (`$34`) and
 //! `flagx.if` (`$35`), and the 2048 extended flags they use; `battle.with` (`$36`), `item.give` (`$37`),
-//! `chapter.end` (`$38`), `battle.fleeable` (`$39`), `unit.set` (`$3A`) and `fly.to` (`$3B`). And what a pack's scene does that the original's does not: no
+//! `chapter.end` (`$38`), `battle.fleeable` (`$39`), `unit.set` (`$3A`) and `fly.to` (`$3B`); `still` (`$44`) and
+//! `still.off` (`$45`) are [`super::stills`]'s. And what a pack's scene does that the original's does not: no
 //! enemy flees its battles, and a `join` lists the member.
 //!
 //! The original engine has 51 commands. Its dispatcher indexes the table of them with the opcode, and the table has no
@@ -22,11 +23,11 @@
 //! have `D = 0000` at every instruction they run.
 //!
 //! A command below `$33` declines: the wrapper resumes at its own entry, and the original runs, at no cost. A command of
-//! `$33` to `$3B` that takes more than a frame keeps its step in `scene_op_state`, as the original's do, and goes on in
+//! `$33` to `$45` that takes more than a frame keeps its step in `scene_op_state`, as the original's do, and goes on in
 //! the original's own code (see [`Then`]). A command of `$33` to `$35` reads its operands as the engine reads them, moves `scene_offset` past the command, acts, and resumes at
 //! `03:ACD7`, so the next command is fetched exactly as after one of the original's. `flagx.if` moves the offset to its
 //! label as `ifflag` does (the label minus the low word of the pointer) when the flag is set, and past the command when it
-//! is not. A code above `$3B` is not an extension: it moves past its opcode only, as a one-byte command.
+//! is not. A code that is no command (`$3C` to `$3F`, or above `$45`) moves past its opcode only, as a one-byte command.
 //!
 //! **`battle.with`.** Its first frame reads the characters (1 to 9 bytes, then `$FF`) and the group, keeps the party
 //! (the nine records at `$7E:0B00`, the order at `$7E:0190`, the count at `$7E:01BB` and the records' wide BP parts of
@@ -52,9 +53,17 @@
 //! end, so the boot (`00:8000`) forgets the kept party ([`forget_battle`]); the save was not written in between. Any
 //! other way back to the scene that skips the battle's end still restores the party, on the command's next frame.
 //!
+//! **Story battles** (`$40` to `$43`): the battles whose loss goes on in the story, and the objectives. They are
+//! [`super::story_battle`]'s.
+//!
 //! **`item.give`** adds the object with the game's own routine (`01:C671`: the id in `$1640`), called with a return to
 //! the commands' tail. That routine takes room for granted, so with 24 entries the command gives nothing and shows the
 //! game's "You can't carry any more." (message `$53`), waiting as the `text` command waits (`03:AE5E`).
+//!
+//! **`item.take`** (`$4D`) removes one entry of the object from the item list ([`item_take`]); it shows nothing.
+//!
+//! **`item.room`** (`$4E`) `n, label` goes on when the list can take `n` more entries; else it shows message `$53` as
+//! `item.give` does and goes on at the label, so that a scene can keep the flag of a gift it has not made.
 //!
 //! **`join` in a pack's scene.** The original's `join` (`$2B`, `03:B4A2`) takes the character's record from the roster into
 //! the first free party slot and counts it (`$01BB`); the party list (`$0190`), which a save, a load and the effects that
@@ -65,8 +74,11 @@
 //! the character's snapshot, where a character out of the party keeps it (a chapter's start gives it one at a high level).
 //!
 //! **`chapter.end`** writes the marker of a chapter's end (`super::chapter`), which the menu driver reports to the
-//! application, and goes to the title as the Game Over screen does: no scene and no message left, and the boot
+//! application (which writes the chapter's end save from the same frame's work RAM, `super::chapter::end_save`), and goes to the title as the Game Over screen does: no scene and no message left, and the boot
 //! (`00:8000`).
+//!
+//! **`chapter.complete`** (`$4B`) marks the end the same way and does not go to the title: the scene goes on, and the party
+//! stays on the field, free to walk and to save.
 //!
 //! **No enemy flees a pack's story fight.** A battle a pack's scene (82 and up) starts, with `battle` (`$11`), `battle2`
 //! (`$30`) or `battle.with`, is a story fight: on the command's first frame the wrapper sets bit 5 of `$0EA2`, as the
@@ -79,12 +91,25 @@
 //! picture), wherever in the party the character is. The record's slot is no fixed one: the game drops the knocked-out
 //! members and moves the others up. A character who is not in the party is left alone.
 //!
+//! **`unit.fuse`** (`$49`, [`fusion`]) is `unit.set` with the stats: the member takes the unit's row as a form does (the
+//! larger of his own and the row's HP, KI and BP, raised above the row's level), keeping his level, his EXP and his share
+//! of HP and KI; the snapshot and the roster follow, so that the change is for good.
+//!
 //! **`fly.to x, y`** flies the party on the map to the place `gomap` takes (the leader ends at `x + $80`, `y + $78`),
 //! with the original's own flight: the move of `camera2` (`$27`), whose paths are a table of relative moves in the ROM,
 //! none of which ends at a chosen place. Each frame the wrapper gives the original one more step towards the target,
 //! along x first and then y, at the speed of the original's flights, and goes on at `$27`'s handler in its moving step:
 //! the camera follows, and the walking figure faces the way it flies. The operands are read again every frame, and the
 //! offset moves past them once the leader is there. The scene takes off and lands with the original's effects.
+//!
+//! **`fade` on the field.** The scene command `fade` (`$28`) is the fade of a battle: every frame it runs it also copies
+//! 2 KiB of the buffer at `$7F:0000` to `$7F:3000` and from there over OBJ VRAM words `$0410-$080F`. The original's
+//! scripts use it only on battle screens (their field fades are `$24`). A pack's scene uses it on the field, where those
+//! tiles are the walking figure's last frames, the flying ones among them: after a transition in flight the party was
+//! drawn as noise until the next map load. For a pack's scene outside a battle the wrapper at `03:B3FD` goes on past the
+//! copy (`03:B448`); the fade itself is untouched. The command's first step also turns on the drawing of a battle's
+//! enemies (`$0EA1` bit 7, `03:B3F5`), which the field keeps until the next map load: after a story battle the enemies
+//! stood on the map as figures of noise under every dialogue. The same wrapper turns it off again.
 //!
 //! **A battle in a pack's scene.** Two routines of a battle in a scene call a routine of the scene in progress,
 //! through a table indexed by the scene id: at the battle's start (`03:D4C5`) and for its opening message
@@ -100,7 +125,11 @@
 //! (`$7F:FCF8` to `$7F:FCFB`) belong to the trigger dispatch (`mods::triggers`): the marker's first write clears them with
 //! the bank, so a state left there before the marker was written is never read as valid.
 
+mod fusion;
+
 use super::state::{self, BLOCK};
+use super::stills;
+use super::story_battle;
 use ssd_oracle::Ctx;
 
 /// `03:AC41`: the dispatch of the command in progress, before the table is indexed (see the module documentation).
@@ -129,6 +158,13 @@ const FLAG_COUNT: u16 = 2048;
 /// `05:97EA`: in the end of a battle, after the party's records have their last values and before the game chooses
 /// what follows (`05:97F3`).
 pub(super) const BATTLE_END_KEY: u32 = 0x05_97EA;
+/// `03:B3FD`: where `fade` begins its copy over the sprite tiles, and past the copy (see the module documentation).
+pub(super) const FADE_UPLOAD_KEY: u32 = 0x03_B3FD;
+const FADE_UPLOAD_PAST: u32 = 0x03_B448;
+/// Bit 7: the field's frame of a running scene draws the enemies of the battle records (`00:99D6`).
+const ENEMY_DRAWING: u32 = 0x7E_0EA1;
+/// `game_mode`'s value on a battle screen, without its fade bit.
+const MODE_BATTLE: u8 = 0x02;
 /// `03:D4C5` and `03:DAAA`: where the battle's start and its opening message load the scene id for their tables.
 pub(super) const SCENE_START_KEY: u32 = 0x03_D4C5;
 pub(super) const SCENE_MESSAGE_KEY: u32 = 0x03_DAAA;
@@ -137,6 +173,8 @@ const SCENE_START_NONE: u32 = 0x03_D4C4;
 const SCENE_MESSAGE_USUAL: u32 = 0x03_DB50;
 /// The entries of the two tables.
 const SCENE_ROUTINES: u8 = 80;
+/// `game_mode` (`$24`).
+const GAME_MODE: u32 = 0x7E_0024;
 /// `scene_id` (`$01D8`).
 const SCENE_ID: u32 = 0x7E_01D8;
 /// The first scene a pack gives: 0 to 81 are the original's.
@@ -179,24 +217,32 @@ const MESSAGE_WORD: u32 = 0x7E_072A;
 /// The game's message "You can't carry any more.".
 const CANNOT_CARRY: u8 = 0x53;
 /// The item list (two bytes an entry), its count and the most entries it holds.
-#[cfg(test)]
 const ITEM_LIST: u32 = 0x7E_0100;
+/// The state word of each entry of the item list, which moves with its entry.
+const ITEM_EXTRA: u32 = 0x7E_2BA0;
 const ITEM_COUNT: u32 = 0x7E_01B2;
 const ITEM_ENTRIES: u8 = 24;
 /// Where `01:C671` takes the object's id from (`message_name_slots`).
 const ITEM_ID_SLOT: u32 = 0x7E_1640;
 /// `encounter_group_index` and the byte the `battle` command's second operand goes to.
 const GROUP_INDEX: u32 = 0x7E_0EA3;
+/// The original's `end`.
+const END: u8 = 0x01;
 /// The original's battle commands, and the extension that leaves the enemies free to flee.
 const BATTLE: u8 = 0x11;
 const BATTLE_AGAIN: u8 = 0x30;
 const BATTLE_FLEEABLE: u8 = 0x39;
 /// Where a record keeps its unit id.
 const UNIT_AT: u32 = 0x01;
+/// The offsets in a record of the HP, KI and their maximums.
+const HP_AT: u32 = 0x03;
+const KI_AT: u32 = 0x05;
+const MAX_HP_AT: u32 = 0x0A;
+const MAX_KI_AT: u32 = 0x0C;
 /// The battle's flee byte, and the bit the story's fights set in it: no enemy runs away before the battle.
 const FLEE_FLAGS: u32 = 0x7E_0EA2;
 const NO_FLIGHT: u8 = 0x20;
-const BATTLE_BACKGROUND: u32 = 0x7E_164B;
+pub(super) const BATTLE_BACKGROUND: u32 = 0x7E_164B;
 /// `battle_phase`, and its value when the battle goes on in the enemy's next form.
 const BATTLE_PHASE: u32 = 0x7E_00AB;
 const FORM_CHANGE: u8 = 0x16;
@@ -236,6 +282,8 @@ pub(super) enum Then {
     Tail,
     /// The first frame of the original's battle.
     StartBattle,
+    /// The first frame of the original's battle, with the background its own operand gave.
+    StartOwnBattle,
     /// A later frame of the original's battle.
     BattleResult,
     /// The game's add of an object, which returns to the tail.
@@ -281,7 +329,7 @@ fn offset(bus: &impl Bus) -> u16 {
     u16::from_le_bytes([bus.read(SCENE_OFFSET), bus.read(SCENE_OFFSET + 1)])
 }
 
-fn set_offset(bus: &mut impl Bus, value: u16) {
+pub(super) fn set_offset(bus: &mut impl Bus, value: u16) {
     let [low, high] = value.to_le_bytes();
     bus.write(SCENE_OFFSET, low);
     bus.write(SCENE_OFFSET + 1, high);
@@ -289,7 +337,7 @@ fn set_offset(bus: &mut impl Bus, value: u16) {
 
 /// The word at script position `at`, read as the engine reads an operand: the byte at `pointer + at` (24-bit, so a
 /// carry goes into the bank), then the byte after it.
-fn operand(bus: &impl Bus, pointer: u32, at: u16) -> u16 {
+pub(super) fn operand(bus: &impl Bus, pointer: u32, at: u16) -> u16 {
     let byte = |k: u32| bus.read((pointer + u32::from(at) + k) & 0xFF_FFFF);
     u16::from(byte(0)) | u16::from(byte(1)) << 8
 }
@@ -328,7 +376,7 @@ pub(super) fn mark(bus: &mut impl Bus) {
 }
 
 /// Sets extended flag `flag`; without the marker, first marks the bank (see [`mark`]).
-fn set(bus: &mut impl Bus, flag: u16) {
+pub(super) fn set(bus: &mut impl Bus, flag: u16) {
     let Some((address, mask)) = bit(flag) else { return };
     if !marked(bus) {
         mark(bus);
@@ -412,13 +460,19 @@ fn fighter(bus: &impl Bus, character: u8) -> Option<([u8; RECORD], [u8; 2])> {
 
 /// Puts back a fighter's record and wide part as the battle leaves them, after the kept party is back: in the party
 /// slot of its character, else in the roster, which keeps its own flags, and in the snapshot's wide part.
-fn put_back(bus: &mut impl Bus, mut record: [u8; RECORD], high: [u8; 2]) {
+fn put_back(bus: &mut impl Bus, record: [u8; RECORD], high: [u8; 2]) {
     let character = record[CHARACTER_AT];
     if let Some(slot) = party_slot(bus, character) {
         write_bytes(bus, PARTY + RECORD as u32 * slot, &record);
         write_bytes(bus, PARTY_HIGH_AT + 2 * slot, &high);
         return;
     }
+    put_back_to_roster(bus, record, high);
+}
+
+/// A record of the party goes to the roster, which keeps its own flags, and its wide BP to the snapshot's part.
+fn put_back_to_roster(bus: &mut impl Bus, mut record: [u8; RECORD], high: [u8; 2]) {
+    let character = record[CHARACTER_AT];
     let roster = ROSTER + RECORD as u32 * u32::from(character);
     record[0] = bus.read(roster);
     write_bytes(bus, roster, &record);
@@ -487,6 +541,46 @@ fn after_join(bus: &mut impl Bus, scene: u8, slot: u32) {
     rebuild_order(bus);
 }
 
+/// `leave`: the character's record goes back to the roster (with its wide BP in the snapshot), the party closes up over
+/// its slot and the list and the count follow, so that the next member leads if the leader left. Nothing happens for a
+/// character who is not in the party, or who is the only member left.
+/// `party.restore` (`$4A`): every member of the party is back at full HP and KI (the record's maximums). It takes no operand.
+fn party_restore(bus: &mut impl Bus) {
+    for slot in 0..PARTY_SLOTS as u32 {
+        let base = PARTY + RECORD as u32 * slot;
+        if bus.read(base) == 0 {
+            continue;
+        }
+        for (now, max) in [(HP_AT, MAX_HP_AT), (KI_AT, MAX_KI_AT)] {
+            let full = [bus.read(base + max), bus.read(base + max + 1)];
+            bus.write(base + now, full[0]);
+            bus.write(base + now + 1, full[1]);
+        }
+    }
+}
+
+fn leave(bus: &mut impl Bus, character: u8) {
+    let Some(slot) = party_slot(bus, character) else { return };
+    let members = (0..PARTY_SLOTS as u32).filter(|&s| slot_record(bus, s).0[0] >= IN_USE).count();
+    if members < 2 {
+        return;
+    }
+    let (record, high) = slot_record(bus, slot);
+    put_back_to_roster(bus, record, high);
+    let mut kept: Vec<_> = (0..PARTY_SLOTS as u32)
+        .filter(|&s| s != slot)
+        .map(|s| slot_record(bus, s))
+        .filter(|(record, _)| record[0] != 0)
+        .collect();
+    kept.resize(PARTY_SLOTS, ([0; RECORD], [0; 2]));
+    for (at, (record, high)) in kept.iter().enumerate() {
+        write_bytes(bus, PARTY + (RECORD * at) as u32, record);
+        write_bytes(bus, PARTY_HIGH_AT + 2 * at as u32, high);
+    }
+    bus.write(PARTY_COUNT, (members - 1) as u8);
+    rebuild_order(bus);
+}
+
 /// [`JOIN_KEY`] (see the module documentation).
 pub(super) fn join_wrapper(ctx: &mut Ctx<'_>) {
     let scene = ctx.peek8(SCENE_ID);
@@ -498,7 +592,7 @@ pub(super) fn join_wrapper(ctx: &mut Ctx<'_>) {
 
 /// The end of a battle: the kept party comes back, if a party is kept and the battle is over, with the fighters'
 /// records as they are now.
-fn after_battle(bus: &mut impl Bus) {
+pub(super) fn after_battle(bus: &mut impl Bus) {
     if !kept(bus) || bus.read(BATTLE_PHASE) == FORM_CHANGE {
         return;
     }
@@ -527,8 +621,19 @@ fn forget_battle(bus: &mut impl Bus) {
     }
 }
 
-/// The first frame of `battle.with` (see the module documentation).
-fn battle_with(bus: &mut impl Bus, pointer: u32, mut at: u16) -> Then {
+/// What a battle the wrapper starts for the original takes on its first frame: the group, no enemy's flight, and the
+/// command's step moved on.
+pub(super) fn start_battle(bus: &mut impl Bus, group: u8) {
+    stills::clear(bus);
+    // As the scenes' effect does before a story fight (`03:BA71`); the scene's `end` clears the byte.
+    let flee = bus.read(FLEE_FLAGS);
+    bus.write(FLEE_FLAGS, flee | NO_FLIGHT);
+    bus.write(GROUP_INDEX, group);
+    bus.write(SCENE_OP_STATE, 1);
+}
+
+/// The first frame of `battle.with` (see the module documentation), or of `battle.with.lose`, a `story` battle.
+fn battle_with(bus: &mut impl Bus, pointer: u32, mut at: u16, story: bool) -> Then {
     let mut characters = Vec::new();
     // One past the nine a list holds, so that the end byte of a full list is read too.
     for _ in 0..=PARTY_SLOTS {
@@ -542,15 +647,18 @@ fn battle_with(bus: &mut impl Bus, pointer: u32, mut at: u16) -> Then {
     let group = operand(bus, pointer, at).to_le_bytes()[0];
     at += 1;
     if !choose(bus, &characters) {
-        set_offset(bus, at + 2);
+        // A battle that was not won: past the label, or to the lost one.
+        story_battle::forget(bus);
+        if story {
+            story_battle::jump(bus, pointer, at + 2);
+        } else {
+            set_offset(bus, at + 2);
+        }
         return Then::Tail;
     }
     set_offset(bus, at);
-    // As the scenes' effect does before a story fight (`03:BA71`); the scene's `end` clears the byte.
-    let flee = bus.read(FLEE_FLAGS);
-    bus.write(FLEE_FLAGS, flee | NO_FLIGHT);
-    bus.write(GROUP_INDEX, group);
-    bus.write(SCENE_OP_STATE, 1);
+    story_battle::begin(bus, story);
+    start_battle(bus, group);
     Then::StartBattle
 }
 
@@ -562,12 +670,49 @@ fn item_give(bus: &mut impl Bus, pointer: u32, at: u16) -> Then {
         bus.write(ITEM_ID_SLOT, object);
         return Then::AddItem;
     }
+    cannot_carry(bus)
+}
+
+/// Starts the game's "You can't carry any more." and has the command wait until it is closed.
+fn cannot_carry(bus: &mut impl Bus) -> Then {
     // As `00:89AC` starts a message.
     write_bytes(bus, MESSAGE_NUMBER, &[CANNOT_CARRY, 0]);
     bus.write(MESSAGE_STATE, 0x80);
     bus.write(MESSAGE_WORD, 0);
     bus.write(SCENE_OP_STATE, 1);
     Then::AwaitMessage
+}
+
+/// The first frame of `item.room` (`$4E`): with fewer free entries than asked, the message of a full list and the label.
+fn item_room(bus: &mut impl Bus, pointer: u32, at: u16) -> Then {
+    let entries = operand(bus, pointer, at).to_le_bytes()[0];
+    if bus.read(ITEM_COUNT).saturating_add(entries) <= ITEM_ENTRIES {
+        set_offset(bus, at + 3);
+        return Then::Tail;
+    }
+    let label = operand(bus, pointer, at + 1);
+    set_offset(bus, label.wrapping_sub((pointer & 0xFFFF) as u16));
+    cannot_carry(bus)
+}
+
+/// `item.take` (`$4D`): the first entry of `object` leaves the item list; the later entries and their state words move
+/// up, as the game's own compaction does (`01:C654`). Nothing happens for an object the list does not hold. It does not
+/// go through `01:C639`, which also drops every entry whose attribute byte is 0.
+fn item_take(bus: &mut impl Bus, object: u8) {
+    let count = bus.read(ITEM_COUNT).min(ITEM_ENTRIES);
+    let entry = |k: u8| ITEM_LIST + 2 * u32::from(k);
+    let Some(found) = (0..count).find(|&k| bus.read(entry(k)) == object) else { return };
+    for list in [ITEM_LIST, ITEM_EXTRA] {
+        for k in u32::from(found)..u32::from(ITEM_ENTRIES) {
+            let next: [u8; 2] = if k + 1 < u32::from(ITEM_ENTRIES) {
+                read_bytes(bus, list + 2 * (k + 1))
+            } else {
+                [0, 0]
+            };
+            write_bytes(bus, list + 2 * k, &next);
+        }
+    }
+    bus.write(ITEM_COUNT, count - 1);
 }
 
 /// The direction and the pixels of the next step of a flight from `leader` to `target`, `None` once it is there.
@@ -601,19 +746,23 @@ fn fly_to(bus: &mut impl Bus, pointer: u32, at: u16) -> Then {
 
 /// Before an original command `code` of scene `scene` runs: on the first frame of a battle of a pack's scene, no enemy
 /// flees it.
-fn before_original(bus: &mut impl Bus, scene: u8, code: u8) {
+pub(super) fn before_original(bus: &mut impl Bus, scene: u8, code: u8) {
+    if matches!(code, END | BATTLE | BATTLE_AGAIN) {
+        stills::clear(bus);
+    }
     if scene >= FIRST_PACK_SCENE
         && matches!(code, BATTLE | BATTLE_AGAIN)
         && bus.read(SCENE_OP_STATE) == 0
     {
         let flee = bus.read(FLEE_FLAGS);
         bus.write(FLEE_FLAGS, flee | NO_FLIGHT);
+        story_battle::begin(bus, false);
     }
 }
 
 /// Runs a frame of the extension command `code` for the scene in progress: on its first frame its operands are read at
 /// the script's offset, the offset moves past what is read, and the command acts (see the module documentation).
-fn run(bus: &mut impl Bus, code: u8) -> Then {
+pub(super) fn run(bus: &mut impl Bus, code: u8) -> Then {
     let first = bus.read(SCENE_OP_STATE) == 0;
     match code {
         0x36 if !first => {
@@ -621,10 +770,19 @@ fn run(bus: &mut impl Bus, code: u8) -> Then {
             after_battle(bus);
             return Then::BattleResult;
         }
-        0x37 if !first => return Then::AwaitMessage,
+        0x37 | 0x4E if !first => return Then::AwaitMessage,
+        super::gravity::COMMAND if !first => {
+            let (pointer, at) = (pointer(bus), offset(bus));
+            return super::gravity::result(bus, pointer, at);
+        }
+        0x42 | 0x43 if !first => {
+            let (pointer, at) = (pointer(bus), offset(bus));
+            return story_battle::result(bus, pointer, at);
+        }
         BATTLE_FLEEABLE => {
             // The original's `battle` from here: it reads the operands, and its later frames are dispatched as its own,
             // past their first one, where the bit would be set.
+            stills::clear(bus);
             let flee = bus.read(FLEE_FLAGS);
             bus.write(FLEE_FLAGS, flee & !NO_FLIGHT);
             bus.write(SCENE_OP, BATTLE);
@@ -655,9 +813,33 @@ fn run(bus: &mut impl Bus, code: u8) -> Then {
                 set_offset(bus, at + 4);
             }
         }
-        0x36 => return battle_with(bus, pointer, at),
+        0x36 => return battle_with(bus, pointer, at, false),
+        0x40 | 0x41 => {
+            let value = operand(bus, pointer, at).to_le_bytes()[0];
+            story_battle::objective(bus, code, value);
+            set_offset(bus, at + 1);
+        }
+        0x46 => {
+            let [character, percent] = operand(bus, pointer, at).to_le_bytes();
+            story_battle::drain(bus, character, percent);
+            set_offset(bus, at + 2);
+        }
+        0x47 => {
+            let [percent, slot] = operand(bus, pointer, at).to_le_bytes();
+            story_battle::objective_enemy(bus, percent, slot);
+            set_offset(bus, at + 2);
+        }
+        0x42 => return story_battle::start(bus, pointer, at),
+        super::gravity::COMMAND => return super::gravity::run(bus, pointer, at),
+        0x43 => return battle_with(bus, pointer, at, true),
         0x3B => return fly_to(bus, pointer, at),
         0x37 => return item_give(bus, pointer, at),
+        0x4E => return item_room(bus, pointer, at),
+        0x4D => {
+            let object = operand(bus, pointer, at).to_le_bytes()[0];
+            set_offset(bus, at + 1);
+            item_take(bus, object);
+        }
         0x3A => {
             let [character, unit] = operand(bus, pointer, at).to_le_bytes();
             set_offset(bus, at + 2);
@@ -665,8 +847,41 @@ fn run(bus: &mut impl Bus, code: u8) -> Then {
                 bus.write(PARTY + RECORD as u32 * slot + UNIT_AT, unit);
             }
         }
-        0x38 => {
+        0x49 => {
+            let [character, unit] = operand(bus, pointer, at).to_le_bytes();
+            set_offset(bus, at + 2);
+            fusion::fuse(bus, character, unit);
+        }
+        0x4A => party_restore(bus),
+        // `chapter.complete`: the end is recorded and the party stays where the scene leaves it.
+        0x4B => super::chapter::mark_roam(bus),
+        0x48 => {
+            let [character, _] = operand(bus, pointer, at).to_le_bytes();
+            set_offset(bus, at + 1);
+            leave(bus, character);
+        }
+        0x44 => {
+            let [id, pan] = operand(bus, pointer, at).to_le_bytes();
+            set_offset(bus, at + 2);
+            stills::show(bus, id, pan);
+        }
+        0x45 => stills::off(bus),
+        // `theme` (`music`).
+        0x4C => {
+            let [theme, _] = operand(bus, pointer, at).to_le_bytes();
+            set_offset(bus, at + 1);
+            super::music::step(bus, theme);
+        }
+        0x38 if !super::chapter::end_held(bus, true) => {
+            // The first frame: the end is marked, and the command runs again next frame, so that the driver reports the
+            // end from this frame's work RAM (the boot clears the party) before the game goes to the title.
+            stills::clear(bus);
             super::chapter::mark_end(bus);
+            set_offset(bus, at - 1);
+        }
+        0x38 => {
+            super::chapter::end_held(bus, false);
+            stills::clear(bus);
             for address in [MESSAGE_STATE, STATE_1648, SCENE_OP] {
                 bus.write(address, 0);
             }
@@ -679,6 +894,7 @@ fn run(bus: &mut impl Bus, code: u8) -> Then {
 
 /// `03:AC41`: the extension commands run here; every other command is the original's, which runs when this declines.
 pub(super) fn scene_ext_wrapper(ctx: &mut Ctx<'_>) {
+    stills::tick(&mut Cpu(&mut *ctx));
     let code = ctx.peek8(SCENE_OP);
     if code < FIRST {
         let scene = ctx.peek8(SCENE_ID);
@@ -694,6 +910,7 @@ pub(super) fn scene_ext_wrapper(ctx: &mut Ctx<'_>) {
             ctx.write8(BATTLE_BACKGROUND, background);
             BATTLE_START
         }
+        Then::StartOwnBattle => BATTLE_START,
         Then::BattleResult => BATTLE_RESULT,
         Then::AwaitMessage => MESSAGE_WAIT,
         Then::Fly => FLIGHT,
@@ -719,10 +936,58 @@ fn push_return(ctx: &mut Ctx<'_>, to: u32) {
     ctx.set_registers(registers);
 }
 
+/// `$01A6`: the camera's spot the map load reads, and `$01AA`: the leader's place it reads (x words).
+const SAVED_CAMERA_X: u32 = 0x7E_01A6;
+const SAVED_LEADER_X: u32 = 0x7E_01AA;
+/// How far to the right of its place a `gomap` with `$00` puts the leader, so that no walking figure is seen.
+const HIDDEN_PAST: u16 = 0x100;
+
+/// The leader a `gomap` with `$00` hid is back on screen for the return from a battle: the map load of that return draws
+/// the field around the leader while the picture stays at the camera's spot, which shows what the battle left in VRAM.
+fn unhide_leader(bus: &mut impl Bus) {
+    if bus.read(SCENE_ID) < FIRST_PACK_SCENE {
+        return;
+    }
+    let word = |bus: &mut _, at| u16::from_le_bytes(read_bytes(bus, at));
+    let camera = word(bus, SAVED_CAMERA_X);
+    for at in [SAVED_LEADER_X, LEADER] {
+        let leader = word(bus, at);
+        if leader == camera.wrapping_add(LEADER_PAST.0 + HIDDEN_PAST) {
+            write_bytes(bus, at, &leader.wrapping_sub(HIDDEN_PAST).to_le_bytes());
+        }
+    }
+}
+
 /// `05:97EA`: the end of a battle (see [`after_battle`]).
 pub(super) fn battle_end_wrapper(ctx: &mut Ctx<'_>) {
-    after_battle(&mut Cpu(&mut *ctx));
+    story_battle::battle_end(&mut Cpu(&mut *ctx));
+    unhide_leader(&mut Cpu(&mut *ctx));
     ctx.resume_at(BATTLE_END_KEY);
+}
+
+/// Where `fade` goes on: past its copy over the sprite tiles for a pack's scene outside a battle.
+fn fade_upload(scene: u8, mode: u8) -> u32 {
+    if scene >= FIRST_PACK_SCENE && mode & 0x7F != MODE_BATTLE {
+        FADE_UPLOAD_PAST
+    } else {
+        FADE_UPLOAD_KEY
+    }
+}
+
+/// A step of `fade` at its copy: where it goes on. Past the copy, the drawing of a battle's enemies that the command
+/// turned on is off again.
+fn fade_step(bus: &mut impl Bus) -> u32 {
+    let next = fade_upload(bus.read(SCENE_ID), bus.read(GAME_MODE));
+    if next == FADE_UPLOAD_PAST {
+        bus.write(ENEMY_DRAWING, 0);
+    }
+    next
+}
+
+/// `03:B3FD` (see the module documentation).
+pub(super) fn fade_upload_wrapper(ctx: &mut Ctx<'_>) {
+    let next = fade_step(&mut Cpu(&mut *ctx));
+    ctx.resume_at(next);
 }
 
 /// Where a battle's table of scene routines goes on for the scene in progress: `own` (the original's own load of the
@@ -733,6 +998,8 @@ fn scene_routine(id: u8, own: u32, past: u32) -> u32 {
 
 /// `03:D4C5` (see the module documentation).
 pub(super) fn scene_start_wrapper(ctx: &mut Ctx<'_>) {
+    // A battle starts: no still stays over it, whichever command started it.
+    stills::clear(&mut Cpu(&mut *ctx));
     let id = ctx.peek8(SCENE_ID);
     ctx.resume_at(scene_routine(id, SCENE_START_KEY, SCENE_START_NONE));
 }
@@ -746,18 +1013,21 @@ pub(super) fn scene_message_wrapper(ctx: &mut Ctx<'_>) {
 /// `00:8000`: the boot forgets a battle of chosen fighters a reset left open.
 pub(super) fn boot_wrapper(ctx: &mut Ctx<'_>) {
     forget_battle(&mut Cpu(&mut *ctx));
+    story_battle::forget(&mut Cpu(&mut *ctx));
+    stills::clear(&mut Cpu(&mut *ctx));
+    super::gravity::forget(&mut Cpu(&mut *ctx));
     ctx.resume_at(BOOT_KEY);
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::collections::BTreeMap;
     use std::ops::RangeInclusive;
 
     /// A bus of sparse bytes: an unwritten address reads zero.
     #[derive(Default)]
-    struct Memory(BTreeMap<u32, u8>);
+    pub(in crate::mods) struct Memory(pub(in crate::mods) BTreeMap<u32, u8>);
 
     impl Bus for Memory {
         fn read(&self, address: u32) -> u8 {
@@ -1124,11 +1394,72 @@ mod tests {
     }
 
     #[test]
+    fn item_room_says_the_bag_is_full_and_jumps_until_the_entries_are_free() {
+        // `item.room 3, full`, the label at offset 9 of the script.
+        let code = [0x4E, 3, 0x09, 0x81];
+        // The bag full, and with two free: not enough for three.
+        for count in [ITEM_ENTRIES, ITEM_ENTRIES - 2] {
+            let mut memory = script(&code, 0x06_8100, 1);
+            memory.write(ITEM_COUNT, count);
+            assert_eq!(run(&mut memory, 0x4E), Then::AwaitMessage);
+            assert_eq!(get(&memory, MESSAGE_NUMBER, 2), [CANNOT_CARRY, 0]);
+            assert_eq!(offset(&memory), 9, "the scene goes on at the label");
+            assert_eq!(run(&mut memory, 0x4E), Then::AwaitMessage, "until it is closed");
+            assert_eq!(offset(&memory), 9);
+            assert_eq!(memory.read(ITEM_COUNT), count);
+        }
+        // Three free: nothing is said, and the next command follows.
+        let mut memory = script(&code, 0x06_8100, 1);
+        memory.write(ITEM_COUNT, ITEM_ENTRIES - 3);
+        assert_eq!(run(&mut memory, 0x4E), Then::Tail);
+        assert_eq!(offset(&memory), 4);
+        assert_eq!(memory.read(MESSAGE_STATE), 0);
+    }
+
+    #[test]
+    fn chapter_complete_reports_the_end_and_the_scene_goes_on_on_the_field() {
+        let mut memory = script(&[0x4B], 0x06_8100, 1);
+        memory.write(STATE_1648, 0x80);
+        assert_eq!(run(&mut memory, 0x4B), Then::Tail);
+        assert_eq!(memory.read(STATE_1648), 0x80, "the scene is still on: no boot");
+        let mut wram = vec![0_u8; 0x2_0000];
+        for (&address, &byte) in &memory.0 {
+            if address >= 0x7E_0000 {
+                wram[(address - 0x7E_0000) as usize] = byte;
+            }
+        }
+        let events = crate::mods::chapter::chapter_end_events(&wram);
+        assert!(
+            events.iter().any(|event| matches!(
+                event,
+                ssd_oracle::HostEvent::App { tag, .. } if *tag == crate::mods::chapter::CHAPTER_ROAM_TAG
+            )),
+            "{events:?}"
+        );
+        assert_eq!(events.len(), 2, "the marker's clear and the one event");
+    }
+
+    #[test]
     fn chapter_end_raises_the_event() {
         let mut memory = script(&[0x38], 0x06_8100, 1);
         memory.write(STATE_1648, 0x80);
         memory.write(SCENE_OP, 0x38);
         memory.write(MESSAGE_STATE, 0x80);
+        // The first frame marks the end and fetches the command again; the second goes to the title.
+        assert_eq!(run(&mut memory, 0x38), Then::Tail);
+        assert_eq!(offset(&memory), 0);
+        let mut wram = vec![0_u8; 0x2_0000];
+        for (&address, &byte) in &memory.0 {
+            if address >= 0x7E_0000 {
+                wram[(address - 0x7E_0000) as usize] = byte;
+            }
+        }
+        assert_eq!(
+            crate::mods::chapter::chapter_end_events(&wram).len(),
+            2,
+            "reported from the first frame"
+        );
+        set_offset(&mut memory, 1);
         assert_eq!(run(&mut memory, 0x38), Then::Title);
         assert_eq!(
             [memory.read(STATE_1648), memory.read(SCENE_OP), memory.read(MESSAGE_STATE)],
@@ -1211,6 +1542,130 @@ mod tests {
     }
 
     #[test]
+    fn unit_fuse_runs_past_its_operands_and_changes_the_unit_and_the_stats_of_the_member() {
+        // `unit.fuse 2, 5` at offset 1: the original's unit row 5 (any row the table has) is the fusion's.
+        let mut memory = script(&[0x49, 2, 5], 0x82_9000, 1);
+        let mut member = record(2, 60, 3);
+        member[0x0A..0x0C].copy_from_slice(&100_u16.to_le_bytes());
+        member[0x03..0x05].copy_from_slice(&100_u16.to_le_bytes());
+        put(&mut memory, PARTY + 0x20, &member);
+        put(&mut memory, 0x02_B214 + 5 * 14, &[0, 20, 0xE8, 0x03, 0, 0, 0, 0, 0]);
+        assert_eq!(run(&mut memory, 0x49), Then::Tail);
+        assert_eq!(offset(&memory), 3);
+        let after = get(&memory, PARTY + 0x20, RECORD);
+        assert_eq!((after[1], after[2]), (5, 60), "the unit changes, the level does not");
+        // 1000 HP at level 20 are 1000 * 65 / 25 at level 60.
+        assert_eq!(u16::from_le_bytes([after[0x0A], after[0x0B]]), 2600);
+        assert_eq!(u16::from_le_bytes([after[0x03], after[0x04]]), 2600, "full stays full");
+        // A character who is not in the party: nothing happens, and the script goes on.
+        let mut memory = script(&[0x49, 7, 5], 0x82_9000, 1);
+        assert_eq!(run(&mut memory, 0x49), Then::Tail);
+        assert_eq!(offset(&memory), 3);
+    }
+
+    #[test]
+    fn item_take_removes_the_objects_entry_and_moves_the_later_ones_with_their_words() {
+        let mut memory = script(&[0x4D, 43], 0x06_8100, 1);
+        put(&mut memory, ITEM_LIST, &[40, 0x88, 43, 0x28, 45, 0x00, 41, 0x80]);
+        put(&mut memory, ITEM_EXTRA, &[1, 0, 2, 0, 3, 0, 4, 0]);
+        memory.write(ITEM_COUNT, 4);
+        assert_eq!(run(&mut memory, 0x4D), Then::Tail);
+        assert_eq!(offset(&memory), 2);
+        // An entry with an attribute byte of 0 (robot parts) stays: only the object named goes.
+        assert_eq!(get(&memory, ITEM_LIST, 8), [40, 0x88, 45, 0x00, 41, 0x80, 0, 0]);
+        assert_eq!(get(&memory, ITEM_EXTRA, 8), [1, 0, 3, 0, 4, 0, 0, 0]);
+        assert_eq!(memory.read(ITEM_COUNT), 3);
+    }
+
+    #[test]
+    fn item_take_of_an_object_not_carried_changes_nothing() {
+        let mut memory = script(&[0x4D, 43], 0x06_8100, 1);
+        // A stale entry past the count is not carried.
+        put(&mut memory, ITEM_LIST, &[40, 0x88, 43, 0x28]);
+        memory.write(ITEM_COUNT, 1);
+        assert_eq!(run(&mut memory, 0x4D), Then::Tail);
+        assert_eq!(offset(&memory), 2);
+        assert_eq!(get(&memory, ITEM_LIST, 4), [40, 0x88, 43, 0x28]);
+        assert_eq!(memory.read(ITEM_COUNT), 1);
+    }
+
+    #[test]
+    fn item_take_of_the_last_entry_of_a_full_list_stays_inside_the_list() {
+        let mut memory = script(&[0x4D, 43], 0x06_8100, 1);
+        let mut list: Vec<u8> = (0..23).flat_map(|_| [40, 0x88]).collect();
+        list.extend([43, 0x28, 0xAA, 0xBB]);
+        put(&mut memory, ITEM_LIST, &list);
+        memory.write(ITEM_COUNT, ITEM_ENTRIES);
+        run(&mut memory, 0x4D);
+        assert_eq!(get(&memory, ITEM_LIST + 46, 4), [0, 0, 0xAA, 0xBB]);
+        assert_eq!(memory.read(ITEM_COUNT), 23);
+    }
+
+    #[test]
+    fn leave_closes_the_party_up_and_hands_the_lead_on() {
+        let mut memory = fight();
+        memory.write(ROSTER, 0x77);
+        memory.write(PARTY + 3, 0x55);
+        // `leave 0` at offset 1: Goku, the leader, goes.
+        put(&mut memory, 0x06_8100, &[0x48, 0]);
+        assert_eq!(run(&mut memory, 0x48), Then::Tail);
+        assert_eq!(offset(&memory), 2);
+        assert_eq!(get(&memory, PARTY, RECORD), record(1, 30, 101));
+        assert_eq!(get(&memory, PARTY + 0x20, RECORD), record(2, 30, 102));
+        assert_eq!(get(&memory, PARTY + 0x40, PARTY_LEN - 0x40), vec![0; PARTY_LEN - 0x40]);
+        assert_eq!(get(&memory, PARTY_ORDER, 3), [1, 2, 0xFF]);
+        assert_eq!(memory.read(PARTY_COUNT), 2);
+        assert_eq!(get(&memory, PARTY_HIGH_AT, 4), [2, 0, 3, 0]);
+        // The record stays in the roster, with the roster's flags.
+        let mut kept = record(0, 30, 0x55);
+        kept[0] = 0x77;
+        assert_eq!(get(&memory, ROSTER, RECORD), kept);
+    }
+
+    #[test]
+    fn party_restore_fills_hp_and_ki_of_every_member_and_leaves_empty_slots() {
+        let mut memory = fight();
+        for slot in 0..3_u32 {
+            memory.write(PARTY + 0x20 * slot + 3, 1);
+            memory.write(PARTY + 0x20 * slot + 4, 0);
+            memory.write(PARTY + 0x20 * slot + 5, 0);
+        }
+        put(&mut memory, 0x06_8100, &[0x4A]);
+        assert_eq!(run(&mut memory, 0x4A), Then::Tail);
+        for slot in 0..3_u32 {
+            let base = PARTY + 0x20 * slot;
+            assert_eq!(get(&memory, base + 3, 2), [250, 0], "HP of slot {slot}");
+            assert_eq!(get(&memory, base + 5, 2), [60, 0], "KI of slot {slot}");
+        }
+        assert_eq!(get(&memory, PARTY + 0x60, 0x20), vec![0; 0x20], "an empty slot stays empty");
+        assert_eq!(offset(&memory), 1, "no operand");
+    }
+
+    #[test]
+    fn leave_takes_a_middle_member_out_and_ignores_a_stranger_and_the_last_one() {
+        let mut memory = fight();
+        put(&mut memory, 0x06_8100, &[0x48, 1]);
+        run(&mut memory, 0x48);
+        assert_eq!(get(&memory, PARTY_ORDER, 3), [0, 2, 0xFF]);
+        assert_eq!(get(&memory, PARTY + 0x20, RECORD), record(2, 30, 102));
+        assert_eq!(memory.read(PARTY_COUNT), 2);
+        // Not in the party: nothing changes.
+        let before = party(&memory);
+        put(&mut memory, 0x06_8100, &[0x48, 9]);
+        set_offset(&mut memory, 1);
+        assert_eq!(run(&mut memory, 0x48), Then::Tail);
+        assert_eq!(party(&memory), before);
+        // The last member stays.
+        for id in [0, 2] {
+            put(&mut memory, 0x06_8100, &[0x48, id]);
+            set_offset(&mut memory, 1);
+            run(&mut memory, 0x48);
+        }
+        assert_eq!(memory.read(PARTY_COUNT), 1);
+        assert_eq!(get(&memory, PARTY_ORDER, 2), [2, 0xFF]);
+    }
+
+    #[test]
     fn a_fleeable_battle_goes_on_as_the_originals_with_the_flight_free() {
         let mut memory = Memory::default();
         put(&mut memory, FLEE_FLAGS, &[NO_FLIGHT]);
@@ -1241,6 +1696,32 @@ mod tests {
         put(&mut memory, BLOCK + state::snapshot_high(9).unwrap() as u32, &[2, 0]);
         after_join(&mut memory, FIRST_PACK_SCENE, 3);
         assert_eq!(get(&memory, PARTY_HIGH_AT + 6, 2), [2, 0]);
+    }
+
+    #[test]
+    fn only_a_pack_scene_outside_a_battle_leaves_the_fade_s_copy_out() {
+        assert_eq!(fade_upload(FIRST_PACK_SCENE, 0x00), FADE_UPLOAD_PAST, "the field");
+        assert_eq!(fade_upload(200, 0x80), FADE_UPLOAD_PAST, "a map load");
+        assert_eq!(fade_upload(FIRST_PACK_SCENE, 0x82), FADE_UPLOAD_KEY, "a battle screen");
+        assert_eq!(fade_upload(FIRST_PACK_SCENE - 1, 0x00), FADE_UPLOAD_KEY, "an original scene");
+    }
+
+    #[test]
+    fn a_pack_scene_s_fade_on_the_field_draws_no_enemies() {
+        // `fade`'s first step turned the drawing of a battle's enemies on (`03:B3F5`) before its copy is reached.
+        let mut memory = Memory::default();
+        put(&mut memory, ENEMY_DRAWING, &[0x80]);
+        put(&mut memory, SCENE_ID, &[FIRST_PACK_SCENE]);
+        assert_eq!(fade_step(&mut memory), FADE_UPLOAD_PAST);
+        assert_eq!(get(&memory, ENEMY_DRAWING, 1), [0]);
+        // On a battle screen and in an original scene the enemies are the battle's own.
+        for (scene, mode) in [(FIRST_PACK_SCENE, 0x82), (FIRST_PACK_SCENE - 1, 0x00)] {
+            put(&mut memory, ENEMY_DRAWING, &[0x80]);
+            put(&mut memory, SCENE_ID, &[scene]);
+            put(&mut memory, GAME_MODE, &[mode]);
+            assert_eq!(fade_step(&mut memory), FADE_UPLOAD_KEY);
+            assert_eq!(get(&memory, ENEMY_DRAWING, 1), [0x80]);
+        }
     }
 
     #[test]
@@ -1385,5 +1866,73 @@ mod tests {
         }
         eprintln!("{} replays scanned", paths.len());
         assert!(dirty.is_empty(), "replays that write the range: {dirty:?}");
+    }
+
+    /// A memory with a still on screen, at full level.
+    fn with_a_still(bytes: &[u8]) -> Memory {
+        let mut memory = script(bytes, 0x06_8100, 1);
+        crate::mods::stills::show(&mut memory, 2, 0);
+        memory
+    }
+
+    #[test]
+    fn still_and_still_off_read_their_operands_and_keep_the_state() {
+        let mut memory = script(&[0x44, 7, 1], 0x06_8100, 1);
+        assert_eq!(run(&mut memory, 0x44), Then::Tail);
+        assert_eq!(offset(&memory), 3, "still moves past its two operand bytes");
+        let shown = crate::mods::stills::state(&memory).unwrap();
+        assert_eq!((shown.id, shown.pan, shown.leaving), (7, ssd_mod::still::Pan::Right, false));
+        let mut memory = with_a_still(&[0x45]);
+        assert_eq!(run(&mut memory, 0x45), Then::Tail);
+        assert_eq!(offset(&memory), 1, "still.off has no operand");
+        assert!(crate::mods::stills::state(&memory).unwrap().leaving);
+    }
+
+    #[test]
+    fn a_still_goes_with_the_scenes_end_and_with_a_battle() {
+        let still = |memory: &Memory| crate::mods::stills::state(memory);
+        // The original's `end` and battles.
+        for code in [0x01, BATTLE, BATTLE_AGAIN] {
+            let mut memory = with_a_still(&[]);
+            before_original(&mut memory, FIRST_PACK_SCENE, code);
+            assert_eq!(still(&memory), None, "command {code:02X}");
+        }
+        // Any other command of the original leaves it: a message is drawn over it.
+        let mut memory = with_a_still(&[]);
+        before_original(&mut memory, FIRST_PACK_SCENE, 0x05);
+        assert!(still(&memory).is_some());
+        // The packs' battles and the chapter's end.
+        for (code, bytes) in
+            [(0x36, &[0x36, 0, 0xFF, 112, 0, 0x81][..]), (0x38, &[0x38]), (0x39, &[0x39])]
+        {
+            let mut memory = with_a_still(bytes);
+            // The fighter `battle.with` names.
+            write_bytes(&mut memory, PARTY, &record(0, 10, 100));
+            run(&mut memory, code);
+            assert_eq!(still(&memory), None, "command {code:02X}");
+        }
+    }
+
+    #[test]
+    fn a_hidden_leader_is_back_on_screen_at_the_end_of_a_pack_scenes_battle() {
+        let words = |memory: &mut Memory, at: u32, value: u16| {
+            write_bytes(memory, at, &value.to_le_bytes());
+        };
+        let read = |memory: &mut Memory, at: u32| u16::from_le_bytes(read_bytes(memory, at));
+        for (scene, leader, after) in [
+            (FIRST_PACK_SCENE, 552, 296),
+            (FIRST_PACK_SCENE, 296, 296),
+            (FIRST_PACK_SCENE - 1, 552, 552),
+        ] {
+            let mut memory = Memory::default();
+            memory.write(SCENE_ID, scene);
+            words(&mut memory, SAVED_CAMERA_X, 168);
+            words(&mut memory, SAVED_LEADER_X, leader);
+            words(&mut memory, LEADER, leader);
+            unhide_leader(&mut memory);
+            assert_eq!(read(&mut memory, SAVED_LEADER_X), after);
+            assert_eq!(read(&mut memory, LEADER), after);
+            assert_eq!(read(&mut memory, SAVED_CAMERA_X), 168);
+        }
     }
 }

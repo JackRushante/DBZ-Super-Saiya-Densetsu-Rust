@@ -1,12 +1,36 @@
 # HD art in data packs
 
-A data pack can give its own pictures in three places: the HD art of a pack map (what the Enhanced picture draws over
-the map), the picture of a face (the portrait the game shows for a face index, which the game draws in its own
+A data pack can give its own pictures in four places: the still a scene shows full screen, the HD art of a pack map
+(what the Enhanced picture draws over the map), the picture of a face (the portrait the game shows for a face index, which the game draws in its own
 small size), and the picture of a battle pose, in every frame or while a condition holds (a pose variant). All are
 optional. Without them a pack draws the game's own art.
 
 Packs are data: nothing here is code. The Enhanced picture reads the HD files at 4x the game's size. The game itself
 reads only the SNES art, which is derived from the HD picture of a face when the pack is built.
+
+## Scene stills: `[[still]]`
+
+```toml
+[[still]]
+id = 1
+file = "art/hd/stills/city-burns.webp"
+```
+
+The picture `file` (a PNG or a WebP) is the still that the scene command `still 1, <pan>` shows full screen
+(`scenes.md`, "Scene stills"). `id` is `0` to `255`; an id is given once in a session (two packs, or two entries of one,
+that give it for the same session are refused). With `chapters` the entry is limited to those chapters (`README.md`,
+"Chapter scope").
+
+- The size is from 1024 x 896 (a screen of 256 x 224 game pixels at 4x) to 4096 x 4096. The Enhanced picture is wider
+  than the console's, 372 x 224 game pixels at 16:9: a picture of 1792 x 1024 fills it and leaves room for a pan.
+- The picture is scaled until it covers the view, so what does not fit its shape is cut. Along a pan's way it is zoomed
+  until the view has at least an eighth of its own size to move (a picture that already has more room is not zoomed, and
+  the pan crosses all of it). Across the pan's way the view stays in the middle.
+- The picture is drawn as it is, without transparency, and with no art of the game behind it. The message window
+  covers its lower or upper part: keep faces and anything that matters out of those bands.
+- It needs the Enhanced picture, not the HD art of the game: a run without an installed HD pack draws it too. With the
+  HD art turned off, the screen is black.
+- A still is drawn by the pack, like its other art; it is not part of the game's image.
 
 ## Pack map art: `[[map_art]]`
 
@@ -23,9 +47,16 @@ as PNG. A map of 8 x 6 blocks needs 48 files, `t0_0.webp` to `t7_5.webp`. Each f
 whose map is not in the pack is refused.
 
 The art is found by the map's layout (its size, its grid and the tile set), so a tile is drawn where the game draws
-the map. The Enhanced picture reads the original blocks only: while the camera shows a pack block definition (a block
-id from `$78`), that frame is drawn without the map art. Keep such blocks outside the camera's view until the picture
-reads them.
+the map. The Enhanced picture reads the new blocks of a pack map (ids from `$78`) as the game does, from the definitions
+that follow the map's grid, so a map that uses them keeps its map art and its wide picture. The art of a new block is
+the tile of the map art at its place. For a map that has a field set, `xtask mod-map-art --composed` makes those
+tiles (next section); for a map with new blocks and no field set the author supplies them (the form above refuses a
+new block).
+
+A map with a field set has its own metatile table in the image, not the game's `09:EFB0`. The map art carries that
+table's address, and the Enhanced picture finds the art by it, so the art of a set's map is drawn where the game draws
+the map. A map with a field set and no `[[map_art]]` entry draws no HD art: it falls back to the game's picture, as a
+map without an entry does.
 
 ### A map's art from the original blocks: `xtask mod-map-art`
 
@@ -81,6 +112,85 @@ same files.
 The tiles are derived from the game's art and are never tracked: the command writes inside a repository only where git
 ignores the files (the pack's own `.gitignore`, as in `examples/story-trunks`). The pack is refused until they are made.
 
+### A map's art from a field set: `xtask mod-map-art --composed`
+
+A pack map that names a field set (`maps.md`, "Field sets") gets its whole-map pictures composed from the HD pictures
+of the set's stamps:
+
+```
+cargo run --release -p xtask -- mod-map-art <pack> --composed --map <id> [--store <art store>] [--quality <1-100>]
+```
+
+It writes the tiles of the pack's `[[map_art]]` entry of map `<id>`, one of 1024 x 1024 pixels a block, as the entry's
+file name says (a `.webp` name is a lossy WebP, any other a PNG). Each cell of 16 x 16 game pixels (64 x 64 at 4x) is
+drawn by its metatile number:
+
+- **`stamp:cell`** from the stamp's `hd` picture (`<name>@4x.png`, 64 pixels a cell). Every stamp the map uses must
+  have one: the command refuses a stamp without `hd`, naming the set, the stamp and the map, before it writes anything.
+  A picture whose size is not 64 pixels a cell is refused too.
+- **An original metatile** (`0` to `335`) from the art store, if `--store` is given: the picture of the first place on
+  an original map (maps in the store's order, blocks row by row, cells row by row) where an original block holds that
+  metatile. The art store's picture shows the colours of that map, and a cliff or a coast can reach into the cell, so
+  use original metatiles that are plain ground, or give the set `keep_original_rows`.
+- **Else** from the game's SNES tiles of the metatile, drawn through the set's palette (the palette of the map's
+  `palette_like` with `keep_original_rows`) and scaled 4x. That is not HD art. The command prints a warning with the
+  metatile numbers; draw stamps for them if they show.
+
+The command prints the number of tiles and the bytes written. A repeated block is stored again in each place it stands,
+so the size follows the map's area, not its variety: a map of 8 x 6 blocks of noisy stamps came to about 5.8 MB as WebP
+(a zip of the folder is the same size, WebP does not compress further), about 120 KB a block; plain art is much smaller.
+The picture has no `source`, so it follows the screen's fades but not a palette cycle: HD water does not move.
+
+Like the other form, it writes inside a repository only where git ignores the files, and the same input gives the same
+files.
+
+## Battle backgrounds: `[[battle_background]]`
+
+A battle on a pack map is fought before the background of the original map its `palette_like` names: the picture of the
+command screen and the landscape of the attack animations (a far layer, and a near layer of ground in front of it). A
+pack changes it for the maps it lists, in one of three ways:
+
+```toml
+[[battle_background]]
+file = "art/hd/battle/ruins-far.webp"   # a PNG or WebP of the layer's size
+replaces = "far-earth-plain"            # the id of the HD art's layer it takes the place of
+maps = [66, 72]                         # pack maps of this pack
+
+[[battle_background]]
+replaces = "near-namek-grass"           # a near layer
+hide = true                             # is not drawn: the far layer shows where it was
+maps = [66, 72]
+
+[[battle_background]]
+like = 2                                # the original map (0 to 47) whose battle background these maps take
+maps = [68]
+```
+
+- `file` and `replaces`, a picture: while the party is on one of `maps`, Enhanced draws `file` wherever it would draw the
+  layer `replaces`. `replaces` is a far layer (`far-...`, 2048 x 2048: 512 x 512 game pixels that scroll and wrap), a
+  near layer (`near-...`, 2048 x 1024: 512 x 256, transparent where the far layer shows) or a command screen's picture
+  (`cmd-...`, 1024 x 704: 256 x 176).
+- `replaces` and `hide`: Enhanced draws nothing for the near layer, for a picture whose place its ground and rocks
+  contradict.
+- `like`: the maps fight before the original background of that map, on the command screen and in the animations, in
+  Classic and Enhanced. A picture or `hide` of such a map names the layers of that background.
+
+The first two change the HD art only: Classic does not change, and neither does an Enhanced picture without HD art. The
+game's fades and flashes apply to a picture as to the art it replaces. Paint the same horizon as the layer replaced: on
+`far-earth-plain` the sky fills the picture down to about line 1600 (400 game pixels) and the ground the rest. `chapters`
+limits an entry, as in the other tables.
+
+Some originals:
+
+| `like` | Background | Layers |
+|---|---|---|
+| 5 | meadow under a blue sky | `far-earth-plain`, `near-namek-grass`, `cmd-earth-bay`, `cmd-earth-shore` |
+| 2 | cave | `far-cave`, `near-cave`, `cmd-cave` |
+| 7 | King Kai's planet | `far-kingkai-sky`, `near-kingkai-road`, `cmd-kingkai-hill` |
+
+A scene's `battle <group>, $00` fights before background `$00`, the meadow's command screen, on every map; `battle.with`,
+`gravity` and the random battles take the map's.
+
 ## Faces: `[[face]]`
 
 ```toml
@@ -91,7 +201,10 @@ hd = "art/hd/faces/goku.png"
 
 The face `id` (0 to 255) is the index the party record and the corner portraits use, and the one a message's
 `{portrait N}` names. The HD picture is a PNG of 128 x 128 pixels (a face is 32 x 32 game pixels at 4x). The game's own
-faces are 0 to 104; the indexes 105 to 255 are free for new faces. In a chapter with a cast (`chapters.md`, "The cast"),
+own faces are 0 to 104 for its units; from 105 on, an index `105 + k` is the portrait of the original's object `k` in its
+dialogues and windows (the shop's window shows `116`). A `[[face]]` there replaces that portrait wherever the chapter
+shows it, so check what the chapter's messages and shops show before taking an index (a shop can name its own `portrait`,
+`shops.md`; `mod-check` refuses a window that shows the face a new unit fights with). In a chapter with a cast (`chapters.md`, "The cast"),
 the index of a cast unit is drawn with the face its slot names, except in a battle's portraits and the dialogue (below).
 The HD menus draw a pack's face in place of the ROM's.
 
@@ -147,9 +260,10 @@ picture in the HD art (its file's stem). `when` is a condition, by name:
 - `unit N` is decided pose by pose, by the OBJ palette of the pose's sprites and the work RAM from before the frame ran
   (`docs/re/data/battle.md`, "Which fighter a palette shows"). In the formation view (the opening and the command screen
   of a round) the palettes 1 to 3 are the enemies of the first three slots that are in the battle. In an action, palette 1
-  is the party fighter whose turn it is and palette 2 the enemy. In every other case no unit is named and the variant
-  does not hold: another state of the game, another palette, a fighter drawn as BG tiles (the fourth and fifth enemy
-  slots), an effect, a field figure, and the party side's frames of Vegeta's "I don't want to!". The variant `art` is the
+  is the party fighter whose turn it is and palette 2 the enemy. The enemies of the fourth and fifth slots (groups of
+  three to five) are drawn as BG tiles at the two ends of the row, with no OBJ palette: in the formation view the side of
+  the screen names them (the fourth slot the left end, the fifth the right one). In every other case no unit is named and
+  the variant does not hold: another state of the game, another palette, another BG fighter, an effect, a field figure, and the party side's frames of Vegeta's "I don't want to!". The variant `art` is the
   object of the borrowed picture (the name the renderer draws those pixels from).
 - The variant is drawn only where the renderer draws the object it names. When several units have the same pixels, the
   renderer draws the pose from one unit's art, and only that unit's variants apply: for Goku, the rule below; for the others
@@ -282,6 +396,31 @@ at each new picture.
 A close-up's face matters as much as its outline: the last frames of the attack zoom into the middle of the plane's
 figure, so a picture's face sits where the original's does.
 
+## Figure size and cuts: `tools/mods/figure-check.py`
+
+A unit that borrows a bigger body's poses must not be drawn as big as that body, and a painting must not end in a
+straight edge where it was cropped to its pose's box. Run after `story-art.py`:
+
+```
+python tools/mods/figure-check.py check [<pack folder>] [--originals <art store>/class2]
+python tools/mods/figure-check.py fit <art folder> [--originals <art store>/class2]
+```
+
+`check` reads the `[[pose_variant]]` paintings of the units of the Androids chapter (not the cut poses made from them)
+and compares each with its pose's picture in the art store. It fails on a picture of another size, on a figure larger
+than its unit's share of the frame (`SHARES` in the script: Android 18 `0.85`, Android 19 `0.86`, Android 20 `0.8`,
+the Ribbon soldier `0.8`, the Proto Android `0.9`, the Looter `0.77`,
+the others `1.0`), on one far smaller than that, and on a cut: a straight edge of 24 art
+pixels or so with no dark outline, where the pose's picture has none. A pose that leaves its frame on two sides or
+more (a close-up, a strip at the screen's edge) keeps the original's size. The paintings named in
+`tools/mods/figure-redraw.txt` wait for a new picture: their cuts are not failures.
+
+`fit` shrinks the paintings of `<art folder>/variants` that are larger than their share, with the feet on their line
+(a pose leaving the frame on one side stays on that side). A painting that fits is left as it is, so it can be run
+again. Then make the cut poses again with `xtask mod-pose-cuts` ("Cut poses"). `mod-art-audit` compares a variant with
+its borrowed pose's silhouette, so it reports figures of a share under `1.0` as sharing less than half of it.
+The tests are `python tools/mods/test_figures.py`.
+
 ## Field figures
 
 The figures of the field (the walking figure and the map's objects) are redrawn with the same `[[pose_variant]]`: `art` is
@@ -326,18 +465,342 @@ map; the HD names are those of the shared HD pack.
 | `16` | 31, 34, 68: Jeice (`field-frieza-force-018`, `019`); 32, 35, 69: Burter (`field-frieza-force-012`, `013`); 33, 65: Ginyu (`field-frieza-force-020`, `021`); 66: Recoome (HD art for one of two frames); 67: Guldo (no HD art) |
 | `17` | 36: Frieza standing (`field-frieza-force-004`, `005`) |
 
+Records 16, 17 and 18 start a scene of the original's story when the party walks into them; on a pack map they do not
+(`maps.md`, "Objects"), so they can be a pack's people. `examples/story-trunks` redraws them for "The Androids", which has
+no Zarbon, Dodoria or Frieza: 16 is a townsman, 17 a townswoman and 18 Chi-Chi (its pose variants of the set
+`civilians`). There record 11 is Bulma alone, and 12 and 13 are Kami and Mr. Popo.
+
 ## A chapter's own art: `examples/story-trunks`
 
 The pack's faces, object pictures and pose variants are derived from the game's art, so git ignores them (the pack's
 `.gitignore`). `python tools/mods/story-art.py <art folder>` copies them into the pack: `variants/` with
 `variants/index.json` (a list of `{art, file, set, when}`), `faces/150.png` to `155.png` and `159.png`, and
 `objects/40.png` to `42.png`, all 128 x 128 pictures with the black frame. It also writes the `[[pose_variant]]` entries at the end of
-`pack.toml` again from the index (every one with `margin = 0`, limited to the chapter). The map's tiles are made apart
-(`xtask mod-map-art`, above); the script copies those the art folder keeps (`hd/maps/64/*.webp`). The pack is refused until the faces, the object pictures and the tiles are there; a pose
-variant whose picture is missing is not drawn.
+`pack.toml` again from the index (every one with `margin = 0`, limited to the chapter). The script copies no map tile: the
+HD art of the maps is made from the maps themselves,
+
+```
+python tools/mods/androids-map-art.py [--pack examples/story-trunks] [--quality 38] [--textures <textures folder>] [--only <maps>]
+```
+
+which composes the outdoor maps from their layouts (`androids-m2t9-maps.py`, and `androids-villages-maps.py` and
+`androids-end-maps.py` for maps 79, 80 and 83 to 85; the map files must come out byte for byte as they are) and the insides from their stamps (`xtask mod-map-art --composed`), after deleting each map's old tiles. A tile kept
+from an older design would draw roofs where the collision is a street. The pack is refused until the faces, the object pictures
+and the tiles are there; a pose variant whose picture is missing is not drawn.
+
+The Androids chapter's art (`faces/160.png` to `185.png`, `objects/medicine.png`, `remote.png`, `parts.png` and `cape.png`,
+`stills/*.png` and `props/*.png`) comes from a second folder laid out as the pack's `art/` folder: `python tools/mods/story-art.py <art folder>
+<androids folder>`. What that folder lacks is skipped. The faces 172 to 174, of the random enemies (units 115 to 117), are cut
+from their close-up variants while the folder has no painted picture of them, and the faces 175, of the shops' clerk, and
+176 to 180, of the people of the towns (a farm woman, a city woman, the nurse, a city man, Mr. Popo), from
+the townsman's and townswoman's figures (placeholders, Pillow).
+
+The whole pack is built in this order, the check last:
+
+```
+python tools/mods/story-art.py <art folder> <androids folder>
+python tools/mods/androids-map-art.py
+python tools/mods/map-verify.py examples/story-trunks
+```
+
+The extension of "The Androids" adds the field sets `wild` and `country` pieces for the tower and the woods
+(`androids-end-stamps.py`), ruins for the `farm` set (`androids-village-stamps.py`), `island`, the painted rooms
+`room_kame` and `room_karin`, and `room_store_m`, the country store mirrored for the old town's shop
+(`python tools/mods/mirror-room.py room_store room_store_m`). The Heavy Robot (unit 122) wears the guard robot's pose
+variants recoloured: `python tools/mods/recolor-variants.py <variants folder> --from-unit 116 --to-unit 122 --out <folder>`.
+Master Roshi is the field figure of record 34 of map 16, Karin of record 35 and Yajirobe of record 33: touching them
+starts no scene of the original. Their own paintings are pose variants of the set `tower-folk`: Roshi
+`field-frieza-force-018` and `019` (60 x 76), Karin `012` and `013`, Yajirobe `020` and `021` (60 x 92), each with
+`margin = 0`, so a painting has the size of the figure it replaces, feet and shadow where the original's are. The two
+frames of a figure are the two front poses it stands in; these objects never turn. Records 31 and 68 share Roshi's
+pictures, 32 and 69 Karin's, 65 Yajirobe's, so no map of the chapter may use them for anyone else.
 
 The chapter's `[[face]]` entries give some of the pictures to more than one id (`pack.toml`): the units' ids, for their
 portraits in battle, and faces 0 and 59, so that Goku has his Yardrat clothes in the chapter.
+
+## Checking a map: `map-verify.py`
+
+```
+python tools/mods/map-verify.py <pack> [--maps 64,65,...] [--out <dir>] [--textures <textures folder>]
+python tools/mods/map-verify.py <pack> --stamps <set> [--out <dir>]
+python tools/mods/map-verify.py --selftest
+```
+
+A map's art, collision and spots are made at different times, and nothing in the game ties them together. The tool reads what
+the game reads (the map files, the sets' walk tables, `pack.toml`, the triggers, the chapters, the scenes' `gomap`s and the art
+tiles; never the layouts) and checks every map that has a `[[map_art]]` entry. It prints a line for each failure (map, cell,
+reason) and a summary line for each map, and exits 1 when anything fails. Run it after any change to a map, a stamp, a spot or
+the art.
+
+- **C1, extent.** The tiles are exactly the map's block grid, none missing, none extra, each 1024 x 1024.
+- **C2, art = map.** The picture of the map is drawn from its metatiles and the set's pictures, as the art is composed, and
+  compared with the tiles cell by cell (blurred colour difference, and the edges round the cell). Art kept from an older design
+  fails on most cells. A plateau's top may differ here and there, where decor is scattered over it.
+- **C3, collision = picture.** A cell is not free on water, sky, rock or forest, or where a prop's opaque picture fills it
+  (a tree's canopy included; a doorway and the cell in front of it excepted); plain road, pavement, grass or floor is not a wall
+  with no prop near. `--stamps <set>` applies the same rules to every stamp of a set and writes `stamps-<set>.png`, each
+  stamp with its walk drawn over it and the suspect cells boxed.
+- **C4, spots.** The chapter's start, people, `[[map_prop]]` figures, arrivals (doors into the map, `gomap`s with a visible
+  figure), triggers and doors are on open ground the party can walk to (a body of 16 x 16 pixels); no two people share a cell,
+  and no two figures (people and figure props that may be on the map at once, by their chapters and flags) overlap by more
+  than a fifth of the smaller one's picture;
+  a way in is at a doorway or the map's edge, and a building whose doorway is open has a door. A way in holds every cell of
+  its doorway (as wide as the door in its highest row) and the cell in front of it, and no start or arrival is inside a door. A map that scenes load only with
+  the figure hidden is judged by its largest ground. A building without an inside takes its `_solid` stamp.
+- **C5, picture.** With `--out`, `<id>-check.png`: the art at 32 pixels a cell, walls tinted red (`high_wall` violet), every
+  spot marked and named, the failing cells boxed yellow. Look at it: the tool does not judge whether a border looks believable.
+- **C6, seams.** For a set whose `ground.json` has `roads`: on the two sides of every border between two cells of a street,
+  where the same material lies on both (asphalt, pavement, kerb, paint, as `road-kit.py` lays them out), the art is compared
+  line by line. A kerb or a lane mark that does not go on breaks the lines, and a piece of another tone shows in the means of
+  the two sides; the limits (`SEAM_*` in the tool) are calibrated on the story pack. Pictures laid over the street (a crater's
+  pit, plants) and the pavement's ragged outer edge are not judged.
+
+`--textures` is the folder of the seamless textures a set's `ground.json` names, the same one the art is made with.
+
+## Field stamps: `tools/mods/field-stamps.py`
+
+A stamp is a rectangle of 16 x 16 pixel cells (a pavement, a wall, a house front) that a pack map's tile set is made
+of (the format is in `docs/re/data/field-tiles.md`, "Proposed pack format"). The script makes the stamps from source art
+at 4x:
+
+```
+python tools/mods/field-stamps.py <layout.toml> [--out DIR] [--share PAL] [--max-tiles N] [--preview]
+python tools/mods/field-stamps.py --self-test
+```
+
+The source is any picture whose stamps are rectangles that are a multiple of 64 pixels (a cell at 4x). The layout names
+the set, the source and each stamp:
+
+```toml
+set = "city"
+source = "sheet.png"            # a stamp may have its own
+max_tiles = 40                  # optional default cap
+
+[[stamp]]
+name = "wall"
+rect = [0, 0, 64, 64]           # x, y, w, h in pixels; or at = [col, row] and size = [cols, rows] in cells
+row = 2                         # optional: a palette row (2 to 5), or one per 8x8 quarter, row by row
+walk = ["wall wall", "free free"]   # optional: one string per row of quarters (all free by default)
+ground = "plain"                # optional: plain, raised or water; or one per cell
+max_tiles = 8                   # optional cap for this stamp
+```
+
+For each stamp the script writes `<name>.png` (the 1x picture: 16 pixels a cell, true colour, each pixel exactly one of
+the colours 1 to 15 of its quarter's row, as `ssd_mod::field_set` reads it), `<name>@4x.png` (the HD picture), and for
+the set `<set>.pal.toml` (`rows`: the four rows 2 to 5, 16 BGR15 words each), `<set>.toml` (the set: `palette` and one
+`[[stamp]]` with `picture`, `hd`, `row`, `walk` and `ground`) and `<set>.report.txt`. `--preview` adds
+`<name>.preview.png`, the same picture under another name.
+
+- **Quantising.** A game pixel is the average of its 4 x 4 block, reduced to 15-bit colour. Each 8x8 quarter of a cell
+  takes one palette row; the script chooses the rows and builds them (median cut, at most 15 colours a row) from all the
+  stamps together, except the rows the layout gives. A `row` list names one row per quarter, row by row over the whole
+  stamp. Every row holds 15 colours: the game's row 4 animation is off for a map with a field set. A transparent pixel of the
+  source is flattened on black (the report says so).
+- **Sharing rows.** `--share <set>.pal.toml` keeps the filled rows of an earlier run as they are and gives them to the
+  quarters that fit; the rest use the free rows. Sheets of one set use the same palette this way.
+- **The report.** Tiles of each stamp after the dedupe of equal and mirrored 8x8 tiles, the total over the set against
+  the 512 tiles of a set, and the colours of each row. The total does not count the game's own blocks that a map also
+  uses. The exit code is 1 when the total is over 512, and 2 for a refusal (a rectangle that is not a multiple of 64, an
+  unknown walk word, `exit` among them, a row outside 2 to 5, a rectangle outside the picture).
+- **Caps.** Detailed art repeats little. `max_tiles` (a stamp's, the layout's or `--max-tiles`) merges the most alike
+  tiles of a stamp until it fits, keeping the colours of the stamp's rows. Smooth art, noise and gradients cost the
+  most tiles; flat colour and hard edges cost the fewest.
+
+A synthetic sheet (an asphalt street with a lane dash, a kerb, a pavement and a crossing, and a 3 x 3 cell house front
+with a roof, two windows and a door, all with noise) needs 40 tiles, 26 of them the house, with no cap: under a tenth of
+a set. With `--max-tiles 3` it needs 15 and the house is still readable.
+
+### A chapter's town from AI-drawn sheets: `androids-city-stamps.py` and `androids-city-maps.py`
+
+"The Androids" builds its island city (map 65), its ruined city (66) and the insides of a shop, a ship, a house and a clinic
+(120 to 123) on six field sets: `city`, `ruins`, and `room_shop`, `room_ship`, `room_house`, `room_clinic`
+(`examples/story-trunks/tiles/`). Seven more sets are made the same way for the maps to come: `rocks` (the wasteland and the
+mountains), `cavelab` (Gero's cave and lab), `farm` (the countryside), `lookout`, and three more rooms, `room_goku`, `room_store`
+and `room_capsule`, which are the insides of slice 3 (maps 73 to 75: Goku's house, the country store and the capsule house;
+`androids-city-maps.py --only rooms3` writes them, the way in and out are the same mat as the city's insides). The sheets are the project's own art (drawn with an image model, not derived from the game): the sets' tables are
+tracked, the pictures (`*.png`) are made from the sheets by the tools below and ignored by git, like the HD tiles. Two tools make
+them, a third lays the maps out:
+
+```
+python tools/mods/androids-city-stamps.py <sheets folder> <work>/<set>-src --set <set> [--designer <folder>]
+python tools/mods/field-stamps.py <work>/<set>-src/<set>.layout.toml --out <work>/<set>/out
+python tools/mods/androids-city-stamps.py --install <work>/<set>/out examples/story-trunks/tiles/<set> <set>
+python tools/mods/layout-to-map.py <layout.json> <set> <map.tmj> [--pack examples/story-trunks] [--render <dir>] [--hd <px>]
+python tools/mods/androids-city-65.py [--render <dir>]
+python tools/mods/androids-m2t8-maps.py [--only 66,69,72,76] [--render <dir>]
+python tools/mods/goku-bed-prop.py <P-goku-bed.png> <out.png>
+python tools/mods/androids-city-maps.py <work> examples/story-trunks/maps --only ruins,rooms --preview <work>/preview [--render <dir>]
+cargo run --release -p xtask -- mod-map-art examples/story-trunks --composed --map <id> [--quality 38]
+```
+
+- **The stamps.** The buildings are cut out of the sheets by rectangles chosen by hand, their grey background removed, scaled to
+  whole cells (64 pixels at 4x) and set on a lawn (houses, domes) or a pavement (towers, shops). A building is two stamps with the
+  same pictures: `<name>_solid`, the scenery, and `<name>` with its doorway open, used for the four that have an inside. The streets
+  are 5 cells wide (asphalt with a sidewalk on each side): the crossing and the roundabout are the sheet's own, the straight pieces,
+  the T-junctions and the curves are made from the crossing's arms so that every piece joins the next, and a turning circle and a
+  dirt path close the streets. The sea and the insides' dark surround are drawn by the script, with a little noise so that a flat
+  colour does not compress to a run of bytes that the pack check takes for the game's. The ruins set has the same streets grimed and
+  cracked, the standing buildings with soot, shells, collapsed houses, rubble, fires and craters laid over a stretch of road. The
+  ruined buildings, the craters and the rubble are cut out of their sheet's flat grey card (`card_cut`: a flood from the box's border
+  over the grey, so that the card, its shadow and its edge go) and laid on the setting's ground; the intact houses and the diner
+  take the tone of their ground and fade into it at the edge (`blend_ground`), so that no box shows on a map. `ruin_house_g` and
+  `ruin_shell_g` stand on a burnt lawn, `dirt_w` is the dirt track mirrored (the street on the east half), `bushes_3` a belt of
+  trees three rows deep.
+- **The insides.** Each room is one stamp of 16 x 16 cells cut from a painted sheet (`I-shop`, `I-ship`, `I-house`, `I-clinic`). What
+  can be walked on is drawn over the picture in the sheet's pixels (rectangles for the furniture and walls, an ellipse for the round
+  ship) and written as the stamp's walk, a value for each 8 x 8 quarter. The door mat is the way out.
+- **The budget.** A set holds 512 tiles. Smooth art does not repeat, so every stamp has a `max_tiles` cap in the layout; the HD
+  picture of a stamp is never reduced, only the SNES tiles under it. A painted room takes about 470 tiles of its own set.
+- **The designer's folder.** `--designer <folder>` also writes, for a designer who lays a map out from the set's stamps, `<name>.hd.png`
+  for every stamp (64 pixels a cell, a building as its scenery, doorway shut) and `stamps.json`: a list of `{name, file, cols, rows,
+  walk}` where `walk` has one string of `free`, `wall` or `high_wall` words per row of cells (a cell is a wall when half or more
+  of its 8 x 8 quarters are; a wall can be flown over, a high wall cannot) and, for a building that can be entered, `doors`, the
+  columns of its bottom row. Ground is free; buildings, props, trees, water and cliff faces are walls; the sky and the edge of the
+  world are high walls.
+- **A map from a layout.** `layout-to-map.py` writes a map from `layout.json`: `width` and `height` in cells (whole blocks of
+  16), `pieces` (`{stamp, x, y}`, top left cell) and `spots` (`start`, `attack_square` x y w h, `exit`, `doors` of the places that
+  have an inside, `capsules`, `people`, all in cells). It reads the set's table (`tiles/<set>/<set>.toml`), refuses an unknown stamp,
+  a piece that leaves the map or covers another and a cell left empty, writes the cells as blocks of `stamp:cell` metatiles, keeps the
+  map's other layers (objects, zones, start) and prints the spots in pixels (a cell is 16 pixels, points are the middle of a
+  cell; a door is its building's doorway and the cell in front of it). A building with a twin in the set is scenery (`<name>_solid`) unless one of the `doors`
+  is a cell of it. A layout may also have a `terrain` (below). `--render` draws the map at 1x, from the HD pictures and with the walls shaded. `androids-city-65.py` builds the
+  island city this way from `tools/mods/layouts/city-65.json` and puts its people and the follower's start where the layout says.
+- **Four maps from designers' layouts.** `androids-m2t8-maps.py` builds map 66 (the ruined city, set `ruins`), 69 (Gero's lab,
+  `cavelab`), 72 (the old town, `ruins`) and 76 (the Lookout, `lookout`) from `tools/mods/layouts/<name>.json`, the approved
+  layouts (the same format as `city-65.json`, plus `arrivals`, `exits`, `story`, `people`, `objects` and `battle_zones` in the spots).
+  A map is a whole number of 16 x 16 blocks, so a layout that is not one is set inside a bigger canvas and the empty cells are filled
+  with the setting's own surround (trees round the old town, rock round the lab, clouds and sky round the Lookout); the spots move
+  with it, and a spot on a tree or a wall moves to the nearest cell the leader can stand on. The script writes the map's people, its
+  zones and the follower's start, and prints every spot in pixels for `triggers.toml`, the scenes' `gomap`s and `pack.toml`. The
+  `cavelab` set has the rock and steel tops (`rock_top`, `rock_top_s`, `steel_top`) and the vault door's inner side (`lab_exit_w`); the
+  `lookout` set has the four diagonal corners of the parapet (`rim_nw`, `rim_ne`, `rim_sw`, `rim_se`: the south ones are the north
+  ones turned half round with the sea of clouds for sky), the parapet's block (`rim_curb`) and pieces of the sea of clouds (`cloud_b`,
+  `cloud_w`, `cloud_w3`, `cloud_s`, `cloud_t`, `cloud_u`). Goku ill in bed (map 73) is a `[[map_prop]]`: `goku-bed-prop.py` cuts the
+  bed with Goku in it out of its magenta sheet and fits it over the bed painted in `room_goku`.
+- **The maps.** `androids-city-maps.py` (now the insides only; its ruined city is replaced by map 66's layout) lays the maps out in cells: a grid of streets, and
+  between them blocks with up to two rows of buildings, each row with a pavement lane in front of its doors; parks, plazas, palms,
+  bushes, benches, lamps and planters fill what is left, forest closes the edges and the sea (the invisible wall at the shore) the
+  north. The ruined city is the same layout after the attack (`Layout.slot`: a standing building, a shell or a heap of rubble, worse
+  towards the east and none inside the arena). The new blocks name `stamp:cell` metatiles; the objects of a map are kept from the file
+  being replaced. The walk values come from the stamps. `--preview` draws each map with its walls.
+- **The size of the HD art.** `--quality` of `mod-map-art --composed` sets the WebP quality of the tiles (85 when not given). The
+  island city and the ruined city (12 blocks each) come to about 3.4 MB at the default, the old town (9 blocks) to 2.5 MB, Gero's lab to 1.1 MB, the Lookout to 0.8 MB and the insides to 0.4 MB.
+- **The file size.** A Tiled map file may be up to 1 MiB (`MAX_MAP_FILE_LEN`): a varied map has about 50 new blocks, each one
+  a list of 256 metatile names. Every other data file is limited to 32 KiB.
+
+### Terrain kits for natural maps: `terrain-kit.py`
+
+Painted rectangles give stacked bands (a cliff as a strip, a stream in mismatched blocks). The natural sets, `wild` (the
+wasteland and the mountains), `country` (the farmland) and `cave` (caves), are therefore built as **terrain kits**, like the
+autotiles of classic role-playing games: a designer draws a free-form shape of a terrain as a mask of cells, and
+`layout-to-map.py` picks the piece of each cell by its neighbours. The pieces are drawn from seamless textures, not from
+sheets (a folder of `X-*.png` pictures of 1024 x 1024 pixels, painted for this):
+
+```
+python tools/mods/terrain-kit.py make <wild|country|cave> <sheets folder> <textures folder> <work>/<set>     --pack examples/story-trunks/tiles/<set> --designer <designer folder>/<set>
+python tools/mods/terrain-kit.py --self-test
+python tools/mods/layout-to-map.py --self-test
+```
+
+`make` draws the stamps, runs `field-stamps.py` on them and installs the set into the pack (`tiles/<set>/`: the tracked tables,
+the ignored pictures, and `terrains.json`, the kit's table). It writes the designer's folder too (the props as in the other
+sets, `terrain.json` and `kit-<terrain>.png`, a sheet of one terrain's pieces).
+
+- **Terrains.** `wild`: base `ground`; `ground2` (cracked earth, patches that break the ground up), `path` (sandy path), `plateau`
+  (raised ground with a cliff face). `country`: base `grass`; `dirt` (road), `soil`, `crops` and `wheat` (fields with a thin
+  dark soil border), `water` (streams and ponds with grassy banks), `forest` (a dense belt of trees). `cave`: base `floor`;
+  `rock` and `rock_low` (rock walls seen from above, with a face 2 or 1 cells tall). Each terrain has a priority `z`: a cell
+  belongs to the highest terrain whose mask holds it; the lower one then sees a gap, which shows the base ground. Paths, roads
+  and water are 2 or more cells wide: the contour lies inside the cells you mark. The terrain table says which are walls
+  (`water`, `forest`, `plateau`, `rock` are walls that can be flown over; the rest are free).
+- **The pieces.** A terrain is drawn with 47 pieces ("blob"): each of the 8 neighbours of a cell decides, where a corner counts only
+  when both of its sides are in the mask. A piece draws the terrain inside a contour a few pixels inside the cell, with rounded
+  corners and a wiggle, and the ground (or the base) in the margin, so two marked cells join along every shared side and a
+  neighbour that is not marked is plain base ground. The contour is one function of the pixel's place (a signed distance
+  from the 3 x 3 cells around, a wiggle noise that does not depend on the piece), so the pieces join without seams:
+  the self-test checks the border of every pair of neighbouring pieces to within two pixels.
+- **Raised terrains.** A plateau or a rock wall has a top (the mask) and a face of `face_h` cells (2; 1 for `rock_low`) that is
+  added under the mask's southern edge. The pieces are the top (with a lip where the face starts), the face rows with their ends
+  and foot, and a shaded crease where a face meets a higher cell at its side. A face needs `face_h` free cells under the top,
+  and not another terrain: where there are fewer it is cut short and `layout-to-map.py` says so.
+- **Seamless textures.** A texture repeats every `period` cells (3 for `wild` and `cave`, 2 for `country`) and each piece is one
+  stamp of `period` x `period` cells, one cell for each phase `(x mod period, y mod period)` of the map position. The resolver
+  picks the cell by the position, so the texture runs on across pieces and base. The texture is cut where its edges differ least
+  and feathered (the row textures are first scaled to fit their period), with the strongest specks softened. The 1x pictures of
+  all the phases of a piece are one picture of flat colours (`lo_source` of `field-stamps.py`), so the phases cost one set of tiles.
+- **Props.** Buildings, trees and other props are cut from the sheets with the sheet's grey background removed (and, for the
+  wasteland's and the cave's props, the patch of ground they stand on keyed out). Each is a stamp for every phase
+  (`<name>~<a><b>`: the walk and the 1x picture of the map, laid on the base texture), and `layout-to-map.py` takes the phase of
+  the cell where the prop stands. In the HD art a prop is not its stamp's picture but its **overlay** (`tiles/<set>/<name>.ov.png`,
+  made by `make`): the picture with the ground round it cut out, a soft rim of 2 to 4 pixels (a vignette where the prop's own
+  patch of grass is as green as the ground, so that no square shows) and a light contact shadow; `compose_hd` of
+  `layout-to-map.py` lays it over whatever ground is under the prop (a plateau's top, a road, water), so a prop needs no
+  base ground under it. A building with an inside has its scenery twin (`<name>_solid`) as before. A prop over a wall
+  terrain stays a wall only if its stamp says so: a bridge over water is free, a stamp over a plateau is the stamp's.
+- **Decor.** A layout's `decor` is scenery for the HD art only: `[{"prop": "bush", "x": 20.5, "y": 11, "scale": 0.6, "flip": true}]`
+  lays the overlay of a prop (any prop of the set, and `dust`, a soft patch of dusty earth, in `wild`) with its top left corner
+  at the cell (x, y), smaller by `scale`, and it has no walk of its own. The plateaus' tops (walls) get shrubs, small stones, a
+  dead tree and patches of dust this way (`androids-m2t9-maps.py` scatters them from a seed), so that they are not flat.
+- **New props of the sets.** `cave`: `cave_mouth_w` (daylight at a cave's west mouth, drawn), `plates` (steel floor plates) and
+  `alarm` (a red warning light), from the `cavelab` pictures. `country`: `bridge` (a plank bridge of 4 x 2 cells, from a sheet
+  with a magenta background, laid over the water and the road; all its cells are free).
+- **The budget.** Cells: every cell of every stamp is a metatile number, 3760 in all (`wild` uses about 3300, `country` 1900,
+  `cave` 2400). Tiles: `wild` 190 of 512, `country` 295, `cave` 111 (props have caps). The report of `field-stamps.py` says so.
+- **In a layout.** `layout.json` gets a `terrain`; `layout-to-map.py` resolves it, and the `pieces` (props, buildings) go on top
+  (they may cover terrain, not each other, and no cell has to be left empty):
+
+```json
+"terrain": {"base": "ground",
+            "layers": {"plateau": ["........", "..####..", "..####..", "........"],
+                       "path":    ["........", "........", "......##", "......##"]}}
+```
+
+  One string a row and one character a cell: `#` is the terrain, `.` is not. A row is as long as the layout is wide (`width`). It
+  prints a warning for a face cut short, a prop that covers terrain and a spot that cannot be reached from the start. `--hd N`
+  draws the map at N pixels a cell from the HD pictures and overlays (64 is the full size). The HD art of a map of a kit is made
+  by `python tools/mods/androids-m2t9-maps.py --art <webp quality>` (the same pictures, with the overlays laid over the ground);
+  `mod-map-art --composed` would show each prop on its own patch of ground, so it is not used for them.
+- **Test layouts.** `tools/mods/layouts/terrain-wild-test.json`, `terrain-country-test.json` and `terrain-cave-test.json` are small
+  maps (48 x 32 cells) that use every terrain of their set, with their borders closed as a map's should be (a belt of cliffs,
+  forest or rock).
+
+### A continuous ground for maps of stamps: `ground-blend.py`
+
+Stamps that carry a patch of ground (a house on a square of lawn, a ruin on a square of rubble, a plate on a square of floor)
+show hard edges against their neighbours. Every map's ground is a continuous texture, and every object is drawn with an alpha
+outline over it. The sets of stamps `city`, `ruins`, `cavelab` and `lookout` get this without changing their stamps (so
+the maps' collision and 1x picture stay as they are) from a table, `tiles/<set>/ground.json`:
+
+```
+python tools/mods/ground-blend.py overlays <pack> <set>      # writes tiles/<set>/<name>.ov.png of the props
+```
+
+- `classes`: the kinds of ground (`pave`, `grass`, `scorch`, `sea`, `marble`, `cloud`...), each with the stamps that are that
+  ground and where its texture comes from: `tex` (the stamps' pictures, as a mosaic made seamless), `crop` (a part of a
+  stamp's picture), `file` (a seamless picture of the textures folder, `X-clouds.png` for the lookout's clouds) or `gradient`
+  (the sky). `period` is in cells; `calm` softens the strongest details; `contrast` flattens a texture that shows its repeat.
+- `props`: the stamps that are objects, each with the `mode` in which its patch of ground is cut out: `key` (the colour of the
+  picture's rim), `rect` (a plate or panel: rounded corners and a soft rim), `ellipse` (a crater, a fire: it fades at its edge),
+  `sky` (a corner of the parapet with sky outside) or `flipv:<prop>` (the alpha of another prop turned over); `ground` names the
+  class a prop stands on whatever is round it (a forest belt on grass); `under` lists the stamps that lie under a round thing
+  that replaced part of a road (`crater_h0` over the road pieces). A stamp that is neither (roads, cave walls) is laid as it is.
+- `roads` (the sets `city` and `ruins`): the streets are painted by `road-kit.py` instead of their stamps' pictures (below):
+  `verge`, the class under a track; `hard`, the classes that are paving (nothing grows over the pavement's edge there); `soot`,
+  for a burnt town, the light left on the paving, which also gets smudges and cracks.
+- `blend`: `sigma` (the width of the soft edge between two kinds of ground, in pixels), `noise` (how wavy it is), `sharp`.
+
+`compose` (called by `androids-m2t9-maps.py --art`) lays every class as a texture over the whole map, takes the class of each
+cell from the ground pieces of the layout (the cells of props and roads take the nearest), blends the classes along wavy soft
+edges, lays the roads as they are and then the props' overlays. The walk and the 1x picture are the stamps'.
+
+**Streets: `road-kit.py`.** Road pictures cut from different sheets do not join (another tone, kerbs and lane marks at other
+rows). So the HD art takes only the shape of each road piece of the layout, by its stamp's name (`road_h3`, `cross`, `tee_n`,
+`curve_sw`, `cul_e`, `roundabout`, `avenue`, `road_sbend`, `parking`, `dirt`, `crater_h0`...), joins the shapes into one
+mask of asphalt over the map and paints asphalt, pavement slabs, kerb, lane marks and crossings once. A street's asphalt is
+1.8 cells wide in the middle of its 5; the avenue is centred 3.5 cells from the left of its 6. The pavement's outer edge gets
+an edging stone, which grass, sand or rubble grow over a little; an asphalt that stops on open ground is broken off. The
+tones come from the set's `cross` picture, the plants of the roundabout and the avenue from theirs. A new shape of road piece
+is a branch of `shape`; `python tools/mods/road-kit.py --self-test` checks that neighbouring pieces join.
 
 ## Limits
 

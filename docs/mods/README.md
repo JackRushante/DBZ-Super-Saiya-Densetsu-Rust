@@ -47,8 +47,8 @@ session starts the game again, so its data and its HD art are built at its start
 | Entry | Takes `chapters` |
 |---|---|
 | `[[tables]]` (the whole file), `[[messages]]` (the whole file) | yes |
-| `[[face]]`, `[[feature]]`, `[[pose_variant]]`, `[[map_art]]`, `[[map_prop]]` | yes |
-| `[[data]]`, `[[scene]]`, `[[map]]`, `[[triggers]]`, `[[chapters]]` | no |
+| `[[face]]`, `[[feature]]`, `[[pose_variant]]`, `[[map_art]]`, `[[map_prop]]`, `[[still]]` | yes |
+| `[[data]]`, `[[scene]]`, `[[map]]`, `[[triggers]]`, `[[chapters]]`, `[[themes]]`, `[[track]]` | no |
 
 - Two entries, of one pack or of two, may fill the same slot (a face index, a table row, a feature, an object's pose variant
   for one condition) when no session takes both: one for `trunks` and one for another chapter. Entries that share a session
@@ -70,7 +70,7 @@ overrides the folder). Put a pack there as a folder or as a `.ssdpack` file:
     %LOCALAPPDATA%\dbz-ssd-recompiled\mods\free-progression\pack.toml
     %LOCALAPPDATA%\dbz-ssd-recompiled\mods\super-kaioken.ssdpack
 
-A `.ssdpack` with HD art (faces, map tiles, pose variants) is unpacked once into `cache\mods\` of the data folder, where
+A `.ssdpack` with HD art (faces, map tiles, pose variants, scene stills) is unpacked once into `cache\mods\` of the data folder, where
 the Enhanced picture reads it.
 
 A large map's art is hundreds of pictures, so opening and checking a pack reads no map tile and no pose variant: only the
@@ -116,7 +116,11 @@ start with `writing-a-chapter.md`.
 - `free-progression.md`: the enemies that follow the party's level, with the design and its numbers;
 - `maps.md`: the maps, made in Tiled, and their collision;
 - `scenes.md`: the scene language: cutscenes, forced battles and the chapter's flags;
+- `triggers.md`: the triggers that start a pack's scenes, the doors, and the talk of the pack's maps;
+- `shops.md`: the shops of a pack's maps, with their stock and prices;
 - `triggers.md`: the triggers that start a pack's scenes, and the talk of the pack's maps;
+- `gravity.md`: the gravity capsule: a machine on a pack map and a table of gravities with the strength, HP and EXP of each trial;
 - `text.md`: the messages and names;
+- `music.md`: the themes of the moments, the songs that stand for them, and music packs with recorded tracks;
 - `art.md`: the HD art of the pack's faces and maps, and its pose variants;
 - `state.md`: the mod state a pack keeps in a save: the extended flags and the wide battle power.

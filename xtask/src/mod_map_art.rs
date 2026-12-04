@@ -287,13 +287,13 @@ pub fn choose(sources: &[Grid<'_>], target: Grid<'_>) -> Result<Vec<Place>, Vec<
 
 /// A square picture of `size` pixels a side, as RGBA rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Tile {
-    size: usize,
-    rgba: Vec<u8>,
+pub(crate) struct Tile {
+    pub(crate) size: usize,
+    pub(crate) rgba: Vec<u8>,
 }
 
 impl Tile {
-    fn pixel(&self, x: usize, y: usize) -> [u8; 4] {
+    pub(crate) fn pixel(&self, x: usize, y: usize) -> [u8; 4] {
         let at = (y * self.size + x) * 4;
         [self.rgba[at], self.rgba[at + 1], self.rgba[at + 2], self.rgba[at + 3]]
     }
@@ -776,7 +776,7 @@ fn jitter(tile: &mut Tile, (cx, cy): (usize, usize)) {
 }
 
 /// A tile's file, decoded.
-fn read_tile(file: &Path) -> anyhow::Result<Tile> {
+pub(crate) fn read_tile(file: &Path) -> anyhow::Result<Tile> {
     let bytes = std::fs::read(file).with_context(|| format!("cannot read {}", file.display()))?;
     let (width, height, rgba) =
         ssd_hd::png::read_rgba(&bytes).map_err(|e| anyhow::anyhow!("{}: {e}", file.display()))?;
@@ -787,16 +787,27 @@ fn read_tile(file: &Path) -> anyhow::Result<Tile> {
 /// The quality of a tile written as a lossy WebP: a sixth to a tenth of the PNG, with no loss the eye sees on a phone.
 const WEBP_QUALITY: f32 = 85.0;
 
+/// The quality in use (the bits of an `f32`): `--quality` of the composed form lowers it for a big map.
+static QUALITY: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(WEBP_QUALITY.to_bits());
+
+/// Sets the quality of the WebP tiles written from now on.
+pub(crate) fn set_quality(quality: f32) {
+    QUALITY.store(quality.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Whether the tile file `file` is written as a WebP.
 fn webp_named(file: &Path) -> bool {
     file.extension().is_some_and(|kind| kind == "webp")
 }
 
 /// A tile as the file `to` names it: a lossy WebP for `.webp`, else a PNG (RGB: a map's art is opaque).
-fn encode(tile: &Tile, to: &Path) -> anyhow::Result<Vec<u8>> {
+pub(crate) fn encode(tile: &Tile, to: &Path) -> anyhow::Result<Vec<u8>> {
     if webp_named(to) {
         let side = u32::try_from(tile.size)?;
-        let codec = crate::hd_pack_public::Codec::Lossy(WEBP_QUALITY);
+        let codec = crate::hd_pack_public::Codec::Lossy(f32::from_bits(
+            QUALITY.load(std::sync::atomic::Ordering::Relaxed),
+        ));
         let config = crate::hd_pack_public::webp_config(codec, false)?;
         let memory = webp::Encoder::from_rgba(&tile.rgba, side, side)
             .encode_advanced(&config)

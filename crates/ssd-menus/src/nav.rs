@@ -203,7 +203,8 @@ pub enum Action {
     /// On the Data packs screen, the chapter on the line `line` of the list is started (the question was confirmed): a new
     /// start, or on with its own save.
     ChapterStart(usize),
-    /// The same, with the levels of the main save's slot `slot` (0 to 2).
+    /// The same, with the levels of choice `slot` of "Which saved game?": the main save's slot `slot` (0 to 2), or from 3
+    /// on the save of a chapter (the chapter `slot - 3` of the screen's list of them).
     ChapterStartFrom { line: usize, slot: u8 },
     /// On the Data packs screen, "Main game" was confirmed: the main saves are back.
     ChapterMain,
@@ -218,7 +219,8 @@ pub enum ModsAsk {
     /// "Start this chapter?" for a chapter without a save, on the list's line with this index: where the levels come from
     /// (0 a new start, 1 a saved game, 2 Cancel).
     Chapter(usize),
-    /// "Which saved game?" for that chapter: choices 0 to 2 are the main save's slots, 3 is Cancel.
+    /// "Which saved game?" for that chapter: choices 0 to 2 are the main save's slots, then one for each chapter's save
+    /// ([`Nav::set_level_sources`]), then Cancel.
     Slot(usize),
     /// "Continue this chapter?", for a chapter that has its save: 0 Continue, 1 Start again, 2 Cancel.
     Continue(usize),
@@ -231,7 +233,8 @@ pub enum ModsAsk {
 }
 
 impl ModsAsk {
-    /// The number of choices of the question; the last one is Cancel.
+    /// The number of choices of the question; the last one is Cancel. "Which saved game?" also has the chapters' saves,
+    /// which the run counts ([`Nav::set_level_sources`]).
     #[must_use]
     pub fn choices(self) -> u8 {
         match self {
@@ -268,6 +271,8 @@ pub struct ModsNav {
     moving: bool,
     /// "Start again" was confirmed: the start that the questions lead to replaces the chapter's save.
     again: bool,
+    /// The chapters' saves "Which saved game?" lists after the main slots.
+    sources: u8,
 }
 
 /// The cursors of the HD screens: the command window, the Menu list, the bag and the cheats.
@@ -483,6 +488,12 @@ impl Nav {
     #[must_use]
     pub const fn mods_moving(&self) -> bool {
         self.mods.moving
+    }
+
+    /// How many chapters' saves "Which saved game?" lists after the main slots.
+    pub fn set_level_sources(&mut self, count: usize) {
+        // The choices are a byte, the three slots and Cancel among them.
+        self.mods.sources = u8::try_from(count).unwrap_or(u8::MAX).min(u8::MAX - 4);
     }
 
     /// Puts the question `ask` on the Data packs screen, the cursor on `choice`.
@@ -877,14 +888,16 @@ impl Nav {
     /// on Cancel.
     pub fn key_mods(&mut self, key: Key, lines: &[ModsLine]) -> Action {
         if let Some((ask, choice)) = self.mods.ask {
+            let sources = if matches!(ask, ModsAsk::Slot(_)) { self.mods.sources } else { 0 };
+            let choices = ask.choices() + sources;
             return match key {
                 Key::Up | Key::Left | Key::TabBack => {
-                    let back = (choice + ask.choices() - 1) % ask.choices();
+                    let back = (choice + choices - 1) % choices;
                     self.mods.ask = Some((ask, back));
                     Action::None
                 }
                 Key::Down | Key::Right | Key::Tab => {
-                    self.mods.ask = Some((ask, (choice + 1) % ask.choices()));
+                    self.mods.ask = Some((ask, (choice + 1) % choices));
                     Action::None
                 }
                 Key::Confirm => {
@@ -910,7 +923,7 @@ impl Nav {
                             self.mods.ask = Some((ModsAsk::Slot(line), 0));
                             Action::None
                         }
-                        (slot @ 0..=2, ModsAsk::Slot(line)) => {
+                        (slot, ModsAsk::Slot(line)) if slot < choices - 1 => {
                             Action::ChapterStartFrom { line, slot }
                         }
                         (0, ModsAsk::Main) => Action::ChapterMain,
@@ -2054,6 +2067,27 @@ mod tests {
         nav.key_mods(Key::Up, &lines);
         assert_eq!(nav.mods_ask(), Some((ModsAsk::Slot(0), 3)), "Up wraps to Cancel");
         assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::None);
+        assert_eq!(nav.mods_ask(), None);
+    }
+
+    #[test]
+    fn the_saves_of_the_chapters_are_choices_between_the_main_slots_and_cancel() {
+        let lines =
+            [ModsLine::Chapter { locked: false, after: false, started: false, completed: false }];
+        let mut nav = Nav::default();
+        nav.enter(Screen::Mods);
+        nav.set_level_sources(2);
+        nav.ask_mods(ModsAsk::Slot(0), 0);
+        nav.key_mods(Key::Up, &lines);
+        assert_eq!(nav.mods_ask(), Some((ModsAsk::Slot(0), 5)), "Up wraps to Cancel, the last");
+        nav.key_mods(Key::Up, &lines);
+        assert_eq!(
+            nav.key_mods(Key::Confirm, &lines),
+            Action::ChapterStartFrom { line: 0, slot: 4 },
+            "the second chapter's save"
+        );
+        nav.ask_mods(ModsAsk::Slot(0), 5);
+        assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::None, "Cancel");
         assert_eq!(nav.mods_ask(), None);
     }
 

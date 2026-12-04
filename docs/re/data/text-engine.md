@@ -82,6 +82,26 @@ A string is tile bytes and codes, read by `01:CFB4` (`counter_071d`, `$071D`, is
 Several strings have lines longer than the window measured for their table (`text-dump` counts them in its `over` column);
 one battle page starts with `00` where `F4` was meant. These are the patch's, the engine writes them as they are.
 
+### Battle strings with a pack's name (Enhanced, `ssd-game/src/mods/wrap.rs`)
+
+The engine has no wrap: a line is as long as the string's own bytes and slots make it, and the window holds 17 cells
+(a name slot fills the cells of the name it holds, up to 15 for a pack's). `01:CF63` (the store of the string pointer,
+`string_wrapper`) is also where a battle string (table 1) holding a name slot of a pack's unit, object or attack is
+copied to `$7F:F700` with some bytes changed, and the pointer sent there. Without a new page the copy is the same length: from the first
+line of a page that passes the window, each line end `FF` becomes a space `01` and the space before a word that would
+pass the 17th cell becomes `FF`, so the offsets the engine counts (`$071D`) do not move. The window shows three lines (a
+fourth is drawn under its border, seen with the original's own four-line pages, battle 69, 119 and 278). A wrapped page
+with a fourth line is filled again from its start; if it still has one, `FE` is put before the third line end, so the
+rest is a page of its own after a press of A (seen). That copy is a byte longer, and the engine's offsets are into the
+copy, which is built the same way at every read. The copy keeps the two bytes
+after an `FD` (in the game's data `FF FF`): with a text speed of several characters a frame the engine's run stops after
+an `FF` or an `FE` but not after the `FD` (`01:CD27`), so it reads on, and without them it writes what an earlier string
+left. Seen in a real-ROM test that runs
+`01:CF3A`: the string of message 84 with a 10-cell name is `FB FF ...` there. Every table-1 string with each length of
+names from 1 to 15 cells (and numbers of 8) was laid out: no wrapped page passes three lines, and with names of up to 13
+cells no line passes 17 cells; the copy (made for a string with a pack's name) also drops message 149's three apostrophes; with 14 or 15
+four strings do (battle 98 to 100 `item "{name:1}"!` and 286 `"{name:1}…"`), for they have no space to break at.
+
 ## Which string, page, line and window is on screen
 
 While `message_state` bit 7 is set and its low nibble is 1 (writing), 2 or 3 (a page waiting for A), 5 (writing a name) or 6

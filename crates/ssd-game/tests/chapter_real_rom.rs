@@ -698,16 +698,18 @@ name = \"free_progression\"
 ginyu_arrival = 3
 level_cap = 999
 ";
-    // Past the EXP of level 49 (183 316) and short of level 50's. The row of 48 gives 800 HP, level 47 gives 745.
+    // Past the EXP of level 49 (183 316) and short of level 50's. The row of 48 gives 800 HP, level 47 gives 745; each record
+    // starts at its own row's maximum, since a level never takes maximum HP away.
     let exp = 185_000_u32;
-    for (chapter, max_hp) in [(Some("c1"), (800_u32 * 54 + 26) / 53), (None, (745 * 54 + 26) / 52)]
+    for (chapter, start, max_hp) in
+        [(Some("c1"), 800_u16, (800_u32 * 54 + 26) / 53), (None, 745, (745 * 54 + 26) / 52)]
     {
         let mut rig = Rig::cast(chapter, free);
         rig.reset();
         let mut record = [0_u8; 0x20];
         record[0] = 0xC0;
         record[2] = 48;
-        record[0x0A..0x0C].copy_from_slice(&800_u16.to_le_bytes());
+        record[0x0A..0x0C].copy_from_slice(&start.to_le_bytes());
         record[0x0F..0x12].copy_from_slice(&exp.to_le_bytes()[..3]);
         rig.write(PARTY, &record);
         rig.call(0x03_841E, 0);
@@ -949,5 +951,25 @@ fn with_vegeta_obeys_vegeta_is_never_drawn_to_refuse() {
             assert_eq!(draw, 0x81, "the original draws");
             assert_ne!(comes, 0, "and the refusal is on its way");
         }
+    }
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn the_porunga_card_raises_a_cast_slot_up_to_its_own_cap() {
+    // The card's own cap is 47 (`$00` at `05:C8D5`): a cast slot has its own, here 60.
+    let mut rig = Rig::cast(Some("c1"), "");
+    for (level, until) in [(47, 0x05_C8E9), (59, 0x05_C8E9), (60, 0x05_C8F3)] {
+        rig.reset();
+        let mut record = [0_u8; 0x20];
+        record[0] = 0xC0;
+        record[1] = CAST_UNIT;
+        record[2] = level;
+        record[0x1C] = CAST_SLOT;
+        rig.write(PARTY, &record);
+        rig.write(0x7E_0000, &[47]);
+        rig.run_bank_5(0x05_C8D5, until, 0, 0);
+        let want = if until == 0x05_C8E9 { level + 1 } else { level };
+        assert_eq!(rig.byte(PARTY + 2), want, "from level {level}");
     }
 }

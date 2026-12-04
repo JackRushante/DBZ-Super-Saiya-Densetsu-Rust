@@ -33,6 +33,7 @@ mod kaioken_art;
 mod make_replays;
 mod menu_test;
 mod mod_map_art;
+mod mod_map_art_set;
 mod mod_object_art;
 mod mod_pose_cuts;
 mod mod_tileset;
@@ -988,14 +989,24 @@ fn standalone_diff(args: &[&str]) -> anyhow::Result<ExitCode> {
 /// Writes the original's blocks as a Tiled tileset for painting pack maps, outside the repository or under `.work/`
 /// (see [`mod_tileset`]).
 fn mod_tileset_command(args: &[&str]) -> anyhow::Result<ExitCode> {
-    let [out] = args else {
-        eprintln!("mod-tileset: takes <out dir> (under .work/)");
-        return Ok(usage());
+    let (out, set) = match args {
+        [out] => (out, None),
+        [out, "--pack", pack, "--set", id] => (out, Some((pack, id))),
+        _ => {
+            eprintln!(
+                "mod-tileset: takes <out dir> (under .work/) [--pack <pack> --set <field set id>]"
+            );
+            return Ok(usage());
+        }
     };
     let out = std::path::absolute(out)?;
     if let Some(reason) = text_dump::refused(&repo_root()?, &out) {
         eprintln!("mod-tileset: {reason}");
         return Ok(usage());
+    }
+    if let Some((pack, id)) = set {
+        mod_tileset::run_set(Path::new(pack), id, &out)?;
+        return Ok(ExitCode::SUCCESS);
     }
     let rom = cached_rom()?;
     mod_tileset::run(&rom, &out)?;
@@ -1004,6 +1015,9 @@ fn mod_tileset_command(args: &[&str]) -> anyhow::Result<ExitCode> {
 
 /// Composes the HD art of a pack map from original maps' art in the art store (see [`mod_map_art`]).
 fn mod_map_art_command(args: &[&str]) -> anyhow::Result<ExitCode> {
+    if args.contains(&"--composed") {
+        return mod_map_art_composed_command(args);
+    }
     let args = match mod_map_art::parse_args(args) {
         Ok(args) => args,
         Err(message) => {
@@ -1022,6 +1036,48 @@ fn mod_map_art_command(args: &[&str]) -> anyhow::Result<ExitCode> {
         args.from_maps,
         args.pack.display()
     );
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Composes the HD art of a pack map with a field set from its stamps' HD pictures (see [`mod_map_art_set`]).
+fn mod_map_art_composed_command(args: &[&str]) -> anyhow::Result<ExitCode> {
+    let args = match mod_map_art_set::parse_args(args) {
+        Ok(args) => args,
+        Err(message) => {
+            eprintln!("mod-map-art: {message}");
+            eprintln!(
+                "mod-map-art: takes <pack> --composed --map <id> [--store <art store>] [--quality <1-100>]"
+            );
+            return Ok(usage());
+        }
+    };
+    if let Some(quality) = args.quality {
+        mod_map_art::set_quality(f32::from(quality));
+    }
+    let rom = cached_rom()?;
+    let report = mod_map_art_set::run(&rom, &args)?;
+    let numbers = |set: &std::collections::BTreeSet<u16>| {
+        set.iter().map(u16::to_string).collect::<Vec<_>>().join(" ")
+    };
+    println!(
+        "mod-map-art: map {}: {} tiles, {:.1} MB written into {}",
+        args.map,
+        report.tiles,
+        report.bytes as f64 / 1e6,
+        args.pack.display()
+    );
+    println!(
+        "  metatiles from stamps' HD pictures: {}; from the art store: {}",
+        report.from_stamps.len(),
+        report.from_store.len()
+    );
+    if !report.scaled.is_empty() {
+        println!(
+            "  WARNING: {} original metatiles have no HD art and are the SNES tiles scaled 4x (not HD): {}",
+            report.scaled.len(),
+            numbers(&report.scaled)
+        );
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -1454,10 +1510,15 @@ fn usage() -> ExitCode {
     eprintln!(
         "       cargo run --release -p xtask -- mod-check <pack>... [--local] [--chapter <id>]"
     );
-    eprintln!("       cargo run --release -p xtask -- mod-tileset <out dir>");
+    eprintln!(
+        "       cargo run --release -p xtask -- mod-tileset <out dir> [--pack <pack> --set <field set id>]"
+    );
     eprintln!(
         "       cargo run --release -p xtask -- mod-map-art <pack> --map <id> --from-map <n>... \
          --store <art store> [--feather <px>] [--ground <RRGGBB>] [--variety]"
+    );
+    eprintln!(
+        "       cargo run --release -p xtask -- mod-map-art <pack> --composed --map <id> [--store <art store>] [--quality <1-100>]"
     );
     eprintln!("       cargo run --release -p xtask -- mod-object-art <pack>");
     eprintln!(

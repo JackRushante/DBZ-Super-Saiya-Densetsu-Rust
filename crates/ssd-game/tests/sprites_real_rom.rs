@@ -7,7 +7,7 @@
 //! `SSD_ROM_PATH=... cargo test -p ssd-game --release --test sprites_real_rom -- --ignored --nocapture`.
 
 use ssd_game::scripts::parse_timeline;
-use ssd_oracle::{DEFAULT_WRAM_SEED, HookTable, Machine, MemorySaveStore, NullAudio};
+use ssd_oracle::{DEFAULT_WRAM_SEED, HookTable, Joypad, Machine, MemorySaveStore, NullAudio};
 use std::fmt::Write as _;
 
 const MAP_ID: usize = 0x01A0;
@@ -65,6 +65,8 @@ struct Start<'a> {
     tables: Option<&'a str>,
     /// The zones of the pack map, as the Tiled layer's objects.
     zones: &'a str,
+    /// Further tables of `pack.toml`.
+    manifest: &'a str,
 }
 
 impl Start<'_> {
@@ -78,6 +80,7 @@ impl Start<'_> {
             scene: None,
             tables: None,
             zones: "",
+            manifest: "",
         }
     }
 }
@@ -123,6 +126,7 @@ file = \"tables.toml\"
         );
         std::fs::write(dir.join("tables.toml"), tables).unwrap();
     }
+    manifest.push_str(start.manifest);
     std::fs::write(dir.join("pack.toml"), manifest).unwrap();
     std::fs::write(dir.join("map.tmj"), pack_map(start.sprites, start.zones)).unwrap();
     std::fs::write(dir.join("chapters.toml"), chapter).unwrap();
@@ -172,6 +176,7 @@ fn a_pack_map_with_sprites_like_loads_the_sprites_of_that_map() {
         scene: None,
         tables: None,
         zones: "",
+        manifest: "",
     });
     assert_eq!(sets(&nine), (9, GOHAN, MAP_9_OBJECTS), "map 9 itself");
     let pack = play(&Start::on_pack(Some(9)));
@@ -213,8 +218,39 @@ fn a_scene_that_goes_to_a_pack_map_loads_its_sprites() {
         scene: Some("scene go:\n    gomap 0, 64, 128, 128\n    end\n"),
         tables: None,
         zones: "",
+        manifest: "",
     });
     assert_eq!(sets(&arrived), (64, GOHAN, MAP_9_OBJECTS));
+}
+
+/// The scene's `fade` must leave the sprite tiles alone. The original's `$28` is a battle's fade: it also copies 2 KiB of
+/// a work RAM buffer over OBJ tiles `$41-$80`, which on the field are the walking figure's last frames, the flying ones
+/// among them.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_fade_of_a_pack_scene_leaves_the_sprite_tiles() {
+    let loaded = play(&Start::on_pack(Some(9)));
+    let faded = play(&Start {
+        scene: Some(
+            "scene go:
+    fade $8f
+    wait $10
+    gomap $80, 64, 128, 128
+    fade $0f
+    wait $10
+    end
+",
+        ),
+        ..Start::on_pack(Some(9))
+    });
+    let differing: Vec<usize> =
+        (0..0x1000).filter(|&word| faded.vram()[word] != loaded.vram()[word]).collect();
+    assert!(
+        differing.is_empty(),
+        "{} sprite tile words differ, from {:#06x}",
+        differing.len(),
+        differing[0]
+    );
 }
 
 /// `$01D4` with bit 7 set names the walking figure of the map loads: the original's own scenes write it.
@@ -335,10 +371,15 @@ const BACKGROUND_LINES: usize = 150;
 /// The top of the picture of the battle that starts on the test pack map, some frames into its opening: `walk` walks
 /// until the map's roll starts one, else the scene's own starts.
 fn opening(scene: Option<&str>, walk: bool) -> Vec<ssd_oracle::Color> {
+    opening_with("", scene, walk)
+}
+
+/// [`opening`] with further tables in `pack.toml`.
+fn opening_with(manifest: &str, scene: Option<&str>, walk: bool) -> Vec<ssd_oracle::Color> {
     let tables = "[[group]]\nid = 112\nunits = [4]\n";
     let zones = if walk { EVERYWHERE } else { "" };
-    let mut machine =
-        play(&Start { scene, tables: Some(tables), zones, ..Start::on_pack(Some(9)) });
+    let start = Start { scene, tables: Some(tables), zones, manifest, ..Start::on_pack(Some(9)) };
+    let mut machine = play(&start);
     if walk {
         let steps = parse_timeline("repeat 40\n40 right\n40 left\nend\n").unwrap();
         for joypad in steps {
@@ -368,6 +409,28 @@ fn a_battle_on_a_pack_map_has_the_background_of_its_palette_map() {
     assert!(random == named, "the random battle's background");
     let with = "scene go:\n    battle.with 0, 112, won\n    end\nwon:\n    end\n";
     assert!(opening(Some(with), false) == named, "battle.with's background");
+}
+
+/// A `[[battle_background]]` with `like` gives a pack map the battle background of another original map, here that of
+/// map 1, a cave: for the random battle and `battle.with` alike. A scene's `battle` keeps the `$00` it names.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_like_entry_gives_a_pack_map_the_background_of_that_map() {
+    let like = "
+[[battle_background]]
+like = 1
+maps = [64]
+";
+    let with = "scene go:
+    battle.with 0, 112, won
+    end
+won:
+    end
+";
+    let meadow = opening(Some(with), false);
+    let cave = opening_with(like, Some(with), false);
+    assert!(cave != meadow, "battle.with is before the cave");
+    assert!(opening_with(like, None, true) == cave, "and so is the random battle");
 }
 
 /// New attacks of a pack, on a new enemy that uses them in turn: one that borrows the plain blow and two that borrow an
@@ -455,4 +518,36 @@ end
         "the scene reached its label (mode {:#04x})",
         machine.wram()[GAME_MODE]
     );
+}
+
+/// The attack animations pick their background by the place byte (`$01E7`, from the table at `02:E41B`), not by the
+/// table of the command screen: a `like` entry gives them the place of its map too. `$14FB` is the picture they load,
+/// from the table at `1D:9555`: entry 7 for the meadow of map 5, entry 13 for the cave of map 2.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_like_entry_gives_the_attack_animations_the_place_of_its_map() {
+    const ANIMATION: u8 = 0x04;
+    let rom = rom();
+    let picture = |index: usize| rom[0x1D * 0x8000 + (0x9555 - 0x8000) + index];
+    let with = "scene go:\n    battle.with 0, 112, won\n    end\nwon:\n    end\n";
+    let shown = |manifest: &str| {
+        let tables = "[[group]]\nid = 112\nunits = [4]\n";
+        let start =
+            Start { scene: Some(with), tables: Some(tables), manifest, ..Start::on_pack(Some(9)) };
+        let mut machine = play(&start);
+        for frame in 0..6000_u32 {
+            if machine.wram()[GAME_MODE] & 0x7F == ANIMATION {
+                break;
+            }
+            let joypad = Joypad { a: frame % 32 < 4, ..Joypad::default() };
+            machine.run_frame(joypad, &mut NullAudio).unwrap();
+        }
+        for _ in 0..30 {
+            machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
+        }
+        assert_eq!(machine.wram()[GAME_MODE] & 0x7F, ANIMATION, "an attack is shown");
+        machine.wram()[0x14FB]
+    };
+    assert_eq!(shown(""), picture(7), "the meadow");
+    assert_eq!(shown("\n[[battle_background]]\nlike = 2\nmaps = [64]\n"), picture(13), "the cave");
 }

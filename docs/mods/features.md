@@ -15,7 +15,8 @@ hp_cost_percent = 10
 
 Each feature is given once per pack. A name the game does not have is refused, and the refusal lists the names it knows.
 A parameter is a whole number in a range, or one of the names the feature gives to its values (`difficulty = "hard"`): a
-parameter that has names takes only them, and one that has none takes only a number. A parameter that is missing, that the
+parameter that has names takes only them, and one that has none takes only a number; the unlocks of `super_saiyan_card`
+alone take a name or a number. A parameter that is missing, that the
 feature does not have, that is of the wrong kind or that is out of its range is refused, and the refusal names the feature
 and the parameter.
 
@@ -38,21 +39,54 @@ on = 1
 chapters = ["trunks"]
 ```
 
+### `battle_money`
+
+A won battle pays zeni, which the original never does. The amount follows the strength of the enemy team: 10 to 150 in a
+random encounter, 50 to 200 in any other battle (`tables.md`, "Money after battles", with the formula).
+
+| Parameter | Range | Meaning |
+|---|---|---|
+| `on` | 0 or 1 | `1` has won battles pay, `0` leaves them as the original's. |
+
+```toml
+[[feature]]
+name = "battle_money"
+on = 1
+chapters = ["trunks"]
+```
+
 ### `super_saiyan_card`
 
-A command with which the player turns Goku into a Super Saiyan. The original has none: Goku turns by himself in the last
-fight of the story. The pack puts an attack in Goku's command list (unit 0, `tables.md`, `commands_append`) and names it
-here. When Goku's turn comes with that command, before the move he becomes the Super Saiyan (unit 59), with full HP and
-KI and his battle power times `bp_percent`; the move itself is then the Super Saiyan's blow with the card the player
-picked, with the animation and the factor the command list gives the card. His other commands and his picture are those of
-unit 59 from then on. A win takes the battle power back, as the game does after every battle; the unit stays, so a scene
-that wants him back as he was gives it with `unit.set` after the battle. Over 16 777 215 the battle power needs the
-packs' wide battle power; without it, it stops there.
+A command with which the player turns a fighter into a Super Saiyan. The original has none: Goku turns by himself in the
+last fight of the story, and Super Saiyan Vegeta is only an enemy. The pack puts an attack in the fighter's command list
+(`tables.md`, `commands_append`) and names it here. When the fighter's turn comes with that command, before the move he
+becomes the Super Saiyan, with full HP and KI and his battle power times `bp_percent`; the move itself is then the Super
+Saiyan's blow with the card the player picked, with the animation and the factor the command list gives the card. His
+other commands and his picture are those of the Super Saiyan's unit from then on. A win takes the battle power back, as
+the game does after every battle; the unit stays, so a scene that wants him back as he was gives it with `unit.set`
+after the battle. Over 16 777 215 the battle power needs the packs' wide battle power; without it, it stops there.
+
+The turn that transforms is shown as a power-up in place of the plain blow: "... gathers energy!", the aura, the flashes
+and the burst of the fighter's own great ki attack (the KameHameHa for Goku, the Galick Ho for Vegeta), then the hit. It
+stays a blow: its damage is the card's, it costs no KI but the form's `ki_cost`, and a fighter who absorbs ki attacks
+takes it. A special attack the game rolls for that move takes the power-up's place. A fighter who is attacked before his
+own move is already the Super Saiyan when he is hit.
+
+| Character | The card goes in the list of | Turns into |
+|---|---|---|
+| Goku | unit 0 (and 57 and 58, the units with the Kaioken, if the story gives them) | unit 59 |
+| Vegeta | unit 80, the party's Vegeta | unit 75, whose command list is the same as unit 80's in the original |
+
+A command added to unit 80 is not in the list of unit 75 unless the pack adds it there too; so the moves a pack gives
+Vegeta go in both lists (the card itself is not needed after the turn).
+
+The feature has two ways to be set, and a pack gives all the parameters of **one** of them. The first is Goku's alone,
+always and at no KI cost:
 
 | Parameter | Range | Meaning |
 |---|---|---|
 | `attack` | 1 to 254 | The attack of the command that transforms. |
-| `bp_percent` | 100 to 1000 | The Super Saiyan's battle power, in hundredths of what Goku has when he turns. |
+| `bp_percent` | 100 to 1000 | The Super Saiyan's battle power, in hundredths of what the fighter has when he turns. |
 
 ```toml
 [[feature]]
@@ -61,6 +95,39 @@ attack = 74
 bp_percent = 200
 chapters = ["trunks"]
 ```
+
+The second names the characters and gives the form a KI cost. It has `attack` and `bp_percent` as above, and:
+
+| Parameter | Values | Meaning |
+|---|---|---|
+| `ki_cost` | 0 to 255 | The KI **each move** of a Super Saiyan costs besides the move's own, the turn of the transformation included. |
+| `goku` | `"never"`, `"always"`, or 0 to 2047 | When Goku may turn: never, always, or while this extended flag is set (a scene sets it with `flagx.set`, `scenes.md`). |
+| `vegeta` | the same | The same for Vegeta. |
+
+```toml
+[[feature]]
+name = "super_saiyan_card"
+attack = 74
+bp_percent = 150
+ki_cost = 10
+goku = "always"
+vegeta = 20                   # from the scene of his reveal on: flagx.set 20
+chapters = ["trunks"]
+```
+
+Both characters share the card's attack, `bp_percent` and `ki_cost`. Before a character's flag is set, the card in his
+list does not transform: it is used as the attack it is, with that attack's own KI cost, animation and factor. On the turn
+that transforms, the attack's own KI cost is asked for by the menu but not paid, as the move becomes the plain attack.
+
+The KI cost is paid with the move, as the Kaioken's: it is added to the move's own cost when the game takes it. It applies
+to the party's fighters who are unit 59 or 75 of a character the pack does not set to `"never"`, however they got the unit,
+and not to enemies. The KI stops at 0 and the form stays: a Super Saiyan without KI goes on with the moves that cost no KI
+of their own. The menu's "Not enough Ki" check counts the extra too: a move of a Super Saiyan needs its own cost and the
+extra (the card of a character who is not transformed yet needs the extra, as the transforming turn pays it and not the
+attack's own cost). A Super Saiyan whose KI is not above the cost of his move with the extra **turns back to normal** after
+the move, as the Kaioken ends: the unit he had before the transformation (remembered when he turned; Goku's with the Kaioken learned, or Vegeta's, if
+none was) and the BP he had before the turn. A unit with endless KI neither pays nor turns back. With `ssj_kaioken`, a Super Saiyan Goku who has the Kaioken on pays
+both.
 
 ### `ssj_kaioken`
 

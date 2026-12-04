@@ -1,0 +1,44 @@
+# The attack in the city. A trigger over the east half of the city starts it, so that the plaza cannot be walked around.
+# Nineteen and Twenty (Doctor Gero) arrive; Yamcha is pierced by Twenty and leaves with Bulma. The scene shows no
+# figures for the androids: the stills do. Goku leads the party out to the wasteland.
+const androids_city = 1
+const yamcha_struck = 2
+
+scene city_attack:
+    text 470
+    still androids_city, right
+    wait $30
+    text 471
+    text 472
+    text 473
+    text 474
+    text 475
+    text 476
+    still.off
+    wait $30
+    text 477
+    text 478
+    theme sad
+    still yamcha_struck, none
+    wait $30
+    text 479
+    text 480
+    text 481
+    leave 5
+    still.off
+    wait $30
+    text 482
+    text 483
+    text 484
+    text 485
+    # Bulma is gone (the object hides on flag 21 when the map loads again), the wasteland is open.
+    flagx.set 21
+    fade $8f
+    wait $20
+    gomap $80, 66, 8, 240
+    fade $0f
+    wait $20
+    text 486
+    text 487
+    text 488
+    end

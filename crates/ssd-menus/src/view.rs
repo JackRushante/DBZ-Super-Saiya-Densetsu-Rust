@@ -224,6 +224,17 @@ pub enum Screen {
     Status,
 }
 
+/// A chapter's save as "Which saved game?" lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChapterSaveLine {
+    /// The chapter's name.
+    pub name: String,
+    /// Whether the chapter was completed: its save is the one at its end.
+    pub completed: bool,
+    /// What its most advanced slot holds.
+    pub state: crate::screens::SlotState,
+}
+
 /// The Data packs screen as it shows: the packs, "Install a pack...", then the chapters of the packs that are on (with "Main
 /// game" first in a chapter session), the cursor, the question under way and the notice of the foot.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -244,6 +255,8 @@ pub struct ModsView {
     pub notice: Option<String>,
     /// The slots of the main save, for the question a chapter asks about its levels.
     pub slots: [crate::screens::SlotState; crate::screens::SAVE_SLOTS],
+    /// The chapters' saves "Which saved game?" lists after them.
+    pub chapter_saves: Vec<ChapterSaveLine>,
 }
 
 impl ModsView {

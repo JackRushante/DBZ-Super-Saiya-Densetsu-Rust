@@ -1,0 +1,16 @@
+# The old town (map 72): the first time the party comes in, a trigger shows the torn street (still 8) and the trail the
+# Androids left; Piccolo says he will go to the Lookout once Goku is on his feet.
+const old_street = 8
+
+scene old_town:
+    text 675
+    still old_street, right
+    wait $30
+    text 676
+    text 677
+    text 678
+    still.off
+    wait $30
+    text 680
+    flagx.set 34
+    end

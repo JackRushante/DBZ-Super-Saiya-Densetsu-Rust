@@ -73,6 +73,32 @@ pub enum Family {
     /// a character whose own cap is below it goes on from the row of that level (`docs/mods/chapters.md`, "Where the
     /// levels come from"). Written by the image build for the session of a chapter.
     ChapterStart = 25,
+    /// A unit's battle rules, one byte of flags (`crate::tables::UNIT_ABSORBS_KI`, `UNIT_ENDLESS_KI`). Written by
+    /// `[[tables]]` for a unit that has one.
+    UnitRules = 26,
+    /// The block definitions of a pack map past its first file's 63 (`crate::map::chunk_of`): chunk `c` of map `m` is slot
+    /// `crate::map::chunk_slot(m, c)`, up to 63 definitions of 512 bytes, aligned to 256. Written by `[[map]]`.
+    MapBlocksMore = 27,
+    /// The tiles of a field set (`crate::field_set`): the number of tiles (16 bits, low byte first), then raw 4-bit tiles, 32 bytes
+    /// each, at most 512, for the VRAM at `$3000`.
+    /// The slot is the set's number, as [`Family::MapFieldSet`] names it. Written by `[[field_set]]`.
+    FieldSetTiles = 28,
+    /// The metatile table of a field set: the original's layout (four tilemap words a metatile, high byte first, 16 metatiles
+    /// to a row of `$80` bytes), from number 0 to the highest the set's maps use. Written by `[[field_set]]`.
+    FieldSetMetatiles = 29,
+    /// The walk attributes of a field set, the layout of the game's table (`06:E035`): the byte of the left half of metatile
+    /// `n` is at `(n / 16) * $40 + (n % 16) * 2`, the right half one on, the lower halves `$20` on. Written by `[[field_set]]`.
+    FieldSetWalk = 30,
+    /// The ground bytes of a field set: one byte a metatile number, as the game's table (`01:86D8`). Written by `[[field_set]]`.
+    FieldSetGround = 31,
+    /// The background palette of a field set: 128 bytes, BGR15 words of the palette rows 2 to 5. Written by `[[field_set]]`.
+    FieldSetPalette = 32,
+    /// The field set of a pack map: the slot is the map's id, the data one byte, the set's number. Only maps that name a set
+    /// have one. Written by `[[map]]`.
+    MapFieldSet = 33,
+    /// An encounter group's battle rules, one byte of flags (`crate::tables::GROUP_NORMAL_ATTACKS`). Written by `[[tables]]`
+    /// for a group that has one.
+    GroupRules = 34,
 }
 
 impl Family {
@@ -105,6 +131,15 @@ impl Family {
             Self::ObjectHelp => "object_help",
             Self::ObjectPortrait => "object_portrait",
             Self::ChapterStart => "chapter_start",
+            Self::UnitRules => "unit_rules",
+            Self::MapBlocksMore => "map_blocks_more",
+            Self::FieldSetTiles => "field_set_tiles",
+            Self::FieldSetMetatiles => "field_set_metatiles",
+            Self::FieldSetWalk => "field_set_walk",
+            Self::FieldSetGround => "field_set_ground",
+            Self::FieldSetPalette => "field_set_palette",
+            Self::MapFieldSet => "map_field_set",
+            Self::GroupRules => "group_rules",
         }
     }
 

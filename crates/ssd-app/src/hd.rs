@@ -95,6 +95,8 @@ pub const KEPT_STATE_NOTE: [&str; 2] =
 /// The note of a chapter's end: the game goes back into the chapter's save, and this says how to leave it.
 pub const CHAPTER_DONE_NOTE: [&str; 2] =
     ["Chapter completed! To leave it:", "Data packs, then Main game."];
+/// The note of `chapter.complete`: the party stays on the field.
+pub const CHAPTER_ROAM_NOTE: [&str; 2] = ["Chapter completed!", "Explore freely, then save."];
 
 /// When a note's time starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,6 +120,12 @@ pub struct HostNote {
 }
 
 impl HostNote {
+    /// The note of `lines`, from the next frame on the field of a loaded game.
+    #[must_use]
+    pub fn on_field(lines: [&'static str; 2]) -> Self {
+        Self { lines, frames: NOTE_FRAMES, start: NoteStart::OnField }
+    }
+
     /// The note of `lines`, from the first frame on `map`, or at once.
     #[must_use]
     pub fn new(lines: [&'static str; 2], map: Option<u8>) -> Self {
@@ -357,6 +365,7 @@ impl Hd {
             wide: {
                 let mut wide = WideRun::new(&crate::hd_art::world(rom));
                 wide.set_art(crate::hd_art::pack(rom));
+                wide.set_stills(crate::hd_art::stills());
                 wide.set_font(crate::hd_art::font(rom));
                 wide
             },
@@ -408,10 +417,14 @@ impl Hd {
     }
 
     /// The chapter `id` was completed: see [`Driver::chapter_completed`]. The note of its end shows once the game is back
-    /// on the field.
-    pub fn chapter_completed(&mut self, id: &str) {
+    /// on the field; with `roams` the party never left it (`chapter.complete`), and the note says to save.
+    pub fn chapter_completed(&mut self, id: &str, roams: bool) {
         self.driver.chapter_completed(id);
-        self.note = Some(HostNote::after_restart(CHAPTER_DONE_NOTE));
+        self.note = Some(if roams {
+            HostNote::on_field(CHAPTER_ROAM_NOTE)
+        } else {
+            HostNote::after_restart(CHAPTER_DONE_NOTE)
+        });
     }
 
     /// The machine's state was replaced (a state loaded): see [`Driver::reset`].
@@ -1990,7 +2003,9 @@ mod tests {
             }
         }
         screens.push(ssd_menus::screens::notice("Cheats off for this fight"));
-        for lines in [MOVED_NOTE, SLOT_STATE_NOTE, KEPT_STATE_NOTE, CHAPTER_DONE_NOTE] {
+        for lines in
+            [MOVED_NOTE, SLOT_STATE_NOTE, KEPT_STATE_NOTE, CHAPTER_DONE_NOTE, CHAPTER_ROAM_NOTE]
+        {
             screens.push(ssd_menus::screens::note(lines));
         }
         for which in [SlotList::Continue, SlotList::Save] {

@@ -5,14 +5,20 @@ use crate::chapter;
 use crate::derive::{self, MAP_ART_TILE};
 use crate::feature;
 use crate::image::{self, ROM_LEN};
+use crate::loot;
 use crate::manifest::{Manifest, Version, valid_id};
 use crate::map::{self, MapError};
+use crate::shop::{MAX_STOCK, MIN_STOCK, Shop};
 use crate::tables;
 use crate::{Family, Pack, PackError, applies, overlaps};
 use std::collections::{BTreeMap, HashSet};
 
 /// The largest file a pack may carry: 32 768 bytes.
 pub const MAX_FILE_LEN: usize = 0x8000;
+/// The most a Tiled map file (`.tmj`) of a pack may hold: it is the author's text, every new block lists its 256
+/// metatiles by name, so a varied town needs far more than one bank of text. What the map compiles to has its own limits
+/// (a bank for the grid and the definitions).
+pub const MAX_MAP_FILE_LEN: usize = 0x10_0000;
 /// The length of a run of ROM bytes a pack file may not hold (the same scan as `publish-check`).
 pub const RUN_LEN: usize = 16;
 
@@ -35,7 +41,9 @@ type Filler<'a> = (usize, &'a str, Vec<String>);
 struct Slots<'a>(BTreeMap<(Family, u16), Vec<Filler<'a>>>);
 
 /// The objects of the game's own tables: ids 0 to 39.
-const GAME_OBJECTS: u8 = 40;
+const GAME_OBJECTS: u8 = loot::GAME_OBJECTS;
+/// The face the original's shop window shows (the `{portrait:74}` of its messages).
+const ORIGINAL_SHOP_PORTRAIT: u8 = 0x74;
 
 /// The packs that give each object's pose variant for each condition so far, each with the scope of its entry.
 type Variants<'a> = BTreeMap<(&'a str, &'a str), Vec<(&'a str, &'a [String])>>;
@@ -159,7 +167,13 @@ fn scoped_entries(manifest: &Manifest) -> impl Iterator<Item = (String, &[String
         .iter()
         .map(move |e| (named("pose_variant", &e.file), &e.chapters[..]));
     let prop = manifest.map_prop.iter().map(move |e| (named("map_prop", &e.file), &e.chapters[..]));
-    tables.chain(messages).chain(map_art).chain(face).chain(feature).chain(pose).chain(prop)
+    let still = manifest.still.iter().map(move |e| (named("still", &e.file), &e.chapters[..]));
+    let battle = manifest.battle_background.iter().map(move |e| {
+        let name = e.file.as_deref().or(e.replaces.as_deref()).unwrap_or("like");
+        (named("battle_background", name), &e.chapters[..])
+    });
+    let first = tables.chain(messages).chain(map_art).chain(face).chain(feature).chain(pose);
+    first.chain(prop).chain(still).chain(battle)
 }
 
 /// Checks `packs` for the ROM `rom`: the ids and versions, the game's CRC32, the file sizes, the
@@ -253,11 +267,25 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
             match pack.files.get(file) {
                 None => errors
                     .push(PackError::MissingFile { pack: id.to_owned(), file: file.to_owned() }),
-                Some(bytes) if bytes.len() > MAX_FILE_LEN => errors.push(PackError::FileTooLarge {
-                    pack: id.to_owned(),
-                    file: file.to_owned(),
-                    len: bytes.len(),
-                }),
+                Some(bytes)
+                    if bytes.len()
+                        > if family == Family::MapHeader {
+                            MAX_MAP_FILE_LEN
+                        } else {
+                            MAX_FILE_LEN
+                        } =>
+                {
+                    errors.push(PackError::FileTooLarge {
+                        pack: id.to_owned(),
+                        file: file.to_owned(),
+                        len: bytes.len(),
+                        limit: if family == Family::MapHeader {
+                            MAX_MAP_FILE_LEN
+                        } else {
+                            MAX_FILE_LEN
+                        },
+                    });
+                }
                 Some(_) => {}
             }
             slots.fill((family, slot), owner, &[], &mut errors);
@@ -303,6 +331,15 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
                     .push(PackError::MissingFile { pack: id.to_owned(), file: entry.file.clone() }),
                 Ok(Some(_)) => {}
                 Err(error) => errors.push(error),
+            }
+            if let Err(error) = pack.doors(entry) {
+                errors.push(error);
+            }
+            if let Err(error) = pack.shops(entry) {
+                errors.push(error);
+            }
+            if let Err(error) = pack.capsule(entry) {
+                errors.push(error);
             }
         }
         // The tables: each file is compiled, and each slot it fills is counted like a data slot (a unit, a group, a level cap...).
@@ -422,6 +459,11 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
         }
     }
     scene_reference_errors(packs, &slots, &mut errors);
+    shop_reference_errors(packs, &slots, &mut errors);
+    drop_errors(packs, &mut errors);
+    errors.extend(crate::still::check(packs));
+    errors.extend(crate::music::check(packs));
+    errors.extend(crate::battle_art::check(packs));
     cast_errors(&all_chapters, &first_by_id, &mut slots, &mut errors);
     start_item_errors(&all_chapters, &slots, &mut errors);
     let maps: Vec<u8> =
@@ -437,6 +479,14 @@ pub fn check_set(rom: &[u8], packs: &[Pack], options: CheckOptions) -> Result<()
                     entry: entry.clone(),
                     chapter: id.clone(),
                 });
+            }
+        }
+    }
+    // The field sets: each set that a map names is built, which refuses a set whose tiles, numbers or colours do not fit.
+    if rom.len() == ROM_LEN {
+        for pack in packs {
+            if let Err(error) = image::field_set_items(rom, pack, 1) {
+                errors.push(error);
             }
         }
     }
@@ -487,6 +537,93 @@ fn cast_errors<'a>(
             }
         }
     }
+}
+
+/// The attribute bytes the packs of the set give each of their objects (a chapter's tables may differ from another's).
+fn object_attributes(packs: &[Pack]) -> BTreeMap<u8, Vec<u8>> {
+    let mut found: BTreeMap<u8, Vec<u8>> = BTreeMap::new();
+    for pack in packs {
+        for entry in &pack.manifest.tables {
+            let Ok(Some(items)) = pack.tables(entry) else { continue };
+            for item in items.iter().filter(|item| item.family == Family::Object) {
+                found.entry(item.id as u8).or_default().push(item.bytes[0]);
+            }
+        }
+    }
+    found
+}
+
+/// Whether `object` is in the loot pool, for every pack that gives it ([`crate::loot`]).
+fn pooled(object: u8, attributes: &BTreeMap<u8, Vec<u8>>) -> bool {
+    match attributes.get(&object) {
+        Some(all) => all.iter().all(|&byte| loot::in_pool(object, Some(byte))),
+        None => loot::in_pool(object, None),
+    }
+}
+
+/// A unit's drop is an object of the loot pool: never a story or a debug object. (An object that no pack gives is refused
+/// elsewhere, or drops nothing the game knows.)
+fn drop_errors(packs: &[Pack], errors: &mut Vec<PackError>) {
+    let attributes = object_attributes(packs);
+    for pack in packs {
+        for entry in &pack.manifest.tables {
+            let Ok(Some(items)) = pack.tables(entry) else { continue };
+            for item in items.iter().filter(|item| item.family == Family::UnitRules) {
+                let object = item.bytes[tables::UNIT_DROP_AT as usize];
+                let given = object < GAME_OBJECTS || attributes.contains_key(&object);
+                if object != tables::NO_DROP && given && !pooled(object, &attributes) {
+                    errors.push(PackError::Manifest {
+                        path: format!("{}: {}", pack.manifest.pack.id, entry.file),
+                        message: format!(
+                            "unit {} drops object {object}, a story or debug object: it is not in the loot pool",
+                            item.id
+                        ),
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// What is wrong with a shop's stock: it sells [`MIN_STOCK`] to [`MAX_STOCK`] objects, and every object it lists is one of the
+/// loot pool, never a story or a debug one. (An object no pack gives is refused on its own.)
+fn shop_stock_problems(shop: &Shop, attributes: &BTreeMap<u8, Vec<u8>>) -> Vec<String> {
+    let mut problems = Vec::new();
+    let count = shop.sells.len();
+    if !(MIN_STOCK..=MAX_STOCK).contains(&count) {
+        problems.push(format!("sells {count} objects: a shop sells {MIN_STOCK} to {MAX_STOCK}"));
+    }
+    for listed in shop.sells.iter().chain(&shop.buys) {
+        let object = listed.object;
+        let given = object < GAME_OBJECTS || attributes.contains_key(&object);
+        if given && !pooled(object, attributes) {
+            problems.push(format!(
+                "object {object} is a story or debug object: it is not in the loot pool"
+            ));
+        }
+    }
+    problems
+}
+
+/// What is wrong with the face a shop's window shows: its own `portrait`, or the original's. A new unit fights with the
+/// `[[face]]` of its own id, so that face must not be one a window shows; and a portrait past the original's faces needs
+/// a `[[face]]`.
+fn shop_portrait_problem(portrait: Option<u8>, slots: &Slots<'_>) -> Option<String> {
+    let face = portrait.unwrap_or(ORIGINAL_SHOP_PORTRAIT);
+    if i64::from(face) < tables::ORIGINAL_UNITS {
+        return None;
+    }
+    let filled = |family| slots.0.get(&(family, u16::from(face)));
+    let Some(faces) = filled(Family::Face) else {
+        return portrait.map(|_| format!("portrait {face} has no [[face]]"));
+    };
+    let units = filled(Family::Unit)?;
+    let shared = faces
+        .iter()
+        .any(|(_, _, face_scope)| units.iter().any(|(_, _, unit)| overlaps(face_scope, unit)));
+    shared.then(|| {
+        format!("the window shows face {face}, the [[face]] unit {face} fights with: give the shop its own `portrait`")
+    })
 }
 
 /// A refusal for each object of a chapter's start items that neither the game nor a pack of the set gives the chapter:
@@ -582,29 +719,48 @@ fn visit(
 /// The original's story fights that the engine scripts by the group's number.
 const SCRIPTED_GROUPS: [u8; 7] = [0x38, 0x51, 0x54, 0x56, 0x57, 0x6E, 0x6F];
 
-/// A refusal for each group a scene's `battle.with` names, and each object its `item.give` names, that neither the game
-/// nor a pack of the set has, and for each scripted story fight a `battle.with` names.
+/// A refusal for each group a scene's `battle.with`, `battle.lose` or `battle.with.lose` names, and each object its
+/// `item.give` names, that neither the game nor a pack of the set has, and for each scripted story fight one of those
+/// battles names.
 fn scene_reference_errors(packs: &[Pack], slots: &Slots<'_>, errors: &mut Vec<PackError>) {
     for pack in packs {
         for entry in &pack.manifest.scene {
             let Ok(Some(script)) = pack.scene(entry) else { continue };
             for (op, operands) in script.commands() {
+                // The group of a battle the pack's command starts itself or restores the party after: the byte before
+                // the labels, or the first operand of `battle.lose`.
+                let fought = match (op.keyword, operands) {
+                    ("battle.with", [.., group, _, _])
+                    | ("battle.with.lose", [.., group, _, _, _, _])
+                    | ("battle.lose", [group, ..]) => Some(*group),
+                    _ => None,
+                };
+                let keyword = op.keyword;
                 let refusal = match (op.keyword, operands) {
-                    // The group is the byte before the label's two.
-                    ("battle.with", [.., group, _, _]) if SCRIPTED_GROUPS.contains(group) => {
-                        Some(format!(
-                            "`battle.with` names group {group}, a story fight that the game scripts"
-                        ))
+                    _ if fought.is_some_and(|group| SCRIPTED_GROUPS.contains(&group)) => {
+                        fought.map(|group| {
+                            format!(
+                                "`{keyword}` names group {group}, a story fight that the game scripts"
+                            )
+                        })
                     }
-                    ("battle.with", [.., group, _, _]) => (*group >= map::GROUPS
-                        && !slots.0.contains_key(&(Family::Group, u16::from(*group))))
-                    .then(|| {
-                        format!("`battle.with` names group {group}, which no pack of the set gives")
-                    }),
+                    _ if fought.is_some() => fought
+                        .filter(|&group| {
+                            group >= map::GROUPS
+                                && !slots.0.contains_key(&(Family::Group, u16::from(group)))
+                        })
+                        .map(|group| {
+                            format!("`{keyword}` names group {group}, which no pack of the set gives")
+                        }),
                     ("item.give", [object]) => (*object >= GAME_OBJECTS
                         && !slots.0.contains_key(&(Family::Object, u16::from(*object))))
                     .then(|| {
                         format!("`item.give` names object {object}, which no pack of the set gives")
+                    }),
+                    ("item.take", [object]) => (*object >= GAME_OBJECTS
+                        && !slots.0.contains_key(&(Family::Object, u16::from(*object))))
+                    .then(|| {
+                        format!("`item.take` names object {object}, which no pack of the set gives")
                     }),
                     _ => None,
                 };
@@ -612,6 +768,54 @@ fn scene_reference_errors(packs: &[Pack], slots: &Slots<'_>, errors: &mut Vec<Pa
                     errors.push(PackError::Manifest {
                         path: format!("{}: {}", pack.manifest.pack.id, entry.file),
                         message,
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// The shops of the set: each on a pack map of the set, at an object the map has, and selling or buying only objects that the
+/// game or a pack of the set gives.
+fn shop_reference_errors(packs: &[Pack], slots: &Slots<'_>, errors: &mut Vec<PackError>) {
+    let mut objects: BTreeMap<u8, usize> = BTreeMap::new();
+    for pack in packs {
+        for entry in &pack.manifest.map {
+            if let Ok(Some(read)) = pack.map(entry) {
+                objects.insert(read.id, read.objects.len());
+            }
+        }
+    }
+    let attributes = object_attributes(packs);
+    for pack in packs {
+        for entry in &pack.manifest.triggers {
+            let Ok(Some(shops)) = pack.shops(entry) else { continue };
+            for (at, shop) in shops.iter().enumerate() {
+                let mut problems = Vec::new();
+                match objects.get(&shop.map) {
+                    None => problems.push(format!("map {} is not a pack map of the set", shop.map)),
+                    Some(&count) if usize::from(shop.object) >= count => problems.push(format!(
+                        "map {} has {count} objects, so object {} is not on it",
+                        shop.map, shop.object
+                    )),
+                    Some(_) => {}
+                }
+                for stocked in shop.sells.iter().chain(&shop.buys) {
+                    if stocked.object >= GAME_OBJECTS
+                        && !slots.0.contains_key(&(Family::Object, u16::from(stocked.object)))
+                    {
+                        problems.push(format!(
+                            "object {} is not given by any pack of the set",
+                            stocked.object
+                        ));
+                    }
+                }
+                problems.extend(shop_stock_problems(shop, &attributes));
+                problems.extend(shop_portrait_problem(shop.portrait, slots));
+                for message in problems {
+                    errors.push(PackError::Manifest {
+                        path: format!("{}: {}", pack.manifest.pack.id, entry.file),
+                        message: format!("shop {}: {message}", at + 1),
                     });
                 }
             }
@@ -688,9 +892,10 @@ fn rom_byte_errors(rom: &[u8], packs: &[Pack], errors: &mut Vec<PackError>) {
     }
 }
 
-/// Whether `window` is one byte repeated.
+/// Whether `window` is fill: one byte repeated, but for at most two others (the ROM's runs of zeros or `$FF` with an
+/// edge, which the headers of an Ogg file or a PNG also hold).
 fn is_fill(window: &[u8]) -> bool {
-    window.iter().all(|&byte| byte == window[0])
+    window.iter().any(|&fill| window.iter().filter(|&&byte| byte != fill).count() <= 2)
 }
 
 /// The first run of [`RUN_LEN`] bytes of `bytes` that is also in the ROM: its offset in `bytes` and
@@ -945,10 +1150,10 @@ factor = 4
         let errors =
             refused(&rom(), &[pack("big.pack", "1.0.0", &entries)], CheckOptions::default());
         assert!(matches!(errors.as_slice(), [PackError::DoesNotFit { .. }]), "{errors:?}");
-        // The directory holds 680 entries (8 + 8 + 6 * 680 = 4096 bytes): 700 tiny slots do not fit.
+        // The directory holds 1 360 entries (8 + 8 + 6 * 1360 = 8192 bytes): 1 400 tiny slots do not fit.
         let tiny = [0x33_u8];
         let entries: Vec<(&str, u16, &[u8])> =
-            (0..700).map(|slot| ("script", slot, tiny.as_slice())).collect();
+            (0..1400).map(|slot| ("script", slot, tiny.as_slice())).collect();
         let errors =
             refused(&rom(), &[pack("many.pack", "1.0.0", &entries)], CheckOptions::default());
         assert!(matches!(errors.as_slice(), [PackError::DoesNotFit { .. }]), "{errors:?}");
@@ -988,6 +1193,20 @@ factor = 4
             .collect();
         assert_eq!(rom_run(&rom, &windows, &[0; 64]), None);
         assert_eq!(rom_run(&rom, &windows, &[0xFF; 64]), None);
+        rom[99] = 0x60;
+        rom[300] = 0x3C;
+        let windows: HashSet<[u8; RUN_LEN]> = rom
+            .windows(RUN_LEN)
+            .filter(|w| !is_fill(w))
+            .map(|w| <[u8; RUN_LEN]>::try_from(w).unwrap())
+            .collect();
+        let mut ogg_like = [0xFF_u8; 32];
+        ogg_like[4] = 0x60;
+        assert_eq!(
+            rom_run(&rom, &windows, &ogg_like),
+            None,
+            "a fill with one other byte is still fill"
+        );
     }
 
     #[test]
@@ -999,6 +1218,190 @@ factor = 4
         let mut bytes = NOT_ROM.to_vec();
         bytes.extend_from_slice(&rom[0x100..0x110]);
         assert_eq!(rom_run(&rom, &windows, &bytes), Some((40, 0x100)));
+    }
+
+    #[test]
+    fn a_unit_may_not_drop_a_story_or_a_debug_object() {
+        let unit = |drop: u8| {
+            format!(
+                "[[unit]]
+id = 105
+name = \"Robot\"
+class = 1
+level = 5
+hp = 10
+bp = 10
+ki = 1
+                 defence = 1
+tie = 1
+exp = 1
+sprite_like = 4
+drop = {drop}
+                 [[unit.command]]
+id = 0
+attr = 16
+factor = 4
+"
+            )
+        };
+        let rom = rom();
+        let game = format!("{:08X}", ssd_rom::crc32(&rom));
+        let with_tables = |text: String| {
+            let mut pack = pack("example.drop", "1.0.0", &[]);
+            pack.manifest.pack.game.clone_from(&game);
+            pack.manifest
+                .tables
+                .push(crate::TablesEntry { file: "tables.toml".into(), chapters: Vec::new() });
+            pack.files.insert("tables.toml".into(), text.into_bytes());
+            [pack]
+        };
+        // A dragon ball (story) and an unused object (debug), of the game's own.
+        for object in [33, 27] {
+            let errors = refused(&rom, &with_tables(unit(object)), CheckOptions::default());
+            let text = format!("{errors:?}");
+            assert!(text.contains(&format!("unit 105 drops object {object}")), "{text}");
+        }
+        assert_eq!(check_set(&rom, &with_tables(unit(2)), CheckOptions::default()), Ok(()));
+    }
+
+    #[test]
+    fn a_shop_that_is_refused_is_refused_with_its_number_and_one_that_names_nothing_real_too() {
+        let bad = triggers_pack(
+            "example.shop",
+            "1.0.0",
+            "[[shop]]
+map = 64
+object = 0
+sells = [{ object = 1, price = 5 }]
+[[shop]]
+map = 64
+object = 0
+",
+        );
+        let errors = refused(&rom(), &[bad], CheckOptions::default());
+        assert!(
+            errors.iter().any(|e| matches!(
+                e,
+                PackError::Shop { error: crate::shop::ShopError::Shop { index: 2, .. }, .. }
+            )),
+            "{errors:?}"
+        );
+        // A well-formed shop on a map the set does not have, and an object that no pack gives.
+        let loose = triggers_pack(
+            "example.loose",
+            "1.0.0",
+            "[[shop]]
+map = 64
+object = 3
+sells = [{ object = 90, price = 5 }]
+",
+        );
+        let text = format!("{:?}", refused(&rom(), &[loose], CheckOptions::default()));
+        assert!(text.contains("map 64 is not a pack map of the set"), "{text}");
+        assert!(text.contains("object 90 is not given by any pack"), "{text}");
+    }
+
+    #[test]
+    fn a_shop_sells_ten_to_twenty_objects_of_the_loot_pool() {
+        let shop = |sells: &[u8], buys: &str| {
+            let list: Vec<String> =
+                sells.iter().map(|id| format!("{{ object = {id}, price = 5 }}")).collect();
+            let text =
+                format!("[[shop]]\nmap = 64\nobject = 0\nsells = [{}]\n{buys}", list.join(", "));
+            format!(
+                "{:?}",
+                check_set(
+                    &rom(),
+                    &[triggers_pack("example.shop", "1.0.0", &text)],
+                    CheckOptions::default()
+                )
+            )
+        };
+        let ten: Vec<u8> = (0..10).collect();
+        let twenty: Vec<u8> = (0..=14).chain(16..=20).collect();
+        for found in [shop(&ten, ""), shop(&twenty, "")] {
+            assert!(!found.contains("a shop sells") && !found.contains("loot pool"), "{found}");
+        }
+        assert!(shop(&ten[..9], "").contains("sells 9 objects: a shop sells 10 to 20"));
+        let more: Vec<u8> = twenty.iter().copied().chain([21]).collect();
+        assert!(shop(&more, "").contains("sells 21 objects"));
+        // A Dragon Ball for sale, and an unused object on the list the shop buys.
+        let story: Vec<u8> = ten[..9].iter().copied().chain([33]).collect();
+        assert!(shop(&story, "").contains("object 33 is a story or debug object"));
+        let found = shop(&ten, "buys = [{ object = 27, price = 5 }]\n");
+        assert!(found.contains("object 27 is a story or debug object"), "{found}");
+    }
+
+    #[test]
+    fn a_shop_window_may_not_show_the_face_a_new_unit_fights_with() {
+        let rom = crate::testing::rom_with_face_row();
+        let game = format!("{:08X}", ssd_rom::crc32(&rom));
+        let packs = |face: u8, shop: &str| {
+            let mut shopkeeper = triggers_pack(
+                "example.clerk",
+                "1.0.0",
+                &format!(
+                    "[[shop]]
+map = 64
+object = 0
+{shop}
+sells = [{{ object = 1, price = 5 }}]
+"
+                ),
+            );
+            shopkeeper.manifest.pack.game.clone_from(&game);
+            let hd = crate::testing::png(64, 64, &crate::testing::flat(64, 64, [9, 9, 9]));
+            vec![
+                shopkeeper,
+                crate::testing::face_pack("example.face", "1.0.0", face, "art/a.png", hd),
+            ]
+        };
+        let units = |mut set: Vec<Pack>, id: u16| {
+            let mut tables = pack("example.units", "1.0.0", &[]);
+            tables.manifest.pack.game.clone_from(&game);
+            tables
+                .manifest
+                .tables
+                .push(crate::TablesEntry { file: "tables.toml".into(), chapters: Vec::new() });
+            tables.files.insert("tables.toml".into(), unit_tables(id));
+            set.push(tables);
+            set
+        };
+        let text = |set: Vec<Pack>| format!("{:?}", check_set(&rom, &set, CheckOptions::default()));
+        // The window's own portrait is 116: a new unit 116 with a face of its own would be drawn there.
+        let found = text(units(packs(116, ""), 116));
+        assert!(found.contains("shows face 116, the [[face]] unit 116 fights with"), "{found}");
+        let found = text(units(packs(175, "portrait = 175"), 175));
+        assert!(found.contains("shows face 175"), "{found}");
+        assert!(!text(units(packs(175, "portrait = 175"), 116)).contains("shows face"));
+        let found = text(packs(175, "portrait = 176"));
+        assert!(found.contains("portrait 176 has no [[face]]"), "{found}");
+    }
+
+    #[test]
+    fn a_door_that_is_refused_is_refused_with_its_number() {
+        let bad = triggers_pack(
+            "example.room",
+            "1.0.0",
+            "[[door]]
+map = 64
+rect = [0, 0, 8, 8]
+to = 65
+x = 1
+y = 1
+[[door]]
+map = 64
+rect = [0, 0, 8, 8]
+",
+        );
+        let errors = refused(&rom(), &[bad], CheckOptions::default());
+        assert!(
+            errors.iter().any(|e| matches!(
+                e,
+                PackError::Door { error: crate::door::DoorError::Door { index: 2, .. }, .. }
+            )),
+            "{errors:?}"
+        );
     }
 
     #[test]
@@ -1344,6 +1747,20 @@ units = [1]
     }
 
     #[test]
+    fn a_scene_taking_a_missing_item_is_refused() {
+        let options = CheckOptions { allow_rom_bytes: true, chapter: None };
+        let text = "scene s:
+    item.take 40
+    end
+";
+        let errors =
+            refused(&rom(), &[scene_pack("example.scene", "1.0.0", &[(82, text)])], options);
+        let said: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        assert_eq!(errors.len(), 1, "{said:?}");
+        assert!(said[0].contains("`item.take` names object 40"), "{said:?}");
+    }
+
+    #[test]
     fn a_scene_fighting_a_story_group_with_chosen_fighters_is_refused() {
         let options = CheckOptions { allow_rom_bytes: true, chapter: None };
         for group in [0x38_u8, 0x51, 0x54, 0x56, 0x57, 0x6E, 0x6F] {
@@ -1368,6 +1785,41 @@ units = [1]
         groups.files.insert("tables.toml".into(), b"[[group]]\nid = 112\nunits = [1]\n".to_vec());
         let packs = [scene_pack("example.scene", "1.0.0", &[(82, text)]), groups];
         assert_eq!(check_set(&rom(), &packs, options), Ok(()));
+    }
+
+    #[test]
+    fn a_story_battle_takes_only_a_group_that_exists_and_that_the_game_does_not_script() {
+        let options = CheckOptions { allow_rom_bytes: true, chapter: None };
+        for command in ["battle.lose GROUP, 0", "battle.with.lose 0, GROUP"] {
+            for (group, word) in [(0x51_u8, "scripts"), (112, "no pack of the set gives")] {
+                let line = command.replace("GROUP", &group.to_string());
+                let text = format!(
+                    "scene s:
+    {line}, done, done
+done:
+    end
+"
+                );
+                let packs = [scene_pack("example.scene", "1.0.0", &[(82, text.as_str())])];
+                let errors = refused(&rom(), &packs, options.clone());
+                let said: Vec<String> = errors.iter().map(ToString::to_string).collect();
+                assert_eq!(errors.len(), 1, "{line}: {said:?}");
+                assert!(
+                    said[0].contains(&format!("group {group}")) && said[0].contains(word),
+                    "{line}: {said:?}"
+                );
+            }
+            let line = command.replace("GROUP", "55");
+            let text = format!(
+                "scene s:
+    {line}, done, done
+done:
+    end
+"
+            );
+            let packs = [scene_pack("example.scene", "1.0.0", &[(82, text.as_str())])];
+            assert_eq!(check_set(&rom(), &packs, options.clone()), Ok(()), "{line}");
+        }
     }
 
     #[test]

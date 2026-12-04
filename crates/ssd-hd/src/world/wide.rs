@@ -20,12 +20,15 @@
 //!   the groups of sprites over the whole view, the margins' objects as the window's, and an
 //!   object across the window's edge as one group ([`WideRenderer::render_hd`]).
 //!
+//! The game keeps its BG2 tile map for 224 lines only: below them a wide view of the field reads
+//! the map in the window too (black beyond the map's edge).
+//!
 //! The original window (the 256 pixels the PPU shows, the [`WideFrame::logical`] rectangle) sits
 //! where the view policy puts it: in the middle, and off-centre near a map edge, where the field's
 //! view stops at the edge of the map instead of showing what is beyond it. A map narrower than the
 //! view (a room, a cave) is centred and the sides are black. At width 256 the frame is the Classic
 //! frame, and the part inside the window differs from it at wider views only under the extra
-//! objects.
+//! objects and, in the field, below line 224.
 
 use super::check::check_tiles;
 use super::map::{FieldState, GAME_MODE, Rom, is_field_mode};
@@ -263,6 +266,9 @@ pub struct WideRenderer {
     mapped: bool,
     /// The translation drawn over the original's message windows, when the run has one.
     translator: Option<Translator>,
+    /// The pictures of the scene stills, and the still of the next frame.
+    stills: Option<Arc<crate::Stills>>,
+    still: Option<ssd_mod::still::State>,
 }
 
 /// A part of an object the original drops, as a wide frame draws it.
@@ -378,6 +384,8 @@ impl WideRenderer {
             chunks: (0..2).map(|_| Renderer::new()).collect(),
             vram_work: Vec::new(),
             art: None,
+            stills: None,
+            still: None,
             serial: false,
             font: None,
             text_on: false,
@@ -448,9 +456,15 @@ impl WideRenderer {
 
     /// The conditions of the frame the next picture with art is drawn from (see [`crate::Renderer::set_conditions`]).
     pub fn set_conditions(&mut self, conditions: Conditions) {
+        self.still = conditions.still();
         if let Some(art) = self.art.as_mut() {
             art.conditions = conditions;
         }
+    }
+
+    /// The pictures of the scene stills (see [`crate::Renderer::set_stills`]).
+    pub fn set_stills(&mut self, stills: Option<Arc<crate::Stills>>) {
+        self.stills = stills;
     }
 
     /// Makes [`WideRenderer::render_hd`] draw the art of the backgrounds alone (the layers, not the
@@ -526,6 +540,8 @@ impl WideRenderer {
         assert!((1..=crate::MAX_SCALE).contains(&hd.scale), "the scale is 1 to 8");
         check_width(options.width)?;
         check_frame(log)?;
+        let filled = crate::faceslot::filled(log);
+        let log = filled.as_ref().unwrap_or(log);
         let scene = classify_with(rom, game_mode, field, log, self.trust_field);
         self.mapped =
             scene == Scene::Bordered && field.is_some_and(|state| shows_map(rom, state, log));
@@ -541,7 +557,7 @@ impl WideRenderer {
             if picture {
                 self.mapped = false;
             }
-            art.field_frame = Some(matches!(game_mode & 0x7F, 0x00 | 0x01 | 0x03 | 0x05 | 0x06));
+            art.field_frame = Some(art.conditions.field_state(game_mode));
             // Whether the frame shows the field's map in any main loop state: a field the original
             // draws that the art does not take for the field is a frame the art misses
             let in_any_state = field.map(|state| FieldState { game_mode: 0, ..state.clone() });
@@ -683,6 +699,10 @@ impl WideRenderer {
                 let character = |glyph| font.character(glyph);
                 translator.draw(&mut target, self.text.cells(), &wide.frame, logical.x, &character);
             }
+        }
+        if let (Some(still), false) = (self.still, tallying) {
+            let stills = self.stills.as_deref();
+            crate::still::draw(&mut picture, log, still, stills, wide.hud.x);
         }
         Ok(WideHd {
             picture,
@@ -1366,6 +1386,12 @@ impl WideRun {
         }
     }
 
+    /// The pictures of the scene stills of the Enhanced pictures (see [`crate::Renderer::set_stills`]).
+    pub fn set_stills(&mut self, stills: Option<Arc<crate::Stills>>) {
+        self.shared = None;
+        self.renderer().set_stills(stills);
+    }
+
     /// Draws the translation of `overlay` over the original's message windows in the Enhanced pictures (`None`:
     /// the original's text); see [`crate::translate`].
     pub fn set_overlay(&mut self, overlay: Option<Arc<Overlay>>) {
@@ -1933,7 +1959,11 @@ impl Chunk {
                 }
             }
         }
-        let outside = self.fill_map(world, vram, regs, entry.scanline, offset, mosaic[1]);
+        // The game maintains BG2 for the lines it was made for: below them a wide view reads the
+        // map in the window too
+        let whole_line = width > WIDTH && entry.scanline > super::check::DESIGNED_LINES;
+        let outside =
+            self.fill_map(world, vram, regs, entry.scanline, offset, mosaic[1], whole_line);
 
         let mut line = [Color::BLACK; WIDTH];
         self.renderer.render_scanline(regs, &mut line, 0);
@@ -2050,8 +2080,9 @@ impl Chunk {
     }
 
     /// Puts the map's pixels of the line in BG2's buffer, outside the original window (inside
-    /// it the buffer is the PPU's); returns the pixels that are beyond the map (left transparent
+    /// it the buffer is the PPU's, unless the `whole_line` is the map's); returns the pixels that are beyond the map (left transparent
     /// here, black in the end). Without a field there is no map and nothing is beyond it.
+    #[allow(clippy::too_many_arguments)]
     fn fill_map(
         &mut self,
         world: Option<World<'_>>,
@@ -2060,6 +2091,7 @@ impl Chunk {
         scanline: u16,
         offset: i32,
         mosaic: bool,
+        whole_line: bool,
     ) -> [bool; WIDTH] {
         let mut outside = [false; WIDTH];
         let Some(World { rom, state }) = world else { return outside };
@@ -2070,9 +2102,9 @@ impl Chunk {
         let mut cell = (i32::MIN, 0_u16);
         for (v, beyond) in outside.iter_mut().enumerate() {
             let window_x = self.x0 + v as i32 - offset;
-            if (0..WIDTH as i32).contains(&window_x) {
+            if !whole_line && (0..WIDTH as i32).contains(&window_x) {
                 // The window keeps the PPU's BG2, which is the Classic picture (the game's own
-                // tile map: it holds stale rows below the 224 lines it was made for)
+                // tile map)
                 continue;
             }
             let (world_x, world_y) = map_sample(regs, state.camera, scanline, window_x, mosaic);
@@ -2472,6 +2504,28 @@ mod tests {
         assert_eq!(wide.stats, WideStats::default());
     }
 
+    #[test]
+    fn below_the_designed_lines_the_wide_window_is_the_maps_not_vrams() {
+        let rom = rom();
+        let state = state(2, CAMERA, &[]);
+        let mut clean = field_log(&rom, &state, &[]);
+        clean.height = 239;
+        let mut line = clean.entries[223];
+        for scanline in 225..=239 {
+            line.scanline = scanline;
+            line.sprites.eval_line = scanline - 1;
+            clean.entries.push(line);
+        }
+        // the game does not maintain these rows: here they come from a tile map full of junk
+        let mut stale = clean.clone();
+        for entry in stale.entries.iter_mut().filter(|e| e.scanline > 224) {
+            entry.regs.bg_map_base[1] = 0x1000;
+        }
+        assert_eq!(wide(&rom, &state, &stale, 372).frame, wide(&rom, &state, &clean, 372).frame);
+        // the 256 pixel view stays the PPU's frame
+        assert_eq!(wide(&rom, &state, &stale, 256).frame, Renderer::new().render(&stale).unwrap());
+    }
+
     /// A pack with the art of the synthetic map (2 x 1 blocks): every art pixel one colour, the
     /// source picture `source` (RGBA, 512 x 256).
     fn map_art_pack(dir: &std::path::Path, source: &[u8], art: [u8; 4]) -> Arc<Pack> {
@@ -2515,6 +2569,7 @@ mod tests {
             variants: Vec::new(),
             pose_art: Vec::new(),
             props: Vec::new(),
+            battle: Vec::new(),
         })
     }
 
@@ -2546,6 +2601,7 @@ mod tests {
             variants: Vec::new(),
             pose_art: Vec::new(),
             props: Vec::new(),
+            battle: Vec::new(),
         })
     }
 

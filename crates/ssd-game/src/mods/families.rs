@@ -21,7 +21,9 @@
 //! the list's store, and [`string_wrapper`] a pack string's address at `01:CF63`, the instruction after the string's
 //! store, for a string of table 2 or 3. Both keys read M = 16-bit, X = 16-bit and `D = 0` in every trace run of `.work/re`.
 
+use super::battle_money;
 use super::redirect::overlay;
+use super::wrap;
 use crate::data as d;
 use ssd_mod::Family;
 use ssd_oracle::Ctx;
@@ -89,6 +91,12 @@ pub(super) fn string_wrapper(ctx: &mut Ctx<'_>) {
     };
     if let Some(address) = family.and_then(|family| overlay(ctx, family, string)) {
         store_pointer(ctx, address);
+    } else if let Some(address) = battle_money::redirect(ctx, pointer_at(ctx)) {
+        // The victory's message with the money the battle paid (`battle_money`).
+        store_pointer(ctx, address);
+    } else if let Some(address) = wrap::redirect(ctx, pointer_at(ctx)) {
+        // A battle message that names a pack's unit wraps at a word (`wrap`).
+        store_pointer(ctx, address);
     }
     ctx.resume_at(STRING_KEY);
 }
@@ -112,6 +120,11 @@ fn string_family(table: u8) -> Option<Family> {
 /// The three bytes of a 24-bit pointer, the low byte first.
 fn pointer_bytes(address: u32) -> [u8; 3] {
     [address as u8, (address >> 8) as u8, (address >> 16) as u8]
+}
+
+/// The 24-bit pointer the engine has stored at [`POINTER`].
+fn pointer_at(ctx: &Ctx<'_>) -> u32 {
+    u32::from(ctx.peek16(POINTER)) | u32::from(ctx.peek8(POINTER + 2)) << 16
 }
 
 /// Stores the pointer `address` where the engine reads its list or its string through ([`POINTER`]).

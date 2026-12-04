@@ -1,0 +1,9 @@
+# The foot of Karin's tower (map 83, the steps): the party climbs to Karin's room (map 84), where scene 125 starts.
+scene tower_climb:
+    text 1121
+    fade $8f
+    wait $20
+    gomap $80, 84, 128, 208
+    fade $0f
+    wait $10
+    end

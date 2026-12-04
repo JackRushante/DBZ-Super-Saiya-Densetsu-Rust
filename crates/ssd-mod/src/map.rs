@@ -3,7 +3,7 @@
 //! (new ones are made of existing metatiles), its objects (16 at most), its encounter zones, its music and palette
 //! (borrowed from an original map) and its start (`docs/re/data/maps.md`, sections 1 to 3 and 6 to 8).
 //!
-//! [`PackMap::compile`] writes the four families of a map (see [`crate::Family`]): the header (`MapHeader`, 9 bytes), the
+//! [`PackMap::compile`] writes the four families of a map (see [`crate::Family`]): the header (`MapHeader`, 9 bytes; the image adds a tenth, the map of its battle background), the
 //! grid and the new block definitions (`MapBlocks`), the objects (`MapObjects`) and the zones (`MapZones`). Each is
 //! read by a redirector of `ssd-game` through the directory of the image; nothing in it is a pointer.
 
@@ -19,6 +19,71 @@ pub const NEW_BLOCK_BASE: u8 = 0x78;
 pub const MAX_BLOCKS: usize = 0x100 - NEW_BLOCK_BASE as usize;
 /// The bytes of a block definition: 256 cells of one word each.
 pub const BLOCK_LEN: usize = 512;
+/// The bytes of a bank's window (`$8000-$FFFF`): the grid and the definitions of a map are one file and must fit it.
+const BANK_LEN: usize = 0x8000;
+
+/// The new block definitions the first file of a map (`MapBlocks`) holds for a map of `cells` blocks (width times height):
+/// the grid, padded to 256 bytes, and the definitions, 512 bytes each, are one file in one bank. A map of up to 256 blocks
+/// holds 63. The definitions past them are stored in chunks ([`CHUNK_BLOCKS`]).
+#[must_use]
+pub fn max_blocks(cells: usize) -> usize {
+    (BANK_LEN.saturating_sub(round_up(cells, 256)) / BLOCK_LEN).min(CHUNK_BLOCKS)
+}
+
+/// The block definitions of one chunk file (`MapBlocksMore`): 63, so that a chunk is at most 32 256 bytes, in one bank.
+pub const CHUNK_BLOCKS: usize = 63;
+
+/// The chunk and the place in it of new block number `index` (`0` is block `$78`) of a map of `cells` blocks: chunk 0 is the
+/// file of the grid ([`max_blocks`] definitions), chunk `c` of 1 and up is the file `MapBlocksMore` of slot
+/// [`chunk_slot`], [`CHUNK_BLOCKS`] definitions each.
+#[must_use]
+pub fn chunk_of(cells: usize, index: usize) -> (u8, usize) {
+    let first = max_blocks(cells);
+    if index < first {
+        return (0, index);
+    }
+    let past = index - first;
+    ((1 + past / CHUNK_BLOCKS) as u8, past % CHUNK_BLOCKS)
+}
+
+/// The slot of chunk `chunk` (1 and up) of map `map` in the family `MapBlocksMore`: the chunk in the high byte, the map's
+/// id in the low byte.
+#[must_use]
+pub fn chunk_slot(map: u8, chunk: u8) -> u16 {
+    u16::from(chunk) << 8 | u16::from(map)
+}
+
+/// The word `06:F1EE` would hold for block `block` (`$78` or more) of a pack map whose grid is at the bus address `grid`
+/// and holds `cells` block ids, for the blocks of chunk 0: the bank in the high byte and the middle byte of the definition's
+/// address in the low byte. The definitions follow the grid, padded to 256 bytes, 512 bytes each, from the first new block;
+/// the image aligns the file to 256. [`block_definition_word`] also follows the chunks.
+#[must_use]
+pub fn definition_word(grid: u32, cells: usize, block: u8) -> u16 {
+    let padded = round_up(cells, 256);
+    let address =
+        grid + padded as u32 + u32::from(block.saturating_sub(NEW_BLOCK_BASE)) * BLOCK_LEN as u32;
+    ((address >> 16) as u16) << 8 | ((address >> 8) & 0xFF) as u16
+}
+
+/// The word of a block's definition, the one rule the game (`06:F089`) and the HD picture both read a pack map's blocks by:
+/// the bank in the high byte and the middle byte of the address in the low byte. `grid` is the bus address of the map's grid
+/// file (chunk 0), `cells` the grid's size, `block` a block id of `$78` or more, and `chunk_at` gives the bus address of
+/// chunk `c` (1 and up) of the map, `None` when the image has no such chunk. The result is `None` for a missing chunk.
+#[must_use]
+pub fn block_definition_word(
+    grid: u32,
+    cells: usize,
+    block: u8,
+    chunk_at: impl Fn(u8) -> Option<u32>,
+) -> Option<u16> {
+    let index = usize::from(block.saturating_sub(NEW_BLOCK_BASE));
+    let (chunk, place) = chunk_of(cells, index);
+    if chunk == 0 {
+        return Some(definition_word(grid, cells, block));
+    }
+    let address = chunk_at(chunk)? + (place * BLOCK_LEN) as u32;
+    Some(((address >> 16) as u16) << 8 | ((address >> 8) & 0xFF) as u16)
+}
 /// The objects of a map: the object loader keeps 16 slots (`$1180`, 7 bytes each).
 pub const MAX_OBJECTS: usize = 16;
 /// The object records of the original (`02:EB67`, 72 records of 5 bytes): an object's type comes from its record.
@@ -40,6 +105,10 @@ pub const LIKE_LIMIT: u8 = 48;
 pub const METATILES: u16 = 4096;
 /// The bits of a cell word the game keeps (`$3FDE`): a cell's metatile is `row * $40 + column * 2` in the table.
 pub const CELL_BITS: u16 = 0x3FDE;
+/// The highest extended flag an object's `shown_if` or `hidden_if` may name.
+pub const LAST_OBJECT_FLAG: u16 = 2047;
+/// The word of a compiled object for a `shown_if` or a `hidden_if` it does not have.
+pub const NO_FLAG: u16 = 0xFFFF;
 
 /// A pack map as the packer reads it (see the module documentation for each field).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +135,9 @@ pub struct PackMap {
     pub objects: Vec<MapObject>,
     /// The encounter zones, in the order the game tests them (the first that holds the camera wins).
     pub zones: Vec<Zone>,
+    /// The field set (`[[field_set]]` of the pack) the map's blocks are drawn with, from the map property `field_set`; `None`:
+    /// the game's own field tiles (see [`crate::field_set`]).
+    pub field_set: Option<String>,
 }
 
 /// One block definition: 256 cell words, row by row (cell `row * 16 + column` is the 16 x 16 pixels at that place).
@@ -105,6 +177,10 @@ pub struct MapObject {
     pub x: u16,
     pub y: u16,
     pub message: u16,
+    /// The extended flag (`0` to `2047`) that must be set for the object to be shown; `None`: no such condition.
+    pub shown_if: Option<u16>,
+    /// The extended flag that hides the object while it is set; `None`: no such condition.
+    pub hidden_if: Option<u16>,
 }
 
 /// An encounter zone: the rectangle of blocks (inclusive) the camera's block must be in, the encounter level, and
@@ -124,12 +200,17 @@ pub struct Zone {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapData {
     /// `MapHeader`: width, height, `music_like`, `palette_like`, the start x and y (`u16` each, low byte first),
-    /// `sprites_like`.
+    /// `sprites_like`. The image appends the original map whose battle background the map takes.
     pub header: Vec<u8>,
     /// `MapBlocks`: the grid, padded with zeros to a multiple of 256 bytes, then the block definitions. A
     /// definition starts at a multiple of 256 from the start of the family, which the image builder aligns.
     pub blocks: Vec<u8>,
+    /// `MapBlocksMore`: the definitions past the first file's, one chunk of up to [`CHUNK_BLOCKS`] each, 512 bytes a
+    /// definition; chunk `c` (1 and up) is `chunks[c - 1]`. Empty for a map of 63 or fewer new blocks.
+    pub chunks: Vec<Vec<u8>>,
     /// `MapObjects`: the count, then 7 bytes an object: the object (`u8`), x and y (`u16` each), the message (`u16`).
+    /// After the last record, 4 bytes an object in the same order: `shown_if` and `hidden_if` (`u16` each,
+    /// [`NO_FLAG`] for none).
     pub objects: Vec<u8>,
     /// `MapZones`: the count, then 13 bytes a zone: x0, x1, y0, y1, level and the eight picks of its groups.
     pub zones: Vec<u8>,
@@ -157,9 +238,19 @@ impl PackMap {
         ];
         let mut blocks = self.grid.clone();
         blocks.resize(round_up(width * height, 256), 0);
-        for block in &self.blocks {
+        let mut chunks: Vec<Vec<u8>> = Vec::new();
+        for (index, block) in self.blocks.iter().enumerate() {
+            let target = match chunk_of(width * height, index).0 {
+                0 => &mut blocks,
+                chunk => {
+                    if chunks.len() < usize::from(chunk) {
+                        chunks.resize(usize::from(chunk), Vec::new());
+                    }
+                    &mut chunks[usize::from(chunk) - 1]
+                }
+            };
             for cell in &block.cells {
-                blocks.extend_from_slice(&cell.to_le_bytes());
+                target.extend_from_slice(&cell.to_le_bytes());
             }
         }
         let mut objects = vec![self.objects.len() as u8];
@@ -169,12 +260,17 @@ impl PackMap {
             objects.extend_from_slice(&object.y.to_le_bytes());
             objects.extend_from_slice(&object.message.to_le_bytes());
         }
+        for object in &self.objects {
+            for flag in [object.shown_if, object.hidden_if] {
+                objects.extend_from_slice(&flag.unwrap_or(NO_FLAG).to_le_bytes());
+            }
+        }
         let mut zones = vec![self.zones.len() as u8];
         for zone in &self.zones {
             zones.extend_from_slice(&[zone.x0, zone.x1, zone.y0, zone.y1, zone.level]);
             zones.extend_from_slice(&zone.groups);
         }
-        Ok(MapData { header, blocks, objects, zones })
+        Ok(MapData { header, blocks, chunks, objects, zones })
     }
 
     /// Checks every field against its limit: the id, the sides, the grid (each block id defined), the block
@@ -197,7 +293,7 @@ impl PackMap {
             return Err(MapError::GridLength { expected: cells, found: self.grid.len() });
         }
         if self.blocks.len() > MAX_BLOCKS {
-            return Err(MapError::TooManyBlocks { count: self.blocks.len() });
+            return Err(MapError::TooManyBlocks { count: self.blocks.len(), max: MAX_BLOCKS });
         }
         for (index, &block) in self.grid.iter().enumerate() {
             let defined =
@@ -245,6 +341,11 @@ impl PackMap {
             if u32::from(object.x) >= width_px || u32::from(object.y) >= height_px {
                 return Err(MapError::Object { index, x: object.x, y: object.y });
             }
+            for (name, flag) in [("shown_if", object.shown_if), ("hidden_if", object.hidden_if)] {
+                if let Some(flag) = flag.filter(|&flag| flag > LAST_OBJECT_FLAG) {
+                    return Err(MapError::ObjectFlag { index, name, flag });
+                }
+            }
         }
         if self.zones.len() > MAX_ZONES {
             return Err(MapError::TooManyZones { count: self.zones.len() });
@@ -281,8 +382,8 @@ pub enum MapError {
     GridLength { expected: usize, found: usize },
     /// A grid cell names a block that is neither original (`$00`-`$77`) nor defined in the map.
     GridBlock { cell: usize, block: u8, blocks: usize },
-    /// More new block definitions than the ids `$78` to `$FF` hold.
-    TooManyBlocks { count: usize },
+    /// More new block definitions than the block ids hold (`max`: [`MAX_BLOCKS`]).
+    TooManyBlocks { count: usize, max: usize },
     /// A block definition does not have 256 cells (or a metatile list does not have 256 numbers).
     BlockCells { count: usize },
     /// A cell word has bits the game does not keep (`$3FDE`): the cell is not a metatile's word.
@@ -309,6 +410,8 @@ pub enum MapError {
     ZoneGroupMissing { index: usize, group: u8 },
     /// A Tiled map file that does not parse or does not describe a pack map (the message names the file's part).
     Tiled(String),
+    /// An object's `shown_if` or `hidden_if` is not an extended flag (`0` to `2047`).
+    ObjectFlag { index: usize, name: &'static str, flag: u16 },
 }
 
 impl fmt::Display for MapError {
@@ -326,9 +429,9 @@ impl fmt::Display for MapError {
                 "the block {block} at grid cell {cell} is neither an original block (0 to {}) nor one of the map's {blocks} new blocks",
                 NEW_BLOCK_BASE - 1
             ),
-            Self::TooManyBlocks { count } => write!(
+            Self::TooManyBlocks { count, max } => write!(
                 f,
-                "{count} new block definitions: at most {MAX_BLOCKS} (block ids {NEW_BLOCK_BASE} to 255)"
+                "{count} new block definitions: a map holds at most {max} (the block ids {NEW_BLOCK_BASE} to 255)"
             ),
             Self::BlockCells { count } => {
                 write!(f, "a block has {count} cells or metatile numbers: it must have 256")
@@ -373,6 +476,10 @@ impl fmt::Display for MapError {
                 GROUPS - 1
             ),
             Self::Tiled(message) => f.write_str(message),
+            Self::ObjectFlag { index, name, flag } => write!(
+                f,
+                "object {index}: `{name}` is {flag}: it names an extended flag, 0 to {LAST_OBJECT_FLAG}"
+            ),
         }
     }
 }
@@ -395,8 +502,16 @@ mod tests {
             palette_like: 34,
             sprites_like: 9,
             start: (256, 128),
-            objects: vec![MapObject { object: 5, x: 300, y: 200, message: 0x122 }],
+            objects: vec![MapObject {
+                object: 5,
+                x: 300,
+                y: 200,
+                message: 0x122,
+                shown_if: None,
+                hidden_if: None,
+            }],
             zones: vec![Zone { x0: 0, x1: 1, y0: 0, y1: 1, level: 7, groups: [3; ZONE_PICKS] }],
+            field_set: None,
         }
     }
 
@@ -413,8 +528,11 @@ mod tests {
         assert!(data.blocks[4..256].iter().all(|&byte| byte == 0));
         assert_eq!(&data.blocks[256..258], [0x42, 0x00]);
         assert_eq!(data.blocks[256 + 510..], [0x42, 0x00]);
-        // The objects: the count, then object 5, x 300 ($012C), y 200 ($00C8), message $0122.
-        assert_eq!(data.objects, [1, 5, 0x2C, 0x01, 0xC8, 0x00, 0x22, 0x01]);
+        // The objects: the count, then object 5, x 300 ($012C), y 200 ($00C8), message $0122, then its flags: none.
+        assert_eq!(
+            data.objects,
+            [1, 5, 0x2C, 0x01, 0xC8, 0x00, 0x22, 0x01, 0xFF, 0xFF, 0xFF, 0xFF]
+        );
         // The zones: the count, then x0 x1 y0 y1 level and the eight picks.
         assert_eq!(data.zones, [1, 0, 1, 0, 1, 7, 3, 3, 3, 3, 3, 3, 3, 3]);
     }
@@ -450,6 +568,38 @@ mod tests {
     }
 
     #[test]
+    fn the_flags_of_the_objects_follow_all_the_records() {
+        let mut map = two_by_two();
+        let first = MapObject { shown_if: Some(0x0102), ..map.objects[0] };
+        let second = MapObject { object: 9, hidden_if: Some(2047), ..map.objects[0] };
+        map.objects = vec![first, second];
+        let data = map.compile().unwrap();
+        // The count and two records of seven bytes, then four bytes each: shown_if and hidden_if, $FFFF for none.
+        assert_eq!(data.objects.len(), 1 + 2 * 7 + 2 * 4);
+        assert_eq!(data.objects[8], 9, "the second record follows the first");
+        assert_eq!(data.objects[15..], [0x02, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x07]);
+    }
+
+    #[test]
+    fn an_objects_flag_is_an_extended_one() {
+        let mut map = two_by_two();
+        map.objects[0].shown_if = Some(2047);
+        map.objects[0].hidden_if = Some(0);
+        assert_eq!(map.check(), Ok(()));
+        map.objects[0].shown_if = Some(2048);
+        assert_eq!(
+            map.check(),
+            Err(MapError::ObjectFlag { index: 0, name: "shown_if", flag: 2048 })
+        );
+        map.objects[0].shown_if = None;
+        map.objects[0].hidden_if = Some(0xFFFF);
+        assert_eq!(
+            map.check(),
+            Err(MapError::ObjectFlag { index: 0, name: "hidden_if", flag: 0xFFFF })
+        );
+    }
+
+    #[test]
     fn each_refusal_names_its_value() {
         let mut map = two_by_two();
         map.id = 63;
@@ -480,5 +630,88 @@ mod tests {
             BlockDef::from_metatiles(&[4096; 256]),
             Err(MapError::Metatile { cell: 0, number: 4096 })
         ));
+    }
+
+    #[test]
+    fn the_first_file_holds_the_blocks_its_bank_holds() {
+        // 4 blocks: the grid pads to 256 bytes, so (32768 - 256) / 512 = 63
+        assert_eq!(max_blocks(4), 63);
+        assert_eq!(max_blocks(256), 63);
+        // 257 blocks pad to 512 bytes of grid, still 63; 513 pad to 768: 62
+        assert_eq!(max_blocks(257), 63);
+        assert_eq!(max_blocks(513), 62);
+    }
+
+    #[test]
+    fn a_map_may_hold_all_the_block_ids_in_chunks_and_refuses_more_clearly() {
+        let block = BlockDef::from_metatiles(&[17; 256]).unwrap();
+        let mut map = two_by_two();
+        map.blocks = vec![block.clone(); 63];
+        assert_eq!(map.check(), Ok(()));
+        assert!(map.compile().unwrap().chunks.is_empty(), "63 blocks are one file, as before");
+        map.blocks = vec![block.clone(); MAX_BLOCKS];
+        map.grid = vec![0x78, 0x80, 0xFF, 0];
+        assert_eq!(map.check(), Ok(()));
+        map.blocks.push(block);
+        assert_eq!(map.check(), Err(MapError::TooManyBlocks { count: 137, max: 136 }));
+        let text = map.check().unwrap_err().to_string();
+        assert!(
+            text.contains("137 new block definitions") && text.contains("at most 136"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn the_definitions_past_the_first_file_are_chunks_of_63_a_file() {
+        assert_eq!(chunk_of(4, 0), (0, 0));
+        assert_eq!(chunk_of(4, 62), (0, 62));
+        assert_eq!(chunk_of(4, 63), (1, 0));
+        assert_eq!(chunk_of(4, 125), (1, 62));
+        assert_eq!(chunk_of(4, 126), (2, 0));
+        assert_eq!(
+            chunk_of(513, 62),
+            (1, 0),
+            "a grid of 513 blocks leaves room for 62 in its file"
+        );
+        assert_eq!(chunk_slot(70, 2), 0x0246);
+        // 100 blocks of the metatile `k % 4000`: the first file holds 63, the chunk 37, in order.
+        let mut map = two_by_two();
+        let numbers = |k: usize| [(k * 7) as u16 % 4000; 256];
+        map.blocks = (0..100).map(|k| BlockDef::from_metatiles(&numbers(k)).unwrap()).collect();
+        map.grid = vec![0x78, 0x9B, 0xDB, 0];
+        let data = map.compile().unwrap();
+        assert_eq!(data.blocks.len(), 256 + 63 * 512);
+        assert_eq!(data.chunks.len(), 1);
+        assert_eq!(data.chunks[0].len(), 37 * 512);
+        let word = |bytes: &[u8], at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]);
+        let cell = |k: usize| map.blocks[k].cells[0];
+        assert_eq!(word(&data.blocks, 256 + 62 * 512), cell(62));
+        assert_eq!(word(&data.chunks[0], 0), cell(63));
+        assert_eq!(word(&data.chunks[0], 36 * 512), cell(99));
+    }
+
+    #[test]
+    fn the_block_word_follows_the_chunks() {
+        let chunk_at = |chunk: u8| (chunk == 1).then_some(0x22_8200_u32);
+        let word = |block: u8| block_definition_word(0x20_9000, 4, block, chunk_at);
+        // The first file: as `definition_word`.
+        assert_eq!(word(NEW_BLOCK_BASE), Some(0x2091));
+        assert_eq!(
+            word(NEW_BLOCK_BASE + 62),
+            Some(definition_word(0x20_9000, 4, NEW_BLOCK_BASE + 62))
+        );
+        // Chunk 1 at $22:8200: block 63 is the first definition, block 64 is 512 bytes on.
+        assert_eq!(word(NEW_BLOCK_BASE + 63), Some(0x2282));
+        assert_eq!(word(NEW_BLOCK_BASE + 64), Some(0x2284));
+        // Chunk 2 is not in the image.
+        assert_eq!(word(NEW_BLOCK_BASE + 126), None);
+    }
+
+    #[test]
+    fn the_definition_word_is_the_bank_and_the_middle_byte_of_the_block_after_the_padded_grid() {
+        assert_eq!(definition_word(0x20_9000, 4, NEW_BLOCK_BASE), 0x2091);
+        assert_eq!(definition_word(0x20_9000, 4, NEW_BLOCK_BASE + 1), 0x2093);
+        assert_eq!(definition_word(0x21_8000, 256, NEW_BLOCK_BASE), 0x2181);
+        assert_eq!(definition_word(0x21_8000, 272, NEW_BLOCK_BASE), 0x2182);
     }
 }

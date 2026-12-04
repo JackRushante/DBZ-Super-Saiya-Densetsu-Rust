@@ -7,13 +7,18 @@
 //!   `metatiles` property: tile `t` is block `t` (the blocks `$00` to `$77`; `mod-tileset` writes one for painting);
 //! - a new block is a tile of the one tileset whose tiles carry a `metatiles` property (a string of 256 metatile
 //!   numbers, row by row): tile `t` is block `$78 + t`, so the tiles are numbered `0, 1, 2...`;
+//!   (with a field set, an entry of that string may also be `stamp:cell`, a cell of a stamp of the map's set: see below);
+//! - the optional map property `field_set` (string): the `id` of a `[[field_set]]` of the pack, whose stamps the metatile
+//!   strings may name (`wall:0` is cell 0 of the stamp `wall`; an original number stays a number);
 //! - the layer `blocks` (tile layer, the map's size): each cell is a tile's global id (`firstgid` + the tile);
 //! - the layer `objects` (object layer): a point per NPC, with the int properties `object` (the original's record,
-//!   `0` to `71`) and `message` (the original's message id);
+//!   `0` to `71`) and `message` (the original's message id), and optionally `shown_if` and `hidden_if` (extended flags,
+//!   `0` to `2047`);
 //! - the layer `zones` (object layer): a rectangle per zone in pixels, with the int property `level` and either the int
 //!   property `group` or the string property `groups` (one to eight group ids, separated by commas);
 //! - the layer `start` (object layer): exactly one point, the start in pixels.
 
+use crate::field_set::FieldSetError;
 use crate::map::{BlockDef, MapError, MapObject, NEW_BLOCK_BASE, PackMap, ZONE_PICKS, Zone};
 use serde::Deserialize;
 
@@ -98,6 +103,23 @@ struct Property {
 /// [`MapError::Tiled`] for a file that is not Tiled JSON or does not follow the conventions above (the message names
 /// the layer, the tileset, the object or the cell), and whatever [`PackMap::check`] refuses.
 pub fn parse(text: &str, id: u8) -> Result<PackMap, MapError> {
+    parse_with(text, id, &|set, _, _| {
+        Err(FieldSetError::Invalid(format!(
+            "the field set `{set}` is not available to this reader"
+        )))
+    })
+}
+
+/// A resolver of the stamps a map's metatile strings name: the metatile number of cell `cell` of stamp `stamp` of the field
+/// set `set` of the pack ([`crate::field_set::FieldSet::number`]).
+pub type Stamps<'a> = &'a dyn Fn(&str, &str, u16) -> Result<u16, FieldSetError>;
+
+/// [`parse`], with the stamps of the map's field set (the property `field_set`) resolved by `stamps`.
+///
+/// # Errors
+///
+/// As [`parse`]; a stamp the set does not have is [`MapError::Tiled`] naming it.
+pub fn parse_with(text: &str, id: u8, stamps: Stamps<'_>) -> Result<PackMap, MapError> {
     let map: Map = serde_json::from_str(text)
         .map_err(|e| tiled(format!("the file is not Tiled JSON: {e}")))?;
     if !map.orientation.is_empty() && map.orientation != "orthogonal" {
@@ -124,7 +146,18 @@ pub fn parse(text: &str, id: u8) -> Result<PackMap, MapError> {
         palette_like
     };
 
-    let (originals, news) = tilesets(&map.tilesets)?;
+    let field_set = match map.properties.iter().find(|p| p.name == "field_set") {
+        None => None,
+        Some(property) => Some(
+            property
+                .value
+                .as_str()
+                .ok_or_else(|| tiled("the map: `field_set` is not a string".to_owned()))?
+                .to_owned(),
+        ),
+    };
+    let resolver = Resolver { map: id, set: field_set.as_deref(), stamps };
+    let (originals, news) = tilesets(&map.tilesets, &resolver)?;
     let grid = blocks_layer(&map, &originals, news.as_ref())?;
     let objects = objects_layer(&map)?;
     let zones = zones_layer(&map)?;
@@ -143,6 +176,7 @@ pub fn parse(text: &str, id: u8) -> Result<PackMap, MapError> {
         start,
         objects,
         zones,
+        field_set,
     };
     pack.check()?;
     Ok(pack)
@@ -163,7 +197,10 @@ struct News {
 }
 
 /// Reads the tilesets: the original ones (as ranges of global ids) and the one that holds the new blocks.
-fn tilesets(tilesets: &[Tileset]) -> Result<(Vec<Original>, Option<News>), MapError> {
+fn tilesets(
+    tilesets: &[Tileset],
+    resolver: &Resolver<'_>,
+) -> Result<(Vec<Original>, Option<News>), MapError> {
     let mut originals = Vec::new();
     let mut news: Option<News> = None;
     for tileset in tilesets {
@@ -206,16 +243,11 @@ fn tilesets(tilesets: &[Tileset]) -> Result<(Vec<Original>, Option<News>), MapEr
                     tile.id, tileset.name
                 ))
             })?;
+            let at = format!("tile {} of `{}`", tile.id, tileset.name);
             let numbers = text
                 .split(',')
-                .map(|number| number.trim().parse::<u16>())
-                .collect::<Result<Vec<u16>, _>>()
-                .map_err(|_| {
-                    tiled(format!(
-                        "tile {} of `{}`: `metatiles` is not a list of numbers",
-                        tile.id, tileset.name
-                    ))
-                })?;
+                .map(|entry| resolver.number(entry.trim(), &at))
+                .collect::<Result<Vec<u16>, _>>()?;
             numbered.push((tile.id, BlockDef::from_metatiles(&numbers)?));
         }
         numbered.sort_by_key(|(id, _)| *id);
@@ -233,6 +265,34 @@ fn tilesets(tilesets: &[Tileset]) -> Result<(Vec<Original>, Option<News>), MapEr
         });
     }
     Ok((originals, news))
+}
+
+/// What a metatile entry of a map's block tileset may name: the map, its field set (if any) and the set's stamps.
+struct Resolver<'a> {
+    map: u8,
+    set: Option<&'a str>,
+    stamps: Stamps<'a>,
+}
+
+impl Resolver<'_> {
+    /// The metatile number of `entry`: a number, or `stamp:cell` of the map's set.
+    fn number(&self, entry: &str, at: &str) -> Result<u16, MapError> {
+        if let Some((stamp, cell)) = entry.split_once(':') {
+            let set = self.set.ok_or_else(|| {
+                tiled(format!("{at}: {}", FieldSetError::NoSet { map: self.map }))
+            })?;
+            let cell = cell.trim().parse::<u16>().map_err(|_| {
+                tiled(format!("{at}: `{entry}` is not `stamp:cell` with a cell number"))
+            })?;
+            return (self.stamps)(set, stamp.trim(), cell)
+                .map_err(|error| tiled(format!("{at}: {error}")));
+        }
+        entry.parse::<u16>().map_err(|_| {
+            tiled(format!(
+                "{at}: `metatiles` is not a list of numbers (or `stamp:cell` entries): `{entry}`"
+            ))
+        })
+    }
 }
 
 /// The layer `blocks`, cut into the grid of block ids (row by row).
@@ -305,9 +365,20 @@ fn objects_layer(map: &Map) -> Result<Vec<MapObject>, MapError> {
             y: pixel(object.y, &at)?,
             message: u16::try_from(message)
                 .map_err(|_| tiled(format!("{at}: `message` is {message}")))?,
+            shown_if: flag_property(&object.properties, "shown_if", &at)?,
+            hidden_if: flag_property(&object.properties, "hidden_if", &at)?,
         });
     }
     Ok(objects)
+}
+
+/// The optional flag property `name` of an object. Its range is [`PackMap::check`]'s to test.
+fn flag_property(properties: &[Property], name: &str, at: &str) -> Result<Option<u16>, MapError> {
+    if !properties.iter().any(|p| p.name == name) {
+        return Ok(None);
+    }
+    let flag = int_property(properties, name, at)?;
+    u16::try_from(flag).map(Some).map_err(|_| tiled(format!("{at}: `{name}` is {flag}")))
 }
 
 /// The layer `zones`: the rectangles, converted to the blocks they cover (inclusive).
@@ -464,7 +535,17 @@ mod tests {
         assert_eq!(pack.blocks[1].cells[0], 0);
         assert_eq!((pack.music_like, pack.palette_like), (34, 34));
         assert_eq!(pack.start, (256, 128));
-        assert_eq!(pack.objects, [MapObject { object: 5, x: 300, y: 200, message: 290 }]);
+        assert_eq!(
+            pack.objects,
+            [MapObject {
+                object: 5,
+                x: 300,
+                y: 200,
+                message: 290,
+                shown_if: None,
+                hidden_if: None
+            }]
+        );
         assert_eq!(pack.zones, [Zone { x0: 1, x1: 1, y0: 0, y1: 1, level: 7, groups: [3; 8] }]);
     }
 
@@ -523,6 +604,43 @@ mod tests {
         assert!(
             matches!(parse(&named("\"nine\""), 64), Err(MapError::Tiled(text)) if text.contains("sprites_like"))
         );
+    }
+
+    #[test]
+    fn an_object_takes_the_extended_flags_that_show_and_hide_it() {
+        let with = |properties: &str| {
+            map_text().replace(
+                "{ \"name\": \"object\", \"type\": \"int\", \"value\": 5 },",
+                &format!(
+                    "{properties} {{ \"name\": \"object\", \"type\": \"int\", \"value\": 5 }},"
+                ),
+            )
+        };
+        let property = |name: &str, value: &str| {
+            format!("{{ \"name\": \"{name}\", \"type\": \"int\", \"value\": {value} }},")
+        };
+        let both = with(&(property("shown_if", "12") + &property("hidden_if", "2047")));
+        let object = parse(&both, 64).unwrap().objects[0];
+        assert_eq!((object.shown_if, object.hidden_if), (Some(12), Some(2047)));
+        assert_eq!(
+            parse(&with(&property("hidden_if", "0")), 64).unwrap().objects[0].hidden_if,
+            Some(0),
+            "flag 0 is a flag"
+        );
+        assert!(matches!(
+            parse(&with(&property("shown_if", "2048")), 64),
+            Err(MapError::ObjectFlag { index: 0, name: "shown_if", flag: 2048 })
+        ));
+        // A value that is no flag number is refused as itself, not cut to a word.
+        for value in ["-1", "65536", "\"two\""] {
+            assert!(
+                matches!(
+                    parse(&with(&property("hidden_if", value)), 64),
+                    Err(MapError::Tiled(text)) if text.contains("object 0") && text.contains("hidden_if")
+                ),
+                "{value}"
+            );
+        }
     }
 
     #[test]

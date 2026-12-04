@@ -1,0 +1,9 @@
+# A Senzu bean in the grass behind the empty houses of the ruined city (map 66, a trigger, flag 130).
+scene find_find_ruined_city_1:
+    text 920
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 40
+    flagx.set 130
+    end
+full:
+    end

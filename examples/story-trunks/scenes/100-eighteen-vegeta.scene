@@ -1,0 +1,49 @@
+# Eighteen against Vegeta, alone, on the mountain road. The story loses it: she breaks his arm (the fight is held to three
+# rounds, which ends it as lost). A party that wins anyway
+# (Vegeta's Super Saiyan card, or a high level) takes the other way: she gets up, smiles and ends it, and a Senzu falls out
+# of the dust. Both go on to scene 101 (flag 30). As in scene 92, the first and the third card of his hand become the symbol
+# that opens the list of moves with his Super Saiyan card, and he gets his own unit back after the fight.
+# Still 15: Eighteen breaks Vegeta's arm (both ways of the fight come to it).
+const arm_broken = 15
+
+scene eighteen_vegeta:
+    text 580
+    text 581
+    text 582
+    poke $0145, 5
+    poke $0151, 5
+    battle.hold 3
+    battle.with.lose 7, 125, upset, broken
+    end
+broken:
+    unit.set 7, 80
+    flagx.set 30
+    gomap $00, 70, 440, 48
+    jump told
+upset:
+    unit.set 7, 80
+    flagx.set 30
+    gomap $00, 70, 440, 48
+    text 586
+    text 587
+    item.room 1, kept
+    item.give 40
+    text 588
+    jump told
+kept:
+    flagx.set 56                # the gardener of the farm road keeps it (scene 147)
+    text 1086
+    jump told
+told:
+    theme sad
+    still arm_broken, right
+    wait $30
+    text 583
+    text 584
+    text 961
+    text 585
+    text 962
+    still.off
+    wait $30
+    scene 101
+    end

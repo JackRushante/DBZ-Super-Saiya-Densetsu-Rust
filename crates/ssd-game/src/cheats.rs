@@ -503,6 +503,21 @@ fn block_pair(ctx: &mut Ctx<'_>, offset: usize) -> Multiplier {
     if num == 0 || den == 0 { Multiplier::new(1, 1) } else { Multiplier::new(num, den) }
 }
 
+/// Pays `amount` zeni as the game's money event does: with the money multiplier (the Difficulty's) and the zeni gained (the
+/// Cheats'), the money capped at 999. Returns the amount after the multipliers. A pack's battle money uses it
+/// (`mods::battle_money`).
+pub(crate) fn pay_zeni(ctx: &mut Ctx<'_>, amount: u32) -> u32 {
+    let cap = u32::from(MAX_ZENI);
+    let money = block_pair(ctx, MONEY);
+    let gain = block_pair(ctx, GAIN);
+    let given = gain.scale(money.scale(amount, cap), cap);
+    let zeni = u32::from(ctx.read8(d::ZENI)) | u32::from(ctx.read8(d::ZENI + 1)) << 8;
+    let total = (zeni + given).min(cap) as u16;
+    ctx.write8(d::ZENI, (total & 0xFF) as u8);
+    ctx.write8(d::ZENI + 1, (total >> 8) as u8);
+    given
+}
+
 /// `01:D7F9`, the story event that gives zeni: it adds `$0D53` to the zeni (capped at 999). The amount is scaled by the money
 /// multiplier (the Difficulty's) and then by the zeni gained (the Cheats') before the original runs, and the original goes
 /// on inline (a jump target, not a call: nothing returns). Both at x1 declines and changes nothing. A battle itself pays no

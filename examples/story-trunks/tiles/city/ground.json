@@ -1,0 +1,160 @@
+{
+ "classes": {
+  "sea": {
+   "stamps": [
+    "sea0",
+    "sea1"
+   ],
+   "tex": [
+    "sea0",
+    "sea1"
+   ]
+  },
+  "sand": {
+   "stamps": [
+    "sand0",
+    "sand1",
+    "sand_s"
+   ],
+   "tex": [
+    "sand0",
+    "sand1"
+   ]
+  },
+  "grass": {
+   "stamps": [
+    "grass0",
+    "grass1",
+    "grass2",
+    "grass_s"
+   ],
+   "tex": [
+    "grass0",
+    "grass1",
+    "grass2"
+   ]
+  },
+  "pave": {
+   "stamps": [
+    "pave0",
+    "pave1",
+    "pave2",
+    "pave_s"
+   ],
+   "file": "X-pave.png",
+   "scale": 0.4,
+   "calm": 8,
+   "period": 8
+  }
+ },
+ "props": {
+  "sky_white": {
+   "mode": "key"
+  },
+  "sky_green": {
+   "mode": "key"
+  },
+  "sky_blue": {
+   "mode": "key"
+  },
+  "sky_orange": {
+   "mode": "key"
+  },
+  "sky_office": {
+   "mode": "key"
+  },
+  "sky_twin": {
+   "mode": "key"
+  },
+  "glass_tower": {
+   "mode": "key"
+  },
+  "house_red": {
+   "mode": "key"
+  },
+  "dome": {
+   "mode": "key"
+  },
+  "apartments": {
+   "mode": "key"
+  },
+  "dome_yellow": {
+   "mode": "key"
+  },
+  "diner": {
+   "mode": "key"
+  },
+  "gas": {
+   "mode": "key"
+  },
+  "bungalow": {
+   "mode": "key"
+  },
+  "clinic": {
+   "mode": "key"
+  },
+  "shop": {
+   "mode": "key"
+  },
+  "townhouses": {
+   "mode": "key"
+  },
+  "ship": {
+   "mode": "key"
+  },
+  "park": {
+   "mode": "key"
+  },
+  "bushes": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "bushes_f": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "bushes_g": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "palm": {
+   "mode": "key"
+  },
+  "pier": {
+   "mode": "key"
+  },
+  "kiosk": {
+   "mode": "key"
+  },
+  "lifeguard": {
+   "mode": "key"
+  },
+  "lamp": {
+   "mode": "key"
+  },
+  "bench": {
+   "mode": "key"
+  },
+  "planter": {
+   "mode": "key"
+  },
+  "hydrant": {
+   "mode": "key"
+  },
+  "umbrella_blue": {
+   "mode": "key"
+  },
+  "umbrella_red": {
+   "mode": "key"
+  },
+  "beach_kiosk": {
+   "mode": "key"
+  }
+ },
+ "roads": {"verge": "grass", "hard": ["pave"]},
+ "blend": {
+  "sigma": 12,
+  "noise": 0.22,
+  "sharp": 12
+ }
+}

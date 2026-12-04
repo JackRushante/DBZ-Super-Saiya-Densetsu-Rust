@@ -1,0 +1,96 @@
+# "The Androids", the extension's end: Karin's Tower, the time machine and the people of those places (messages 1120 to
+# 1149; pack.toml limits the file to the chapter). Portraits: 150 Trunks, 166 Yajirobe, 185 Karin, 1 Piccolo.
+
+[[message]]
+id = 1120
+window = "dialogue"
+portrait = 1
+pages = [["\"The senzu first,", "then Kami. Karin's", "Tower is close.\""]]
+
+[[message]]
+id = 1121
+window = "narration"
+pages = [["The white tower goes up", "past the clouds. Hand", "over hand, they climb."]]
+
+[[message]]
+id = 1122
+window = "dialogue"
+portrait = 185
+pages = [["\"So you made it up.", "I watched it all", "from here.\""]]
+
+[[message]]
+id = 1123
+window = "dialogue"
+portrait = 185
+pages = [["\"Three beans. Do", "not waste them.\""]]
+
+[[message]]
+id = 1124
+window = "dialogue"
+portrait = 166
+pages = [["\"I carry those down,", "you know. A thank", "you would be nice.\""]]
+
+[[message]]
+id = 1125
+window = "narration"
+pages = [["Karin drops three senzu", "into an open hand."]]
+
+[[message]]
+id = 1126
+window = "dialogue"
+portrait = 185
+pages = [["\"The beans take time", "to grow.\""]]
+
+[[message]]
+id = 1127
+window = "dialogue"
+portrait = 166
+pages = [["\"I am only here for", "the food. Mostly.\""]]
+
+[[message]]
+id = 1130
+window = "narration"
+pages = [["Bulma on the radio."], ["\"Come to the western", "woods! There is a", "machine here.\""]]
+
+[[message]]
+id = 1131
+window = "dialogue"
+portrait = 150
+pages = [["\"A machine?", "What kind?\""]]
+
+[[message]]
+id = 1132
+window = "narration"
+pages = [["\"A capsule on legs, in", "the moss. It is a time", "machine, like yours!\""]]
+
+[[message]]
+id = 1135
+window = "narration"
+pages = [["A capsule craft under", "moss and ivy. Its glass", "dome is broken open."]]
+
+[[message]]
+id = 1136
+window = "dialogue"
+portrait = 150
+pages = [["\"This is mine...", "but mine is at", "home.\""]]
+
+[[message]]
+id = 1137
+window = "narration"
+pages = [["\"Look at that moss,\"", "says Bulma. \"It has", "stood here for years.\""]]
+
+[[message]]
+id = 1138
+window = "narration"
+pages = [["Inside lies a broken", "shell. In the ferns, a", "huge brown shed skin."]]
+
+[[message]]
+id = 1139
+window = "dialogue"
+portrait = 150
+pages = [["\"Something came in", "it... and it has", "grown.\""]]
+
+[[message]]
+id = 1145
+window = "narration"
+pages = [["\"This machine is older", "than the one he came", "in,\" says Bulma."]]

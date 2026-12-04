@@ -149,6 +149,7 @@ mod tests {
             variants: Vec::new(),
             pose_art: Vec::new(),
             props: Vec::new(),
+            battle: Vec::new(),
         }
     }
 

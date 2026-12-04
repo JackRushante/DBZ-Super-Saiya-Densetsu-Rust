@@ -1,0 +1,17 @@
+{
+ "width": 32,
+ "height": 32,
+ "set": "room_karin",
+ "spots": {"arrivals": {"from_the_tower": [16, 20]}, "exits": {}, "story": {}, "people": [[16, 14], [19, 17]], "objects": []},
+ "pieces": [
+  {"stamp": "room", "x": 8, "y": 10},
+  {"stamp": "cloud_a", "x": 1, "y": 3},
+  {"stamp": "cloud_b", "x": 22, "y": 2},
+  {"stamp": "cloud_c", "x": 3, "y": 14},
+  {"stamp": "cloud_a", "x": 25, "y": 19},
+  {"stamp": "cloud_b", "x": 1, "y": 25},
+  {"stamp": "cloud_c", "x": 27, "y": 9},
+  {"stamp": "cloud_a", "x": 13, "y": 28},
+  {"stamp": "cloud_b", "x": 12, "y": 4}
+ ]
+}

@@ -39,9 +39,10 @@ fn word(bus: &impl Bus, address: u32) -> u16 {
     u16::from_le_bytes([bus.read(address), bus.read(address + 1)])
 }
 
-/// The message of the pack object in the slot at `slot_offset`: the record of the same number in the objects of the pack at
-/// `list`, when the slot's talk key is that record's object plus `$30`. `None` for any other slot.
-fn talk_message(bus: &impl Bus, list: u32, slot_offset: u16) -> Option<u16> {
+/// The number of the record (from 0) of the pack object in the slot at `slot_offset`, and its address: the record of the same
+/// number in the objects of the pack at `list`, when the slot's talk key is that record's object plus `$30`. `None` for any
+/// other slot.
+fn talk_record(bus: &impl Bus, list: u32, slot_offset: u16) -> Option<(u8, u32)> {
     if !slot_offset.is_multiple_of(SLOT_LEN) {
         return None;
     }
@@ -51,7 +52,7 @@ fn talk_message(bus: &impl Bus, list: u32, slot_offset: u16) -> Option<u16> {
     }
     let record = list + 1 + RECORD_LEN * index;
     let key = bus.read(OBJECT_SLOTS + u32::from(slot_offset) + 1);
-    (key == bus.read(record).wrapping_add(KEY_BASE)).then(|| word(bus, record + RECORD_MESSAGE))
+    (key == bus.read(record).wrapping_add(KEY_BASE)).then_some((index as u8, record))
 }
 
 /// `03:9AFC`: the talk to a map object (see the module documentation).
@@ -60,14 +61,28 @@ pub(super) fn talk_wrapper(ctx: &mut Ctx<'_>) {
     let list =
         maps::is_pack(map).then(|| overlay(ctx, Family::MapObjects, maps::slot(map))).flatten();
     let slot = ctx.x();
-    let message = match list {
-        Some(list) => talk_message(&Cpu(&mut *ctx), list, slot),
+    let record = list.and_then(|list| talk_record(&Cpu(&mut *ctx), list, slot));
+    // A shopkeeper (`shops`) speaks the original's shop message, which ends in the Buy and Sell choice.
+    let message = match record {
+        Some((object, _)) if super::shops::talk(ctx, map, object) => {
+            Some(super::shops::SHOP_MESSAGE)
+        }
+        Some((_, record)) => Some(word(&Cpu(&mut *ctx), record + RECORD_MESSAGE)),
         None => None,
     };
     let Some(message) = message else {
         ctx.resume_at(TALK_KEY);
         return;
     };
+    // A machine of the gravity capsule starts its scene instead of speaking.
+    if let Some(scene) =
+        super::gravity::machine_scene(&Cpu(&mut *ctx), map, (slot / SLOT_LEN) as u8)
+    {
+        super::gravity::start_scene(ctx, scene);
+        ctx.set_m8(true);
+        ctx.resume_at(TALK_RETURN);
+        return;
+    }
     ctx.write16(d::MESSAGE_NUMBER, message);
     ctx.write8(d::MESSAGE_STATE, MESSAGE_UP);
     ctx.write8(d::MESSAGE_WORD, 0);
@@ -96,6 +111,11 @@ mod tests {
 
     const LIST: u32 = 0x20_9000;
 
+    /// The message of the pack object in the slot at `slot_offset` (see [`talk_record`]).
+    fn talk_message(bus: &impl Bus, list: u32, slot_offset: u16) -> Option<u16> {
+        talk_record(bus, list, slot_offset).map(|(_, record)| word(bus, record + RECORD_MESSAGE))
+    }
+
     /// Two records (object 5 with message 402, object 9 with message 403) in the objects at `LIST`, and the slots of
     /// `$1180` holding them: slot 0 with key `$35`, slot 1 (offset 7) with key `$39`.
     fn memory() -> Memory {
@@ -116,6 +136,7 @@ mod tests {
         let memory = memory();
         assert_eq!(talk_message(&memory, LIST, 0), Some(402));
         assert_eq!(talk_message(&memory, LIST, 7), Some(403));
+        assert_eq!(talk_record(&memory, LIST, 7).map(|(index, _)| index), Some(1));
     }
 
     #[test]

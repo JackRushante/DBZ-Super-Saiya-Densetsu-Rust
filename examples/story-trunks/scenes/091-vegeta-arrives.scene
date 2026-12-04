@@ -1,0 +1,23 @@
+# Vegeta's arrival: he comes as a Super Saiyan and takes the fight. A trigger over the wasteland starts it for a save made
+# between the fights (flag 22, not 23). Flag 23 is the Super Saiyan card's unlock (pack.toml, `super_saiyan_card`).
+const vegeta_reveal = 3
+
+scene vegeta_arrives:
+    text 500
+    text 501
+    text 502
+    theme victory
+    still vegeta_reveal, up
+    wait $30
+    text 503
+    text 504
+    text 505
+    text 506
+    text 507
+    text 508
+    still.off
+    wait $30
+    flagx.set 23
+    join 7
+    scene 92
+    end

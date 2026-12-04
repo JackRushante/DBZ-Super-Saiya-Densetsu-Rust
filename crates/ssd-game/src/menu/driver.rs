@@ -31,12 +31,12 @@ use ssd_menus::nav::{
 use ssd_menus::options::{
     Category, Effect, Opens, Options, SlotOptions, Values, controls, difficulty, video,
 };
-use ssd_menus::packs::{Catalog, Listed, PackInfo, Request};
+use ssd_menus::packs::{Catalog, LevelsFrom, Listed, PackInfo, Request};
 use ssd_menus::screens::OrderNav;
 use ssd_menus::view::{
-    BagView, ChapterLine, CheatsView, ControlsView, Labels, MenuView, ModsView, ObjectLabel,
-    OptionsView, PackLine, PackState, RefusedKey, Screen, Selected, SpawnerRow, SpawnerView,
-    StackView,
+    BagView, ChapterLine, ChapterSaveLine, CheatsView, ControlsView, Labels, MenuView, ModsView,
+    ObjectLabel, OptionsView, PackLine, PackState, RefusedKey, Screen, Selected, SpawnerRow,
+    SpawnerView, StackView,
 };
 use ssd_menus::{DrawList, screens};
 use ssd_oracle::{HostEvent, Joypad};
@@ -152,6 +152,8 @@ struct State {
     save_slots: [ssd_menus::screens::SlotState; 3],
     /// The slots of the main save as the Data packs screen's question shows them.
     main_slots: [ssd_menus::screens::SlotState; 3],
+    /// The chapters' saves that question lists after them, each with its chapter's id.
+    chapter_saves: Vec<(String, ChapterSaveLine)>,
     /// The slots saved with a cheat on, as of the same frame.
     save_marks: [bool; 3],
     /// The Cheats screen is open over a battle ([`Driver::open_battle_cheats`]): Back closes it, and a change
@@ -255,6 +257,7 @@ impl Driver {
                 save_done: false,
                 save_slots: std::array::from_fn(|_| screens::SlotState::Used(None)),
                 main_slots: std::array::from_fn(|_| screens::SlotState::Empty),
+                chapter_saves: Vec::new(),
                 save_marks: [false; 3],
                 battle_cheats: false,
                 battle_items: false,
@@ -510,6 +513,7 @@ impl Driver {
             save_done: false,
             save_slots: std::array::from_fn(|_| screens::SlotState::Used(None)),
             main_slots: std::array::from_fn(|_| screens::SlotState::Empty),
+            chapter_saves: Vec::new(),
             save_marks: [false; 3],
             battle_cheats: false,
             battle_items: false,
@@ -960,11 +964,8 @@ impl State {
             Action::PacksInstall => self.mods_request = Some(Request::Install),
             Action::ChapterStart(line) => self.start_chapter(line, None),
             Action::ChapterStartFrom { line, slot } => {
-                if matches!(
-                    self.main_slots.get(usize::from(slot)),
-                    Some(screens::SlotState::Used(Some(_)))
-                ) {
-                    self.start_chapter(line, Some(slot));
+                if let Some(from) = self.levels_from(slot) {
+                    self.start_chapter(line, Some(from));
                 } else {
                     self.notice = Some(NO_GAME_THERE);
                     self.nav.ask_mods(ssd_menus::nav::ModsAsk::Slot(line), slot);
@@ -1238,6 +1239,7 @@ impl State {
         }
         if self.nav.screen() == Screen::Mods {
             self.refresh_main_slots(labels, sram);
+            self.refresh_chapter_saves(labels, sram);
         }
         self.video_tick();
         self.nav.tick();
@@ -1267,6 +1269,47 @@ impl State {
                 save::slots(Some(&main.sram), labels, &Sidecar::empty(), &mods)
             })
         };
+    }
+
+    /// The saves of the chapters of the packs that are on, for a chapter that takes its levels from one: each as the run
+    /// found it, but the chapter being played, whose save is the run's own cartridge `sram`. Each line shows the slot
+    /// the levels come from ([`ssd_mod::chapter::latest_slot`]).
+    fn refresh_chapter_saves(&mut self, labels: &Labels, sram: Option<&[u8]>) {
+        let on = self.packs_edit.iter().filter(|listed| listed.on);
+        let chapters = on
+            .map(|listed| &self.packs.packs[listed.pack])
+            .filter(|pack| pack.refusal.is_none())
+            .flat_map(|pack| &pack.chapters);
+        let mut found = Vec::new();
+        for chapter in chapters {
+            let own = sram
+                .filter(|_| self.packs.playing.as_ref() == Some(&chapter.name))
+                .map(|sram| (sram, Some(self.mods_sidecar.to_bytes())));
+            let kept =
+                || chapter.save.as_ref().map(|save| (save.sram.as_slice(), save.mods.clone()));
+            let Some((sram, mods)) = own.or_else(kept) else { continue };
+            let state = ssd_mod::chapter::latest_slot(sram, mods.as_deref()).map_or(
+                screens::SlotState::Empty,
+                |slot| {
+                    let mods = mods
+                        .as_deref()
+                        .and_then(|bytes| ModsSidecar::from_bytes(bytes).ok())
+                        .unwrap_or_else(ModsSidecar::empty);
+                    let [first, second, third] =
+                        save::slots(Some(sram), labels, &Sidecar::empty(), &mods);
+                    match slot {
+                        0 => first,
+                        1 => second,
+                        _ => third,
+                    }
+                },
+            );
+            let name = chapter.name.clone();
+            let line = ChapterSaveLine { name, completed: chapter.completed, state };
+            found.push((chapter.id.clone(), line));
+        }
+        self.nav.set_level_sources(found.len());
+        self.chapter_saves = found;
     }
 
     /// The HD Save screen's slots, as the cartridge `sram` has them now (a Save that just wrote one shows at once), and
@@ -1813,17 +1856,31 @@ impl State {
             .collect()
     }
 
-    /// Start a chapter (the line `line` of the list), with the levels of the main save's slot `from_slot` (`None`: a new
+    /// Where choice `choice` of "Which saved game?" takes the levels from: a slot of the main save, then the chapters'
+    /// saves; `None` when it holds no game.
+    fn levels_from(&self, choice: u8) -> Option<LevelsFrom> {
+        let at = usize::from(choice);
+        let (state, from) = match self.main_slots.get(at) {
+            Some(state) => (state, LevelsFrom::Slot(choice)),
+            None => {
+                let (id, line) = self.chapter_saves.get(at - self.main_slots.len())?;
+                (&line.state, LevelsFrom::Chapter(id.clone()))
+            }
+        };
+        matches!(state, screens::SlotState::Used(Some(_))).then_some(from)
+    }
+
+    /// Start a chapter (the line `line` of the list), with the levels `from` a save (`None`: a new
     /// start, or on with the chapter's save): the game restarts into its saves. When the list is not the set the run uses,
     /// the request carries the set, which the host applies first.
-    fn start_chapter(&mut self, line: usize, from_slot: Option<u8>) {
+    fn start_chapter(&mut self, line: usize, from: Option<LevelsFrom>) {
         // The packs, then "Install a pack...", then the chapters
         let Some(index) = line.checked_sub(self.packs_edit.len() + 1) else { return };
         let offered = self.offered();
         let Some((Some(id), _)) = offered.get(index) else { return };
         let apply = self.edit_differs().then(|| self.pending_set());
         let again = self.nav.mods_again();
-        self.mods_request = Some(Request::Chapter { id: id.clone(), from_slot, again, apply });
+        self.mods_request = Some(Request::Chapter { id: id.clone(), from, again, apply });
     }
 
     /// Back to the main game: the game restarts into the main saves, when the list is the set the run uses.
@@ -1869,6 +1926,7 @@ impl State {
             ask: self.nav.mods_ask(),
             unsaved: self.packs_over != Some(true),
             slots: self.main_slots.clone(),
+            chapter_saves: self.chapter_saves.iter().map(|(_, line)| line.clone()).collect(),
             notice: self
                 .mods_busy
                 .or(self.notice)
@@ -2179,6 +2237,7 @@ mod tests {
     use super::*;
     use crate::mods::state::{BLOCK, FLAGS_MARKER_AT, MARKER_AT};
     use ssd_menus::mods_state::{FLAG_BYTES, HIGH_BYTES};
+    use ssd_menus::packs::MainSaves;
 
     /// One frame: the driver gives the joypad (given the live one), and the fake menu runs it.
     fn frame(driver: &mut Driver, menu: &mut FakeMenu, live: Joypad) -> Joypad {
@@ -3631,6 +3690,7 @@ mod tests {
             started: false,
             completed: false,
             needs: None,
+            save: None,
         };
         let pack = |id: &str, on: bool, refusal: Option<&str>| ssd_menus::packs::PackInfo {
             id: id.to_owned(),
@@ -3752,7 +3812,8 @@ mod tests {
 
     /// The request for the chapter "Open" of `two_packs`.
     fn chapter_request(from_slot: Option<u8>, again: bool, apply: Option<Vec<String>>) -> Request {
-        Request::Chapter { id: "Open-id".to_owned(), from_slot, again, apply }
+        let from = from_slot.map(LevelsFrom::Slot);
+        Request::Chapter { id: "Open-id".to_owned(), from, again, apply }
     }
 
     /// The Data packs screen on the open chapter's "From a saved game": its slot question.
@@ -3780,6 +3841,61 @@ mod tests {
         driver.key(Key::Down, &menu.wram());
         driver.key(Key::Confirm, &menu.wram());
         assert_eq!(driver.take_mods_request(), Some(chapter_request(Some(1), false, None)));
+    }
+
+    #[test]
+    fn a_chapter_takes_its_levels_from_another_chapters_save() {
+        let mut catalog = two_packs();
+        // "Waits" was completed and has its save, with its game in slot 3; "Open" has none.
+        let waits = &mut catalog.packs[0].chapters[1];
+        waits.completed = true;
+        waits.save = Some(MainSaves { sram: saved_slots(&[2]), mods: None });
+        let (mut driver, mut menu) = driver_on_packs(catalog);
+        menu.field = 1;
+        driver.frame(&menu.wram(), Some(&saved_slots(&[1])), Joypad::default());
+        ask_the_slot(&mut driver, &menu);
+        let shown = mods_texts(&driver, &menu);
+        assert!(shown.iter().any(|text| text.starts_with("Waits - end   LV ")), "{shown:?}");
+        assert!(!shown.iter().any(|text| text.starts_with("Open - end")), "no save, no line");
+        for _ in 0..3 {
+            driver.key(Key::Down, &menu.wram());
+        }
+        driver.key(Key::Confirm, &menu.wram());
+        let wanted = Request::Chapter {
+            id: "Open-id".to_owned(),
+            from: Some(LevelsFrom::Chapter("Waits-id".to_owned())),
+            again: false,
+            apply: None,
+        };
+        assert_eq!(driver.take_mods_request(), Some(wanted));
+    }
+
+    #[test]
+    fn the_playing_chapters_save_is_the_runs_own_and_one_with_no_game_is_not_taken() {
+        let mut catalog = two_packs();
+        catalog.playing = Some("Waits".to_owned());
+        // As the run found it, the playing chapter had no save yet; "Open" has a file with no game in it.
+        catalog.packs[0].chapters[0].save = Some(MainSaves { sram: saved_slots(&[]), mods: None });
+        let (mut driver, mut menu) = driver_on_packs(catalog);
+        menu.field = 1;
+        driver.frame(&menu.wram(), Some(&saved_slots(&[0])), Joypad::default());
+        // "Main game" is a line more, above the chapters.
+        for _ in 0..5 {
+            driver.key(Key::Down, &menu.wram());
+        }
+        driver.key(Key::Confirm, &menu.wram());
+        driver.key(Key::Right, &menu.wram());
+        driver.key(Key::Confirm, &menu.wram());
+        let shown = mods_texts(&driver, &menu);
+        assert!(shown.iter().any(|text| text == "Open   Empty"), "{shown:?}");
+        assert!(shown.iter().any(|text| text.starts_with("Waits   LV ")), "{shown:?}");
+        for _ in 0..3 {
+            driver.key(Key::Down, &menu.wram());
+        }
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.take_mods_request(), None);
+        assert!(mods_texts(&driver, &menu).iter().any(|text| text == NO_GAME_THERE));
+        assert_eq!(driver.nav().mods_ask(), Some((ssd_menus::nav::ModsAsk::Slot(5), 3)));
     }
 
     #[test]
@@ -3982,7 +4098,7 @@ mod tests {
         driver.key(Key::Confirm, &menu.wram());
         let wanted = Request::Chapter {
             id: "story-id".to_owned(),
-            from_slot: None,
+            from: None,
             again: false,
             apply: Some(vec!["story.pack".to_owned()]),
         };

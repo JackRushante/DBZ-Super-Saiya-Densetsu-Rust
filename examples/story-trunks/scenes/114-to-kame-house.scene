@@ -1,0 +1,16 @@
+# Goku's house (map 73), the party carrying the heart medicine: Chi-Chi takes it, Krillin knows the Androids are coming for
+# him, and Goku is flown to Kame House (map 81, where scene 115 follows). Goku is out of the party since scene 93.
+scene to_kame_house:
+    text 1072
+    text 1073
+    text 1074
+    text 1075
+    # The medicine (object 43) is used up: it leaves the bag.
+    item.take 43
+    flagx.set 41
+    fade $8f
+    wait $20
+    gomap $80, 81, 256, 272
+    fade $0f
+    wait $20
+    end

@@ -247,6 +247,10 @@ flat tiles of these layers that have the content of a glyph of the HD text font,
 - The last fight stages (`$0C`) and the minigame (`$0A`): the PPU set-up was not captured.
 - The title's tile sets by scene step (`00:C7DA` and the bit-tree stream).
 
+Two different readings choose them. The command screen takes a background number from the table `02:E44B` by map id (or
+from `$164B` in a scene). The attack animations (`05:98C8`) go by the place byte `$01E7` of the map (from `02:E41B`) and,
+for an indoor place (bit 7), by the map id through the table `1D:9532`. Map 2 is the cave in both, map 7 King Kai's planet.
+
 ## How the HD art finds the field's map (`ssd-hd::mapart`, `xtask hd-maps`)
 
 The field's BG2 can be drawn again from a picture of the whole map because the map is a pure function of data in the ROM

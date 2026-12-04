@@ -1,0 +1,26 @@
+# The chase of Doctor Gero. Gero stands in the north corridor of the mountains as a prop until the chase is over (flag 26);
+# a trigger on him starts the fight. The party fights him and the objective ends it as won when he is down to 45 percent of
+# his HP: he runs into the cave, and Trunks drops in. A lost fight is a Game Over, as any ordinary battle. Gero absorbs ki,
+# so the party fights with its blows. The enemies still standing at the end give no EXP.
+scene gero_chase:
+    text 540
+    text 541
+    text 542
+    text 543
+    battle.until 45
+    battle 124, $00, caught
+    end
+caught:
+    flagx.set 26
+    gomap $00, 67, 136, 64
+    text 544
+    text 545
+    join 9
+    flagx.set 27
+    text 546
+    text 547
+    text 548
+    text 549
+    text 550
+    gomap $80, 67, 136, 64
+    end

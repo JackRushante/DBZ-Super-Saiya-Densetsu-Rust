@@ -1,0 +1,37 @@
+# The woods (map 85), at the machine (not flag 50): the empty time machine (still 25), the broken shell and the shed skin;
+# then a villager runs up with word of a monster in a town to the north (still 10) and the chapter is completed
+# (`chapter.complete`): the party stays in the woods, and may walk every map of the chapter again. The map is loaded once more
+# at the end, so that Bulma, who waits by the machine until flag 50, is gone.
+const cell = 10
+# Still 25: Trunks with his hand on the mossy hull, the dome broken open.
+const machine = 25
+
+scene time_machine:
+    still machine, up
+    wait $30
+    text 1135
+    text 1136
+    text 1137
+    text 1138
+    text 1139
+    still.off
+    wait $30
+    text 740
+    text 741
+    text 742
+    theme tension
+    still cell, up
+    wait $30
+    text 743
+    text 744
+    text 745
+    still.off
+    wait $30
+    flagx.set 50
+    fade $8f
+    wait $10
+    gomap $80, 85, 456, 176
+    fade $0f
+    wait $10
+    chapter.complete
+    end

@@ -1,0 +1,8 @@
+# The farm village's west road leads back to Kame House's beach (map 81).
+scene farm_to_island:
+    fade $8f
+    wait $10
+    gomap $80, 81, 256, 272
+    fade $0f
+    wait $10
+    end

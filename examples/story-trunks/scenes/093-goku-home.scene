@@ -1,0 +1,16 @@
+# Goku is taken home, and the hunt for Doctor Gero begins (scene 96); the chapter ends at the end of the second slice (scene
+# 102). Only scene 92 starts it, so that no trigger holds the chapter's start after it.
+const goku_carried = 4
+
+scene goku_home:
+    text 520
+    text 521
+    still goku_carried, left
+    wait $30
+    text 522
+    still.off
+    wait $30
+    leave 0
+    gomap $80, 66, 696, 336
+    text 523
+    scene 96

@@ -1,0 +1,11 @@
+# The robot Gero left across the market town's main street.
+# After the fight the map is loaded again, the party just west of where the enemies stood.
+scene town_robot:
+    text 1036
+    battle 157, $00, won
+    end
+won:
+    flagx.set 43
+    gomap $80, 80, 440, 304
+    text 1037
+    end

@@ -11,20 +11,28 @@
 //! file is written in) and [`tables`] (the units, attacks, groups and characters' levels, which its `[[tables]]` file is
 //! written in).
 
+mod battle_art;
 pub mod chapter;
 mod check;
 pub mod derive;
+pub mod door;
 mod family;
 pub mod feature;
+pub mod field_set;
+pub mod gravity;
 pub mod home;
 mod image;
+pub mod loot;
 pub mod lz;
 mod manifest;
 pub mod map;
+pub mod music;
 mod pack;
 pub mod pose;
 pub mod scene;
 pub mod set;
+pub mod shop;
+pub mod still;
 pub mod tables;
 pub mod text;
 pub mod tiled;
@@ -32,16 +40,18 @@ pub mod trigger;
 
 use std::fmt;
 
-pub use check::{CheckOptions, MAX_FILE_LEN, RUN_LEN, art_rom_bytes, check_set};
+pub use check::{CheckOptions, MAX_FILE_LEN, MAX_MAP_FILE_LEN, RUN_LEN, art_rom_bytes, check_set};
 pub use family::{Family, find};
+pub use image::field_set_walks;
 pub use image::{
-    FaceArt, Image, ImageCast, MapArt, MapProp, ObjectArt, PackCommands, PackObject, Placement,
-    PoseArt, ROM_LEN, build, pack_objects, padded,
+    BattleArt, FaceArt, GAME_METATILES, Image, ImageCast, MapArt, MapProp, ObjectArt, PackCommands,
+    PackObject, Placement, PoseArt, ROM_LEN, StillArt, build, pack_objects, padded,
 };
 pub use manifest::{
-    ChaptersEntry, DataEntry, Dependency, FaceEntry, FeatureEntry, Manifest, MapArtEntry, MapEntry,
-    MapPropEntry, MessagesEntry, PackInfo, ParamValue, PoseVariantEntry, SceneEntry, TablesEntry,
-    TriggersEntry, Version, valid_id,
+    BattleBackgroundEntry, ChaptersEntry, DataEntry, Dependency, FaceEntry, FeatureEntry,
+    FieldSetEntry, Manifest, MapArtEntry, MapEntry, MapPropEntry, MessagesEntry, PackInfo,
+    ParamValue, PoseVariantEntry, SceneEntry, StillEntry, TablesEntry, TriggersEntry, Version,
+    valid_id,
 };
 pub use pack::{LeftArt, PICTURE_HEAD, Pack};
 
@@ -64,7 +74,7 @@ pub enum PackError {
     /// A `[[data]]` file the pack does not hold.
     MissingFile { pack: String, file: String },
     /// A `[[data]]` file larger than 32 768 bytes.
-    FileTooLarge { pack: String, file: String, len: usize },
+    FileTooLarge { pack: String, file: String, len: usize, limit: usize },
     /// A `[[data]]` entry names a family the game does not have.
     UnknownFamily { pack: String, family: String },
     /// Two `[[data]]` entries of one pack name the same family and id.
@@ -89,8 +99,20 @@ pub enum PackError {
     TextFamily { pack: String, family: String },
     /// A `[[map]]` file does not read or does not describe a pack map: the error names the map and its part.
     Map { pack: String, file: String, error: map::MapError },
+    /// A `[[field_set]]` file, or a map's use of a set, is refused: the error names the set, the stamp or the map, and the value.
+    FieldSet { pack: String, file: String, error: field_set::FieldSetError },
     /// A `[[triggers]]` file is refused: the error names the trigger and what is wrong with it.
     Trigger { pack: String, file: String, error: trigger::TriggerError },
+    /// A `[[door]]` table of a triggers file is refused: the error names the door and what is wrong with it.
+    Door { pack: String, file: String, error: door::DoorError },
+    /// A `[[shop]]` table of a triggers file is refused: the error names the shop and what is wrong with it.
+    Shop { pack: String, file: String, error: shop::ShopError },
+    /// A `[[machine]]` or `[[gravity]]` table of a triggers file is refused: the error names the table and what is wrong with it.
+    Gravity { pack: String, file: String, error: gravity::GravityError },
+    /// A `[[themes]]` file is refused, or two packs' cues disagree.
+    Themes { pack: String, file: String, detail: String },
+    /// A `[[track]]` entry, or the `[music]` table, of a music pack is refused.
+    Track { pack: String, detail: String },
     /// A `[[tables]]` file is refused: the error names the table, its id and the field or the rule that is wrong.
     Tables { pack: String, file: String, error: tables::TablesError },
     /// The HD art of a pack is refused: a `[[face]]` picture that does not derive, or a `[[map_art]]` that does not match its map.
@@ -128,9 +150,9 @@ impl fmt::Display for PackError {
             Self::MissingFile { pack, file } => {
                 write!(f, "pack `{pack}`: the data file `{file}` is not in the pack")
             }
-            Self::FileTooLarge { pack, file, len } => write!(
+            Self::FileTooLarge { pack, file, len, limit } => write!(
                 f,
-                "pack `{pack}`: the data file `{file}` is {len} bytes, the limit is 32768"
+                "pack `{pack}`: the data file `{file}` is {len} bytes, the limit is {limit}"
             ),
             Self::UnknownFamily { pack, family } => write!(
                 f,
@@ -172,8 +194,24 @@ impl fmt::Display for PackError {
             Self::Map { pack, file, error } => {
                 write!(f, "pack `{pack}`: the map `{file}`: {error}")
             }
+            Self::FieldSet { pack, file, error } => {
+                write!(f, "pack `{pack}`: the field set `{file}`: {error}")
+            }
             Self::Trigger { pack, file, error } => {
                 write!(f, "pack `{pack}`: the triggers `{file}`: {error}")
+            }
+            Self::Door { pack, file, error } => {
+                write!(f, "pack `{pack}`: the doors of `{file}`: {error}")
+            }
+            Self::Shop { pack, file, error } => {
+                write!(f, "pack `{pack}`: the shops of `{file}`: {error}")
+            }
+            Self::Themes { pack, file, detail } => {
+                write!(f, "pack `{pack}`: the music cues of `{file}`: {detail}")
+            }
+            Self::Track { pack, detail } => write!(f, "pack `{pack}`: its music: {detail}"),
+            Self::Gravity { pack, file, error } => {
+                write!(f, "pack `{pack}`: the gravity capsule of `{file}`: {error}")
             }
             Self::Tables { pack, file, error } => {
                 write!(f, "pack `{pack}`: the tables `{file}`: {error}")
@@ -299,6 +337,12 @@ pub(crate) mod testing {
             feature: Vec::new(),
             pose_variant: Vec::new(),
             map_prop: Vec::new(),
+            still: Vec::new(),
+            battle_background: Vec::new(),
+            field_set: Vec::new(),
+            track: Vec::new(),
+            music: None,
+            themes: Vec::new(),
         };
         Pack { manifest, files, art: crate::LeftArt::default() }
     }
@@ -335,6 +379,12 @@ pub(crate) mod testing {
             feature: Vec::new(),
             pose_variant: Vec::new(),
             map_prop: Vec::new(),
+            still: Vec::new(),
+            battle_background: Vec::new(),
+            field_set: Vec::new(),
+            track: Vec::new(),
+            music: None,
+            themes: Vec::new(),
         };
         Pack { manifest, files, art: crate::LeftArt::default() }
     }
@@ -364,6 +414,12 @@ pub(crate) mod testing {
             feature: Vec::new(),
             pose_variant: Vec::new(),
             map_prop: Vec::new(),
+            still: Vec::new(),
+            battle_background: Vec::new(),
+            field_set: Vec::new(),
+            track: Vec::new(),
+            music: None,
+            themes: Vec::new(),
         };
         let files = BTreeMap::from([(file, text.as_bytes().to_vec())]);
         Pack { manifest, files, art: crate::LeftArt::default() }
@@ -394,6 +450,12 @@ pub(crate) mod testing {
             feature: Vec::new(),
             pose_variant: Vec::new(),
             map_prop: Vec::new(),
+            still: Vec::new(),
+            battle_background: Vec::new(),
+            field_set: Vec::new(),
+            track: Vec::new(),
+            music: None,
+            themes: Vec::new(),
         };
         let files = BTreeMap::from([(file, text.as_bytes().to_vec())]);
         Pack { manifest, files, art: crate::LeftArt::default() }
@@ -424,6 +486,12 @@ pub(crate) mod testing {
             feature: Vec::new(),
             pose_variant: Vec::new(),
             map_prop: Vec::new(),
+            still: Vec::new(),
+            battle_background: Vec::new(),
+            field_set: Vec::new(),
+            track: Vec::new(),
+            music: None,
+            themes: Vec::new(),
         };
         let files = BTreeMap::from([(file, text.as_bytes().to_vec())]);
         Pack { manifest, files, art: crate::LeftArt::default() }

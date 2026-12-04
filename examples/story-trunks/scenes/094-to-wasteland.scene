@@ -1,0 +1,8 @@
+# The way east from the city to the wasteland, once the attack is over (the exit trigger).
+scene to_wasteland:
+    fade $8f
+    wait $10
+    gomap $80, 66, 8, 240
+    fade $0f
+    wait $10
+    end

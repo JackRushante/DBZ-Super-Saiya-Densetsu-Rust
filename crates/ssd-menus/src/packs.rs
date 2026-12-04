@@ -39,10 +39,13 @@ pub struct ChapterInfo {
     pub completed: bool,
     /// The chapter that must be completed before this one is offered (`needs_chapter`).
     pub needs: Option<String>,
+    /// The chapter's own save and its mod state, if it has one, as the run found them: another start can take its levels
+    /// from it. Only read.
+    pub save: Option<MainSaves>,
 }
 
-/// The main game's save and the mod state beside it, as the files hold them: the slots a chapter can take its levels from,
-/// in a run whose own save is not the main game's (a chapter session). Only read.
+/// A battery save and the mod state beside it, as the files hold them: the main game's, whose slots a chapter can take its
+/// levels from in a run whose own save is not the main game's (a chapter session), or a chapter's. Only read.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MainSaves {
     /// `saves/ssd.sav`.
@@ -73,19 +76,78 @@ pub struct Listed {
     pub on: bool,
 }
 
+/// Where a chapter's start takes the party's levels from, when it is not a new start. Its text is the value of
+/// `--chapter-from`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LevelsFrom {
+    /// Slot 0 to 2 of the main game's save; the text counts them from 1.
+    Slot(u8),
+    /// The save of the chapter with this id.
+    Chapter(String),
+}
+
+impl std::fmt::Display for LevelsFrom {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Slot(slot) => write!(f, "{}", slot + 1),
+            Self::Chapter(id) => f.write_str(id),
+        }
+    }
+}
+
+impl std::str::FromStr for LevelsFrom {
+    type Err = String;
+
+    /// A number is a slot (1 to 3); anything else with a letter or `_` in it is a chapter's id (1 to 32 of a-z, 0-9
+    /// and _), which also keeps it a plain folder name.
+    fn from_str(text: &str) -> Result<Self, String> {
+        let id = (1..=32).contains(&text.len())
+            && text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+        match text.parse::<u32>() {
+            Ok(number @ 1..=3) => Ok(Self::Slot(number as u8 - 1)),
+            Err(_) if id && !text.bytes().all(|b| b.is_ascii_digit()) => {
+                Ok(Self::Chapter(text.to_owned()))
+            }
+            _ => Err(format!("`{text}` is not a slot (1 to 3) or a chapter's id")),
+        }
+    }
+}
+
 /// What the screen asks the host to do once the player has chosen it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
     /// Apply the set: these packs' ids, in their load order. The game restarts to the title with them.
     Apply(Vec<String>),
     /// Start the chapter with this id: the game restarts into its own saves. A chapter without a save takes its party's
-    /// levels from slot `from_slot` (0 to 2) of the main save, or starts anew (`None`). With `again` its save, if it has
-    /// one, is replaced by such a start. `apply` is the set to apply first, as [`Request::Apply`] gives it, when the
+    /// levels `from` a slot of the main save or a chapter's save, or starts anew (`None`). With `again` its save, if it
+    /// has one, is replaced by such a start. `apply` is the set to apply first, as [`Request::Apply`] gives it, when the
     /// chapter is chosen while the list is not the set in use: one restart does both.
-    Chapter { id: String, from_slot: Option<u8>, again: bool, apply: Option<Vec<String>> },
+    Chapter { id: String, from: Option<LevelsFrom>, again: bool, apply: Option<Vec<String>> },
     /// Back to the main game: the game restarts into the main saves.
     Main,
     /// Install a pack: the host opens the file picker, copies the pack chosen into the mods folder and gives the screen its
     /// line (the run goes on).
     Install,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LevelsFrom;
+
+    #[test]
+    fn the_levels_come_from_a_slot_counted_from_1_or_from_a_chapter_by_its_id() {
+        for (text, from) in [
+            ("1", LevelsFrom::Slot(0)),
+            ("3", LevelsFrom::Slot(2)),
+            ("trunks", LevelsFrom::Chapter("trunks".to_owned())),
+            ("part_2", LevelsFrom::Chapter("part_2".to_owned())),
+        ] {
+            assert_eq!(text.parse(), Ok(from.clone()), "{text}");
+            assert_eq!(from.to_string(), text, "and back");
+        }
+        let long = "a".repeat(33);
+        for text in ["0", "4", "256", "", "Trunks", "../saves", long.as_str()] {
+            assert!(text.parse::<LevelsFrom>().is_err(), "{text}");
+        }
+    }
 }

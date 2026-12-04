@@ -4,7 +4,7 @@
 //! set it asks for, and its image is built at its start.
 
 use crate::{hd, paths};
-use ssd_menus::packs::{Catalog, ChapterInfo, PackInfo, Request};
+use ssd_menus::packs::{Catalog, ChapterInfo, LevelsFrom, PackInfo, Request};
 use std::ffi::OsString;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
@@ -214,6 +214,7 @@ fn chapters_of(pack: &ssd_mod::Pack) -> Vec<ChapterInfo> {
         .map(|chapter| ChapterInfo {
             started: crate::chapter::started(&chapter.id),
             completed: crate::chapter::completed(&chapter.id),
+            save: crate::chapter::saves_of(&chapter.id),
             needs: chapter.needs_chapter,
             id: chapter.id,
             name: chapter.name,
@@ -332,18 +333,18 @@ fn pack_info(rom: &[u8], path: &Path, pack: &ssd_mod::Pack) -> PackInfo {
 /// The arguments of this run for a restart: its own, as [`restart_args`] gives them.
 #[cfg(not(target_os = "android"))]
 #[must_use]
-pub fn run_args(chapter: Option<&str>, from: Option<u8>, again: bool) -> Vec<OsString> {
+pub fn run_args(chapter: Option<&str>, from: Option<&LevelsFrom>, again: bool) -> Vec<OsString> {
     restart_args(std::env::args_os().skip(1), chapter, from, again)
 }
 
 /// `own`, the arguments of a run, for a restart: without the set's options (`--mods`, `--no-mods`, `--chapter`,
-/// `--chapter-from`), which the restart gives, and with `--chapter id` when a chapter starts; `from` is the slot (0 to 2)
-/// of the main save its levels come from, which `--chapter-from` counts from 1. `again` adds `--chapter-again`, which is
-/// this one start's: no later restart keeps it.
+/// `--chapter-from`), which the restart gives, and with `--chapter id` when a chapter starts; `from` is the save its levels
+/// come from, the value of `--chapter-from`. `again` adds `--chapter-again`, which is this one start's: no later restart
+/// keeps it.
 fn restart_args(
     own: impl IntoIterator<Item = OsString>,
     chapter: Option<&str>,
-    from: Option<u8>,
+    from: Option<&LevelsFrom>,
     again: bool,
 ) -> Vec<OsString> {
     let mut args: Vec<OsString> = own.into_iter().collect();
@@ -353,9 +354,9 @@ fn restart_args(
     if let Some(id) = chapter {
         args.push(OsString::from("--chapter"));
         args.push(OsString::from(id));
-        if let Some(slot) = from {
+        if let Some(from) = from {
             args.push(OsString::from("--chapter-from"));
-            args.push(OsString::from((slot + 1).to_string()));
+            args.push(OsString::from(from.to_string()));
         }
         if again {
             args.push(OsString::from(AGAIN));
@@ -391,9 +392,9 @@ pub fn drop_chapter(args: &mut Vec<OsString>) {
 /// What was asked of the next run on Android.
 #[cfg(any(target_os = "android", test))]
 enum AndroidRun {
-    /// The Data packs screen's request: the chapter it starts (none for a set applied and for the main game), and the slot
-    /// of the main save its levels come from; `again` when it replaces the chapter's save.
-    Asked { chapter: Option<String>, from: Option<u8>, again: bool },
+    /// The Data packs screen's request: the chapter it starts (none for a set applied and for the main game), and the save
+    /// its levels come from; `again` when it replaces the chapter's save.
+    Asked { chapter: Option<String>, from: Option<LevelsFrom>, again: bool },
     /// This run again: a restart inside a chapter session, which stays in the chapter.
     Same,
 }
@@ -406,10 +407,10 @@ static ANDROID_LAST: Mutex<Vec<OsString>> = Mutex::new(Vec::new());
 #[cfg(any(target_os = "android", test))]
 static ANDROID_NEXT: Mutex<Option<AndroidRun>> = Mutex::new(None);
 
-/// Asks the launch loop's next run for `chapter` (with its levels from the main save's slot `from`), or for no chapter.
+/// Asks the launch loop's next run for `chapter` (with its levels `from` a save), or for no chapter.
 #[cfg(any(target_os = "android", test))]
-pub(crate) fn ask_android_run(chapter: Option<&str>, from: Option<u8>, again: bool) {
-    let run = AndroidRun::Asked { chapter: chapter.map(str::to_owned), from, again };
+pub(crate) fn ask_android_run(chapter: Option<&str>, from: Option<&LevelsFrom>, again: bool) {
+    let run = AndroidRun::Asked { chapter: chapter.map(str::to_owned), from: from.cloned(), again };
     *ANDROID_NEXT.lock().unwrap_or_else(PoisonError::into_inner) = Some(run);
 }
 
@@ -429,7 +430,7 @@ pub fn android_run_args(launch: &[OsString]) -> Vec<OsString> {
     let mut last = ANDROID_LAST.lock().unwrap_or_else(PoisonError::into_inner);
     let args = match ANDROID_NEXT.lock().unwrap_or_else(PoisonError::into_inner).take() {
         Some(AndroidRun::Asked { chapter, from, again }) => {
-            restart_args(launch.iter().cloned(), chapter.as_deref(), from, again)
+            restart_args(launch.iter().cloned(), chapter.as_deref(), from.as_ref(), again)
         }
         Some(AndroidRun::Same) => {
             let mut args = last.clone();
@@ -502,9 +503,9 @@ pub fn take_up(request: Request) -> Option<Result<(), String>> {
     match request {
         Request::Install => pick_install(),
         Request::Apply(ids) => start_apply(ids, Request::Main),
-        Request::Chapter { id, from_slot, again, apply: Some(ids) } => {
+        Request::Chapter { id, from, again, apply: Some(ids) } => {
             // One restart for both: the new run has the set, and goes straight into the chapter.
-            start_apply(ids, Request::Chapter { id, from_slot, again, apply: None });
+            start_apply(ids, Request::Chapter { id, from, again, apply: None });
         }
         request => return Some(carry_out(request)),
     }
@@ -558,8 +559,8 @@ pub fn busy() -> Option<&'static str> {
 #[cfg(not(target_os = "android"))]
 pub fn carry_out(request: Request) -> Result<(), String> {
     match request {
-        Request::Chapter { id, from_slot, again, apply: None } => {
-            ask_next_run(run_args(Some(&id), from_slot, again));
+        Request::Chapter { id, from, again, apply: None } => {
+            ask_next_run(run_args(Some(&id), from.as_ref(), again));
             Ok(())
         }
         Request::Main => {
@@ -581,12 +582,12 @@ pub fn carry_out(request: Request) -> Result<(), String> {
 #[cfg(target_os = "android")]
 pub fn carry_out(request: Request) -> Result<(), String> {
     let (chapter, from, again) = match request {
-        Request::Chapter { id, from_slot, again, apply: None } => (Some(id), from_slot, again),
+        Request::Chapter { id, from, again, apply: None } => (Some(id), from, again),
         Request::Main => (None, None, false),
         // The picker, and a set to apply, are [`take_up`]'s: nothing restarts here.
         Request::Install | Request::Apply(_) | Request::Chapter { .. } => return Err(String::new()),
     };
-    ask_android_run(chapter.as_deref(), from, again);
+    ask_android_run(chapter.as_deref(), from.as_ref(), again);
     crate::android_setup::request(crate::android_setup::Forced::Relaunch);
     Ok(())
 }
@@ -756,7 +757,7 @@ mod tests {
         // The test process's own arguments carry none of the set's options: they pass through, and the chapter is added.
         let plain = run_args(None, None, false);
         assert!(plain.iter().all(|arg| arg.to_string_lossy() != "--chapter"));
-        let from = run_args(Some("androids"), Some(2), false);
+        let from = run_args(Some("androids"), Some(&LevelsFrom::Slot(2)), false);
         let n = from.len();
         assert_eq!(
             from[n - 4..],
@@ -766,6 +767,13 @@ mod tests {
         let n = chapter.len();
         assert_eq!(chapter[n - 2], OsString::from("--chapter"));
         assert_eq!(chapter[n - 1], OsString::from("androids"));
+    }
+
+    #[test]
+    fn the_restart_names_the_chapter_whose_save_gives_the_levels() {
+        let from = LevelsFrom::Chapter("trunks".to_owned());
+        let args = restart_args(Vec::new(), Some("androids"), Some(&from), false);
+        assert_eq!(args, ["--chapter", "androids", "--chapter-from", "trunks"].map(OsString::from));
     }
 
     #[test]
@@ -811,7 +819,7 @@ mod tests {
         ask_android_run(None, None, false);
         assert_eq!(android_run_args(&file), launch, "Main game and Apply leave them out");
         // Levels from a save: the slot is the run's only, and a restart of that chapter does not carry it.
-        ask_android_run(Some("trunks"), Some(0), false);
+        ask_android_run(Some("trunks"), Some(&LevelsFrom::Slot(0)), false);
         assert_eq!(
             android_run_args(&launch),
             args(&["ssd-recompiled", "--touch-ui", "--chapter", "trunks", "--chapter-from", "1"])
@@ -856,7 +864,7 @@ mod tests {
         paths::set_persistent(true);
         let chapter = |apply| Request::Chapter {
             id: "trunks".to_owned(),
-            from_slot: Some(1),
+            from: Some(LevelsFrom::Slot(1)),
             again: false,
             apply,
         };
@@ -968,6 +976,39 @@ mod tests {
         assert!(refused.contains("not.there"), "{refused}");
         assert_eq!(busy(), None);
         assert!(!set_path().exists(), "a refused set is not written");
+    }
+
+    #[test]
+    fn a_zipped_music_pack_is_a_pack_of_the_list_and_its_tracks_are_unpacked() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", data.path()) };
+        let rom = vec![0_u8; ssd_mod::ROM_LEN];
+        let source = data.path().join("source");
+        write_pack(&source, "music", "music.test", &format!("{:08X}", ssd_rom::crc32(&rom)));
+        let manifest = source.join("music").join("pack.toml");
+        let mut text = std::fs::read_to_string(&manifest).unwrap();
+        text.push_str(
+            "[[track]]
+theme = \"boss\"
+file = \"boss.ogg\"
+",
+        );
+        std::fs::write(&manifest, text).unwrap();
+        let tone = crate::music::tests::tone(16_000, &[(440.0, 200)]);
+        std::fs::write(source.join("music").join("boss.ogg"), &tone).unwrap();
+        let file = data.path().join("music.test.ssdpack");
+        ssd_mod::Pack::from_dir(&source.join("music")).unwrap().write_zip(&file).unwrap();
+
+        let pack = ssd_mod::Pack::open(&file).unwrap();
+        let info = pack_info(&rom, &file, &pack);
+        assert_eq!((info.id.as_str(), info.refusal), ("music.test", None));
+        let folder = unpacked(&file, &pack).unwrap();
+        assert_eq!(std::fs::read(folder.join("boss.ogg")).unwrap(), tone);
+        let library = crate::music::Library::new([(folder.as_path(), &pack.manifest)]);
+        assert_eq!(library.mask(), 1 << (ssd_mod::music::code("boss").unwrap() - 1));
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
     }
 
     #[test]

@@ -1,0 +1,45 @@
+# "The Androids", the extension's end (pack.toml, "M10 end"): Karin's Tower, the call and the woods. The old town's east edge
+# (scene 123) is in triggers.toml.
+
+# The steps at the foot of the tower, and the south end of the clearing back to the old town.
+[[trigger]]
+map = 83
+rect = [416, 128, 32, 48]
+when = ["flagx 33", "not flagx 35"]
+scene = 124
+
+[[trigger]]
+map = 83
+rect = [336, 480, 128, 32]
+scene = 143
+
+# Karin's room: his gift starts as soon as the party is up.
+[[trigger]]
+map = 84
+rect = [0, 0, 512, 512]
+when = ["not flagx 35"]
+scene = 125
+
+# After the last fight, anywhere in the old town: Bulma's call.
+[[trigger]]
+map = 72
+rect = [0, 0, 4096, 4096]
+when = ["flagx 36", "not flagx 50"]
+scene = 126
+
+# The woods: right under the time machine. Not the whole clearing: Bulma waits at its west side, to be spoken to first.
+[[trigger]]
+map = 85
+rect = [560, 240, 96, 40]
+when = ["not flagx 50"]
+scene = 127
+
+# Out of the woods to the old town, once the chapter is done.
+[[door]]
+map = 85
+rect = [0, 224, 24, 80]
+when = ["flagx 50"]
+to = 72
+x = 552
+y = 360
+facing = "down"

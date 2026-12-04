@@ -20,7 +20,23 @@
 //! - `+0x60`: the wide levels of `free_progression`'s `level_cap`: the marker `SSDl` (4 bytes), then the level of each of the
 //!   12 characters as 16 bits (character `id` at `+0x64 + 2id`), then the EXP's bits 24 to 31 of each (`+0x7C + id`). Its own
 //!   marker, like the kind of the battle, so it is valid whether or not the block is live; the sidecar keeps it (`levels`).
-//! - the rest to `+0xFF`: free, zero.
+//! - `+0x90`: the units the Super Saiyans had before they transformed (`super_saiyan`): the marker `SSDu` (4 bytes), then the
+//!   unit plus one of each of the 12 characters (0: none remembered). Its own marker, valid whether or not this block is live;
+//!   not saved.
+//! - `+0xA0` to `+0xA3`: the marker `SSDk` of `chapter.end` holding a frame for the end save (`chapter::END_HELD_AT`).
+//! - `+0xA4` and `+0xA5`: the turn that has just made a Super Saiyan (`super_saiyan`), not saved.
+//! - `+0xB0`: the door's return point (`doors`): the marker `SSDd` (4 bytes), then one byte that is 1 while a door has been gone
+//!   through and not yet come back by, the 7 bytes of the return point (the map, the leader's x and y as 16 bits each, the
+//!   facing `$0D59`, the number of the door gone through from 1), and the stay: the number of the door the party stands in
+//!   (from 1, 0 for none; not saved). Its own marker, valid whether or not this block is live; the sidecar keeps the flag and
+//!   the return point (`door` of the mod state), so a save inside a house loads inside it with the way out ready.
+//! - `+0xC0`: the gravity trial (`gravity`): the marker `SSDg` (4 bytes), the phase, the chosen row, the trial's level over the
+//!   party's, its HP and EXP percents (16 bits each) and a drawn flag. Its own marker, valid whether or not this block is live;
+//!   not saved.
+//! - `+0xE0`: the shop block (`shops`): the marker `SSDs` (4 bytes), then the number of the shop the party last talked to (from 1,
+//!   0 for none) and the list it is on (1 Buy, 2 Sell, 0 before the choice). Its own marker, valid whether or not this block is
+//!   live; not saved (a shop is a modal screen).
+//! - the rest to `+0xFF`: free, zero. The users do not overlap (a const assertion below says so).
 //!
 //! **Decision: the extended flags are not copied into the block.** The 256 flag bytes do not fit beside the high parts in
 //! the block's 256 bytes, and the flags already sit at `$7F:FD00` outside the save image. The sidecar keeps them with their
@@ -28,7 +44,9 @@
 //!
 //! The reference replays never write the range (`scene_ext`'s scan, which covers `$7F:FAFC`..`$7F:FBFF` too).
 
-use ssd_menus::mods_state::{FLAG_BYTES, HIGH_BYTES, LEVEL_BYTES, ModState, SNAPSHOT_HIGH_AT};
+use ssd_menus::mods_state::{
+    DOOR_BYTES, FLAG_BYTES, HIGH_BYTES, LEVEL_BYTES, ModState, SNAPSHOT_HIGH_AT,
+};
 use ssd_oracle::HostEvent;
 
 /// The application event that carries the mod state of a run in a format 2 replay: its payload is
@@ -99,6 +117,20 @@ pub const PICK_AT: u32 = BLOCK + PICK as u32;
 pub const PICK_ITEM_AT: u32 = PICK_AT + 4;
 pub const PICK_ROW_AT: u32 = PICK_AT + 5;
 
+/// The units a Super Saiyan had before the transformation (`super_saiyan`): the block offset of the marker, the marker, and the
+/// bus address of the byte of character `id` (the unit plus one; 0: none remembered).
+pub const BEFORE_UNIT: usize = 0x90;
+pub const BEFORE_UNIT_MARK: [u8; 4] = *b"SSDu";
+pub const BEFORE_UNIT_MARKER_AT: u32 = BLOCK + BEFORE_UNIT as u32;
+#[must_use]
+pub fn before_unit_at(id: u8) -> u32 {
+    BEFORE_UNIT_MARKER_AT + 4 + u32::from(id)
+}
+
+/// The turn that has just made a Super Saiyan, until its animation is chosen (`super_saiyan`): two bytes at `+0xA4`, not
+/// saved.
+pub const SSJ_TURNING: usize = 0xA4;
+
 /// The wide levels (`levels`): the block offset of their marker, the marker, and the bus address of the 36 bytes behind it
 /// (twelve levels of 16 bits, then twelve EXP high bytes).
 pub const LEVELS_MARKER: usize = 0x60;
@@ -126,6 +158,38 @@ pub fn damage_shift(a: u64, d: u64) -> u32 {
     }
     shift
 }
+
+/// The door's return point (`doors`): the block offset of its marker, the marker, and the bus addresses of the marker, of the
+/// flag that says a return point is kept, of the 7 bytes of the point, and of the stay.
+pub const DOOR: usize = 0xB0;
+pub const DOOR_MARK: [u8; 4] = *b"SSDd";
+pub const DOOR_MARKER_AT: u32 = BLOCK + DOOR as u32;
+pub const DOOR_ACTIVE_AT: u32 = DOOR_MARKER_AT + 4;
+pub const DOOR_RETURN_AT: u32 = DOOR_ACTIVE_AT + 1;
+pub const DOOR_STAY_AT: u32 = DOOR_RETURN_AT + DOOR_BYTES as u32;
+
+/// The mod state block's users above the high parts, as block offsets and lengths: the Super Saiyans' units (`+0x90`, 16), the
+/// hold of `chapter.end` (`+0xA0`, 4), the turn that made a Super Saiyan (`+0xA4`, 2), the door (`+0xB0`, 13), the gravity trial (`+0xC0`, 12) and the shop block (`+0xE0`, 6).
+/// No two overlap, and the last ends inside the block.
+const USERS: [(usize, usize); 6] = [
+    (0x90, 16),
+    (0xA0, 4),
+    (SSJ_TURNING, 2),
+    (DOOR, DOOR_STAY_AT as usize + 1 - DOOR_MARKER_AT as usize),
+    ((super::gravity::TRIAL - BLOCK) as usize, 12),
+    (super::shops::BLOCK_OFFSET as usize, 6),
+];
+const _: () = {
+    let mut i = 0;
+    while i < USERS.len() {
+        assert!(USERS[i].0 >= HIGH_BYTES, "a user lies past the high parts");
+        assert!(USERS[i].0 + USERS[i].1 <= 0x100, "a user ends inside the block");
+        if i + 1 < USERS.len() {
+            assert!(USERS[i].0 + USERS[i].1 <= USERS[i + 1].0, "two users of the block overlap");
+        }
+        i += 1;
+    }
+};
 
 /// The bus address of the extended flags (256 bytes) and of their marker (`SSDf`).
 pub const FLAGS: u32 = 0x7F_FD00;
@@ -207,6 +271,12 @@ pub fn levels_live(wram: &[u8]) -> bool {
     wram[at(LEVELS_MARKER_AT)..at(LEVELS_MARKER_AT) + 4] == LEVELS_MARK
 }
 
+/// Whether the door's marker is in `wram`.
+#[must_use]
+pub fn door_live(wram: &[u8]) -> bool {
+    wram[at(DOOR_MARKER_AT)..at(DOOR_MARKER_AT) + 4] == DOOR_MARK
+}
+
 /// The level a record's byte and the wide level of its character make together: the wide level while the byte agrees with it
 /// (`min(wide, 99) = byte`, the byte being the wide level saturated at 99), else the byte.
 #[must_use]
@@ -271,7 +341,12 @@ pub fn capture(wram: &[u8]) -> ModState {
         let at = at(LEVELS_AT);
         wram[at..at + LEVEL_BYTES].to_vec()
     });
-    ModState { flags, high, levels }
+    // A return point is saved while one is kept: the marker is there and the flag is 1.
+    let door = (door_live(wram) && wram[at(DOOR_ACTIVE_AT)] == 1).then(|| {
+        let at = at(DOOR_RETURN_AT);
+        wram[at..at + DOOR_BYTES].to_vec()
+    });
+    ModState { flags, high, levels, door }
 }
 
 /// The host events that put `state` into work RAM: the markers with the bytes of each part that has one. A part without
@@ -291,6 +366,14 @@ pub fn apply_events(state: &ModState) -> Vec<HostEvent> {
     if let Some(levels) = &state.levels {
         events.push(HostEvent::Wram { address: LEVELS_AT, bytes: levels.clone() });
         events.push(HostEvent::Wram { address: LEVELS_MARKER_AT, bytes: LEVELS_MARK.to_vec() });
+    }
+    if let Some(door) = &state.door {
+        // The flag, the return point and the stay (0), then the marker.
+        let mut bytes = vec![1];
+        bytes.extend_from_slice(door);
+        bytes.push(0);
+        events.push(HostEvent::Wram { address: DOOR_ACTIVE_AT, bytes });
+        events.push(HostEvent::Wram { address: DOOR_MARKER_AT, bytes: DOOR_MARK.to_vec() });
     }
     if let Some(flags) = &state.flags {
         events.push(HostEvent::Wram { address: FLAGS, bytes: flags.clone() });
@@ -312,6 +395,9 @@ pub fn clear_events(wram: &[u8]) -> Vec<HostEvent> {
     }
     if flags_live(wram) {
         events.push(HostEvent::Wram { address: FLAGS_MARKER_AT, bytes: vec![0; 4] });
+    }
+    if door_live(wram) {
+        events.push(HostEvent::Wram { address: DOOR_MARKER_AT, bytes: vec![0; 4] });
     }
     events
 }
@@ -416,6 +502,7 @@ mod tests {
             flags: Some(vec![0x55; FLAG_BYTES]),
             high: Some(vec![0x01; HIGH_BYTES]),
             levels: None,
+            door: None,
         };
         let events = apply_events(&state);
         assert_eq!(events.len(), 5);
@@ -447,6 +534,38 @@ mod tests {
         assert!(
             matches!(&cleared[0], HostEvent::Wram { address, bytes } if *address == MARKER_AT && bytes == &vec![0; 4])
         );
+    }
+
+    #[test]
+    fn a_door_return_point_is_applied_captured_and_cleared_with_its_own_marker() {
+        let state =
+            ModState { door: Some(vec![64, 0x34, 0x12, 0x78, 0x56, 1, 2]), ..ModState::default() };
+        let mut wram = blank();
+        for event in apply_events(&state) {
+            if let HostEvent::Wram { address, bytes } = event {
+                let at = (address - WRAM) as usize;
+                wram[at..at + bytes.len()].copy_from_slice(&bytes);
+            }
+        }
+        assert!(door_live(&wram) && !block_live(&wram), "its own marker");
+        assert_eq!(wram[at(DOOR_ACTIVE_AT)], 1);
+        assert_eq!(wram[at(DOOR_STAY_AT)], 0, "no stay after a load");
+        assert_eq!(capture(&wram), state);
+        wram[at(DOOR_ACTIVE_AT)] = 0;
+        assert_eq!(capture(&wram).door, None, "a way out was taken: nothing to save");
+        let cleared = clear_events(&wram);
+        assert_eq!(cleared.len(), 1);
+        assert!(
+            matches!(&cleared[0], HostEvent::Wram { address, bytes } if *address == DOOR_MARKER_AT && bytes == &vec![0; 4])
+        );
+        assert_eq!(DOOR_RETURN_AT, 0x7F_FBB5);
+        assert_eq!(DOOR_STAY_AT, 0x7F_FBBC);
+        const {
+            assert!(
+                DOOR_MARKER_AT >= super::super::chapter::END_HELD_AT + 4,
+                "clear of the chapter end's hold"
+            );
+        };
     }
 
     #[test]

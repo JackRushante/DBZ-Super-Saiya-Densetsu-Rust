@@ -1,0 +1,12 @@
+# The east edge of the market town, the robot beaten: Chi-Chi calls on the radio and the party flies back to Kame House
+# (map 82), where scene 104 starts.
+scene chichi_calls:
+    text 1038
+    text 1039
+    flagx.set 52
+    fade $8f
+    wait $10
+    gomap $80, 82, 128, 208
+    fade $0f
+    wait $10
+    end

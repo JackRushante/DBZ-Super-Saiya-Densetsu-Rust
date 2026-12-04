@@ -4,7 +4,7 @@
 
 use crate::shared::read_replay;
 use anyhow::Context;
-use ssd_hd::mode7art::plane_key;
+use ssd_hd::mode7art::{drawn_key, plane_key};
 use ssd_oracle::{FrameLog, NullAudio};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -30,6 +30,8 @@ struct Seen {
     /// Frames of a plane that load VRAM while displayed.
     writes: u64,
     first: String,
+    /// [`drawn_key`] of the plane.
+    drawn: u64,
     modes: BTreeMap<u8, u64>,
     palettes: BTreeMap<u64, (u64, String)>,
     /// The ranges of the matrix over the lines, and the lines that show the plane.
@@ -56,6 +58,7 @@ pub fn scan(rom: &[u8], files: &[PathBuf], out: &mut dyn Write) -> anyhow::Resul
             }
             let entry = seen.entry(plane_key(&log.vram)).or_default();
             if entry.frames == 0 {
+                entry.drawn = drawn_key(&log.vram);
                 entry.first = format!("{name}:{number}");
                 entry.a = (i16::MAX, i16::MIN);
                 entry.d = (i16::MAX, i16::MIN);
@@ -83,8 +86,18 @@ pub fn scan(rom: &[u8], files: &[PathBuf], out: &mut dyn Write) -> anyhow::Resul
     for (key, s) in &seen {
         writeln!(
             out,
-            "plane {key:016X}: {} frames ({} with VRAM writes), first {}, game modes {:?}, lines {}..{}, a {}..{}, d {}..{}",
-            s.frames, s.writes, s.first, s.modes, s.lines.0, s.lines.1, s.a.0, s.a.1, s.d.0, s.d.1
+            "plane {key:016X} (drawn {:016X}): {} frames ({} with VRAM writes), first {}, game modes {:?}, lines {}..{}, a {}..{}, d {}..{}",
+            s.drawn,
+            s.frames,
+            s.writes,
+            s.first,
+            s.modes,
+            s.lines.0,
+            s.lines.1,
+            s.a.0,
+            s.a.1,
+            s.d.0,
+            s.d.1
         )?;
         for (hash, (frames, first)) in &s.palettes {
             writeln!(out, "    palette {hash:016X}: {frames} frames, first {first}")?;

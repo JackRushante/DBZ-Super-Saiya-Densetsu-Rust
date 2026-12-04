@@ -1,0 +1,520 @@
+//! Themed music (`docs/mods/music.md`): which theme the moment has, and what the game's sound program plays for it. The
+//! cues are an item of the image (`ssd_mod::music`); without it nothing here reads or writes anything.
+//!
+//! **The game's sound.** `04:85A1` queues a command for the music port (`$2140`) in `$1306`; `04:8514`, run from the NMI,
+//! sends it (and clears it). The effects have their own queue and port (`$2141`), so the music can be silenced alone. A
+//! command below `$80` is a song, `$84` fades the music out. [`send_wrapper`] runs at `04:8514` and changes only `$1306`
+//! (and its repeat counter `$1308`) before the original sends it.
+//!
+//! **The moment.** In this order: a battle (`game_mode` 2 or 4) has the theme of its encounter group, or `battle` for any
+//! other group of a pack or battle on a pack map, until the game's victory song; a running scene has the theme of the last
+//! `theme` command, else the one the cues give its number; the field of a pack map has the map's.
+//!
+//! **What plays.** A theme whose track the host has ([`host_write`]) silences the game's music: the host plays the file
+//! ([`playing`]). Else its fallback song is played, when the loaded sound bank is one the original plays that song with
+//! ([`has_song`]). Else, and without a theme, the game's own song plays: what the game queued last, sent again when the
+//! theme ends.
+
+use super::scene_ext::{Bus, Cpu};
+use ssd_mod::Family;
+use ssd_mod::music::{BATTLE, FIRST_PACK_GROUP, FIRST_PACK_MAP, NONE, SLOT, THEMES};
+use ssd_oracle::{Ctx, HostEvent};
+
+/// `04:8514`: the sender of the queued sound commands.
+pub(super) const SEND_KEY: u32 = 0x04_8514;
+
+/// The queued music command, its repeat counter, and the sound bank.
+const COMMAND: u32 = 0x7E_1306;
+const REPEAT: u32 = 0x7E_1308;
+const BANK: u32 = 0x7E_1303;
+const GAME_MODE: u32 = 0x7E_0024;
+const MAP_ID: u32 = 0x7E_01A0;
+const SCENE_ID: u32 = 0x7E_01D8;
+const SCENE_STATE: u32 = 0x7E_1648;
+const GROUP: u32 = 0x7E_0EA3;
+/// The command that fades the music out, and the others that leave it silent.
+const FADE_OUT: u8 = 0x84;
+const STOPS: [u8; 4] = [0x80, 0x81, 0x83, FADE_OUT];
+/// The game's victory song: the battle's theme is over when the game asks for it.
+const VICTORY_SONG: u8 = 0x02;
+/// The code of the theme `victory`.
+const VICTORY: u8 = 8;
+
+/// The state of the music in upper work RAM no routine of the game writes (`$7F:F9C0`, clear of the story battle's
+/// bytes before it and of the host's after it): the marker, then the bytes below.
+const STATE: u32 = 0x7F_F9C0;
+const MARKER: [u8; 4] = *b"SSDt";
+/// The theme of the last `theme` command (0: none) and the scene it was given in.
+const STEP: u32 = STATE + 4;
+const STEP_SCENE: u32 = STATE + 5;
+/// What the sound program plays: [`GAME`], [`SILENT`], [`STOPPED`] or a fallback song.
+const APPLIED: u32 = STATE + 6;
+/// The song the game queued last, and whether the game stopped the music after it.
+const SONG: u32 = STATE + 7;
+const GAME_STOPPED: u32 = STATE + 8;
+/// The bank last seen, the theme last decided, and whether the battle is won.
+const SEEN_BANK: u32 = STATE + 9;
+const LAST: u32 = STATE + 10;
+const WON: u32 = STATE + 11;
+/// The theme whose track the host is to play (0: none).
+const HOST_PLAYS: u32 = STATE + 12;
+/// The command queued here that may still be in the queue (0: none): the sender keeps one equal to the last it sent for
+/// some frames.
+const OURS: u32 = STATE + 13;
+const LEN: u32 = 14;
+/// [`APPLIED`]'s values beside the songs.
+const GAME: u8 = 0;
+const SILENT: u8 = 0xFE;
+const STOPPED: u8 = 0xFD;
+
+/// What the host writes: its marker, then the themes it has a track for (bit `code - 1`) and the complement of that byte.
+const HOST: u32 = 0x7F_F9D0;
+const HOST_MARKER: [u8; 4] = *b"SSDM";
+const HOST_LEN: usize = 6;
+
+/// The host's write that says it has the tracks of `mask` (bit `code - 1` for the theme `code`), when `wram` does not say
+/// so already. A run with no track writes only over what another run left (a save state made with a music pack).
+#[must_use]
+pub fn host_write(wram: &[u8], mask: u8) -> Option<HostEvent> {
+    let mut bytes = HOST_MARKER.to_vec();
+    bytes.extend([mask, !mask]);
+    let at = (HOST - 0x7E_0000) as usize;
+    let there = wram.get(at..at + HOST_LEN)?;
+    let needed = there != &bytes[..] && (mask != 0 || there[..4] == HOST_MARKER);
+    needed.then_some(HostEvent::Wram { address: HOST, bytes })
+}
+
+/// The theme whose track the host plays at this frame, as `wram` says.
+#[must_use]
+pub fn playing(wram: &[u8]) -> Option<u8> {
+    let at = (STATE - 0x7E_0000) as usize;
+    let state = wram.get(at..at + LEN as usize)?;
+    let theme = state[(HOST_PLAYS - STATE) as usize];
+    (state[..4] == MARKER && (1..=THEMES.len() as u8).contains(&theme)).then_some(theme)
+}
+
+fn host_mask(bus: &impl Bus) -> u8 {
+    let bytes: [u8; HOST_LEN] = std::array::from_fn(|k| bus.read(HOST + k as u32));
+    if bytes[..4] == HOST_MARKER && bytes[4] == !bytes[5] { bytes[4] } else { 0 }
+}
+
+/// Whether the original plays `song` with the sound bank `bank` loaded (seen in the reference replays and the map table):
+/// the battles' bank is 2.
+#[must_use]
+fn has_song(bank: u8, song: u8) -> bool {
+    match bank & 0x7F {
+        0 => matches!(song, 3 | 4 | 5 | 7 | 9 | 0x0A | 0x0C),
+        2 => matches!(song, 1 | 2 | 3 | 6),
+        _ => false,
+    }
+}
+
+/// The cues of the image.
+#[derive(Debug, Clone, Copy)]
+struct Item(u32);
+
+impl Item {
+    fn find(bus: &impl Bus) -> Option<Self> {
+        ssd_mod::find(|address| bus.read(address), Family::Triggers, SLOT).map(Self)
+    }
+
+    /// The fallback song of theme `code` (0: none).
+    fn fallback(self, bus: &impl Bus, code: u8) -> u8 {
+        bus.read(self.0 + u32::from(code - 1))
+    }
+
+    /// The theme the list `list` (0 maps, 1 scenes, 2 groups) gives `key`.
+    fn theme(self, bus: &impl Bus, list: u32, key: u8) -> Option<u8> {
+        let mut at = self.0 + THEMES.len() as u32;
+        for _ in 0..list {
+            at += 1 + 2 * u32::from(bus.read(at));
+        }
+        (0..u32::from(bus.read(at)))
+            .map(|i| at + 1 + 2 * i)
+            .find(|&pair| bus.read(pair) == key)
+            .map(|pair| bus.read(pair + 1))
+    }
+}
+
+fn marked(bus: &impl Bus) -> bool {
+    MARKER.iter().enumerate().all(|(k, &byte)| bus.read(STATE + k as u32) == byte)
+}
+
+/// Starts the state if it is not there: no override, the game's own music.
+fn open(bus: &mut impl Bus) {
+    if !marked(bus) {
+        for k in 0..LEN {
+            bus.write(STATE + k, MARKER.get(k as usize).copied().unwrap_or(0));
+        }
+        let bank = bus.read(BANK) & 0x7F;
+        bus.write(SEEN_BANK, bank);
+    }
+}
+
+/// The scene command `theme`: `code` is a theme, `OFF` for the game's own music, or [`NONE`] to go back to what the
+/// cues give. It holds while the scene it was given in runs.
+pub(super) fn step(bus: &mut impl Bus, code: u8) {
+    if Item::find(bus).is_none() {
+        return;
+    }
+    open(bus);
+    let scene = bus.read(SCENE_ID);
+    bus.write(STEP, code);
+    bus.write(STEP_SCENE, scene);
+}
+
+/// The theme of the moment: a theme's code, `OFF` or [`NONE`].
+fn moment(bus: &mut impl Bus, item: Item) -> u8 {
+    let mode = bus.read(GAME_MODE) & 0x7F;
+    let scene = bus.read(SCENE_ID);
+    let scene_runs = bus.read(SCENE_STATE) != 0;
+    // A `theme` command holds while its scene runs (a battle of the scene does not end it).
+    if bus.read(STEP) != NONE && (!scene_runs || bus.read(STEP_SCENE) != scene) {
+        bus.write(STEP, NONE);
+    }
+    let map = bus.read(MAP_ID);
+    if mode == 2 || mode == 4 {
+        let group = bus.read(GROUP);
+        let ours = i64::from(map) >= FIRST_PACK_MAP && map < 128;
+        let theme = item
+            .theme(bus, 2, group)
+            .or_else(|| (i64::from(group) >= FIRST_PACK_GROUP || ours).then_some(BATTLE));
+        return match theme {
+            Some(_) if bus.read(WON) != 0 => VICTORY,
+            Some(theme) => theme,
+            None => NONE,
+        };
+    }
+    bus.write(WON, 0);
+    if scene_runs {
+        let step = bus.read(STEP);
+        if step != NONE {
+            return step;
+        }
+        if let Some(theme) = item.theme(bus, 1, scene) {
+            return theme;
+        }
+    }
+    if mode == 0 {
+        return item.theme(bus, 0, map).unwrap_or(NONE);
+    }
+    NONE
+}
+
+fn queue(bus: &mut impl Bus, command: u8) {
+    bus.write(COMMAND, command);
+    bus.write(REPEAT, 0);
+    bus.write(OURS, command);
+}
+
+/// One run of the sender: what the music port is to get this frame.
+fn send(bus: &mut impl Bus) {
+    let Some(item) = Item::find(bus) else { return };
+    open(bus);
+    let queued = bus.read(COMMAND);
+    // A command of ours still in the queue is not one of the game's.
+    let ours = queued != 0 && queued == bus.read(OURS);
+    let pending = if ours { 0 } else { queued };
+    if !ours {
+        bus.write(OURS, 0);
+    }
+    let bank = bus.read(BANK) & 0x7F;
+    if bank != bus.read(SEEN_BANK) {
+        // The upload of another bank stops what was playing.
+        bus.write(SEEN_BANK, bank);
+        bus.write(APPLIED, STOPPED);
+    }
+    let song = (1..0x80).contains(&pending);
+    if song {
+        bus.write(SONG, pending);
+        bus.write(GAME_STOPPED, 0);
+        let mode = bus.read(GAME_MODE) & 0x7F;
+        if pending == VICTORY_SONG && (mode == 2 || mode == 4) {
+            bus.write(WON, 1);
+        }
+    }
+    let theme = moment(bus, item);
+    let known = (1..=THEMES.len() as u8).contains(&theme);
+    let filed = known && host_mask(bus) & (1 << (theme - 1)) != 0;
+    let fallback = if known { item.fallback(bus, theme) } else { 0 };
+    let target = if filed {
+        SILENT
+    } else if fallback != 0 && has_song(bank, fallback) {
+        fallback
+    } else {
+        GAME
+    };
+    let host = if filed { theme } else { NONE };
+    if bus.read(HOST_PLAYS) != host {
+        bus.write(HOST_PLAYS, host);
+    }
+    let changed = bus.read(LAST) != theme;
+    bus.write(LAST, theme);
+    if STOPS.contains(&pending) {
+        bus.write(GAME_STOPPED, 1);
+        bus.write(APPLIED, STOPPED);
+        return;
+    }
+    if pending >= 0x80 {
+        return; // another command of the sound program: it goes as it is
+    }
+    let applied = bus.read(APPLIED);
+    if target == GAME {
+        if applied != GAME {
+            // The game's own music again: a song it asks for now goes as it is; else its last one, unless it stopped it.
+            let last = bus.read(SONG);
+            if !song && last != 0 && bus.read(GAME_STOPPED) == 0 {
+                queue(bus, last);
+            }
+            bus.write(APPLIED, GAME);
+        }
+        return;
+    }
+    // After a stop of the game the theme's song comes back with the game's next song, or with another theme.
+    let waits = applied == STOPPED && target != SILENT && !song && !changed;
+    if applied != target && !waits {
+        queue(bus, if target == SILENT { FADE_OUT } else { target });
+        bus.write(APPLIED, target);
+    } else if song {
+        queue(bus, 0); // the game's song is not heard while the theme's plays
+    }
+}
+
+/// `04:8514`: the sender of the sound commands (see the module documentation); the original always runs.
+pub(super) fn send_wrapper(ctx: &mut Ctx<'_>) {
+    send(&mut Cpu(&mut *ctx));
+    ctx.resume_at(SEND_KEY);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mods::scene_ext::tests::Memory;
+    use ssd_mod::music::{Cues, OFF, parse};
+
+    const CUES: &str = "[fallback]\nboss = 6\ntension = 12\nrecap = 5\n\
+        [[map]]\nmaps = [65]\ntheme = \"field\"\n\
+        [[map]]\nmaps = [66]\ntheme = \"tension\"\n\
+        [[scene]]\nscenes = [90]\ntheme = \"recap\"\n\
+        [[scene]]\nscenes = [91]\ntheme = \"off\"\n\
+        [[battle]]\ngroups = [123]\ntheme = \"boss\"\n";
+
+    /// A memory that holds an image's directory with `cues` as slot [`SLOT`] of the triggers family.
+    fn memory(cues: &Cues) -> Memory {
+        let rom = vec![0_u8; ssd_mod::ROM_LEN];
+        let mut pack = ssd_mod::Pack {
+            manifest: toml::from_str(&format!(
+                "[pack]\nid = \"cue.pack\"\nname = \"c\"\nversion = \"1.0.0\"\ngame = \"{:08X}\"\n\
+                 [[themes]]\nfile = \"t\"\n",
+                ssd_rom::crc32(&rom)
+            ))
+            .unwrap(),
+            files: std::collections::BTreeMap::default(),
+            art: ssd_mod::LeftArt::default(),
+        };
+        let mut memory = Memory::default();
+        if cues.is_empty() {
+            return memory;
+        }
+        pack.files.insert("t".into(), CUES.as_bytes().to_vec());
+        let image = ssd_mod::build(&rom, &[pack], None).unwrap();
+        // The banks `$20` and up of the image, where the directory and the data are (LoROM).
+        for (offset, &byte) in image.bytes.iter().enumerate().skip(ssd_mod::ROM_LEN) {
+            let bus = ((offset / 0x8000) << 16 | 0x8000 | (offset % 0x8000)) as u32;
+            memory.0.insert(bus, byte);
+        }
+        memory
+    }
+
+    fn cued() -> Memory {
+        memory(&parse(CUES).unwrap())
+    }
+
+    /// The game queues `command` and the sender runs: what goes to the port.
+    fn frame(memory: &mut Memory, command: u8) -> u8 {
+        memory.write(COMMAND, command);
+        send(memory);
+        let sent = memory.read(COMMAND);
+        memory.write(COMMAND, 0);
+        sent
+    }
+
+    fn field(memory: &mut Memory, map: u8) {
+        memory.write(GAME_MODE, 0);
+        memory.write(MAP_ID, map);
+    }
+
+    fn mask(memory: &mut Memory, themes: &[&str]) {
+        let mask = themes.iter().fold(0_u8, |m, t| m | 1 << (ssd_mod::music::code(t).unwrap() - 1));
+        let wram = vec![0_u8; 0x2_0000];
+        let Some(HostEvent::Wram { address, bytes }) = host_write(&wram, mask) else {
+            panic!("a write")
+        };
+        for (k, byte) in bytes.into_iter().enumerate() {
+            memory.write(address + k as u32, byte);
+        }
+    }
+
+    fn host_plays(memory: &Memory) -> Option<u8> {
+        let mut wram = vec![0_u8; 0x2_0000];
+        for k in 0..LEN {
+            wram[(STATE + k - 0x7E_0000) as usize] = memory.read(STATE + k);
+        }
+        playing(&wram)
+    }
+
+    #[test]
+    fn without_cues_nothing_is_read_or_written() {
+        let mut memory = memory(&Cues::default());
+        field(&mut memory, 65);
+        assert_eq!(frame(&mut memory, 3), 3);
+        assert!((0..LEN).all(|k| memory.read(STATE + k) == 0));
+    }
+
+    #[test]
+    fn the_original_maps_scenes_and_groups_keep_the_games_music() {
+        let mut memory = cued();
+        mask(&mut memory, &["field", "battle", "boss"]);
+        field(&mut memory, 5);
+        assert_eq!(frame(&mut memory, 3), 3);
+        assert_eq!(frame(&mut memory, 0), 0);
+        memory.write(GAME_MODE, 2);
+        memory.write(GROUP, 20);
+        assert_eq!(frame(&mut memory, 1), 1, "an original battle");
+        assert_eq!(host_plays(&memory), None);
+    }
+
+    #[test]
+    fn a_theme_with_a_track_silences_the_games_song_and_gives_it_back_after() {
+        let mut memory = cued();
+        mask(&mut memory, &["field"]);
+        field(&mut memory, 65);
+        assert_eq!(frame(&mut memory, 3), FADE_OUT, "the map's song is silenced");
+        assert_eq!(host_plays(&memory), Some(3));
+        assert_eq!(frame(&mut memory, 0), 0, "once");
+        assert_eq!(frame(&mut memory, 3), 0, "a song the game asks for again is not heard");
+        field(&mut memory, 5);
+        assert_eq!(frame(&mut memory, 0), 3, "the game's song is back");
+        assert_eq!(host_plays(&memory), None);
+    }
+
+    #[test]
+    fn without_a_track_the_fallback_plays_when_the_bank_has_it_and_a_theme_without_one_changes_nothing()
+     {
+        let mut memory = cued();
+        field(&mut memory, 65);
+        assert_eq!(frame(&mut memory, 3), 3, "`field` has no fallback");
+        field(&mut memory, 66);
+        assert_eq!(frame(&mut memory, 0), 12, "tension's fallback");
+        assert_eq!(frame(&mut memory, 3), 0);
+        assert_eq!(host_plays(&memory), None, "the host plays nothing");
+        // A boss battle: the sting of the encounter goes before the battle's bank is up.
+        memory.write(GAME_MODE, 2);
+        memory.write(GROUP, 123);
+        assert_eq!(frame(&mut memory, 0x0D), 0x0D, "bank 0 has not the boss song");
+        memory.write(BANK, 0x02);
+        assert_eq!(frame(&mut memory, FADE_OUT), FADE_OUT);
+        assert_eq!(frame(&mut memory, 0), 0, "waits for the game's song");
+        assert_eq!(frame(&mut memory, 1), 6, "the boss song in place of the battle's");
+    }
+
+    #[test]
+    fn a_pack_battle_not_named_is_a_battle_and_the_victory_song_ends_it() {
+        let mut memory = cued();
+        mask(&mut memory, &["battle"]);
+        memory.write(GAME_MODE, 2);
+        memory.write(MAP_ID, 66);
+        memory.write(GROUP, 20);
+        assert_eq!(frame(&mut memory, 1), FADE_OUT);
+        assert_eq!(host_plays(&memory), Some(BATTLE));
+        memory.write(GAME_MODE, 4);
+        assert_eq!(frame(&mut memory, VICTORY_SONG), VICTORY_SONG, "the jingle is heard");
+        assert_eq!(host_plays(&memory), None);
+        assert_eq!(frame(&mut memory, 3), 3);
+        field(&mut memory, 5);
+        assert_eq!(frame(&mut memory, 0), 0);
+        memory.write(GAME_MODE, 2);
+        memory.write(MAP_ID, 66);
+        assert_eq!(frame(&mut memory, 1), FADE_OUT, "the next battle has its theme again");
+    }
+
+    #[test]
+    fn a_scene_has_its_theme_and_a_theme_command_overrides_it_until_the_scene_ends() {
+        let mut memory = cued();
+        mask(&mut memory, &["recap", "sad", "field"]);
+        field(&mut memory, 65);
+        frame(&mut memory, 3);
+        memory.write(SCENE_STATE, 1);
+        memory.write(SCENE_ID, 90);
+        assert_eq!(frame(&mut memory, 0), 0, "already silent");
+        assert_eq!(host_plays(&memory), Some(1), "recap");
+        step(&mut memory, 7);
+        frame(&mut memory, 0);
+        assert_eq!(host_plays(&memory), Some(7), "sad from the step on");
+        step(&mut memory, OFF);
+        assert_eq!(frame(&mut memory, 0), 3, "the game's own music");
+        assert_eq!(host_plays(&memory), None);
+        step(&mut memory, NONE);
+        frame(&mut memory, 0);
+        assert_eq!(host_plays(&memory), Some(1));
+        memory.write(SCENE_ID, 91);
+        frame(&mut memory, 0);
+        assert_eq!(host_plays(&memory), None, "a scene cued `off`");
+        memory.write(SCENE_STATE, 0);
+        frame(&mut memory, 0);
+        assert_eq!(host_plays(&memory), Some(3), "the map's again");
+    }
+
+    #[test]
+    fn a_command_of_ours_that_stays_queued_is_not_taken_for_the_games() {
+        // The sender keeps a command equal to the last one it sent in the queue for some frames.
+        let mut memory = cued();
+        mask(&mut memory, &["field"]);
+        field(&mut memory, 65);
+        memory.write(COMMAND, 3);
+        send(&mut memory);
+        send(&mut memory);
+        send(&mut memory);
+        assert_eq!(memory.read(COMMAND), FADE_OUT);
+        memory.write(COMMAND, 0);
+        field(&mut memory, 5);
+        send(&mut memory);
+        assert_eq!(
+            memory.read(COMMAND),
+            3,
+            "our fade was no stop of the game's: its song comes back"
+        );
+        // The same for a fallback song: it is not remembered as the game's.
+        send(&mut memory);
+        memory.write(COMMAND, 0);
+        field(&mut memory, 66);
+        send(&mut memory);
+        send(&mut memory);
+        memory.write(COMMAND, 0);
+        field(&mut memory, 5);
+        send(&mut memory);
+        assert_eq!(memory.read(COMMAND), 3);
+    }
+
+    #[test]
+    fn a_fade_of_the_game_is_let_through_and_a_host_write_is_made_once() {
+        let mut memory = cued();
+        field(&mut memory, 66);
+        assert_eq!(frame(&mut memory, 3), 12);
+        assert_eq!(frame(&mut memory, FADE_OUT), FADE_OUT);
+        assert_eq!(frame(&mut memory, 0), 0);
+        field(&mut memory, 5);
+        assert_eq!(frame(&mut memory, 0), 0, "the game stopped its music: nothing to give back");
+        let mut wram = vec![0_u8; 0x2_0000];
+        let Some(HostEvent::Wram { address, bytes }) = host_write(&wram, 5) else { panic!() };
+        let at = (address - 0x7E_0000) as usize;
+        wram[at..at + bytes.len()].copy_from_slice(&bytes);
+        assert_eq!(host_write(&wram, 5), None);
+        assert!(host_write(&wram, 0).is_some(), "what a run with a music pack left is taken back");
+        assert_eq!(
+            host_write(&vec![0; 0x2_0000], 0),
+            None,
+            "else a run without one writes nothing"
+        );
+    }
+}

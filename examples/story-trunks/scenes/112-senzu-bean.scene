@@ -1,0 +1,9 @@
+# A Senzu bean in the grass of the countryside's south-west corner (a trigger, flag 40).
+scene senzu_bean:
+    text 775
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 40
+    flagx.set 40
+    end
+full:
+    end

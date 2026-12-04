@@ -1,0 +1,9 @@
+# The weighted cape, in the corner behind the rubble of the old town (a trigger on the corner, flag 39).
+scene cape:
+    text 770
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 46
+    flagx.set 39
+    end
+full:
+    end

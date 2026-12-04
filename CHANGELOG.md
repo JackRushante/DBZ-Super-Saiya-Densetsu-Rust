@@ -1,5 +1,84 @@
 # Changelog
 
+## 0.5.0 (2026-12-04)
+
+### The second story chapter: The Androids
+
+- **Three years after Trunks' warning, May 12.** The Androids arrive. The story starts on an island city, goes out to the
+  wasteland, up into the mountains and into Doctor Gero's lab, then through the countryside, the old town, ruined villages,
+  Kame House and Karin's Tower, up to Kami's Lookout, and ends at an empty time machine. Vegeta and Trunks join on the way.
+  It is a fan story made as a data pack, played in Remastered; Classic is never changed. It is open to everyone: you need
+  neither a finished game nor the first chapter.
+- **New places** with their own ground, buildings and interiors: streets and parks, mountain passes, caves and laboratory
+  floors, farms and villages, houses you can walk into, a clinic that heals the party, and the Lookout.
+- **Fights.** Random battles of one to five enemies, story fights against the Androids (some of them can be lost and the story
+  goes on), Super Saiyan turns for Goku and Vegeta that cost KI on every move, a fusion, and Androids that absorb ki.
+  Gero's lab goes two floors deeper, where an **optional boss**, the Proto Android, waits. Losing an ordinary battle is
+  still a Game Over: save often.
+- **Shops** to buy and sell at, **capsules** and other finds lying in the open, and a **gravity room** in the city's ship:
+  trials from 10 to 1000 times gravity for extra EXP.
+- **Stills:** drawn full-screen pictures with the dialogue over them at the key moments.
+- **After the end** the party stays on the field and can walk every map of the chapter again, with new ways between them.
+  Save to keep the finished story.
+- **A full bag loses no gift:** the game says you can't carry any more, and the gift waits where it was, with Karin, or,
+  when the story has moved on, with the gardener of the farm road.
+- **Master Roshi, Karin and Yajirobe look like themselves** on the field.
+
+### How to play it
+
+- **What you need:** this version of the game, Remastered, `hd-pack.zip` installed, and the new **`story-trunks.ssdpack`**
+  (story pack 0.9.0, both chapters; do not unzip it).
+- **Install and start it:** on the title press **Y** (*Data packs*), **A** on **Install a pack...** and pick the file (if you
+  have the pack of 0.4.0, this replaces it). Under **Chapters**, move to **The Androids** and press **A**.
+- **Levels.** Nobody starts below level 60. **New start**: the party at level 60. **From a saved game**: the levels of one of
+  your main saves, or of your **The Boy from the Future** chapter save, raised to 60 where they are lower; the saves are
+  only read. The chapter lets levels go past 48 by itself: no other mod is needed.
+- **Coming back:** title, **Y**, **A** on the chapter, **A** on **Continue**. The chapter has its own saves
+  (`saves\chapters\androids\`); your main-story saves are never touched.
+- If you played an earlier test build of this chapter, a saved game of the shorter chapter goes on from where it is.
+
+### The Boy from the Future, since 0.4.0
+
+- The wasteland map is **new**: drawn on its own ground, with plateaus, paths, craters and a rope bridge. If your save stands
+  where the new map has no ground, **Continue** puts the party back at the chapter's start and keeps its progress. A save
+  state made with the old pack is not loaded.
+- Random battles are of **one to five enemies**, and they can leave an object behind.
+- **Won battles pay zeni**, in both chapters.
+- The chapters choose songs of the original game to suit the moment, and long captions are split into pages that fit
+  the window.
+
+### Other changes
+
+- **HD picture:** fixed the empty face slot of a message window, stale rows at the bottom of the wide field view, the enemies at
+  the two ends of a formation, and attack landscapes that could show in the original graphics in a chapter.
+- **Levels:** a level never takes maximum HP away, the level wish goes past level 99, and the Kaioken's multiplier past level
+  48 stays that of level 48.
+- **Text:** long battle messages that name a pack's fighter wrap at a word and fit the window.
+
+### Packs and downloads
+
+- **`hd-pack.zip` is the one of 0.3.17**: nothing to download again if you have it.
+- **Super Saiyan Goku HD** 1.0.0, **Super Saiyan Kaioken** 1.1.0, **Free progression** 0.4.1 and **Party-wide boosts** 1.1.1
+  are unchanged since 0.3.16.
+
+### Modding and development
+
+New in the pack format since 0.4.0. Start from [Writing a story chapter](docs/mods/writing-a-chapter.md).
+
+- **Maps** ([maps.md](docs/mods/maps.md)): field sets (a map's own tiles, colours and collision, painted from stamps;
+  `mod-tileset`), up to 136 new blocks a map, interiors, objects shown or hidden by a story flag, and counters to talk across.
+  `tools/mods/map-verify.py` checks art, walkable ground and places against each other.
+- **Triggers and places** ([triggers.md](docs/mods/triggers.md), [shops.md](docs/mods/shops.md),
+  [gravity.md](docs/mods/gravity.md)): doors, machines, shops with their own stock, prices and keeper, and a gravity capsule.
+- **Scenes** ([scenes.md](docs/mods/scenes.md)): stills (`still`), story losses and battle objectives (`battle.lose`,
+  `battle.hold`, `battle.until`, `battle.drain`), `gravity`, `leave`, `item.take`, `item.room`, `unit.fuse`,
+  `party.restore`, `theme` and `chapter.complete`.
+- **Chapters** ([chapters.md](docs/mods/chapters.md)): a level floor, levels from another chapter's save, wide battle power
+  from the start.
+- **Fighters and battles** ([tables.md](docs/mods/tables.md), [features.md](docs/mods/features.md)): `super_saiyan_card` for
+  more characters with a KI cost, units that absorb ki or never run out of it, enemy drops and a loot pool, `battle_money`,
+  a weighted object, and a pack's own battle backgrounds ([art.md](docs/mods/art.md)).
+
 ## 0.4.0 (2026-11-30)
 
 ### The first story chapter: The Boy from the Future

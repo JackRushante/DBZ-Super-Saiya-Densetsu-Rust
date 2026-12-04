@@ -12,31 +12,31 @@
 # name (pack.toml, `super_saiyan_card`). The scene gives him back his own unit after the battle. His slot is not a fixed
 # one (the game drops the knocked-out members and moves the others up), so `unit.set` finds him by character.
 scene goku_returns:
-    gomap $00, 64, 896, 392
+    gomap $00, 64, 168, 112
     text 440
     text 441
-    gomap $80, 64, 896, 392
+    gomap $80, 64, 168, 112
     wait $10
     # The flight to the landing spot.
     effect $09
     zero $01db
     sound $08
-    fly.to 1728, 880
+    fly.to 744, 16
     sound $88
     effect $0a
-    gomap $80, 64, 1728, 880
+    gomap $80, 64, 744, 16
     wait $20
     text 456
     wait $20
     fade $8f
     wait $10
-    # Goku (record 12) at (1856, 952): object 0 of the map's table.
+    # Goku (record 12) at (888, 152): object 0 of the map's table.
     poke $1180, $a7
     poke $1181, $3c
-    poke $1182, $40
-    poke $1183, $07
-    poke $1184, $b8
-    poke $1185, $03
+    poke $1182, $78
+    poke $1183, $03
+    poke $1184, $98
+    poke $1185, $00
     poke $1186, $00
     fade $0f
     wait $30
@@ -47,25 +47,25 @@ scene goku_returns:
     # Goku walks from here on. The map is loaded again for the change to show, which also takes his figure away. `$80`
     # shows the walking figure on the loaded map (`$00`, as at the start of the scene, leaves it out).
     poke $01d4, $80
-    gomap $80, 64, 1728, 880
+    gomap $80, 64, 744, 16
     text 450
     # The two fly away from the others. The map is loaded again first, which closes the window.
-    gomap $80, 64, 1728, 880
+    gomap $80, 64, 744, 16
     wait $10
     effect $09
     zero $01db
     sound $08
-    fly.to 1792, 1780
+    fly.to 728, 512
     sound $88
     effect $0a
-    gomap $80, 64, 1792, 1780
-    # Trunks (record 11) at (1920, 1852): object 0 of the map's table.
+    gomap $80, 64, 728, 512
+    # Trunks (record 11) at (888, 632): object 0 of the map's table.
     poke $1180, $8e
     poke $1181, $3b
-    poke $1182, $80
-    poke $1183, $07
-    poke $1184, $3c
-    poke $1185, $07
+    poke $1182, $78
+    poke $1183, $03
+    poke $1184, $78
+    poke $1185, $02
     poke $1186, $00
     wait $20
     text 445
@@ -78,9 +78,10 @@ scene goku_returns:
     battle.with 0, 118, test_won
     end
 test_won:
+    theme story
     unit.set 0, $00
     # The field is loaded again after a battle (see scene 84), with the walking figure.
-    gomap $80, 64, 1792, 1780
+    gomap $80, 64, 728, 512
     flagx.set 4
     text 457
     scene 86

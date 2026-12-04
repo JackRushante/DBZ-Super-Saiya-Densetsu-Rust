@@ -7,13 +7,15 @@
 //! cannot disagree. A scene file holds, in this order: the `flag` and `const` declarations, then one
 //! `scene <name>:` line, then labels (`<name>:` on a line of their own) and commands (one to a line);
 //! `#` starts a comment. The modules: [`ops`] (the commands), `names` (the names of a scene), `lexer`
-//! and `parser` (the text), `asm` ([`assemble`] and [`relocate`]) and `disasm` ([`disassemble`]).
+//! and `parser` (the text), `asm` ([`assemble`] and [`relocate`]), `objectives` (where a battle's objective may
+//! stand) and `disasm` ([`disassemble`]).
 
 mod asm;
 mod ast;
 mod disasm;
 mod lexer;
 mod names;
+mod objectives;
 pub mod ops;
 mod parser;
 

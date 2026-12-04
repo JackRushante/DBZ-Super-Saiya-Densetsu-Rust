@@ -1,0 +1,9 @@
+# A capsule lying behind the shop on the island city's map (flag 120, props in pack.toml): a Senzu, once.
+scene capsule_1:
+    text 910
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 40
+    flagx.set 120
+    end
+full:
+    end

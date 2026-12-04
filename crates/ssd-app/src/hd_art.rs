@@ -4,8 +4,8 @@
 //! Enhanced picture is the look alone. The HD text font (the game's UI text redrawn from Share Tech Mono at the
 //! picture's scale) is found here too; `--no-hd-font` turns it off.
 
-use ssd_hd::Font;
 use ssd_hd::pack::{Overlay, Pack};
+use ssd_hd::{Font, Stills};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -50,6 +50,14 @@ pub fn world(rom: &[u8]) -> Vec<u8> {
         .clone()
         .unwrap_or_else(|| rom.to_vec())
 }
+/// The scene stills of the data packs of this run, with or without HD art of the game; `None` when the art is off (a
+/// still on screen is then black).
+pub fn stills() -> Option<Arc<Stills>> {
+    let config = CONFIG.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let files = config.overlays.iter().flat_map(|overlay| overlay.stills.iter().cloned());
+    (!config.off).then(|| Arc::new(Stills::new(files)))
+}
+
 /// The attacks and command lists of the data packs of this run.
 pub fn pack_commands() -> ssd_mod::PackCommands {
     CONFIG.lock().unwrap_or_else(std::sync::PoisonError::into_inner).commands.clone()

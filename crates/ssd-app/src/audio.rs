@@ -1,3 +1,4 @@
+use crate::music;
 use crate::options::audio::AudioSettings;
 use ssd_oracle::AudioSink;
 
@@ -72,6 +73,8 @@ pub struct Audio {
     stream: Option<sdl3::audio::AudioStreamOwner>,
     pending: Vec<f32>,
     settings: AudioSettings,
+    /// The tracks of a music pack, added to the game's samples.
+    music: Option<music::Player>,
     /// The queue at the last frame's end, in milliseconds.
     queued_ms: f32,
     /// The frames that found the queue dry (under [`DRY_MS`]): each may be a gap the ear hears.
@@ -88,6 +91,7 @@ where
         pending: if stream.is_some() { Vec::with_capacity(4096) } else { Vec::new() },
         stream,
         settings: AudioSettings::default(),
+        music: None,
         queued_ms: 0.0,
         underruns: 0,
         health: Health::new(),
@@ -145,6 +149,18 @@ impl Audio {
         self.settings = settings;
     }
 
+    /// Plays the tracks of `library` when [`Audio::set_theme`] asks for one.
+    pub fn set_music(&mut self, library: std::sync::Arc<music::Library>) {
+        self.music = (library.mask() != 0).then(|| music::Player::new(library));
+    }
+
+    /// The theme whose track plays from now on (`None`: the game's own music).
+    pub fn set_theme(&mut self, theme: Option<u8>) {
+        if let Some(music) = self.music.as_mut() {
+            music.set_theme(theme);
+        }
+    }
+
     pub fn frequency() -> u64 {
         FREQUENCY
     }
@@ -183,6 +199,11 @@ impl Audio {
             *health = Health::new();
         }
         trim_for_latency(queued, FREQUENCY, &mut self.pending);
+        // After the trim, so that a fast-forward does not rush the track.
+        if let Some(music) = self.music.as_mut() {
+            let settings = self.settings;
+            music.mix(&mut self.pending, |left, right| settings.shape(left, right));
+        }
         if let Err(e) = stream.put_data_f32(&self.pending) {
             log::warn!("dropping audio after SDL error: {e}");
         }

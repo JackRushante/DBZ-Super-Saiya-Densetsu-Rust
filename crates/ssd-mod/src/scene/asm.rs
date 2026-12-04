@@ -5,8 +5,10 @@
 use super::SceneError;
 use super::ast::{DeclarationKind, Item, Operand, Source};
 use super::names::{Names, Symbol};
+use super::objectives;
 use super::ops::{self, CHARACTERS_END, Kind, LAST_CHARACTER, MAX_FIGHTERS, Op};
 use super::parser;
+use crate::still::Pan;
 
 /// An assembled script: its bytes, at base 0, and where its label words are.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,18 +49,20 @@ impl Assembled {
 pub fn assemble(text: &str) -> Result<Assembled, SceneError> {
     let source = parser::parse(text)?;
     let names = declare(&source)?;
+    objectives::check_places(&source)?;
     let mut bytes = Vec::new();
     let mut relocs = Vec::new();
     for item in &source.items {
         let Item::Command { op, operands, line, .. } = item else { continue };
         bytes.push(op.code);
-        for (&kind, operand) in op.operands.iter().zip(operands) {
+        for (index, (&kind, operand)) in op.operands.iter().zip(operands).enumerate() {
             if kind == Kind::Characters {
                 bytes.extend(characters(operand, &names, *line)?);
                 bytes.push(CHARACTERS_END);
                 continue;
             }
             let value = value(kind, operand, &names, *line)?;
+            objectives::check_number(op, index, value, operand, *line)?;
             if kind == Kind::Label {
                 relocs.push(bytes.len());
             }
@@ -166,6 +170,21 @@ fn value(kind: Kind, operand: &Operand, names: &Names, line: usize) -> Result<u3
         Operand::Number { value, column } => fits(kind, *value, &value.to_string(), line, *column),
         Operand::Name { name, column } => {
             let column = *column;
+            if kind == Kind::Pan
+                && let Some(pan) = Pan::from_word(name)
+            {
+                return Ok(pan as u32);
+            }
+            if kind == Kind::Theme {
+                let theme = match name.as_str() {
+                    "off" => Some(crate::music::OFF),
+                    "auto" => Some(crate::music::NONE),
+                    word => crate::music::code(word),
+                };
+                if let Some(theme) = theme {
+                    return Ok(u32::from(theme));
+                }
+            }
             match names.get(name) {
                 None => Err(SceneError::at(
                     line,
@@ -239,13 +258,249 @@ mod tests {
             } else {
                 format!("    {} {}", op.keyword, operands.join(", "))
             };
-            let text = format!("scene every:\n{line}\n");
-            let assembled = assemble(&text).unwrap_or_else(|e| panic!("{}: {e}", op.keyword));
+            // An objective stands before a battle, which is not part of what is measured.
+            let objective = matches!(
+                op.keyword,
+                "battle.hold" | "battle.until" | "battle.until.enemy" | "battle.drain"
+            );
+            let after = if objective { "    battle.lose 1, 1, 1, 1\n" } else { "" };
+            let text = format!("scene every:\n{line}\n{after}");
+            let mut assembled = assemble(&text).unwrap_or_else(|e| panic!("{}: {e}", op.keyword));
+            if objective {
+                assembled.bytes.truncate(op.length());
+                assembled.relocs.clear();
+            }
             assert_eq!(assembled.bytes.len(), op.length(), "{}", op.keyword);
             assert_eq!(assembled.bytes[0], op.code, "{}", op.keyword);
             let labels = op.operands.iter().filter(|&&kind| kind == Kind::Label).count();
             assert_eq!(assembled.relocs.len(), labels, "{}", op.keyword);
         }
+    }
+
+    #[test]
+    fn a_story_battle_assembles_with_its_two_labels_and_its_objectives() {
+        let text = "scene fight:
+    battle.hold 3
+    battle.until 40
+    battle.lose 112, $00, won, lost
+    battle.with.lose 1 0, 113, won, lost
+won:
+    end
+lost:
+    end
+";
+        let assembled = assemble(text).unwrap();
+        assert_eq!(
+            assembled.bytes,
+            [
+                0x40, 3, 0x41, 40, 0x42, 112, 0, 20, 0, 21, 0, 0x43, 1, 0, 0xFF, 113, 20, 0, 21, 0,
+                0x01, 0x01
+            ]
+        );
+        assert_eq!(assembled.relocs, [7, 9, 16, 18]);
+        let walked: Vec<&str> = assembled.commands().map(|(op, _)| op.keyword).collect();
+        assert_eq!(
+            walked,
+            ["battle.hold", "battle.until", "battle.lose", "battle.with.lose", "end", "end"]
+        );
+    }
+
+    #[test]
+    fn an_objective_stands_right_before_a_battle_it_can_end() {
+        let scene = |body: &str| {
+            format!(
+                "scene s:
+{body}here:
+    end
+"
+            )
+        };
+        // `until` ends a battle as won, which every story fight has a label for.
+        for battle in [
+            "battle 1, 0, here",
+            "battle.with 0, 1, here",
+            "battle.lose 1, 0, here, here",
+            "battle.with.lose 0, 1, here, here",
+        ] {
+            assemble(&scene(&format!(
+                "    battle.until 50
+    {battle}
+"
+            )))
+            .unwrap();
+        }
+        // `hold` ends it as lost: only a battle with a lost label takes it.
+        assemble(&scene(
+            "    battle.hold 1
+    battle.with.lose 0, 1, here, here
+",
+        ))
+        .unwrap();
+        for body in [
+            "    battle.hold 2
+    battle 1, 0, here
+",
+            "    battle.hold 2
+    battle.with 0, 1, here
+",
+            "    battle.hold 2
+    battle.until 5
+    battle 1, 0, here
+",
+            "    battle.until 50
+    battle.fleeable 1, 0, here
+",
+            "    battle.until 50
+    wait 1
+    battle 1, 0, here
+",
+            "    battle.until 50
+between:
+    battle 1, 0, here
+",
+            "    battle.until 50
+",
+        ] {
+            let refused = error(&scene(body));
+            assert_eq!((refused.line, refused.column), (2, 5), "{body}: {refused}");
+            assert!(refused.message.contains("right before"), "{refused}");
+        }
+        assert!(
+            error(
+                "scene s:
+    battle.until 50
+"
+            )
+            .message
+            .contains("right before")
+        );
+    }
+
+    #[test]
+    fn the_numbers_of_an_objective_are_checked() {
+        let bad = |line: &str| {
+            error(&format!(
+                "scene s:
+    {line}
+    battle.lose 1, 0, 0, 0
+"
+            ))
+            .to_string()
+        };
+        assert!(bad("battle.hold 0").contains("1 to 255"));
+        assert!(bad("battle.until 0").contains("1 to 99"));
+        assert!(bad("battle.until 100").contains("1 to 99"));
+    }
+
+    #[test]
+    fn item_take_takes_an_object() {
+        let assembled = assemble(
+            "scene s:
+    item.take 43
+    end
+",
+        )
+        .unwrap();
+        assert_eq!(assembled.bytes, [0x4D, 43, 0x01]);
+    }
+
+    #[test]
+    fn party_restore_takes_no_operand() {
+        let assembled = assemble(
+            "scene s:
+    party.restore
+    end
+",
+        )
+        .unwrap();
+        assert_eq!(assembled.bytes, [0x4A, 0x01]);
+        assert!(
+            error(
+                "scene s:
+    party.restore 1
+    end
+"
+            )
+            .to_string()
+            .contains("party.restore")
+        );
+    }
+
+    #[test]
+    fn unit_fuse_takes_a_character_and_a_unit() {
+        let assembled =
+            assemble("const piccolo = 2\nscene s:\n    unit.fuse piccolo, 108\n    end\n").unwrap();
+        assert_eq!(assembled.bytes, [0x49, 2, 108, 0x01]);
+        assert!(error("scene s:\n    unit.fuse 2\n    end\n").to_string().contains("unit.fuse"));
+    }
+
+    #[test]
+    fn until_takes_an_enemy_and_drain_a_character_and_both_stand_before_their_battle() {
+        let text = "const virus = 1
+scene fight:
+    battle.drain virus, 15
+    battle.until 40, 2
+    battle.lose 112, $00, won, lost
+won:
+    end
+lost:
+    end
+";
+        let assembled = assemble(text).unwrap();
+        assert_eq!(&assembled.bytes[..9], [0x46, 1, 15, 0x47, 40, 2, 0x42, 112, 0]);
+        let scene = |body: &str| {
+            format!(
+                "scene s:
+{body}here:
+    end
+"
+            )
+        };
+        // The drain goes where `hold` goes: a battle with a lost label.
+        assemble(&scene(
+            "    battle.drain 1, 10
+    battle.with.lose 0, 1, here, here
+",
+        ))
+        .unwrap();
+        let refused = error(&scene(
+            "    battle.drain 1, 10
+    battle 1, 0, here
+",
+        ));
+        assert!(refused.message.contains("right before"), "{refused}");
+        let refused = error(&scene(
+            "    battle.until 50, 1
+    battle.fleeable 1, 0, here
+",
+        ));
+        assert!(refused.message.contains("right before"), "{refused}");
+        // `until` with an enemy takes the objectives of a battle that `until` takes.
+        assemble(&scene(
+            "    battle.until 50, 0
+    battle 1, 0, here
+",
+        ))
+        .unwrap();
+    }
+
+    #[test]
+    fn the_numbers_of_the_drain_and_of_the_enemy_are_checked() {
+        let bad = |line: &str| {
+            error(&format!(
+                "scene s:
+    {line}
+    battle.lose 1, 0, 0, 0
+"
+            ))
+            .to_string()
+        };
+        assert!(bad("battle.drain 1, 0").contains("1 to 100"));
+        assert!(bad("battle.drain 1, 101").contains("1 to 100"));
+        assert!(bad("battle.drain 12, 10").contains("0 to 11"));
+        assert!(bad("battle.until 50, 5").contains("0 to 4"));
+        assert!(bad("battle.until 100, 1").contains("1 to 99"));
+        assert!(bad("battle.until 50, 1, 2").contains("takes 1 operand"));
     }
 
     #[test]
@@ -388,5 +643,52 @@ scene fight:
         let big_const = error("const big = 300\nscene x:\n    wait big\n");
         at(&big_const, 3, 10);
         assert!(big_const.message.contains("`big` (300) does not fit a byte"), "{big_const}");
+    }
+
+    #[test]
+    fn a_still_takes_its_number_and_a_pan_by_word_or_by_number() {
+        let text = "const city = 3
+scene s:
+    still city, left
+    still 4, 4
+    still.off
+";
+        assert_eq!(assemble(text).unwrap().bytes, [0x44, 3, 2, 0x44, 4, 4, 0x45]);
+        let pans = "scene s:
+    still 1, none
+    still 1, right
+    still 1, up
+    still 1, down
+";
+        let bytes = assemble(pans).unwrap().bytes;
+        assert_eq!(bytes.chunks(3).map(|command| command[2]).collect::<Vec<_>>(), [0, 1, 3, 4]);
+        let bad = error(
+            "scene s:
+    still 1, north
+",
+        );
+        at(&bad, 2, 14);
+        assert!(bad.message.contains("unknown name `north`"), "{bad}");
+        assert!(
+            error(
+                "scene s:
+    still 1, 5
+"
+            )
+            .message
+            .contains("a pan (0 to 4)")
+        );
+        // The words are pans only where a pan is: elsewhere they are names like any other.
+        assert_eq!(
+            assemble(
+                "const up = 9
+scene s:
+    wait up
+"
+            )
+            .unwrap()
+            .bytes,
+            [0x10, 9]
+        );
     }
 }

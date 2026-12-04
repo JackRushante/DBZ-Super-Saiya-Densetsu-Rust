@@ -1,0 +1,15 @@
+# The nurse of the city's clinic: whoever comes in is healed, with the sound of the game's own healing (sound $09, as a
+# healing item plays it while the HP count up).
+scene clinic:
+    text 902
+    sound $09
+    wait $08
+    sound $09
+    wait $08
+    sound $09
+    wait $08
+    sound $09
+    wait $10
+    party.restore
+    text 776
+    end

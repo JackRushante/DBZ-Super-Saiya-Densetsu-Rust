@@ -27,14 +27,37 @@ const FIRST_BANK: u8 = 0x20;
 /// The last bank of a 2 MiB image (`$3F`) and of a 4 MiB one (`$7D`: `$7E` and `$7F` are work RAM).
 const LAST_BANK_2_MIB: u8 = 0x3F;
 const LAST_BANK_4_MIB: u8 = 0x7D;
-/// The directory at `$20:8000`, 4 096 bytes; the data starts after it, at `$20:9000`.
+/// The directory at `$20:8000`, 8 192 bytes (1 360 entries); the data starts after it, at `$20:A000`.
 pub(crate) const DIRECTORY_BUS: u32 = 0x20_8000;
-pub(crate) const DIRECTORY_LEN: usize = 0x1000;
+pub(crate) const DIRECTORY_LEN: usize = 0x2000;
 /// The directory's header (`SSDP`, the version, the family count, two zero bytes), a family's
 /// descriptor, and an entry (`u16` id, `u24` address, a zero byte).
 pub(crate) const HEADER_LEN: usize = 8;
 pub(crate) const DESCRIPTOR_LEN: usize = 8;
 pub(crate) const ENTRY_LEN: usize = 6;
+
+/// A battle background of a pack (its `[[battle_background]]` entry, [`crate::BattleBackgroundEntry`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BattleArt {
+    pub pack: String,
+    /// The pack maps whose battles show it.
+    pub maps: Vec<u8>,
+    /// The id of the HD art's background layer it replaces.
+    pub replaces: String,
+    /// The picture, relative to the pack; `None`: the layer is not drawn (the entry's `hide`).
+    pub file: Option<String>,
+}
+
+/// A scene still of a pack (its `[[still]]` entry, [`crate::StillEntry`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StillArt {
+    /// The pack the still is in.
+    pub pack: String,
+    /// The number the scenes show it by.
+    pub id: u8,
+    /// The picture, relative to the pack.
+    pub file: String,
+}
 
 /// An image built from a set of packs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +76,11 @@ pub struct Image {
     pub map_props: Vec<MapProp>,
     /// The faces of the packs (`[[face]]`), in the order of the packs: the SNES art the image holds for each.
     pub faces: Vec<FaceArt>,
+    /// The scene stills of the packs (`[[still]]`), in the order of the packs; for the Enhanced picture only.
+    pub stills: Vec<StillArt>,
+    /// The battle backgrounds of the packs (`[[battle_background]]`), in the order of the packs; for the Enhanced
+    /// picture only.
+    pub battle_art: Vec<BattleArt>,
     /// The pose variants of the packs (`[[pose_variant]]`), in the order of the packs; for the Enhanced picture only.
     pub pose_variants: Vec<PoseArt>,
     /// The cast of the session's chapter, in the order its file gives it; empty without one.
@@ -265,7 +293,13 @@ pub struct MapArt {
     pub grid: u32,
     /// The tiles' file name, relative to the pack, with `{x}` and `{y}` (see [`crate::MapArtEntry::tile_file`]).
     pub tiles: String,
+    /// The bus address of the map's metatile table (`$BB:AAAA`): the game's own (`$09:EFB0`), or the table of the map's
+    /// field set in the image.
+    pub metatiles: u32,
 }
+
+/// The bus address of the game's field metatile table (`09:EFB0`).
+pub const GAME_METATILES: u32 = 0x09_EFB0;
 
 /// A prop of a pack map (its `[[map_prop]]` entry, [`crate::MapPropEntry`]), with its conditions read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -312,7 +346,7 @@ pub struct Placement {
 
 /// One slot's data, as the layout sees it: the bytes, and for a scene script the offsets of its label
 /// words, which [`build`] relocates to the address the script is placed at.
-struct Item<'a> {
+pub(crate) struct Item<'a> {
     family: Family,
     id: u16,
     data: Cow<'a, [u8]>,
@@ -390,6 +424,8 @@ pub fn build(rom: &[u8], packs: &[Pack], chapter: Option<&str>) -> Result<Image,
         placements,
         map_art,
         map_props: map_props(packs, chapter),
+        stills: stills(packs, chapter),
+        battle_art: battle_art(packs, chapter),
         faces,
         pose_variants: pose_variants(packs, chapter),
         cast,
@@ -510,12 +546,18 @@ fn map_arts(
             let (Some(&width), Some(&height)) = (header.data.first(), header.data.get(1)) else {
                 continue;
             };
+            // A map with a field set has its own table; the set's number is the slot's byte.
+            let metatiles = slot(Family::MapFieldSet, id)
+                .and_then(|(set, _)| set.data.first().copied())
+                .and_then(|number| slot(Family::FieldSetMetatiles, u16::from(number)))
+                .map_or(GAME_METATILES, |(_, address)| address);
             arts.push(MapArt {
                 pack: pack.manifest.pack.id.clone(),
                 map: entry.map,
                 blocks: (width, height),
                 grid,
                 tiles: entry.tiles.clone(),
+                metatiles,
             });
         }
     }
@@ -539,6 +581,50 @@ fn map_props(packs: &[Pack], chapter: Option<&str>) -> Vec<MapProp> {
         }
     }
     props
+}
+
+/// The battle backgrounds of `packs` in the session of `chapter`.
+fn battle_art(packs: &[Pack], chapter: Option<&str>) -> Vec<BattleArt> {
+    packs
+        .iter()
+        .flat_map(|pack| {
+            let entries = pack.manifest.battle_background.iter();
+            // An entry with `like` names no layer: it is in the map's header ([`battle_like`]).
+            entries.filter(move |entry| applies(&entry.chapters, chapter)).filter_map(|entry| {
+                Some(BattleArt {
+                    pack: pack.manifest.pack.id.clone(),
+                    maps: entry.maps.clone(),
+                    replaces: entry.replaces.clone()?,
+                    file: entry.file.clone(),
+                })
+            })
+        })
+        .collect()
+}
+
+/// The original map whose battle background the pack map `map` of `pack` takes in the session of `chapter`: the `like` of
+/// a `[[battle_background]]` of the map, else its `palette_like`. The last byte of the map's header.
+fn battle_like(pack: &Pack, chapter: Option<&str>, map: &crate::map::PackMap) -> u8 {
+    let entries = pack.manifest.battle_background.iter();
+    entries
+        .filter(|entry| entry.maps.contains(&map.id) && applies(&entry.chapters, chapter))
+        .find_map(|entry| entry.like)
+        .unwrap_or(map.palette_like)
+}
+
+/// The scene stills of `packs` in the session of `chapter`.
+fn stills(packs: &[Pack], chapter: Option<&str>) -> Vec<StillArt> {
+    packs
+        .iter()
+        .flat_map(|pack| {
+            let entries = pack.manifest.still.iter();
+            entries.filter(move |entry| applies(&entry.chapters, chapter)).map(|entry| StillArt {
+                pack: pack.manifest.pack.id.clone(),
+                id: entry.id,
+                file: entry.file.clone(),
+            })
+        })
+        .collect()
 }
 
 /// `rom` followed by zeros, `len` bytes in all.
@@ -579,6 +665,13 @@ fn items<'a>(
     chapter: Option<&str>,
 ) -> Result<Vec<Item<'a>>, PackError> {
     let mut items: Vec<Item<'_>> = Vec::new();
+    // The field sets the maps name, numbered in the order of the packs.
+    let mut set_number = 1_u16;
+    for pack in packs {
+        let (found, used) = field_set_items(rom, pack, set_number)?;
+        items.extend(found);
+        set_number += used;
+    }
     // The features the session's own entries give: they replace another pack's global entry (the checks refuse any
     // other pair).
     let mut replaced = std::collections::BTreeSet::new();
@@ -662,7 +755,8 @@ fn items<'a>(
                 file: entry.file.clone(),
                 error,
             };
-            let data = map.compile().map_err(refused)?;
+            let mut data = map.compile().map_err(refused)?;
+            data.header.push(battle_like(pack, chapter, &map));
             if data.blocks.len() > MAX_FILE_LEN {
                 return Err(PackError::DoesNotFit {
                     detail: format!(
@@ -673,6 +767,15 @@ fn items<'a>(
                 });
             }
             let id = u16::from(map.id);
+            for (index, chunk) in data.chunks.into_iter().enumerate() {
+                items.push(Item {
+                    family: Family::MapBlocksMore,
+                    id: crate::map::chunk_slot(map.id, index as u8 + 1),
+                    data: Cow::Owned(chunk),
+                    relocs: Vec::new(),
+                    align: 256,
+                });
+            }
             items.push(Item {
                 family: Family::MapHeader,
                 id,
@@ -724,6 +827,10 @@ fn items<'a>(
         }));
     }
     items.extend(trigger_item(packs)?);
+    items.extend(door_item(packs)?);
+    items.extend(shop_item(packs)?);
+    items.extend(gravity_item(packs)?);
+    items.extend(cue_item(packs)?);
     items.extend(text_items(packs, chapter)?);
     for face in faces {
         items.push(Item {
@@ -782,6 +889,123 @@ fn trigger_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
     }))
 }
 
+/// The item of the doors of `packs`, slot 1 of `Family::Triggers`: the doors of every pack in the order of the packs' ids,
+/// compiled by [`crate::door::encode`] (sorted by map id). A set without doors has no item.
+///
+/// # Errors
+///
+/// [`PackError::DoesNotFit`] for more doors than a set holds, or an item larger than a bank.
+fn door_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
+    let mut by_id: Vec<&Pack> = packs.iter().collect();
+    by_id.sort_by(|a, b| a.manifest.pack.id.cmp(&b.manifest.pack.id));
+    let mut doors = Vec::new();
+    for pack in by_id {
+        doors.extend(pack.compiled_doors()?);
+    }
+    if doors.is_empty() {
+        return Ok(None);
+    }
+    let data = crate::door::encode(&doors)
+        .map_err(|error| PackError::DoesNotFit { detail: error.to_string() })?;
+    if data.len() > MAX_FILE_LEN {
+        return Err(PackError::DoesNotFit {
+            detail: format!("the doors need {} bytes: a bank holds 32768", data.len()),
+        });
+    }
+    Ok(Some(Item {
+        family: Family::Triggers,
+        id: 1,
+        data: Cow::Owned(data),
+        relocs: Vec::new(),
+        align: 1,
+    }))
+}
+
+/// The item of the shops of `packs`, slot 2 of `Family::Triggers`: the shops of every pack in the order of the packs' ids,
+/// compiled by [`crate::shop::encode`] (sorted by map id). A set without shops has no item.
+///
+/// # Errors
+///
+/// [`PackError::DoesNotFit`] for more shops than a set holds.
+fn shop_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
+    let mut by_id: Vec<&Pack> = packs.iter().collect();
+    by_id.sort_by(|a, b| a.manifest.pack.id.cmp(&b.manifest.pack.id));
+    let mut shops = Vec::new();
+    for pack in by_id {
+        shops.extend(pack.compiled_shops()?);
+    }
+    if shops.is_empty() {
+        return Ok(None);
+    }
+    let data = crate::shop::encode(&shops)
+        .map_err(|error| PackError::DoesNotFit { detail: error.to_string() })?;
+    Ok(Some(Item {
+        family: Family::Triggers,
+        id: 2,
+        data: Cow::Owned(data),
+        relocs: Vec::new(),
+        align: 1,
+    }))
+}
+
+/// The item of the gravity capsule of `packs`, slot 4 of `Family::Triggers`: the machines and gravities of every pack in the
+/// order of the packs' ids, compiled by [`crate::gravity::encode`]. A set without either has no item.
+///
+/// # Errors
+///
+/// [`PackError::DoesNotFit`] for more machines or gravities than a set holds, or two gravities with one label.
+fn gravity_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
+    let mut by_id: Vec<&Pack> = packs.iter().collect();
+    by_id.sort_by(|a, b| a.manifest.pack.id.cmp(&b.manifest.pack.id));
+    let mut all = crate::gravity::Capsule::default();
+    for pack in by_id {
+        let capsule = pack.compiled_capsule()?;
+        all.machines.extend(capsule.machines);
+        all.gravities.extend(capsule.gravities);
+    }
+    if all.machines.is_empty() && all.gravities.is_empty() {
+        return Ok(None);
+    }
+    let data = crate::gravity::encode(&all)
+        .map_err(|error| PackError::DoesNotFit { detail: error.to_string() })?;
+    Ok(Some(Item {
+        family: Family::Triggers,
+        id: crate::gravity::SLOT,
+        data: Cow::Owned(data),
+        relocs: Vec::new(),
+        align: 1,
+    }))
+}
+
+/// The item of the music cues of `packs` ([`crate::music`]), slot [`crate::music::SLOT`] of `Family::Triggers`. A set
+/// without cues has no item. The tracks of a music pack are not here: the host plays them.
+///
+/// # Errors
+///
+/// [`PackError::DoesNotFit`] for cues two packs give differently, or more than the item holds.
+fn cue_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
+    let mut by_id: Vec<&Pack> = packs.iter().collect();
+    by_id.sort_by(|a, b| a.manifest.pack.id.cmp(&b.manifest.pack.id));
+    let mut all = crate::music::Cues::default();
+    for pack in by_id {
+        let cues = pack.compiled_cues()?;
+        all.merge(&cues).map_err(|detail| PackError::DoesNotFit {
+            detail: format!("pack `{}`: {detail}", pack.manifest.pack.id),
+        })?;
+    }
+    if all.is_empty() {
+        return Ok(None);
+    }
+    let data = all.encode().map_err(|detail| PackError::DoesNotFit { detail })?;
+    Ok(Some(Item {
+        family: Family::Triggers,
+        id: crate::music::SLOT,
+        data: Cow::Owned(data),
+        relocs: Vec::new(),
+        align: 1,
+    }))
+}
+
 /// The items of the messages of `packs`: each message's list (family `message`, its id) and its string (the
 /// family of its table, the index). The packs are taken in the order of their ids, so the indices of a set do
 /// not depend on the order it is loaded in; within a pack, the messages take the indices in the order the file
@@ -832,6 +1056,133 @@ fn text_items(packs: &[Pack], chapter: Option<&str>) -> Result<Vec<Item<'static>
         }
     }
     Ok(items)
+}
+
+/// The items of the field sets of `pack` that its maps name (see [`crate::field_set`]): for each such set, numbered from
+/// `first`, its tiles, metatile table, walk table, ground table and palette; for each map that names one, the set's number.
+/// Also the number of sets built. A set no map names is read (it must be valid) and not built.
+///
+/// # Errors
+///
+/// [`PackError::FieldSet`] for a set that is refused or a map that names a set the pack does not have.
+pub(crate) fn field_set_items(
+    rom: &[u8],
+    pack: &Pack,
+    first: u16,
+) -> Result<(Vec<Item<'static>>, u16), PackError> {
+    let id = pack.manifest.pack.id.clone();
+    let sets = pack.field_sets()?;
+    let mut maps = Vec::new();
+    for entry in &pack.manifest.map {
+        if let Some(map) = pack.map(entry)? {
+            maps.push((entry.id, map));
+        }
+    }
+    for (map_id, map) in &maps {
+        let named = map.field_set.as_deref();
+        if let Some(name) = named.filter(|name| !sets.iter().any(|set| set.id == *name)) {
+            let file = pack
+                .manifest
+                .map
+                .iter()
+                .find(|e| e.id == *map_id)
+                .map_or_else(String::new, |e| e.file.clone());
+            return Err(PackError::FieldSet {
+                pack: id,
+                file,
+                error: crate::field_set::FieldSetError::UnknownSet {
+                    map: *map_id,
+                    set: name.to_owned(),
+                },
+            });
+        }
+    }
+    let mut items = Vec::new();
+    let mut number = first;
+    for set in &sets {
+        let users: Vec<(u8, &crate::map::PackMap)> = maps
+            .iter()
+            .filter(|(_, map)| map.field_set.as_deref() == Some(set.id.as_str()))
+            .map(|(map_id, map)| (*map_id, map))
+            .collect();
+        if users.is_empty() {
+            continue;
+        }
+        let file = pack
+            .manifest
+            .field_set
+            .iter()
+            .find(|entry| entry.id == set.id)
+            .map_or_else(String::new, |entry| entry.file.clone());
+        let built = crate::field_set::build_set(rom, set, &users)
+            .map_err(|error| PackError::FieldSet { pack: id.clone(), file, error })?;
+        let item = |family: Family, id: u16, data: Vec<u8>| Item {
+            family,
+            id,
+            data: Cow::Owned(data),
+            relocs: Vec::new(),
+            align: 1,
+        };
+        // The item is the number of tiles (16 bits, low byte first) and then the tiles: the directory holds no lengths, and the
+        // game uploads exactly the set's tiles.
+        let mut tiles = (built.tile_count() as u16).to_le_bytes().to_vec();
+        tiles.extend_from_slice(&built.tiles);
+        items.push(item(Family::FieldSetTiles, number, tiles));
+        items.push(item(Family::FieldSetMetatiles, number, built.metatiles));
+        items.push(item(Family::FieldSetWalk, number, built.walk));
+        items.push(item(Family::FieldSetGround, number, built.ground));
+        items.push(item(Family::FieldSetPalette, number, built.palette));
+        for (map_id, _) in &users {
+            items.push(item(Family::MapFieldSet, u16::from(*map_id), vec![number as u8]));
+        }
+        number += 1;
+    }
+    Ok((items, number - first))
+}
+
+/// The walk table of each map of `pack` that names a field set, by map id, as the image holds it
+/// ([`crate::field_set::Built::walk`]): what the game reads for the map's collision. Used to judge a chapter's save against a
+/// map ([`crate::home::bring_home`]).
+///
+/// # Errors
+///
+/// [`PackError::FieldSet`] for a set that is refused.
+pub fn field_set_walks(
+    rom: &[u8],
+    pack: &Pack,
+) -> Result<std::collections::BTreeMap<u8, Vec<u8>>, PackError> {
+    let id = pack.manifest.pack.id.clone();
+    let sets = pack.field_sets()?;
+    let mut maps = Vec::new();
+    for entry in &pack.manifest.map {
+        if let Some(map) = pack.map(entry)? {
+            maps.push((entry.id, map));
+        }
+    }
+    let mut walks = std::collections::BTreeMap::new();
+    for set in &sets {
+        let users: Vec<(u8, &crate::map::PackMap)> = maps
+            .iter()
+            .filter(|(_, map)| map.field_set.as_deref() == Some(set.id.as_str()))
+            .map(|(map_id, map)| (*map_id, map))
+            .collect();
+        if users.is_empty() {
+            continue;
+        }
+        let built = crate::field_set::build_set(rom, set, &users).map_err(|error| {
+            let file = pack
+                .manifest
+                .field_set
+                .iter()
+                .find(|entry| entry.id == set.id)
+                .map_or_else(String::new, |entry| entry.file.clone());
+            PackError::FieldSet { pack: id.clone(), file, error }
+        })?;
+        for (map_id, _) in &users {
+            walks.insert(*map_id, built.walk.clone());
+        }
+    }
+    Ok(walks)
 }
 
 /// The image length and the address of each item (in `items` order).
@@ -914,17 +1265,35 @@ fn write_directory(bytes: &mut [u8], items: &[Item<'_>], addresses: &[u32]) {
 }
 
 /// The offset in the image of a `LoROM` bus address (`$BB:8000-$FFFF`).
-fn file_offset(bus: u32) -> usize {
+pub(crate) fn file_offset(bus: u32) -> usize {
     (bus >> 16) as usize * BANK_LEN + ((bus & 0xFFFF) as usize - 0x8000)
 }
 
 /// The set id (see [`build`]).
 fn set_id(packs: &[Pack]) -> u64 {
-    let mut sorted: Vec<&Pack> = packs.iter().collect();
+    // A pack of tracks alone is host data (`crate::music`): it does not count, so that saves, states and replays of a
+    // set are the same with it on or off.
+    let mut sorted: Vec<&Pack> =
+        packs.iter().filter(|pack| !crate::music::only_tracks(&pack.manifest)).collect();
     sorted.sort_by(|a, b| a.manifest.pack.id.cmp(&b.manifest.pack.id));
     let mut text = String::new();
     for pack in sorted {
         let mut data = Vec::new();
+        // A field set's file and the palette and pictures it names are data of the set.
+        let set_files: Vec<String> = pack
+            .manifest
+            .field_set
+            .iter()
+            .flat_map(|entry| {
+                let named = pack
+                    .files
+                    .get(&entry.file)
+                    .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                    .and_then(|text| crate::field_set::named_files(text).ok())
+                    .unwrap_or_default();
+                std::iter::once(entry.file.clone()).chain(named)
+            })
+            .collect();
         let files = pack
             .manifest
             .data
@@ -933,9 +1302,11 @@ fn set_id(packs: &[Pack]) -> u64 {
             .chain(pack.manifest.scene.iter().map(|entry| &entry.file))
             .chain(pack.manifest.messages.iter().map(|entry| &entry.file))
             .chain(pack.manifest.map.iter().map(|entry| &entry.file))
+            .chain(set_files.iter())
             .chain(pack.manifest.triggers.iter().map(|entry| &entry.file))
             .chain(pack.manifest.tables.iter().map(|entry| &entry.file))
-            .chain(pack.manifest.face.iter().map(|entry| &entry.hd));
+            .chain(pack.manifest.face.iter().map(|entry| &entry.hd))
+            .chain(pack.manifest.themes.iter().map(|entry| &entry.file));
         for file in files {
             if let Some(bytes) = pack.files.get(file) {
                 data.extend_from_slice(bytes);
@@ -1281,7 +1652,7 @@ factor = 4
                 .unwrap_or_else(|| panic!("{family:?} 64 is placed"))
         };
         let header = place(Family::MapHeader);
-        assert_eq!(at(&image.bytes, header.address, 9), [2, 1, 34, 34, 0, 1, 128, 0, 34]);
+        assert_eq!(at(&image.bytes, header.address, 10), [2, 1, 34, 34, 0, 1, 128, 0, 34, 34]);
         let blocks = place(Family::MapBlocks);
         assert_eq!(blocks.address & 0xFF, 0, "the block definitions start a multiple of 256");
         assert_eq!(blocks.len, 256 + 512, "the grid padded to 256, one definition");
@@ -1293,6 +1664,165 @@ factor = 4
         assert_eq!(at(&image.bytes, blocks.address + 256, 2), [0x02, 0x00], "metatile 1 is word 2");
         assert_eq!(place(Family::MapObjects).len, 1, "a count of zero objects");
         assert_eq!(place(Family::MapZones).len, 1, "a count of zero zones");
+    }
+
+    /// A 2 x 1 map of `count` new blocks, block `k` made of the metatile `k` everywhere (the grid holds blocks `$78` and the last).
+    fn many_blocks_map(count: usize) -> String {
+        let tiles: Vec<String> = (0..count)
+            .map(|k| {
+                let ones = vec![k.to_string(); 256].join(",");
+                format!(
+                    r#"{{ "id": {k}, "properties": [ {{ "name": "metatiles", "type": "string", "value": "{ones}" }} ] }}"#
+                )
+            })
+            .collect();
+        format!(
+            r#"{{ "type": "map", "orientation": "orthogonal", "width": 2, "height": 1, "tilewidth": 256, "tileheight": 256,
+  "properties": [ {{ "name": "music_like", "type": "int", "value": 34 }}, {{ "name": "palette_like", "type": "int", "value": 34 }} ],
+  "tilesets": [ {{ "firstgid": 1, "name": "blocks", "tilecount": 120 }},
+    {{ "firstgid": 121, "name": "new", "tilecount": {count}, "tiles": [ {} ] }} ],
+  "layers": [ {{ "type": "tilelayer", "name": "blocks", "width": 2, "height": 1, "data": [121, {}] }},
+    {{ "type": "objectgroup", "name": "objects", "objects": [] }},
+    {{ "type": "objectgroup", "name": "zones", "objects": [] }},
+    {{ "type": "objectgroup", "name": "start", "objects": [ {{ "name": "start", "x": 256, "y": 128 }} ] }} ] }}"#,
+            tiles.join(","),
+            120 + count
+        )
+    }
+
+    #[test]
+    fn a_map_of_a_hundred_new_blocks_has_a_chunk_and_the_block_word_finds_it() {
+        let rom = rom();
+        let pack = map_pack("example.room", "1.0.0", 64, &many_blocks_map(100));
+        let image = build(&rom, &[pack], None).unwrap();
+        let place = |family: Family, id: u16| {
+            *image
+                .placements
+                .iter()
+                .find(|p| p.family == family && p.id == id)
+                .unwrap_or_else(|| panic!("{family:?} {id} is placed"))
+        };
+        let blocks = place(Family::MapBlocks, 64);
+        assert_eq!(blocks.len, 256 + 63 * 512);
+        let chunk = place(Family::MapBlocksMore, crate::map::chunk_slot(64, 1));
+        assert_eq!(chunk.len, 37 * 512);
+        assert_eq!(chunk.address & 0xFF, 0, "a chunk starts a multiple of 256");
+        assert_eq!(
+            at(&image.bytes, chunk.address, 2),
+            (3_u16 * 0x40 + 15 * 2).to_le_bytes(),
+            "metatile 63, cell 0"
+        );
+        // The block word of block 100 ($78 + 99) is read from the chunk, through the directory.
+        let read = |bus: u32| {
+            let offset = ((bus & 0x7F_0000) >> 1) | (bus & 0x7FFF);
+            image.bytes[offset as usize]
+        };
+        let found = |c: u8| crate::find(read, Family::MapBlocksMore, crate::map::chunk_slot(64, c));
+        assert_eq!(found(1), Some(chunk.address));
+        assert_eq!(found(2), None);
+        let word = crate::map::block_definition_word(blocks.address, 2, 0x78 + 99, found).unwrap();
+        let address = u32::from(word >> 8) << 16 | u32::from(word & 0xFF) << 8;
+        assert_eq!(address, chunk.address + 36 * 512);
+        // The first cell of block 99 is metatile 99: row 6, column 3 of the table, cell word 6 * $40 + 3 * 2.
+        assert_eq!(u16::from(read(address)) | u16::from(read(address + 1)) << 8, 6 * 0x40 + 3 * 2);
+    }
+
+    /// The pack of the field-set tests with its map's grid made of its one new block only (no original block is read).
+    fn field_set_pack(entries: &str) -> Pack {
+        let mut pack = crate::field_set::tests::city_pack(Some((
+            r#", { "name": "field_set", "type": "string", "value": "city" }"#,
+            entries,
+        )));
+        let text = String::from_utf8(pack.files["maps/64.tmj"].clone()).unwrap();
+        pack.files
+            .insert("maps/64.tmj".into(), text.replace("[1, 121]", "[121, 121]").into_bytes());
+        pack
+    }
+
+    #[test]
+    fn a_map_art_of_a_map_with_a_field_set_carries_the_sets_table() {
+        let rom = rom();
+        let mut pack = field_set_pack("wall:0,street:1");
+        pack.manifest.map_art.push(crate::MapArtEntry {
+            map: 64,
+            tiles: "t{x}_{y}.png".into(),
+            chapters: Vec::new(),
+        });
+        let image = build(&rom, &[pack], None).unwrap();
+        let table = image
+            .placements
+            .iter()
+            .find(|p| p.family == Family::FieldSetMetatiles && p.id == 1)
+            .unwrap()
+            .address;
+        assert_eq!(image.map_art.len(), 1);
+        assert_eq!(image.map_art[0].metatiles, table);
+        assert_ne!(table, GAME_METATILES);
+    }
+
+    #[test]
+    fn a_field_set_that_a_map_names_is_placed_with_its_tables_and_the_maps_slot() {
+        let rom = rom();
+        let image = build(&rom, &[field_set_pack("wall:0,street:1")], None).unwrap();
+        let place = |family: Family, id: u16| {
+            *image
+                .placements
+                .iter()
+                .find(|p| p.family == family && p.id == id)
+                .unwrap_or_else(|| panic!("{family:?} {id} is placed"))
+        };
+        // Set 1: numbers 336 and 338, so 22 rows of 16 numbers.
+        assert_eq!(place(Family::FieldSetMetatiles, 1).len, 22 * 0x80);
+        assert_eq!(place(Family::FieldSetWalk, 1).len, 22 * 0x40);
+        assert_eq!(place(Family::FieldSetGround, 1).len, 22 * 16);
+        assert_eq!(place(Family::FieldSetPalette, 1).len, 128);
+        let tiles = place(Family::FieldSetTiles, 1);
+        assert_eq!((tiles.len - 2) % 32, 0, "a 16-bit count, then the tiles");
+        assert!((tiles.len - 2) / 32 <= 512);
+        let count = at(&image.bytes, tiles.address, 2);
+        assert_eq!(
+            usize::from(count[0]) | usize::from(count[1]) << 8,
+            (tiles.len as usize - 2) / 32
+        );
+        let slot = place(Family::MapFieldSet, 64);
+        assert_eq!(at(&image.bytes, slot.address, 1), [1]);
+        // The ground byte of 336 (the wall: plain, 2) is in the ground table of the image.
+        let ground = place(Family::FieldSetGround, 1);
+        assert_eq!(at(&image.bytes, ground.address + 336 - 16 * 21 + 16 * 21, 1), [2]);
+        // The set's data is in the set id.
+        let base = image.set_id;
+        let mut other = field_set_pack("wall:0,street:1");
+        other.files.insert(
+            "city.pal.toml".into(),
+            crate::field_set::tests::palette_text().replace("1295", "1294").into_bytes(),
+        );
+        assert_ne!(build(&rom, &[other], None).unwrap().set_id, base);
+    }
+
+    #[test]
+    fn a_map_without_a_set_has_no_set_data_and_a_set_no_map_names_is_not_built() {
+        let rom = rom();
+        let image =
+            build(&rom, &[map_pack("example.room", "1.0.0", 64, &tiny_map())], None).unwrap();
+        assert!(!image.placements.iter().any(|p| p.family == Family::MapFieldSet));
+        let mut unused = field_set_pack("wall:0");
+        unused.manifest.map.clear();
+        unused.files.remove("maps/64.tmj");
+        let image = build(&rom, &[unused], None).unwrap();
+        assert!(!image.placements.iter().any(|p| p.family == Family::FieldSetTiles));
+    }
+
+    #[test]
+    fn a_set_that_does_not_fit_is_refused_by_the_checks_with_the_map() {
+        let rom = rom();
+        // A stamp the set has no cell for.
+        let pack = field_set_pack("wall:0");
+        assert!(crate::check_set(&rom, std::slice::from_ref(&pack), local()).is_ok());
+        // Names a set the pack does not have.
+        let mut missing = field_set_pack("wall:0");
+        missing.manifest.field_set.clear();
+        let errors = crate::check_set(&rom, &[missing], local()).unwrap_err();
+        assert!(errors.iter().any(|e| e.to_string().contains("`city`")), "{errors:?}");
     }
 
     #[test]
@@ -1345,6 +1875,141 @@ factor = 4
     }
 
     #[test]
+    fn the_capsule_of_a_set_is_one_item_in_slot_4_and_a_repeated_label_is_refused() {
+        let rom = crate::testing::rom();
+        let one = triggers_pack(
+            "a.room",
+            "1.0.0",
+            "[[machine]]
+map = 66
+object = 1
+scene = 90
+             [[gravity]]
+label = 100
+group = 9
+level = 5
+hp = 400
+exp = 800
+",
+        );
+        let two = triggers_pack(
+            "b.room",
+            "1.0.0",
+            "[[gravity]]
+label = 10
+group = 8
+level = 0
+hp = 100
+exp = 100
+",
+        );
+        let image = build(&rom, &[two.clone(), one.clone()], None).unwrap();
+        let placed: Vec<&Placement> = image
+            .placements
+            .iter()
+            .filter(|p| p.family == Family::Triggers && p.id == crate::gravity::SLOT)
+            .collect();
+        assert_eq!(placed.len(), 1, "one item for the set");
+        let bytes = at(&image.bytes, placed[0].address, placed[0].len as usize);
+        let capsule = crate::gravity::decode(bytes).expect("a whole item");
+        assert_eq!(capsule.machines.len(), 1);
+        let labels: Vec<u16> = capsule.gravities.iter().map(|g| g.label).collect();
+        assert_eq!(labels, [10, 100], "sorted by label");
+        assert!(
+            image.placements.iter().all(|p| p.family != Family::Triggers || p.id == 4),
+            "a file of a capsule alone has no triggers item"
+        );
+        let same = triggers_pack(
+            "c.room",
+            "1.0.0",
+            "[[gravity]]
+label = 10
+group = 1
+level = 0
+hp = 100
+exp = 100
+",
+        );
+        assert!(build(&rom, &[two, same], None).is_err(), "two gravities with one label");
+    }
+
+    #[test]
+    fn the_doors_of_a_set_are_one_item_in_slot_1_and_a_file_of_doors_alone_has_no_triggers_item() {
+        let rom = crate::testing::rom();
+        let one = triggers_pack(
+            "a.room",
+            "1.0.0",
+            "[[door]]
+map = 70
+rect = [0, 0, 8, 8]
+back = true
+",
+        );
+        let two = triggers_pack(
+            "b.room",
+            "1.0.0",
+            "[[door]]
+map = 64
+rect = [8, 8, 16, 16]
+to = 70
+x = 40
+y = 50
+facing = \"up\"
+",
+        );
+        let image = build(&rom, &[two.clone(), one], None).unwrap();
+        let placed: Vec<&Placement> =
+            image.placements.iter().filter(|p| p.family == Family::Triggers).collect();
+        assert_eq!(placed.len(), 1, "doors only: one item, none for triggers");
+        assert_eq!(placed[0].id, 1);
+        let bytes = at(&image.bytes, placed[0].address, placed[0].len as usize);
+        let doors = crate::door::decode(bytes).expect("a whole item");
+        let order: Vec<(u8, bool)> = doors.iter().map(|d| (d.map, d.back)).collect();
+        assert_eq!(order, [(64, false), (70, true)], "sorted by map");
+        let changed = build(&rom, &[two], None).unwrap();
+        assert_ne!(image.set_id, changed.set_id, "the set id follows the doors");
+    }
+
+    #[test]
+    fn the_shops_of_a_set_are_one_item_in_slot_2_beside_the_doors() {
+        let rom = crate::testing::rom();
+        let both = triggers_pack(
+            "a.shop",
+            "1.0.0",
+            "[[door]]
+map = 70
+rect = [0, 0, 8, 8]
+back = true
+[[shop]]
+map = 66
+object = 1
+sells = [{ object = 1, price = 7 }]
+buys = [{ object = 40, price = 3 }]
+",
+        );
+        let image = build(&rom, &[both], None).unwrap();
+        let mut placed: Vec<&Placement> =
+            image.placements.iter().filter(|p| p.family == Family::Triggers).collect();
+        placed.sort_by_key(|p| p.id);
+        assert_eq!(placed.iter().map(|p| p.id).collect::<Vec<_>>(), [1, 2]);
+        let bytes = at(&image.bytes, placed[1].address, placed[1].len as usize);
+        let shops = crate::shop::decode(bytes).expect("a whole item");
+        assert_eq!((shops[0].map, shops[0].object), (66, 1));
+        assert_eq!(shops[0].buys[0].price, 3);
+        let none = triggers_pack(
+            "b.none",
+            "1.0.0",
+            "[[door]]
+map = 70
+rect = [0, 0, 8, 8]
+back = true
+",
+        );
+        let image = build(&rom, &[none], None).unwrap();
+        assert!(image.placements.iter().all(|p| !(p.family == Family::Triggers && p.id == 2)));
+    }
+
+    #[test]
     fn a_face_is_derived_at_the_row_of_the_rom_and_its_record_is_placed() {
         let rom = crate::testing::rom_with_face_row();
         let hd = crate::testing::png(128, 128, &crate::testing::flat(128, 128, [200, 30, 30]));
@@ -1388,6 +2053,7 @@ factor = 4
                 blocks: (2, 1),
                 grid,
                 tiles: "art/hd/maps/64/t{x}_{y}.png".into(),
+                metatiles: GAME_METATILES,
             }]
         );
     }

@@ -43,7 +43,8 @@
 //!   `05:B5AA`, `05:C341` and more), which know the original's units only. `+01` keeps the unit's own id.
 //! - `03:8F1B` (M8 X16, from the listing): the unit in A, about to index the enemies' move patterns (`03:903D`, a byte per
 //!   unit, 105 of them). A new unit has no pattern of the original: it uses the moves of its command list in turn, the
-//!   plain attack first and the blank lines left out, by the turn counter in `$10` ([`move_pattern_wrapper`]).
+//!   plain attack first and the blank lines left out, by the turn counter in `$10` ([`move_pattern_wrapper`]). An enemy of
+//!   a group with `normal_attacks` (`$0EA3`) uses slot 0 alone, and no special move of a card (`03:89F2`).
 //! - `03:89F2` (M8 X16, from the listing): the unit in A, about to choose the special move a card of value 5 gives, by a
 //!   jump table of the original's units (`03:8A11`), for an enemy or a party member. A new unit has none: A is `$FF`, and
 //!   the routine returns.
@@ -78,12 +79,15 @@
 //!
 //! - `05:B152` (M8 X16, from the listing): the pick of a battle's drops, from a table of four bytes a group (`1D:934E`,
 //!   the original's 112 groups). The routine has set the three drops to none: for a new group (`$0EA3` from 112 up) it
-//!   returns (`05:B19C`). A drop's message in a scene's battle would also lose the battle command's place in the script.
+//!   adds what its pack units drop and its loot (`drops`) and returns (`05:B19C`). A drop's message in a scene's battle would also lose the battle command's place in the script.
 //!
 //! The other readers of a unit's row by its id (from the listing; a pack unit's row is read in place of what they loaded):
 //! - `06:E917` (M8 X16): the battle's start (`06:E8EE`) has copied the defence factor and the class of the unit of the party
 //!   record at `Y` into it.
 //! - `01:C115` (M8 X16): the RTL of the class refresh `01:C0FD`, the record at `Y`.
+//! - `01:C0D2` (M8 X16): the status window's card of the party record at `Y`, about to draw the picture `$20 + +1B`. There
+//!   are pictures for the classes 0 to 6 only, and a record made for a chapter holds the member's place in the party there:
+//!   a record whose byte is not a class is given its unit's first (the original, which always has a class, is unchanged).
 //! - `03:867A` and `03:B25F` (M8 X16): the RTL after a routine copied the defence factor of the unit of a record into the
 //!   record at `Y` (`03:8660`, `03:B248`).
 //! - `05:94C8` (M8 X16): `05:94A1` (the pick of a card for the unit in A) has loaded the class in A, before it keeps it in
@@ -98,7 +102,9 @@
 
 use super::redirect::overlay;
 use ssd_mod::Family;
-use ssd_mod::tables::{ATTACK_NAME_AT, NO_SPRITE, UNIT_ITEM_LEN, UNIT_SPRITE_AT};
+use ssd_mod::tables::{
+    ATTACK_NAME_AT, GROUP_NORMAL_ATTACKS, NO_SPRITE, UNIT_ITEM_LEN, UNIT_SPRITE_AT,
+};
 use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind};
 
 /// `03:8769`: the `SEP #$20` after `03:8752` stored the command list's pointer (`$1A..$1B`, bank `$1C`).
@@ -144,6 +150,8 @@ pub(super) const ACTION_BYTE_KEYS: [u32; 2] = [0x05_B2BE, 0x05_BC5F];
 /// `05:B152`: the `LDA $2F` that begins the pick of a battle's drops, and `05:B19C`, the routine's `RTL`.
 pub(super) const DROPS_KEY: u32 = 0x05_B152;
 const DROPS_DONE: u32 = 0x05_B19C;
+/// `$0EA3`: the encounter group of the battle.
+const BATTLE_GROUP: u32 = 0x7E_0EA3;
 /// The groups of the original's tables: a group from here up is a pack's new one.
 const ORIGINAL_GROUPS: u8 = 112;
 /// `01:F4F5`: the `STA $00` of the unit whose piece list `00:9D2A` reads for an enemy in the slots from `$60` up.
@@ -196,6 +204,14 @@ pub(super) const CLASS_START_KEY: u32 = 0x06_E917;
 pub(super) const CLASS_CARD_KEY: u32 = 0x05_94C8;
 /// `01:C115`: the `RTL` of `01:C0FD`, which copies the class of a record's unit into the record.
 pub(super) const CLASS_REFRESH_KEY: u32 = 0x01_C115;
+/// `01:C0D2`: the `LDA #$00` before the status window loads the class of the party record at `Y` (`LDA $0B1B,Y` at
+/// `01:C0D5`).
+pub(super) const CLASS_DRAW_KEY: u32 = 0x01_C0D2;
+/// The card classes the game has pictures for.
+const CLASSES: u8 = 7;
+/// `02:B214`: the unit rows of the original, 14 bytes each.
+const UNIT_ROWS: u32 = 0x02_B214;
+const UNIT_ROW: u32 = 14;
 /// `03:867A`: the `RTL` after `03:8660` copied the defence factor of a record's unit into the record.
 pub(super) const DEFENCE_LEVEL_KEY: u32 = 0x03_867A;
 /// `03:B25F`: the `RTL` after `03:B248` copied the defence factor of a record's unit into the record.
@@ -303,6 +319,7 @@ pub(super) fn hook_entries() -> Vec<HookEntry> {
         patch("mod_unit_class_start", CLASS_START_KEY, class_start_wrapper),
         patch("mod_unit_class_card", CLASS_CARD_KEY, class_card_wrapper),
         patch("mod_unit_class_refresh", CLASS_REFRESH_KEY, class_refresh_wrapper),
+        patch("mod_unit_class_draw", CLASS_DRAW_KEY, class_draw_wrapper),
         patch("mod_unit_defence_level", DEFENCE_LEVEL_KEY, defence_level_wrapper),
         patch("mod_unit_defence_join", DEFENCE_JOIN_KEY, defence_join_wrapper),
         patch("mod_unit_exp_low", EXP_LOW_KEY, exp_low_wrapper),
@@ -465,9 +482,24 @@ fn move_in_turn(ids: &[u8], turn: u8) -> (u8, u8) {
     }
 }
 
+/// Whether `unit` is an enemy of a battle whose group attacks normally (`normal_attacks`, [`Family::GroupRules`]): it is
+/// one of the group's units. A party member is not one, so Auto keeps its moves.
+fn attacks_normally(ctx: &Ctx<'_>, unit: u8) -> bool {
+    let group = ctx.peek8(BATTLE_GROUP);
+    overlay(ctx, Family::GroupRules, u16::from(group))
+        .is_some_and(|at| ctx.peek8(at) & GROUP_NORMAL_ATTACKS != 0)
+        && super::drops::group_units(ctx, group).contains(&unit)
+}
+
 /// [`MOVE_PATTERN_KEY`]: the move of a new unit's turn (A the unit, `$10` the turn counter, which the caller keeps): the
 /// slot goes to the routine's own store.
 fn move_pattern_wrapper(ctx: &mut Ctx<'_>) {
+    if attacks_normally(ctx, ctx.al()) {
+        // Slot 0, as for an original unit whose pattern byte is 0.
+        ctx.set_al(0);
+        ctx.resume_at(MOVE_CHOSEN);
+        return;
+    }
     let unit = u16::from(ctx.al());
     let list = is_new_unit(ctx, unit).then(|| overlay(ctx, Family::CommandList, unit)).flatten();
     let Some(list) = list else {
@@ -482,9 +514,9 @@ fn move_pattern_wrapper(ctx: &mut Ctx<'_>) {
     ctx.resume_at(MOVE_CHOSEN);
 }
 
-/// [`SPECIAL_MOVE_KEY`]: a new unit has no special move of a card.
+/// [`SPECIAL_MOVE_KEY`]: a new unit has no special move of a card, nor has an enemy of a group that attacks normally.
 fn special_move_wrapper(ctx: &mut Ctx<'_>) {
-    if is_new_unit(ctx, u16::from(ctx.al())) {
+    if is_new_unit(ctx, u16::from(ctx.al())) || attacks_normally(ctx, ctx.al()) {
         ctx.set_al(NO_MOVE);
         ctx.resume_at(SPECIAL_MOVE_DONE);
     } else {
@@ -492,9 +524,12 @@ fn special_move_wrapper(ctx: &mut Ctx<'_>) {
     }
 }
 
-/// [`DROPS_KEY`]: a new group drops nothing.
+/// [`DROPS_KEY`]: a new group has no table row, so it drops what its pack units drop and its loot (`drops`) and nothing else.
 fn drops_wrapper(ctx: &mut Ctx<'_>) {
     let new = ctx.peek_db8(GROUP_INDEX) >= ORIGINAL_GROUPS;
+    if new {
+        super::drops::add_pack_drops(ctx);
+    }
     ctx.resume_at(if new { DROPS_DONE } else { DROPS_KEY });
 }
 
@@ -633,6 +668,19 @@ fn class_start_wrapper(ctx: &mut Ctx<'_>) {
 fn class_refresh_wrapper(ctx: &mut Ctx<'_>) {
     copy_to_record(ctx, &[(ROW_CLASS, RECORD_CLASS)]);
     ctx.resume_at(CLASS_REFRESH_KEY);
+}
+
+/// [`CLASS_DRAW_KEY`]: a party record whose byte `+1B` is not a card class takes its unit's.
+fn class_draw_wrapper(ctx: &mut Ctx<'_>) {
+    let record = PARTY_RECORDS.wrapping_add(ctx.y());
+    if ctx.peek_db8(record.wrapping_add(RECORD_CLASS)) >= CLASSES {
+        let unit = u16::from(ctx.peek_db8(record.wrapping_add(1)));
+        let row =
+            overlay(ctx, Family::Unit, unit).unwrap_or(UNIT_ROWS + u32::from(unit) * UNIT_ROW);
+        let class = ctx.peek8(row + ROW_CLASS);
+        ctx.write_db8(record.wrapping_add(RECORD_CLASS), class);
+    }
+    ctx.resume_at(CLASS_DRAW_KEY);
 }
 
 /// [`DEFENCE_LEVEL_KEY`]: the defence factor `03:8660` gives a record.
@@ -835,6 +883,7 @@ mod tests {
         assert_eq!(CLASS_START_KEY, 0x06_E917);
         assert_eq!(CLASS_CARD_KEY, 0x05_94C8);
         assert_eq!(CLASS_REFRESH_KEY, 0x01_C115);
+        assert_eq!(CLASS_DRAW_KEY, 0x01_C0D2);
         assert_eq!(DEFENCE_LEVEL_KEY, 0x03_867A);
         assert_eq!(DEFENCE_JOIN_KEY, 0x03_B25F);
         assert_eq!(EXP_LOW_KEY, 0x1D_8C54);

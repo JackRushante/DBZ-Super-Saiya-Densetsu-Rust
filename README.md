@@ -43,6 +43,12 @@ The game's story ends after Namek. **Story chapters** go on from there: data pac
 the Remastered mode, each with its own saves. The first is **The Boy from the Future**: about a year after Namek, a huge ki
 falls toward Earth, and a young man called Trunks appears.
 
+The second, new in 0.5.0, is **The Androids**: three years later, on May 12, the Androids arrive. It has new places, shops,
+a gravity room, capsules to find, drawn story pictures and an optional boss in Doctor Gero's lab. It comes in the same
+`story-trunks.ssdpack` and does not need the first chapter or a finished game. Start it as below, but choose **The
+Androids** under **Chapters** (move down to it). Nobody starts below level 60: **New start** gives the party level 60, and
+**From a saved game** takes the levels of a main save or of your first chapter's save. No other mod is needed.
+
 You do **not** need to finish the game: the chapter is offered as soon as its pack is on. It has its own saves and
 **only ever reads your main-story saves**.
 
@@ -86,6 +92,9 @@ confirmation.
 Choose **Main game** at the top of *Chapters*, press **Left** once (from *Cancel* to *Go*), then **A**: the game restarts
 at the main story's title. When the chapter's story ends, the game goes back to the chapter's last save (its start if you
 never saved) and shows *Chapter completed!*; leave with **Main game**. The chapter then has a tick in the list.
+
+The steps above are those of the first chapter. For **The Androids**, move down to it in the list; its save is its own, and at
+its end the party stays on the field and may walk its maps again: save to keep the finished story.
 
 ## Help wanted: try it and tell us
 
@@ -315,7 +324,7 @@ Download from the [Releases](../../releases) page:
   `ssd-recompiled.exe` without unpacking it**.
 - **`dbz-ssd-recompiled-android.apk`** (optional): the game for Android phones and tablets (64-bit ARM, Android 8 or
   later), see [Android](#android).
-- **`story-trunks.ssdpack`** (optional): the story chapter [The Boy from the Future](#story-chapters-new-in-040).
+- **`story-trunks.ssdpack`** (optional): the story chapters [The Boy from the Future and The Androids](#story-chapters-new-in-040).
 - **`ssj-goku-hd.ssdpack`**, **`ssj-kaioken.ssdpack`**, **`free-progression.ssdpack`** and **`party-boosts.ssdpack`** (optional): four mods, see
   [Mods](#mods).
 

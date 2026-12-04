@@ -1,0 +1,11 @@
+# The looters across the farm village's east road (an ordinary battle: a loss is a Game Over).
+# After the fight the map is loaded again, the party just west of where the enemies stood.
+scene farm_looters:
+    text 1032
+    battle 156, $00, won
+    end
+won:
+    flagx.set 42
+    gomap $80, 79, 456, 272
+    text 1033
+    end

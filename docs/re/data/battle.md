@@ -62,13 +62,16 @@ With `mode` = `$0024` without bit 7 (the fade bit), all read from that work RAM:
 | Action (`mode` 4), `$1422` not `$42` | 1 | the party fighter, `$1401` |
 | Action (`mode` 4) | 2 | the enemy, `$1441` (also after the knock-out, when the flags at `$1440` have lost bit 6) |
 | Action (`mode` 4), `$1422` = `$42` | 1 | **not named**: see below |
-| Any other mode, or a fighter drawn as BG tiles | any | **not named** |
+| Leaving (`mode` 0 with `$0061` = 1: after "You ran!", while the screen fades out) | as in the formation view | the enemies of the formation, which is still on screen |
+| Formation or leaving, a fighter drawn as BG tiles | any | the enemy of slot 3 (left of the screen) or 4 (right) |
+| Any other mode | any | **not named** |
 
 - **The formation view shows only enemies**, and the side records do not describe it: they are zero in the first
   opening and keep the last turn's fighters in later rounds and battles (a command screen of `story-1` has the party's
   unit 0 in `$1401` while palette 1 draws the enemy of slot 0). So a lone enemy (slot 0) is drawn with palette 1; the
   two of a group of two (slots 1 and 2) with palettes 2 and 3. Slots 3 and 4 (groups of three to five) have no OBJ
-  palette: they are BG tiles, and this rule does not say which of the two such a picture is.
+  palette: they are BG tiles, told apart by the side of the screen: slot 3 is the left end of the row and slot 4 the
+  right one (seen: `ssd-game`'s `battle_formation_real_rom` changes one slot's unit and compares the pictures).
 - **`$1422` = `$42`** held on every frame of Vegeta's "I don't want to!" (about 85 frames, four replays), and on no
   other action frame with palette 1 on screen. Vegeta is drawn with palette 1 before any record names him: `$1401` is
   zero or an old value. The other values seen on those frames are `$02` and
@@ -231,6 +234,22 @@ of the EXP award (`1D:8C66`). What the code around them showed, read in the list
   (`05:AF9E`: `level - 1`, capped at 47, over 6, with the card value) and compared with 47 (48 for Gohan) in `05:D12A`.
 - **The game raises Vegeta to level 17 when it builds his record** (`00:8A46`): on a crafted save with Gohan, Krillin and Vegeta
   at level 1, the scaling read the mean 6.33 (1, 1 and 17) at the first battle, as the HP it gave the first form of Frieza shows.
+
+## Drops, the award and the next fighter (found for the pack's drops and weighted objects)
+
+- **The drop pick** is `05:B131`, called by the victory state at `05:8F33` after the EXP message. It sets the three bytes `$14F6`
+  to `$FF`, rolls the low four bits of `rng_seed_a` against a four-byte row of the table at `1D:934E` (the group's, two pairs of
+  threshold and object), and for group `$36` and `$68` forces an object in (`02` and `0B`). The state `05:8F4D` then gives them one
+  at a time: it refuses all when `item_count` is 24, else takes the first byte that is not `$FF`, starts message `$64` with the
+  object in the name slot (`$1640`, type `$40` in `$1641`), and adds it with `1D:8AA2`. A drop of a unit therefore only has
+  to write an object into a free byte of `$14F6` before `05:B19C`; `05:B17F` (after the table's loop) is the point for an
+  original group, and a new group, which `tables` sends past the table, takes it at `05:B152`'s hook.
+- **The member's EXP** is added at `05:8FC8` to `05:8FDA` for the record at `Y` (`$14F9`, `$20` a frame); `05:8FC6`, in front, is
+  where a bonus for one member is added to the record without touching the award that every member and the message share.
+- **Who acts next** is `05:B20E` (`JSL` from `05:84DA`): among the party records in the battle (bit 6 of `+00`) whose `+18`
+  has bit 7 set and is under `$F0`, the one with the highest card values `+14` then `+15`; equal values go to the higher `+0E`
+  (`05:B239` compares it, `05:B254` keeps the best one's), and equal bytes to a roll of `rng_seed_a` bit 6. It then does the
+  same over the enemy records at `$0E00`. A result is `Y` (the party's) and the counts in `$03` and `$04`.
 
 ## Random encounters
 

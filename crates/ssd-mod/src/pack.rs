@@ -5,14 +5,19 @@
 //! first [`PICTURE_HEAD`] bytes of each, which give a picture's size.
 
 use crate::chapter::{self, Chapter};
+use crate::door::{self, Door};
 use crate::feature;
+use crate::field_set::{self, FieldSet, FieldSetError};
+use crate::gravity::{self, Capsule};
 use crate::manifest::{
-    ChaptersEntry, Manifest, MapArtEntry, MapEntry, MessagesEntry, SceneEntry, TablesEntry,
-    TriggersEntry,
+    ChaptersEntry, FieldSetEntry, Manifest, MapArtEntry, MapEntry, MessagesEntry, SceneEntry,
+    TablesEntry, TriggersEntry,
 };
 use crate::map::{MapError, PackMap};
+use crate::music::{self, Cues};
 use crate::pose;
 use crate::scene::{Assembled, SceneError, assemble};
+use crate::shop::{self, Shop};
 use crate::tables;
 use crate::text::{self, Compiled, MessageError};
 use crate::trigger::{self, Trigger};
@@ -102,12 +107,14 @@ impl Pack {
         }
         pack.check_scenes()?;
         pack.check_messages()?;
+        pack.check_field_sets()?;
         pack.check_maps()?;
         pack.check_triggers()?;
         pack.check_tables()?;
         pack.check_features()?;
         pack.check_pose_variants()?;
         pack.check_chapters()?;
+        pack.compiled_cues()?;
         Ok(pack)
     }
 
@@ -171,12 +178,14 @@ impl Pack {
         }
         pack.check_scenes()?;
         pack.check_messages()?;
+        pack.check_field_sets()?;
         pack.check_maps()?;
         pack.check_triggers()?;
         pack.check_tables()?;
         pack.check_features()?;
         pack.check_pose_variants()?;
         pack.check_chapters()?;
+        pack.compiled_cues()?;
         Ok(pack)
     }
 
@@ -254,9 +263,27 @@ impl Pack {
     fn left_names(&self) -> Vec<String> {
         let tiles =
             self.manifest.map_art.iter().filter_map(|entry| self.map_art_tiles(entry)).flatten();
+        let hd = self
+            .manifest
+            .field_set
+            .iter()
+            .filter_map(|entry| self.files.get(&entry.file))
+            .filter_map(|bytes| std::str::from_utf8(bytes).ok())
+            .flat_map(field_set::hd_files);
         let poses = self.manifest.pose_variant.iter().map(|entry| entry.file.clone());
         let props = self.manifest.map_prop.iter().map(|entry| entry.file.clone());
-        tiles.chain(poses).chain(props).filter(|name| !self.files.contains_key(name)).collect()
+        let stills = self.manifest.still.iter().map(|entry| entry.file.clone());
+        let battles = self.manifest.battle_background.iter().filter_map(|entry| entry.file.clone());
+        let tracks = self.manifest.track.iter().map(|entry| entry.file.clone());
+        tiles
+            .chain(hd)
+            .chain(poses)
+            .chain(props)
+            .chain(stills)
+            .chain(battles)
+            .chain(tracks)
+            .filter(|name| !self.files.contains_key(name))
+            .collect()
     }
 
     /// Keeps `head` of the picture `name`, left in the folder or zip `source`.
@@ -375,7 +402,67 @@ impl Pack {
         };
         let text = std::str::from_utf8(bytes)
             .map_err(|_| refused(MapError::Tiled("the file is not UTF-8 text".into())))?;
-        crate::tiled::parse(text, entry.id).map(Some).map_err(refused)
+        // The pack's field sets are read when a map first names a stamp.
+        let sets = std::cell::OnceCell::new();
+        let stamps = |set: &str, stamp: &str, cell: u16| {
+            let sets: &BTreeMap<String, Result<FieldSet, FieldSetError>> = sets.get_or_init(|| {
+                self.manifest
+                    .field_set
+                    .iter()
+                    .map(|entry| (entry.id.clone(), self.field_set(entry)))
+                    .collect()
+            });
+            match sets.get(set) {
+                None => Err(FieldSetError::Invalid(format!(
+                    "the map names the field set `{set}`, which the pack does not have"
+                ))),
+                Some(Err(error)) => Err(error.clone()),
+                Some(Ok(found)) => found.number(stamp, cell),
+            }
+        };
+        crate::tiled::parse_with(text, entry.id, &stamps).map(Some).map_err(refused)
+    }
+
+    /// The field set of `entry`, read with its palette and pictures (see [`crate::field_set`]).
+    ///
+    /// # Errors
+    ///
+    /// The [`FieldSetError`] naming the set, the stamp and the value that is refused.
+    pub fn field_set(&self, entry: &FieldSetEntry) -> Result<FieldSet, FieldSetError> {
+        let bytes = self.files.get(&entry.file).ok_or_else(|| {
+            FieldSetError::File(format!(
+                "field set `{}`: the file `{}` is not in the pack",
+                entry.id, entry.file
+            ))
+        })?;
+        let text = std::str::from_utf8(bytes).map_err(|_| {
+            FieldSetError::Invalid(format!("field set `{}`: the file is not UTF-8 text", entry.id))
+        })?;
+        FieldSet::parse(&entry.id, text, &|name| self.files.get(name).cloned())
+    }
+
+    /// The field sets of the pack, each read.
+    ///
+    /// # Errors
+    ///
+    /// [`PackError::FieldSet`], naming the pack, the set's file and what is refused.
+    pub fn field_sets(&self) -> Result<Vec<FieldSet>, PackError> {
+        self.manifest
+            .field_set
+            .iter()
+            .map(|entry| {
+                self.field_set(entry).map_err(|error| PackError::FieldSet {
+                    pack: self.manifest.pack.id.clone(),
+                    file: entry.file.clone(),
+                    error,
+                })
+            })
+            .collect()
+    }
+
+    /// Reads every field set, so that a set that is refused is refused at load.
+    fn check_field_sets(&self) -> Result<(), PackError> {
+        self.field_sets().map(|_| ())
     }
 
     /// Reads every map of the pack, so that a map that is refused is refused at load.
@@ -418,10 +505,133 @@ impl Pack {
         Ok(all)
     }
 
+    /// The doors of the `[[door]]` tables of the triggers file `entry`, read and checked (see [`crate::door`]); `None` when
+    /// the pack does not hold its file.
+    ///
+    /// # Errors
+    ///
+    /// [`PackError::Door`], naming the pack, the file and the door that is refused.
+    pub fn doors(&self, entry: &TriggersEntry) -> Result<Option<Vec<Door>>, PackError> {
+        let Some(bytes) = self.files.get(&entry.file) else { return Ok(None) };
+        let refused = |error: door::DoorError| PackError::Door {
+            pack: self.manifest.pack.id.clone(),
+            file: entry.file.clone(),
+            error,
+        };
+        let text = std::str::from_utf8(bytes)
+            .map_err(|_| refused(door::DoorError::File("the file is not UTF-8 text".into())))?;
+        door::parse(text).map(Some).map_err(refused)
+    }
+
+    /// The doors of every `[[triggers]]` file of the pack, in the order its manifest gives them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Pack::doors`].
+    pub(crate) fn compiled_doors(&self) -> Result<Vec<Door>, PackError> {
+        let mut all = Vec::new();
+        for entry in &self.manifest.triggers {
+            all.extend(self.doors(entry)?.unwrap_or_default());
+        }
+        Ok(all)
+    }
+
+    /// The shops of the `[[shop]]` tables of the triggers file `entry`, read and checked (see [`crate::shop`]); `None` when
+    /// the pack does not hold its file.
+    ///
+    /// # Errors
+    ///
+    /// [`PackError::Shop`], naming the pack, the file and the shop that is refused.
+    pub fn shops(&self, entry: &TriggersEntry) -> Result<Option<Vec<Shop>>, PackError> {
+        let Some(bytes) = self.files.get(&entry.file) else { return Ok(None) };
+        let refused = |error: shop::ShopError| PackError::Shop {
+            pack: self.manifest.pack.id.clone(),
+            file: entry.file.clone(),
+            error,
+        };
+        let text = std::str::from_utf8(bytes)
+            .map_err(|_| refused(shop::ShopError::File("the file is not UTF-8 text".into())))?;
+        shop::parse(text).map(Some).map_err(refused)
+    }
+
+    /// The shops of every `[[triggers]]` file of the pack, in the order its manifest gives them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Pack::shops`].
+    pub(crate) fn compiled_shops(&self) -> Result<Vec<Shop>, PackError> {
+        let mut all = Vec::new();
+        for entry in &self.manifest.triggers {
+            all.extend(self.shops(entry)?.unwrap_or_default());
+        }
+        Ok(all)
+    }
+
+    /// The capsule (the `[[machine]]` and `[[gravity]]` tables) of the triggers file `entry`, read and checked (see
+    /// [`crate::gravity`]); `None` when the pack does not hold its file.
+    ///
+    /// # Errors
+    ///
+    /// [`PackError::Gravity`], naming the pack, the file and the table that is refused.
+    pub fn capsule(&self, entry: &TriggersEntry) -> Result<Option<Capsule>, PackError> {
+        let Some(bytes) = self.files.get(&entry.file) else { return Ok(None) };
+        let refused = |error: gravity::GravityError| PackError::Gravity {
+            pack: self.manifest.pack.id.clone(),
+            file: entry.file.clone(),
+            error,
+        };
+        let text = std::str::from_utf8(bytes).map_err(|_| {
+            refused(gravity::GravityError::File("the file is not UTF-8 text".into()))
+        })?;
+        gravity::parse(text).map(Some).map_err(refused)
+    }
+
+    /// The machines and gravities of every `[[triggers]]` file of the pack, in the order its manifest gives them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Pack::capsule`].
+    pub(crate) fn compiled_capsule(&self) -> Result<Capsule, PackError> {
+        let mut all = Capsule::default();
+        for entry in &self.manifest.triggers {
+            if let Some(capsule) = self.capsule(entry)? {
+                all.machines.extend(capsule.machines);
+                all.gravities.extend(capsule.gravities);
+            }
+        }
+        Ok(all)
+    }
+
+    /// The music cues of every `[[themes]]` file of the pack (see [`crate::music`]); a file the pack does not hold is
+    /// refused by [`crate::check_set`].
+    ///
+    /// # Errors
+    ///
+    /// [`PackError::Themes`], naming the pack, the file and what is wrong with it.
+    pub fn compiled_cues(&self) -> Result<Cues, PackError> {
+        let mut all = Cues::default();
+        for entry in &self.manifest.themes {
+            let Some(bytes) = self.files.get(&entry.file) else { continue };
+            let refused = |detail: String| PackError::Themes {
+                pack: self.manifest.pack.id.clone(),
+                file: entry.file.clone(),
+                detail,
+            };
+            let text = std::str::from_utf8(bytes)
+                .map_err(|_| refused("the file is not UTF-8 text".into()))?;
+            let cues = music::parse(text).map_err(refused)?;
+            all.merge(&cues).map_err(refused)?;
+        }
+        Ok(all)
+    }
+
     /// Reads every triggers file of the pack, so that a file that is refused is refused at load.
     fn check_triggers(&self) -> Result<(), PackError> {
         for entry in &self.manifest.triggers {
             self.triggers(entry)?;
+            self.doors(entry)?;
+            self.shops(entry)?;
+            self.capsule(entry)?;
         }
         Ok(())
     }
@@ -590,7 +800,15 @@ impl Pack {
             .filter_map(|text| tables::objects(text).ok())
             .flatten()
             .map(|object| object.portrait);
-        pictures.collect()
+        let sets = self
+            .manifest
+            .field_set
+            .iter()
+            .filter_map(|entry| self.files.get(&entry.file))
+            .filter_map(|bytes| std::str::from_utf8(bytes).ok())
+            .filter_map(|text| field_set::named_files(text).ok())
+            .flatten();
+        pictures.chain(sets).collect()
     }
 
     /// Assembles every scene of the pack, so that a scene that does not assemble is refused at load.
@@ -616,7 +834,9 @@ fn named_files(manifest: &Manifest) -> impl Iterator<Item = &str> {
         .chain(manifest.triggers.iter().map(|entry| entry.file.as_str()))
         .chain(manifest.tables.iter().map(|entry| entry.file.as_str()))
         .chain(manifest.chapters.iter().map(|entry| entry.file.as_str()))
+        .chain(manifest.field_set.iter().map(|entry| entry.file.as_str()))
         .chain(manifest.face.iter().map(|entry| entry.hd.as_str()))
+        .chain(manifest.themes.iter().map(|entry| entry.file.as_str()))
 }
 
 fn parse_manifest(shown: &str, text: &str) -> Result<Manifest, PackError> {

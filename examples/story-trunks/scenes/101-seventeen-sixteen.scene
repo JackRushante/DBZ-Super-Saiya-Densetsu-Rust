@@ -1,0 +1,66 @@
+# The party against Seventeen and Sixteen, on the mountain road: Vegeta lies hurt (the fight is the others': Gohan, Piccolo,
+# Krillin, Tien and Trunks). The story loses it; the androids are stronger. A party that wins anyway has another line and
+# a Medkit (the fight is held to three rounds, which ends it as lost). Both go on: Eighteen spares Krillin (still 7, a light
+# kiss on his cheek) and the androids leave; scene 102 follows.
+const krillin_spared = 7
+# Still 16: the fighters beaten on the road. Still 17: Seventeen, Eighteen and Sixteen walking away.
+const road_beaten = 16
+const androids_leave = 17
+
+scene seventeen_sixteen:
+    text 590
+    text 591
+    text 592
+    battle.hold 3
+    battle.with.lose 1 2 3 4 9, 126, upset, beaten
+    end
+beaten:
+    theme sad
+    flagx.set 31
+    gomap $00, 70, 440, 48
+    jump fallen
+upset:
+    flagx.set 31
+    gomap $00, 70, 440, 48
+    text 600
+    text 601
+    item.room 1, kept
+    item.give 41
+    text 602
+    jump fallen
+kept:
+    flagx.set 57                # the gardener of the farm road keeps it (scene 147)
+    text 1086
+    jump fallen
+fallen:
+    still road_beaten, left
+    wait $30
+    text 593
+    text 963
+    text 964
+    still.off
+    wait $30
+    jump spared
+spared:
+    text 594
+    text 595
+    text 596
+    text 597
+    theme sad
+    still krillin_spared, none
+    wait $30
+    text 598
+    still.off
+    wait $30
+    text 599
+    text 965
+    still androids_leave, up
+    wait $30
+    text 966
+    text 967
+    text 968
+    text 969
+    still.off
+    wait $30
+    scene 102
+    end

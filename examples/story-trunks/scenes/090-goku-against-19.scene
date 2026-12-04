@@ -1,0 +1,46 @@
+# Goku against Android 19, alone, in the arena. A trigger on the arena's floor starts it (flag 21, not 22); Nineteen
+# stands there as a prop. The story loses it: the heart virus. The objective is to hold four rounds, and a party that is
+# strong enough to beat Nineteen first goes the other way (a Senzu for it), to the same virus. Nineteen absorbs ki, so
+# Goku has to fight with his blows. The heart virus drains a tenth of his maximum ki at the end of each round.
+# Both ways of the fight lead to the collapse: still 11, Goku on his knees before Nineteen.
+const goku_collapses = 11
+
+scene goku_against_19:
+    text 490
+    battle.hold 4
+    battle.drain 0, 10
+    battle.with.lose 0, 123, upset, held
+    end
+held:
+    theme sad
+    flagx.set 22
+    gomap $00, 66, 696, 336
+    jump collapse
+upset:
+    theme sad
+    flagx.set 22
+    gomap $00, 66, 696, 336
+    text 495
+    text 496
+    item.room 1, kept
+    item.give 40
+    jump collapse
+kept:
+    flagx.set 55                # the gardener of the farm road keeps it (scene 147)
+    text 1086
+    jump collapse
+collapse:
+    still goku_collapses, up
+    wait $30
+    text 491
+    text 492
+    text 950
+    text 951
+    text 493
+    text 952
+    text 953
+    text 494
+    still.off
+    wait $30
+    scene 91
+    end

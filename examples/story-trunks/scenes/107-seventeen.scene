@@ -1,0 +1,43 @@
+# Piccolo against Seventeen, the chapter's last fight. Seventeen stands in the south-east of the old town as a prop once
+# Piccolo has fused (flag 35, not 36); a trigger on him starts it. Piccolo fights alone, in his fused form. The fight is held
+# to five rounds or brought to 40 percent of Seventeen's HP, whichever comes first; a loss goes on as well (no Game Over). All
+# three end the same way: Seventeen leaves, flag 36 is set and the old town is loaded again, where Bulma's call (scene 126)
+# takes the party on to the woods and the chapter's end (scene 127).
+const piccolo = 2
+# Still 20: Piccolo and Seventeen face each other in the old town, before the fight.
+const face_off = 20
+
+scene piccolo_seventeen:
+    still face_off, right
+    wait $30
+    text 720
+    text 721
+    text 976
+    text 722
+    text 977
+    text 723
+    still.off
+    wait $30
+    battle.hold 5
+    battle.until 40
+    battle.with.lose piccolo, 130, driven, held
+    end
+driven:
+    theme story
+    flagx.set 36
+    gomap $00, 72, 424, 240
+    text 730
+    text 731
+    jump leaves
+held:
+    theme story
+    flagx.set 36
+    gomap $00, 72, 424, 240
+    text 735
+    text 736
+    jump leaves
+leaves:
+    gomap $80, 72, 424, 240
+    fade $0f
+    wait $10
+    end

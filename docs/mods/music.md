@@ -1,0 +1,124 @@
+# Themed music
+
+A chapter can say what kind of moment is on the screen, with a **theme**, and a **music pack** can give a theme a recorded
+track. Without a track, the theme plays a song of the original game, so a chapter is complete with no music pack at all.
+Like every pack, both work in Enhanced mode only.
+
+## The themes
+
+| Theme | For |
+|---|---|
+| `recap` | a chapter's opening, a jump in time |
+| `story` | long talks |
+| `field` | walking on a map |
+| `battle` | an ordinary battle |
+| `boss` | a battle against a main enemy |
+| `tension` | an enemy shows itself, a chase |
+| `sad` | a defeat, an illness |
+| `victory` | a battle won, from the game's victory song on |
+
+## A music pack
+
+```toml
+[pack]
+id = "my.music"
+name = "My music"
+version = "1.0.0"
+game = "A8CF4F2A"
+
+[music]                     # optional, and so is each key: a sound closer to the console's
+bits = 8                    # 4 to 16 bits a sample
+rate = 16000                # 4000 to 48000 samples a second
+
+[[track]]
+theme = "boss"              # one track a theme, in the whole set
+file = "boss.ogg"           # Ogg Vorbis, mono or stereo
+loop_start = 12.5           # optional, in seconds: where the loop goes back to (default: the start)
+loop_end = 83.0             # optional: where the loop ends (default: the end of the file)
+volume = 80                 # optional, 0 to 200 percent (default 100)
+```
+
+The pack is a folder with `pack.toml` and the files, or the same as a `.ssdpack` zip with `pack.toml` at the zip's root
+(`cargo run --release -p xtask -- mod-build <folder> <id>.ssdpack` checks and writes it). It is installed, listed and
+switched on and off on the Data packs screen like any other pack (`README.md`, "Installing a pack"). A theme with no
+track in the pack keeps what it has without the pack. A file that does not decode is left out, with a warning in the log.
+
+A pack of tracks alone is not part of the game's data: it does not change the set's id, so saves, save states and replays
+are the same with it on or off.
+
+While a theme's track plays, the game's music is silent and its sound effects are heard. The track fades in, loops, and
+fades out when the moment ends. It follows the Volume and Output options.
+
+### Recordings stay private
+
+The repository, the releases and the public export hold no recorded audio: `publish-check` and `export-public` refuse
+audio files. A pack with music that its maker may not hand on (a cover, a recording of someone else's work) is for that
+maker's own mods folder only. Keep its sources outside the repository, or under `private-packs/`, which the export leaves
+out.
+
+## When the themes play
+
+A chapter pack names a file of cues:
+
+```toml
+[[themes]]
+file = "themes.toml"
+```
+
+```toml
+[fallback]                  # the original's song of each theme without a track
+recap = 5
+boss = 6
+
+[[map]]                     # walking on these pack maps (64 to 127)
+maps = [65, 71]
+theme = "field"
+
+[[scene]]                   # these pack scenes (82 to 255)
+scenes = [82]
+theme = "recap"             # or "off": the game's own music, over the map's theme
+
+[[battle]]                  # the battles of these encounter groups of the pack (112 to 255)
+groups = [112]
+theme = "boss"
+```
+
+Inside a scene, the command `theme <name>` changes the theme from that point (`scenes.md`): `theme off` for the game's own
+music, `theme auto` to go back to what the cues say. It holds until that scene ends; a battle of the scene has the
+battle's theme, and the command's is back after it.
+
+The theme of a moment is the first of these:
+
+1. **In a battle:** the theme of the encounter group; else `battle`, for any other group of the pack and for any battle on
+   a pack map. From the game's victory song to the end of the battle the theme is `victory`. A battle of the original on an
+   original map has no theme.
+2. **In a scene:** the last `theme` command of the scene; else the cue of the scene's number.
+3. **On a pack map:** the map's cue.
+
+A map, scene or group takes one theme in a set, and a theme one fallback: two packs that disagree are refused.
+
+## What is heard
+
+- The theme has a track: the track.
+- Else it has a fallback song that the loaded sound bank holds: that song.
+- Else, and where there is no theme: the game's own music.
+
+The songs of the original, by the number a fallback takes, and the sound bank they play with:
+
+| Song | Where the original plays it | Bank |
+|---|---|---|
+| 1 | battle | battle |
+| 2 | victory | battle |
+| 3 | world map | field and battle |
+| 4 | town | field |
+| 5 | story interlude | field |
+| 6 | the last fight against Frieza | battle |
+| 7, 9, 10, 12 | other maps | field |
+
+A fallback whose bank is not loaded is not played: the game's own music stays. So a theme heard both on the map and in a
+battle needs a song of the right bank for each, or a track.
+
+## The examples' cues
+
+`examples/story-trunks/themes.toml` gives both chapters their cues and these fallbacks: `recap` 5, `story` 4, `tension`
+12, `sad` 7, `boss` 6. `field`, `battle` and `victory` keep the game's own music.

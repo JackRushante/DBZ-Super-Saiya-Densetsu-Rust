@@ -53,7 +53,7 @@ that reads a flag number reads the 8-bit id `n`: byte `n / 8` of `story_flags`, 
 | 25, 26 | call, return | W | a second return slot |
 | 21 | mode | B | sets `game_mode` to B and plays music `$84` |
 | 22, 23 | save, restore | - | the party's positions |
-| 24, 28 | fade | B, B / B | screen brightness (fade out `$8F`..., in `$0F`...) |
+| 24, 28 | fade | B, B / B | screen brightness (fade out `$8F`..., in `$0F`...). `$24` is the field's; `$28` is a battle's: each frame it also copies `$800` bytes of `$7F:0000` to `$7F:3000` and to VRAM words `$0410` (`03:B3FD`) |
 | 29 | story transition | B | mode 7 with transition target B (`transition_target`), see "Story transitions" |
 | 2A | remove object | B | the map object with id B |
 | 2B | join | B | character id B joins: its roster flags become `$C0`, its record goes into the first free party slot and `$01BB` counts it; the list `$0190` is left as it was (the scripts follow with `party`, or an effect that calls `03:E4D1`, where the list is needed). In a pack's scene (82 and up) the list is rebuilt too (`mods::scene_ext`) |
@@ -93,7 +93,7 @@ the party, the enemy's hit points come from `$7E:2B03` and `$7E:2B0A`, the party
 
 ## The extension commands of the packs
 
-Opcodes `$33` to `$3B` are not the original's: the game runs them from a wrapper on the dispatcher (`03:AC41`,
+Opcodes `$33` to `$3B` and `$40` to `$45` are not the original's: the game runs them from a wrapper on the dispatcher (`03:AC41`,
 `ssd_game::mods`, `scene_ext`), so only a pack's scene has them. In a scene file (`docs/mods/README.md`) they are written
 as the others are.
 
@@ -107,6 +107,18 @@ as the others are.
 | 39 | battle.fleeable | B, B, W | `battle` (`$11`) whose enemies may run away |
 | 3A | unit.set | B, B | gives the party record of character B1 the unit id B2 (its commands, class and battle picture), in whatever slot it is; nothing for a character not in the party |
 | 3B | fly.to | W, W | flies the party to the place `gomap` takes, x first and then y, 4 pixels a frame (below) |
+| 40 | battle.hold | B | the next battle ends as lost after B rounds (below, "Story battles") |
+| 41 | battle.until | B | the next battle ends as won with the enemies' HP at B percent or below |
+| 42 | battle.lose | B, B, W, W | `battle` (`$11`) with a second label: jumps to the first when won, to the second when lost, with no Game Over |
+| 43 | battle.with.lose | B..., `$FF`, B, W, W | `battle.with` with a second label, as `battle.lose` |
+| 44 | still | B, B | shows the pack's still B1 full screen with pan B2 (`docs/mods/scenes.md`, "Scene stills") |
+| 45 | still.off | - | the still on screen fades out |
+| 46 | battle.drain | B, B | the next story battle: at the end of each round character B1 loses B2 percent of his maximum KI |
+| 47 | battle.until.enemy | B, B | `battle.until` with a second operand: B1 percent of the HP of the enemy in slot B2 alone (the assembler picks it) |
+| 48 | leave | B | character id B leaves the party (`mods::scene_ext`): its record goes back to the roster, the slots close up, `$01BB` and the list `$0190` follow; refused for a character not in the party and for the last member |
+| 49 | unit.fuse | B, B | `unit.set` and the stats of the unit's row: character B1 takes unit B2 and, for each of HP, KI and BP, the larger of what it had and the row's (above the row's level, by the form's rise `(L+5)/(R+5)`, BP its cube); the HP and KI keep their share; the BP snapshot and the roster record follow (`mods::scene_ext::fusion`) |
+| 4B | chapter.complete | - | the chapter is completed as by `chapter.end`, with no boot: the scene goes on and the party stays on the field |
+| 50 | gravity | W, W | the gravity capsule (`docs/mods/gravity.md`): the original's selector window with the pack's gravities, then the trial's fight as a story battle; jumps to the first label when the party won and to the second when it lost |
 
 **The map flight.** The original's scenes fly the party over the map with `effect $09` (take off), `zero $01DB`,
 `camera2 N` and `effect $0A` (land); `sound 8` and `sound $88` go before and after the move (scene `$11`, Goku's flight
@@ -145,16 +157,43 @@ alike, the party is put back as it was before the command: its members, their or
 the members that did not fight. The fighters keep what the battle gave them: their records as they are at its end (HP,
 KI, level, EXP, BP, and the wide BP and levels of the mod state) go back to their party slot, or to the roster for one
 who was not in the party (its wide BP part is the one of its BP snapshot, `docs/mods/state.md`). A loss is a Game Over
-as usual. The group is an original one or a pack `[[group]]`; the pack check refuses the original's story fights that
+as usual (`battle.with.lose` is the one that goes on, "Story battles" below). The group is an original one or a pack `[[group]]`; the pack check refuses the original's story fights that
 the engine scripts by number (`$38`, `$51`, `$54`, `$56`, `$57`, `$6E`, `$6F`).
 
 **`item.give <object>`**: an original object (0 to 39) or a pack `[[object]]`. It is the game's own add. When the list
 holds 24 entries nothing is added and the game says "You can't carry any more." until it is closed; the scene then goes
 on. The command says nothing when the item is added: the scene's own `text` does.
 
-**`chapter.end`**: the last command a scene runs. It records the chapter of the run as completed (`docs/mods/chapters.md`)
-and goes to the title as the Game Over screen does, with no fade of its own (`fade` before it for one). The title is the
+**`item.room <n>, <label>`**: the count of the list plus `n` is at most 24, and the scene goes on; else message `$53` as
+above and, once it is closed, the scene goes on at the label.
+
+**`chapter.end`**: the last command a scene runs. It writes the chapter's end save and records the chapter of the run as completed (`docs/mods/chapters.md`)
+and goes to the title as the Game Over screen does, with no fade of its own (`fade` before it for one). It marks the end on its first frame and runs again on the next (a hold marker, `SSDk` at `$7F:FBA0`): the driver reports the end, and the application makes the end save, from the work RAM of that first frame, which the boot would clear. The title is the
 boot's: in a chapter session it leads back into the chapter's save (`docs/mods/chapters.md`, "Past the title").
+
+### The field after a battle
+
+The map load of the return reads the camera's spot and the leader's place (`$01A6`, `$01AA`). A `go to map` with `$164B`
+bit 7 clear leaves the leader 256 pixels to the right of its place, and the load then draws the field around a point the
+picture does not show: the screen is what the battle left in VRAM. The mod layer moves such a leader back at the end of a
+pack scene's battle (`05:97EA`).
+
+### Story battles
+
+How a battle ends (bank `$05`; the phases are the table at `05:834E`, indexed by `battle_phase`, `$AB`). The result is
+`$15FA`: `$80` the enemies are down, `$81` the party is. The checks at the end of an attack (`05:9FA8`, after the
+records are copied back) set it and go to phase `$13`; the jump at `05:855D` ends a round, when no one is left to act.
+Phase `$13` runs states indexed by `$AC`: the first reads the result at `05:8DE2` (`05:90A5`: won when `$15FA` is `$80`
+or bit 1 of `$01E7` is set), the second shows the EXP of a won battle, and the EXP loop of `05:8FAA` pays the records
+with bit 6 set. `05:9010` ends the battle; after `05:97EA`, `05:90A5` chooses the map (mode 0, `field_state` 3, where
+the scene resumes) or the Game Over screen (mode `$0D`). A battle's command takes its label when `$15FA` is `$80`
+(`03:B02A`).
+
+A pack's story battle (`ssd_game::mods`, `story_battle`) hooks `05:8DE2`, `05:855D`, `05:9FA8` and `05:97EA`. A lost
+one stands every record up with full HP and KI and sets `$15FA` to `$80`, so that the game takes it back to the map; it
+keeps what really happened in upper work RAM (`$7F:F980`, marker `SSDl`), which the command reads on its next frame to
+take its label. With EXP to pay the ending goes on at its second state, so the announcement of a win is skipped; with
+none it goes to `05:9010`. An objective ends a fight by setting the result and phase `$13`, as `05:9FDA` does.
 
 ## A battle in a scene and the scene id
 

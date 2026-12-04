@@ -11,7 +11,10 @@ not change: with no state, every route below is the original's.
   every flag reads clear, and the first set writes the marker and clears the bytes.
 - The scene language sets, clears and tests them with `flagx.set <n>`, `flagx.clear <n>` and `flagx.if <n>, <label>`
   (opcodes `$33` to `$35`). `flagx.if` jumps when the flag is set. The other extension commands of the scene language
-  (`$36` to `$3B`) are in `scenes.md`.
+  (`$36` to `$3B`, and `$40` to `$45`) are in `scenes.md`.
+- A scene still on screen (`scenes.md`, "Scene stills") keeps 10 bytes at `$7F:F9F0`: the marker `SSDi`, the still's
+  id, its pan, whether it is fading out, its fade level (0 to 30) and the frames of its pan (16 bits). The Enhanced
+  picture draws the still from them. No save keeps them: they last no longer than the scene.
 
 ## The mod state block
 
@@ -31,7 +34,9 @@ block reads as zero, whatever its bytes are, because work RAM starts with random
 | `+50` to `+55` | the kind of the battle (`enemy_scaling`): the marker `SSDe`, the pending mark and the kind |
 | `+58` to `+5D` | the member pick of `party_boosts` (the HD driver): the marker `SSDq`, the object and the row; not saved |
 | `+60` to `+87` | the wide levels (`free_progression`'s `level_cap`): the marker `SSDl`, then 12 levels of 16 bits (character `id` at `+64 + 2id`), then the EXP's bits 24 to 31 of the 12 characters (`+7C + id`). Its own marker, like the kind's, valid whether or not the block is live |
-| `+88` to `+FF` | free, zero |
+| `+90` to `+9F` | the unit each Super Saiyan had before he transformed (`super_saiyan_card`): the marker `SSDu`, then the unit plus one of the 12 characters (0: none); its own marker; not saved |
+| `+A0` to `+A3` | the marker `SSDk`: `chapter.end` has marked the end and waits one frame for the report; not saved |
+| `+A4` to `+FF` | free, zero |
 
 The extended flags are not copied into the block: they already sit at `$7F:FD00`, and the sidecar keeps them.
 
@@ -68,8 +73,7 @@ The readers that show a BP:
 
 - The Enhanced Status screen shows the full value (24 bits of the record and the high part of the block, `MenuProbe`), and the level
   from the wide level.
-- The battle HUD digits (`1D:8479` to `1D:851B`) are the game's tiles and convert the 24-bit BP of each side, so a wide
-  BP shows its low 24 bits there. This was not checked on a run.
+- The battle's screens show the full value too: see "Wide numbers on the battle screens" below.
 
 No pack row can give a wide BP yet: the pack's `bp` field is 24 bits (0 to 16777215). A wide BP comes from the state.
 
@@ -80,6 +84,30 @@ A level above 99 does not fit the record's byte (`+02`), which every routine of 
 at 99, and the EXP, which is 24 bits in the record, has its bits 24 to 31 in the block. The wide level counts only while
 `min(wide, 99)` equals the record's byte. The BP of such a character is the wide BP above. The hooks of the level-up check and of the
 raise (`ssd_game::mods::levels`) keep the three consistent; the readers that show a level read the wide one where they have it.
+
+## Wide numbers on the battle screens
+
+The original's number fields hold a BP of seven digits (its converter keeps the millions in one cell, so from 10 000 000 on
+the digits are wrong) and a level of two. The hooks of `ssd_game::mods::wide_numbers` (Enhanced only, `Patch`) draw longer
+numbers in the battle's own tiles. A longer number keeps its last digits on the original's line and puts the leading ones
+on the line above.
+
+A BP is drawn by the hooks when it is past 24 bits (only the state can hold it), or past 9 999 999 with the pack's
+`level_cap`. A wide level is drawn with `level_cap`. For every other number the hooks write nothing, so the screens are the
+original's.
+
+| Screen | Key | What is drawn |
+|---|---|---|
+| HUD of an attack, side A and B | `1D:848F`, `1D:852C` | seven cells on the BP's line (the card and the face, drawn later, cover an eighth); up to five leading digits beside the "BP" label. Twelve digits at most: a longer BP reads 999 999 999 999. Digits a longer BP left beside the label are blanked |
+| command window, the member's BP | `01:C03F` | nine digits from the original's cell, ten from one cell earlier; past ten, the leading digits on the line above |
+| BP of the enemy list | `01:C064` | eight cells from the original's, the rest on the line above. This screen was not checked on a run |
+| command window, the member's level | `01:BFA8` | a level past 99 in three digits on the line under the level's own, whose two cells are blanked (the frame of the card's picture covers a third cell there) |
+| the level-up message | `05:8FA0`, `05:8E5E` (a gravity trial) | the number is the wide level (the Porunga card's message is the level cap's own, `free-progression.md`) |
+
+The field menus are not part of this: their Enhanced screens read the real values by themselves, and the original's other
+printers of a BP are left as they are.
+
+The keys are stops of the recompiler, so a recompiled build is regenerated after this change.
 
 ## The sidecar `ssd.mods`
 

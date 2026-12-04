@@ -1,0 +1,129 @@
+# "The Androids", the extension: the lines of the villages on the androids' trail (maps 79, 80 and the old town, 72) and
+# of their shops; pack.toml limits the file to the chapter. Ids 1030 to 1049.
+
+# Scene 116: the farm village.
+[[message]]
+id = 1030
+window = "narration"
+pages = [["The farm village still", "smokes. The barns are", "broken, the fields torn."]]
+
+[[message]]
+id = 1031
+window = "dialogue"
+portrait = 176
+pages = [["\"Three strangers", "came. They took", "the pickup and", "left. That's all", "they wanted.\""], ["\"Then the looters", "came to pick the", "bones. They hold", "the east road.\""]]
+
+# Scene 117: the looters on the farm road.
+[[message]]
+id = 1032
+window = "dialogue"
+portrait = 183
+pages = [["\"Nobody walks out", "of here empty", "handed. Your", "bags, or your", "teeth!\""]]
+
+[[message]]
+id = 1033
+window = "dialogue"
+portrait = 10
+pages = [["\"Robbing people", "who have just", "lost it all? Get", "lost!\""], ["\"The truck tracks", "go east, to the", "market town.\""]]
+
+# Scene 118: the market town.
+[[message]]
+id = 1034
+window = "narration"
+pages = [["An old man tells what he", "saw, a pickup and three", "riders without a care."]]
+
+[[message]]
+id = 1035
+window = "dialogue"
+portrait = 179
+pages = [["\"The blonde girl", "left the clothes", "shop in a new", "jacket. She didn't", "pay for it.\""], ["\"The dark haired", "boy drove. A huge", "one sat in the", "back, a bird on", "his finger.\""]]
+
+# Scene 119: the robot left behind.
+[[message]]
+id = 1036
+window = "dialogue"
+portrait = 182
+pages = [["\"INTRUDERS. This", "road is closed by", "order of Doctor", "Gero.\""]]
+
+[[message]]
+id = 1037
+window = "dialogue"
+portrait = 150
+pages = [["\"He left it to", "stop whoever", "follows them. We're", "on the right road.\""]]
+
+# Scene 121: Chi-Chi's call.
+[[message]]
+id = 1038
+window = "dialogue"
+portrait = 171
+pages = [["\"Krillin? Can you", "hear me? Come", "back! Goku is", "stirring!\""]]
+
+[[message]]
+id = 1039
+window = "dialogue"
+portrait = 9
+pages = [["\"Dad! Hurry,", "everybody, back to", "the island!\""]]
+
+# Scene 122: the looters of the old town.
+[[message]]
+id = 1040
+window = "dialogue"
+portrait = 183
+pages = [["\"This street is", "ours now. The", "freaks moved on,", "and we clean up", "after them.\""]]
+
+[[message]]
+id = 1041
+window = "dialogue"
+portrait = 1
+pages = [["\"Scavengers. Leave", "this town while", "you can still", "walk.\""]]
+
+# Scene 140: the way east is not yet open.
+[[message]]
+id = 1042
+window = "narration"
+pages = [["The looters still hold", "the road. These people", "can't be left to them."]]
+
+# The people of the farm village (map 79).
+[[message]]
+id = 1043
+window = "dialogue"
+portrait = 170
+pages = [["\"Three of them,", "strolling like it", "was a Sunday. One", "tore my barn door", "off with one hand.\""]]
+
+[[message]]
+id = 1044
+window = "dialogue"
+portrait = 176
+pages = [["\"They never even", "looked at us. The", "fire was just on", "their way.\""]]
+
+[[message]]
+id = 1045
+window = "dialogue"
+portrait = 177
+pages = [["\"My boy hid in the", "loft all night. He", "keeps asking if", "the tall one is", "coming back.\""]]
+
+# The people of the market town (map 80).
+[[message]]
+id = 1046
+window = "dialogue"
+portrait = 177
+pages = [["\"The girl tried on", "half the clothes", "shop, then took", "the best.\""]]
+
+[[message]]
+id = 1047
+window = "dialogue"
+portrait = 179
+pages = [["\"I sat right here", "and watched them", "drive by. Nobody", "dared to move.\""]]
+
+[[message]]
+id = 1048
+window = "dialogue"
+portrait = 179
+pages = [["\"A robot walks the", "main street. It", "lets nobody go", "east. Not even", "me.\""]]
+
+# The man by the old town's shop (map 72).
+[[message]]
+id = 1049
+window = "dialogue"
+portrait = 179
+pages = [["\"Three strangers", "asked me the way", "to a man named", "Goku. I said I", "didn't know him.\""]]

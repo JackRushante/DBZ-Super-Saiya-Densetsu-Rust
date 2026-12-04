@@ -31,6 +31,8 @@ const FORBIDDEN_EXT: &[&str] = &[
     "orig",
     "tmp",
 ];
+/// Recorded sound: a music pack's tracks are the player's own and never part of the repository or the public tree.
+const AUDIO_EXT: &[&str] = &["ogg", "oga", "mp3", "wav", "flac", "opus", "m4a"];
 const IMAGE_EXT: &[&str] = &["png", "jpg", "jpeg", "bmp", "gif", "webp"];
 const WINDOW: usize = 16;
 
@@ -60,6 +62,8 @@ pub fn check_paths(paths: &[String]) -> Vec<Finding> {
                 let ext = lower.rsplit_once('.').map_or("", |(_, e)| e);
                 if FORBIDDEN_EXT.contains(&ext) || lower.ends_with('~') {
                     Some("ROM-derived or scratch file type")
+                } else if AUDIO_EXT.contains(&ext) {
+                    Some("recorded audio: a music pack is private and stays out of the repository")
                 } else if IMAGE_EXT.contains(&ext) {
                     // Images are allowed in assets/ (approved art) and docs/media/ (the pictures
                     // of the README; a development checkout's .gitignore keeps screenshots out)
@@ -340,6 +344,32 @@ mod tests {
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| (*x).to_owned()).collect()
+    }
+
+    #[test]
+    fn flags_recorded_music_wherever_it_is() {
+        let f = check_paths(&s(&[
+            "examples/music.anime/boss.ogg",
+            "assets/theme.MP3",
+            "docs/media/clip.wav",
+            "a.flac",
+            "b.opus",
+            "c.m4a",
+            "crates/ssd-app/src/music.rs",
+        ]));
+        let flagged: Vec<_> = f.iter().map(|x| x.path.as_str()).collect();
+        assert_eq!(
+            flagged,
+            [
+                "examples/music.anime/boss.ogg",
+                "assets/theme.MP3",
+                "docs/media/clip.wav",
+                "a.flac",
+                "b.opus",
+                "c.m4a",
+            ]
+        );
+        assert!(f[0].reason.contains("music pack"), "{}", f[0].reason);
     }
 
     #[test]

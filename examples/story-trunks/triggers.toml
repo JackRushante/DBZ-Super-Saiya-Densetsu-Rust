@@ -9,21 +9,21 @@
 # The start: the party feels the ki.
 [[trigger]]
 map = 64
-rect = [640, 1728, 128, 128]
+rect = [112, 592, 48, 48]
 when = ["not flagx 1"]
 scene = 82
 
 # The vanguard holds the pass (row 4, from the central wall to the eastern one): its soldiers stand at y 1136.
 [[trigger]]
 map = 64
-rect = [1536, 1040, 1024, 120]
+rect = [720, 288, 64, 48]
 when = ["flagx 1", "not flagx 2"]
 scene = 83
 
 # The landing site: Mecha Frieza and King Cold by their ship, in the north corridor.
 [[trigger]]
 map = 64
-rect = [936, 424, 160, 120]
+rect = [368, 208, 48, 48]
 when = ["flagx 2", "not flagx 3"]
 scene = 84
 
@@ -31,6 +31,569 @@ scene = 84
 # pack, starts it anywhere in the north corridor.
 [[trigger]]
 map = 64
-rect = [0, 0, 2560, 1024]
+rect = [64, 80, 896, 176]
 when = ["flagx 3", "not flagx 4"]
 scene = 85
+
+# "The Androids", the island city (65) and the wasteland outskirts (66): the flags and scenes are in
+# scenes/088-city-wait.scene. Flag 20 the wait is over, 21 the attack is over, 22 Goku's fight is over, 23 Vegeta has
+# arrived, 24 Android 19 is beaten. A rectangle holds the leader's position.
+
+# The start: the leader begins at (536, 312), on the plaza.
+[[trigger]]
+map = 65
+rect = [440, 248, 192, 128]
+when = ["not flagx 20"]
+scene = 88
+
+# The attack: the square east of the avenue, where the androids stroll in. The way out to the east starts it too, so that
+# nobody leaves without it.
+[[trigger]]
+map = 65
+rect = [800, 320, 128, 96]
+when = ["flagx 20", "not flagx 21"]
+scene = 89
+
+[[trigger]]
+map = 65
+rect = [976, 432, 48, 80]
+when = ["flagx 20", "not flagx 21"]
+scene = 89
+
+# The way east, the dirt road at the east edge, once the attack is over (arrival from the other side is at x 904).
+[[trigger]]
+map = 65
+rect = [976, 432, 48, 80]
+when = ["flagx 21"]
+scene = 94
+
+# Goku meets Android 19 where he stands, on the arena's floor (map 66 is the designer's plan of 64 x 48 cells, `tools/mods/layouts/ruins-66.json`).
+[[trigger]]
+map = 66
+rect = [800, 368, 160, 160]
+when = ["flagx 21", "not flagx 22"]
+scene = 90
+
+# Vegeta arrives, and fights: saves made between the scenes start them anywhere on the map.
+[[trigger]]
+map = 66
+rect = [0, 0, 1024, 768]
+when = ["flagx 22", "not flagx 23"]
+scene = 91
+
+[[trigger]]
+map = 66
+rect = [0, 0, 1024, 768]
+when = ["flagx 23", "not flagx 24"]
+scene = 92
+
+# The way back west, at the dirt road's end (not while the story's fights go on; the arrival from the city is at x 88).
+[[trigger]]
+map = 66
+rect = [0, 320, 32, 80]
+when = ["not flagx 22"]
+scene = 95
+
+[[trigger]]
+map = 66
+rect = [0, 320, 32, 80]
+when = ["flagx 24"]
+scene = 95
+
+# "The Androids", slice 2: the chase, the lab and the mountain road. Flag 25 the chase has begun, 26 Doctor Gero has been
+# beaten and has fled into the cave, 27 Trunks has joined (the cave is open), 28 the androids are awake and Gero is dead, 29
+# the lab is blown up, 30 Eighteen has beaten Vegeta, 31 the party has lost to Seventeen and Sixteen. The scenes are
+# scenes/096-chase-begins.scene to scenes/102-yajirobe.scene.
+
+# Doctor Gero stands in the north corridor of the mountains (map 67), in front of the cave: the fight starts when the party
+# walks into him, from the whole height of the corridor.
+[[trigger]]
+map = 67
+rect = [208, 160, 32, 64]
+when = ["flagx 25", "not flagx 26"]
+scene = 97
+
+# The cave's mouth at the west end of the corridor, open once Trunks is with the party; the way back is the cave's west door.
+[[door]]
+map = 67
+rect = [144, 160, 16, 32]
+when = ["flagx 27"]
+to = 68
+x = 40
+y = 296
+facing = "right"
+
+# The cave (map 68): the west door back to the mountains, the east door to the lab. The way down through the lab (68, 77, 78,
+# 69) is plain doors both ways, never `back`; the floors' own doors are in triggers-ext-lab.toml.
+[[door]]
+map = 68
+rect = [0, 272, 32, 48]
+to = 67
+x = 152
+y = 200
+facing = "down"
+
+[[door]]
+map = 68
+rect = [640, 288, 16, 48]
+to = 77
+x = 40
+y = 264
+facing = "right"
+
+# The lab (map 69): the awakening starts when the party is in, and the west door leads back up to the second floor.
+[[door]]
+map = 69
+rect = [80, 192, 32, 48]
+to = 78
+x = 632
+y = 264
+facing = "down"
+
+[[trigger]]
+map = 69
+rect = [0, 0, 768, 512]
+when = ["flagx 27", "not flagx 28"]
+scene = 98
+
+[[trigger]]
+map = 69
+rect = [0, 0, 768, 512]
+when = ["flagx 28", "not flagx 29"]
+scene = 99
+
+# The mountain road (map 70): saves made between the fights start the next one anywhere on the map.
+[[trigger]]
+map = 70
+rect = [0, 0, 768, 512]
+when = ["flagx 29", "not flagx 30"]
+scene = 100
+
+[[trigger]]
+map = 70
+rect = [0, 0, 768, 512]
+when = ["flagx 30", "not flagx 31"]
+scene = 101
+
+[[trigger]]
+map = 70
+rect = [0, 0, 768, 512]
+when = ["flagx 31", "not flagx 32"]
+scene = 102
+
+# "The Androids", the island city's places (map 65), its insides (maps 120 to 123) and the capsules to find. A door is the doorway of
+# a building and the ground in front of it, as wide as the doorway: the party walks up into it. The shop (120) and the ship (121) are the buildings with the awning and the landing pad; the
+# red house (122) and the clinic (123) have a civilian inside. Each way out is the mat in the south wall of its room, and
+# brings the party back to the place it went in from, facing down.
+[[door]]
+map = 65
+rect = [512, 224, 32, 48]
+to = 120
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 65
+rect = [528, 400, 32, 48]
+to = 121
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 65
+rect = [96, 544, 16, 48]
+to = 122
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 65
+rect = [624, 400, 16, 48]
+to = 123
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 120
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+[[door]]
+map = 121
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+[[door]]
+map = 122
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+[[door]]
+map = 123
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+# The shop: the shopkeeper is the only object of map 120, a clerk behind the counter. It sells the chapter's remedies
+# (Medkit, Armor: never Senzu, which only Yajirobe gives) and the game's everyday objects at their own prices, and buys
+# the parts of broken robots.
+[[shop]]
+map = 120
+object = 0
+portrait = 175
+name = "Clerk"
+sells = [
+    { object = 41, price = 60 },
+    { object = 42, price = 60 },
+    { object = 2, price = 3 },
+    { object = 1, price = 6 },
+    { object = 0, price = 10 },
+    { object = 4, price = 4 },
+    { object = 3, price = 10 },
+    { object = 8, price = 20 },
+    { object = 13, price = 4 },
+    { object = 22, price = 15 },
+    { object = 21, price = 10 },
+    { object = 25, price = 6 },
+]
+buys = [
+    { object = 45, price = 25 },
+]
+
+# The clinic's nurse (map 123, its only object): a talk heals the party (scene 113).
+[[machine]]
+map = 123
+object = 0
+scene = 113
+
+# The ship's gravity room: the operator (the only object of map 121) starts scene 241, which opens the selector. The trials are the
+# chapter's groups of robots, each gravity stronger and better paid.
+[[machine]]
+map = 121
+object = 0
+scene = 241
+
+# "The Androids", slice 3: the countryside (71), the ruined town (72), the houses (73 to 75) and Kami's Lookout (76). Flags 32 to
+# 40 (scenes/103-countryside.scene lists them). A save made between scene 102 and scene 103 starts the arrival anywhere on the
+# countryside's map.
+[[trigger]]
+map = 71
+rect = [0, 0, 1024, 768]
+when = ["flagx 31", "not flagx 32"]
+scene = 103
+
+# Goku's house: he is ill until the party brings the medicine (flag 32). When the party is in with it, Chi-Chi takes it and
+# Goku is flown to Kame House (flag 41, scene 114; a save of version 0.8 that carries the medicine goes there too).
+[[trigger]]
+map = 73
+rect = [0, 0, 512, 512]
+when = ["flagx 32", "not flagx 41", "not flagx 33"]
+scene = 114
+
+# Kame House (map 82): once Goku stirs (flag 52) the recovery starts when the party is in.
+[[trigger]]
+map = 82
+rect = [0, 0, 512, 512]
+when = ["flagx 52", "not flagx 33"]
+scene = 104
+
+# The old town's first look, from the street where the party comes in.
+[[trigger]]
+map = 72
+rect = [64, 288, 144, 80]
+when = ["flagx 32", "not flagx 34"]
+scene = 105
+
+# The east edge of the old town leads to Karin's Tower (the scene says "not yet" until Goku is up); the Lookout follows it.
+[[trigger]]
+map = 72
+rect = [736, 320, 32, 80]
+when = ["not flagx 35"]
+scene = 123
+
+# Seventeen waits in the south-east of the old town (pack.toml, "Props"): the fight starts when the party walks into him.
+[[trigger]]
+map = 72
+rect = [560, 480, 96, 80]
+when = ["flagx 35", "not flagx 36"]
+scene = 107
+
+# Things to find: the weighted cape in the corner behind the rubble, a Senzu bean in the grass.
+[[trigger]]
+map = 72
+rect = [64, 128, 48, 48]
+when = ["not flagx 39"]
+scene = 111
+
+[[trigger]]
+map = 71
+rect = [88, 584, 32, 32]
+when = ["not flagx 40"]
+scene = 112
+
+# The road's two ends: east to the old town (the arrival there is at x 88), west back to the farms (the arrival is at x 2000).
+[[door]]
+map = 71
+rect = [1000, 184, 24, 48]
+to = 72
+x = 88
+y = 328
+facing = "right"
+# The road east waits for Goku.
+when = ["flagx 33"]
+locked_scene = 142
+
+[[door]]
+map = 72
+rect = [0, 288, 32, 80]
+to = 71
+x = 888
+y = 200
+facing = "left"
+
+# Houses. A way in keeps the place the party came from, and the way out brings it back there. The farm buildings are the rock
+# blocks in pairs (as the houses of the island city). A door is the doorway and the cell in front of it.
+[[door]]
+map = 71
+rect = [384, 112, 16, 48]
+to = 73
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 71
+rect = [464, 400, 16, 48]
+to = 74
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 72
+rect = [112, 464, 16, 48]
+to = 75
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 73
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+[[door]]
+map = 74
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+[[door]]
+map = 75
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+# The shop (map 74, its keeper is the map's object 0, behind the counter): the general store sells the same, its Medkit
+# and Armor cheaper, and buys the parts of broken robots.
+[[shop]]
+map = 74
+object = 0
+portrait = 175
+name = "Clerk"
+sells = [
+    { object = 41, price = 30 },
+    { object = 42, price = 50 },
+    { object = 2, price = 3 },
+    { object = 1, price = 6 },
+    { object = 0, price = 10 },
+    { object = 4, price = 4 },
+    { object = 3, price = 10 },
+    { object = 8, price = 20 },
+    { object = 13, price = 4 },
+    { object = 22, price = 15 },
+    { object = 21, price = 10 },
+    { object = 25, price = 6 },
+]
+buys = [
+    { object = 45, price = 20 },
+]
+
+# Talk that starts a scene: the old man's gift (map 71, object 2), the farmer's wife's (map 71, object 1).
+[[machine]]
+map = 71
+object = 2
+scene = 109
+
+[[machine]]
+map = 71
+object = 1
+scene = 110
+
+# The gravities of the ship's room in the island city (scene 241), from 10 to 1000 times. The trials are made for the party's level plus `level`; `hp` and `exp` are in
+# percent of what that level gives. The top ones are several levels above the party and pay in proportion; the groups are
+# 131 (two guard robots), 122 (a prototype and a guard robot) and 133 (four units).
+[[gravity]]
+label = 10
+group = 131
+level = -5
+hp = 100
+exp = 100
+
+[[gravity]]
+label = 50
+group = 131
+level = 0
+hp = 200
+exp = 150
+
+[[gravity]]
+label = 100
+group = 122
+level = 3
+hp = 250
+exp = 200
+
+[[gravity]]
+label = 300
+group = 133
+level = 8
+hp = 400
+exp = 300
+
+[[gravity]]
+label = 500
+group = 133
+level = 12
+hp = 600
+exp = 400
+
+[[gravity]]
+label = 1000
+group = 133
+level = 18
+hp = 1000
+exp = 600
+
+# The capsules lie in the open (the props of pack.toml): flags 120 to 124 say which are taken, scenes 240 and 242 to 245 give the
+# objects (a Senzu, a Medkit and an Armor).
+[[trigger]]
+map = 65
+rect = [104, 8, 32, 32]
+when = ["not flagx 120"]
+scene = 240
+
+[[trigger]]
+map = 65
+rect = [920, 120, 32, 32]
+when = ["not flagx 121"]
+scene = 242
+
+[[trigger]]
+map = 65
+rect = [56, 456, 32, 32]
+when = ["not flagx 122"]
+scene = 243
+
+[[trigger]]
+map = 65
+rect = [520, 536, 32, 32]
+when = ["not flagx 123"]
+scene = 244
+
+[[trigger]]
+map = 65
+rect = [984, 664, 32, 32]
+when = ["not flagx 124"]
+scene = 245
+
+# Small finds and a view on the rebuilt maps (the layouts' `objects`; one-time flags 130 to 134, scenes 250 to 254).
+[[trigger]]
+map = 66
+rect = [80, 624, 48, 48]
+when = ["not flagx 130"]
+scene = 250
+
+[[trigger]]
+map = 66
+rect = [912, 96, 48, 48]
+when = ["not flagx 131"]
+scene = 251
+
+[[trigger]]
+map = 76
+rect = [288, 48, 48, 48]
+when = ["not flagx 132"]
+scene = 252
+
+[[trigger]]
+map = 76
+rect = [208, 192, 48, 48]
+when = ["not flagx 133"]
+scene = 253
+
+[[trigger]]
+map = 76
+rect = [336, 336, 48, 48]
+when = ["not flagx 134"]
+scene = 254
+
+# After the end (flag 36, set in the chapter's last fight): every map of the chapter is reached both ways again. Where the
+# story moved the party by a scene, a spot of the map now leads there: the ruined city's south street end to the mountains,
+# a hollow of the mountains' east to the mountain road, whose east end goes down to the farms, and the east edge of the
+# old town up to the Lookout, whose east rim leads back down. Each is a scene with the fade of scene 94.
+[[trigger]]
+map = 66
+rect = [240, 624, 32, 64]
+when = ["flagx 36"]
+scene = 130
+
+[[trigger]]
+map = 67
+rect = [96, 736, 64, 32]
+when = ["flagx 36"]
+scene = 131
+
+[[trigger]]
+map = 67
+rect = [624, 240, 48, 48]
+when = ["flagx 36"]
+scene = 132
+
+[[trigger]]
+map = 70
+rect = [80, 368, 32, 64]
+when = ["flagx 36"]
+scene = 133
+
+[[trigger]]
+map = 70
+rect = [736, 144, 32, 48]
+when = ["flagx 36"]
+scene = 134
+
+[[trigger]]
+map = 71
+rect = [0, 472, 32, 48]
+when = ["flagx 36"]
+scene = 135
+
+[[trigger]]
+map = 72
+rect = [736, 320, 32, 80]
+when = ["flagx 36"]
+scene = 136
+
+[[trigger]]
+map = 76
+rect = [480, 232, 32, 48]
+when = ["flagx 36"]
+scene = 137

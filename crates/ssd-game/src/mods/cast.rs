@@ -49,6 +49,7 @@
 //!   row its tiles are derived in ([`ssd_mod::derive::FACE_PALETTE_OBJECT`]'s), another face its word of the table.
 
 use super::redirect::overlay;
+use super::shops;
 use ssd_mod::Family;
 use ssd_mod::tables::{NO_SPRITE, UNIT_SPRITE_AT};
 use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind, RoutineFn};
@@ -85,6 +86,9 @@ const SKIN_CHARACTER: u8 = 0;
 const GREEN_CHARACTER: u8 = 2;
 /// Piccolo's face, whose palette is the green one.
 const GREEN_FACE: u16 = 1;
+/// The face and the name the original's shop window shows (the greeting's `{portrait:74}` and the name `01:D5DE` draws).
+const SHOP_PORTRAIT: u16 = 0x74;
+const SHOP_KEEPER_NAME: u16 = 0x0F;
 /// `1D:85C1`: the `CMP #$FF` of the unit a battle's portrait is asked for, loaded from a side record's `+20`; and
 /// `1D:85D3`, the routine's own store of the face index.
 pub(super) const BATTLE_FACE_KEY: u32 = 0x1D_85C1;
@@ -168,8 +172,10 @@ pub(super) fn is_cast(ctx: &Ctx<'_>, character: u8) -> bool {
 
 /// [`NAME_KEY`]: the name of a cast slot, from its cast item (past the unit id): its pointer at `$00..$02` and in A.
 fn name_wrapper(ctx: &mut Ctx<'_>) {
-    if let Some(item) = slot_of(ctx, ctx.y() / 2) {
-        let name = item + 1;
+    let character = ctx.y() / 2;
+    let shop =
+        (character == SHOP_KEEPER_NAME && !in_battle(ctx)).then(|| shops::name_at(ctx)).flatten();
+    if let Some(name) = shop.or_else(|| slot_of(ctx, character).map(|item| item + 1)) {
         ctx.write_dp16(0x00, name as u16);
         ctx.write_dp8(0x02, (name >> 16) as u8);
         ctx.set_a(name as u16);
@@ -249,15 +255,26 @@ fn drawn_face(ctx: &Ctx<'_>, index: u16, battle: bool) -> Option<u8> {
     }
 }
 
+/// The face a pack shop draws instead of the portrait of the original's shop window.
+fn keeper_portrait(ctx: &Ctx<'_>, index: u16, battle: bool) -> Option<u8> {
+    if index != SHOP_PORTRAIT || battle {
+        return None;
+    }
+    shops::portrait(ctx)
+}
+
 /// [`FACE_KEY`]: a unit of the cast is portrayed by its slot's face, and a new unit without a picture for its index by the
 /// face of the unit it borrows its sprite from. A is the face index.
 fn face_wrapper(ctx: &mut Ctx<'_>) {
     let kind = ctx.peek_db8(REQUEST) & FACE_REQUEST;
-    if kind != 0
-        && let Some(face) =
-            drawn_face(ctx, u16::from(ctx.a() as u8), kind == BATTLE_REQUEST || in_battle(ctx))
-    {
-        ctx.set_al(face);
+    let battle = kind == BATTLE_REQUEST || in_battle(ctx);
+    if kind != 0 {
+        let index = u16::from(ctx.a() as u8);
+        if let Some(face) = keeper_portrait(ctx, index, in_battle(ctx)) {
+            ctx.set_al(face);
+        } else if let Some(face) = drawn_face(ctx, index, battle) {
+            ctx.set_al(face);
+        }
     }
     ctx.resume_at(FACE_KEY);
 }
@@ -277,8 +294,10 @@ fn palette_of(ctx: &Ctx<'_>, index: u16, drawn: Option<u8>) -> Option<u16> {
 /// [`FACE_PALETTE_KEYS`]: the palette of the face a request is drawn with, where the original's pointer is another
 /// face's or past its table.
 fn face_palette_wrapper(ctx: &mut Ctx<'_>, key: u32) {
+    let battle = key == FACE_PALETTE_KEYS[1] || in_battle(ctx);
     let index = u16::from(ctx.peek8(PALETTE_FACE));
-    let drawn = drawn_face(ctx, index, key == FACE_PALETTE_KEYS[1] || in_battle(ctx));
+    let index = keeper_portrait(ctx, index, in_battle(ctx)).map_or(index, u16::from);
+    let drawn = drawn_face(ctx, index, battle);
     if let Some(pointer) = palette_of(ctx, index, drawn) {
         let bytes = pointer.to_le_bytes();
         ctx.write8(PALETTE_POINTER, bytes[0]);

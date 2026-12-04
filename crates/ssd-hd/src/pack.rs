@@ -260,6 +260,8 @@ pub struct Pack {
     pub pose_art: Vec<PoseVariant>,
     /// The props of the data packs' maps, added by their overlays.
     pub props: Vec<Prop>,
+    /// The battle backgrounds of the data packs, added by their overlays ([`Pack::battle_art`]).
+    pub battle: Vec<BattleArt>,
 }
 
 /// Where the pack lists its own pose variants.
@@ -423,6 +425,7 @@ impl Pack {
             variants: Vec::new(),
             pose_art: read_pose_art(dir)?,
             props: Vec::new(),
+            battle: Vec::new(),
         })
     }
 }
@@ -443,6 +446,21 @@ pub struct Overlay {
     pub variants: Vec<PoseVariant>,
     /// The props of the pack's maps (`[[map_prop]]`), in the order of the pack.
     pub props: Vec<Prop>,
+    /// The pictures of the pack's scene stills (`[[still]]`), by their ids. They are not part of the art pack (they
+    /// are drawn without one too): a renderer takes them on their own ([`crate::Renderer::set_stills`]).
+    pub stills: Vec<(u8, PathBuf)>,
+    /// The battle backgrounds of the pack (`[[battle_background]]`), in the order of the pack.
+    pub battle: Vec<BattleArt>,
+}
+
+/// A battle background of a data pack (`ssd_mod::BattleArt`): the picture `file` is drawn in place of the art of the
+/// background layer `replaces` while the party is on one of `maps`; without a picture the layer is not drawn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BattleArt {
+    pub maps: Vec<u8>,
+    pub replaces: String,
+    /// `None`: nothing is drawn for the layer (a hidden near layer).
+    pub file: Option<String>,
 }
 
 /// A prop of a data pack's map (`ssd_mod::MapProp`): the picture `file`, at 4x, drawn on the map's HD art with the
@@ -455,8 +473,26 @@ pub struct Prop {
     pub when: Vec<ssd_mod::trigger::Condition>,
 }
 
-/// The field's metatile table (`09:EFB0`): the table a pack map's layout names.
+/// The field's metatile table (`09:EFB0`), as the tests name it.
+#[cfg(test)]
 const METATILES: &str = "09:EFB0";
+
+/// The layer entry of a pack map's art: found by the map's size, its grid and its metatile table (the game's own, or the
+/// one of the map's field set).
+fn map_entry(pack: &str, art: &ssd_mod::MapArt) -> mapart::Entry {
+    let pointer = |address: u32| format!("{:02X}:{:04X}", address >> 16, address & 0xFFFF);
+    mapart::Entry {
+        id: format!("{pack} map {}", art.map),
+        maps: vec![art.map],
+        blocks: [art.blocks.0, art.blocks.1],
+        grid: pointer(art.grid),
+        metatiles: pointer(art.metatiles),
+        source: String::new(),
+        palette: String::new(),
+        palette_variant: false,
+        tiles: art.tiles.clone(),
+    }
+}
 
 impl Overlay {
     /// The overlay of the art of the data pack `pack` (its id) in `image`, whose folder is `dir`.
@@ -466,17 +502,7 @@ impl Overlay {
             .map_art
             .iter()
             .filter(|art| art.pack == pack)
-            .map(|art| mapart::Entry {
-                id: format!("{pack} map {}", art.map),
-                maps: vec![art.map],
-                blocks: [art.blocks.0, art.blocks.1],
-                grid: format!("{:02X}:{:04X}", art.grid >> 16, art.grid & 0xFFFF),
-                metatiles: METATILES.to_owned(),
-                source: String::new(),
-                palette: String::new(),
-                palette_variant: false,
-                tiles: art.tiles.clone(),
-            })
+            .map(|art| map_entry(pack, art))
             .collect();
         let mut assets = Vec::new();
         let mut pictures = Vec::new();
@@ -540,7 +566,25 @@ impl Overlay {
                 when: prop.when.clone(),
             })
             .collect();
-        Self { dir: dir.to_path_buf(), maps, assets, pictures, variants, props }
+        // Absolute, as the other files of the overlay are once it is on a pack ([`Pack::with_overlay`])
+        let absolute = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
+        let stills = image
+            .stills
+            .iter()
+            .filter(|still| still.pack == pack)
+            .map(|still| (still.id, absolute.join(&still.file)))
+            .collect();
+        let battle = image
+            .battle_art
+            .iter()
+            .filter(|art| art.pack == pack)
+            .map(|art| BattleArt {
+                maps: art.maps.clone(),
+                replaces: art.replaces.clone(),
+                file: art.file.clone(),
+            })
+            .collect();
+        Self { dir: dir.to_path_buf(), maps, assets, pictures, variants, props, stills, battle }
     }
 }
 
@@ -579,10 +623,14 @@ impl Pack {
     /// pictures and pose variants come after the installed ones. Each file the overlay names is read from the overlay's folder.
     #[must_use]
     pub fn with_overlay(mut self, overlay: Overlay) -> Self {
-        let Overlay { dir, maps, assets, pictures, variants, props } = overlay;
+        // The stills are not the art pack's (see [`Overlay::stills`]).
+        let Overlay { dir, maps, assets, pictures, variants, props, battle, .. } = overlay;
         // Absolute: the renderer joins the names below the installed pack's folder, which an absolute name replaces
         let dir = std::path::absolute(&dir).unwrap_or(dir);
         let file = |relative: &str| dir.join(relative).to_string_lossy().into_owned();
+        self.battle.extend(
+            battle.into_iter().map(|art| BattleArt { file: art.file.as_deref().map(file), ..art }),
+        );
         let mut layer: Vec<mapart::Entry> = maps
             .into_iter()
             .map(|entry| mapart::Entry { tiles: file(&entry.tiles), ..entry })
@@ -714,7 +762,30 @@ mod tests {
             variants: Vec::new(),
             pose_art: Vec::new(),
             props: Vec::new(),
+            battle: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_map_with_a_field_set_is_found_by_the_sets_table_and_a_map_without_one_by_the_games() {
+        let art = |metatiles| ssd_mod::MapArt {
+            pack: "p".into(),
+            map: 70,
+            blocks: (2, 2),
+            grid: 0x21_9000,
+            tiles: "t{x}_{y}.png".into(),
+            metatiles,
+        };
+        let set = map_entry("p", &art(0x21_A400));
+        assert_eq!(set.metatiles, "21:A400");
+        assert!(set.is_layer_of((2, 2), (0x21, 0x9000), (0x21, 0xA400)));
+        assert!(!set.is_layer_of((2, 2), (0x21, 0x9000), (0x09, 0xEFB0)));
+        let plain = map_entry("p", &art(ssd_mod::GAME_METATILES));
+        assert_eq!(plain.metatiles, METATILES);
+        // A map with a set and no art in the pack has no entry: the installed layers do not match it, so it is drawn
+        // as the game draws it.
+        let index = mapart::Index { layer: vec![plain] };
+        assert_eq!(index.find((2, 2), (0x21, 0x9000), (0x21, 0xA400), 70), None);
     }
 
     #[test]
@@ -735,6 +806,8 @@ mod tests {
             assets: vec![asset("face/room/0", 4, &[1, 2])],
             pictures: Vec::new(),
             props: Vec::new(),
+            battle: Vec::new(),
+            stills: Vec::new(),
             variants: vec![PoseVariant {
                 art: "battle-goku-ssj-000".to_owned(),
                 when: ssd_mod::pose::Condition::Kaioken,
@@ -816,6 +889,12 @@ mod tests {
             feature: Vec::new(),
             pose_variant: Vec::new(),
             map_prop: Vec::new(),
+            still: Vec::new(),
+            battle_background: Vec::new(),
+            field_set: Vec::new(),
+            track: Vec::new(),
+            music: None,
+            themes: Vec::new(),
         };
         let pack = ssd_mod::Pack {
             manifest,
@@ -902,6 +981,22 @@ mod tests {
         assert_eq!(overlay.assets[0].art, "a.png");
         assert_eq!(overlay.pictures[0].asset, "object/art.pack/40");
         assert_eq!(overlay.pictures[0].palette.mask, 1 << 1, "the one colour of the picture");
+    }
+
+    #[test]
+    fn the_overlay_names_the_pack_s_stills_in_its_folder() {
+        let still = |pack: &str, id, file: &str| ssd_mod::StillArt {
+            pack: pack.into(),
+            id,
+            file: file.into(),
+        };
+        let image = ssd_mod::Image {
+            stills: vec![still("art.pack", 2, "stills/city.png"), still("other.pack", 3, "no.png")],
+            ..ssd_mod::build(&vec![0; ssd_mod::ROM_LEN], &[], None).unwrap()
+        };
+        let overlay = Overlay::of_pack(&image, "art.pack", Path::new("packs/art"));
+        let folder = std::path::absolute("packs/art").unwrap();
+        assert_eq!(overlay.stills, [(2, folder.join("stills/city.png"))]);
     }
 
     #[test]

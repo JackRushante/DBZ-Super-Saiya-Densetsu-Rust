@@ -1,0 +1,32 @@
+# Goku's recovery, in Kame House (map 82): a trigger on the whole room starts it once the radio has called the party back
+# (flag 52, scene 121) and he is still ill (not 33). He has had the medicine since scene 114: he wakes and joins the party again
+# (the roster has his record since scene 93), and the room is loaded again without him in the bed.
+const goku = 0
+# Still 18: Goku sitting up in his bed, Gohan and Chi-Chi beside him.
+const goku_wakes = 18
+
+scene goku_recovers:
+    text 660
+    text 661
+    text 662
+    still goku_wakes, right
+    wait $30
+    text 663
+    text 970
+    text 665
+    text 971
+    text 666
+    text 972
+    still.off
+    wait $30
+    text 667
+    text 668
+    join goku
+    text 669
+    flagx.set 33
+    fade $8f
+    wait $10
+    gomap $80, 82, 128, 208
+    fade $0f
+    wait $10
+    end

@@ -98,7 +98,9 @@ art in every scene that shows it, and the colours of a fade or a flash follow th
 
 HD Mode 7: when the pack holds Mode 7 art (`xtask hd-import`, `mode7\` folder) the Enhanced picture draws the Mode 7 plane of the flights and of the
 last fights again from a redrawn picture of the whole plane (128 x 128 tiles, 1024 x 1024 game pixels, at 4x, RGBA). The plane is found by the content of its
-VRAM (`ssd_hd::mode7art::plane_key`, a hash of the tile map and the 8-bit characters) and a picture pixel by the game's own matrix of its line (HDMA changes it
+VRAM (`ssd_hd::mode7art::plane_key`, a hash of the tile map and the 8-bit characters; failing that, `drawn_key`, a hash of the tile map and of the characters
+it names only, for the planes listed in `mode7art.rs`: what the screen before left in the other characters, which differs in a chapter of a pack, does not hide
+the art) and a picture pixel by the game's own matrix of its line (HDMA changes it
 from line to line: the perspective of a flight is the original's lines, not a stretch): the matrix is applied to the finer position, the art is sampled
 bilinearly there, and a plane that is far away on a line (the horizon) is read from a smaller copy of the art, two copies blended, so it does not shimmer. The
 view is the PPU's picture wherever the plane is not the top layer, wherever the art has no pixel (alpha 0: its edges are soft) and wherever the frame loads
@@ -436,6 +438,9 @@ that waits.
 A data pack adds or replaces game data in Enhanced mode: maps, scenes, text, tables, art and chapters. The Classic game is
 never changed by packs, and a pack holds no code. The pack format and its pages are in `docs/mods/README.md`.
 
+A **music pack** gives the moments of a chapter recorded tracks (Ogg Vorbis) instead of the game's songs; without one the
+chapters play songs of the original (`docs/mods/music.md`). Recorded audio never enters the repository.
+
 To install a pack, put it in the `mods` folder of the data folder: a folder with a `pack.toml` in it, or a `.ssdpack` file.
 In Enhanced mode the Data packs screen lists every pack of that folder with its version, and a
 box that is filled when the pack is on. A pack the checks refuse (made for another ROM, a file that does not read) is in
@@ -466,8 +471,9 @@ the folder, is not loaded: the game starts without packs, and the screen says wh
 `--mods <folder-or-.ssdpack>` (repeatable) runs the given packs and `--no-mods` none. A run that does not persist (a headless
 run, a UI snapshot, a benchmark or a `--replay` run) reads no set file.
 
-**Story chapters (new in 0.4.0).** The first story chapter, "The Boy from the Future", is the pack
-`examples/story-trunks` (released as `story-trunks.ssdpack`; its art is not tracked, see its `pack.toml`).
+**Story chapters (new in 0.4.0).** The story chapters are the pack "Story Chapters",
+`examples/story-trunks` (released as `story-trunks.ssdpack`; its art is not tracked, see its `pack.toml`): "The Boy from
+the Future", and "The Androids" (new in 0.5.0).
 `docs/mods/writing-a-chapter.md` explains how a chapter is made, with it as the example. The public front's sections for
 players and contributors are in `tools/public/README.md`.
 
@@ -489,7 +495,7 @@ updated"). The game restarts straight into the chapter, with no title screen (wi
 save states and per-slot options too), and the main saves are not touched. In a chapter session the top of that list is
 "Main game", which goes back to the main saves; it waits for the set in use: when the list has changed and is not applied,
 the screen says "Apply the packs first". A game that Android closed during a chapter opens on the main story again: Y on the
-title, A on the chapter, Continue. The command line does the same: `ssd-recompiled --mode enhanced --chapter <id> [--chapter-from <slot>] [--chapter-again]`. On Android
+title, A on the chapter, Continue. The command line does the same: `ssd-recompiled --mode enhanced --chapter <id> [--chapter-from <slot or chapter id>] [--chapter-again]`. On Android
 the launch loop starts the game again instead (see "Android").
 
 In a UI snapshot, `menu show mods` checks the screen, and `menu key x` is X (see the list above).
@@ -585,7 +591,7 @@ Errors and the log go to `adb logcat -s ssd`.
 
 Chapters and Main game (`packs::carry_out`): the game ends and the launch loop of `SDL_main` starts it again in the same
 process. That one run has the arguments of `android-args.txt` without `--mods`, `--no-mods`, `--chapter`,
-`--chapter-from` and `--chapter-again`, plus `--chapter <id>` (and the slot its levels come from) for a chapter (`packs::android_run_args`); a set applied on the Data packs screen starts the same way, with no
+`--chapter-from` and `--chapter-again`, plus `--chapter <id>` (and the save its levels come from) for a chapter (`packs::android_run_args`); a set applied on the Data packs screen starts the same way, with no
 chapter. The file is not rewritten. A later restart (the touch MENU's GAME page, the setup pages) inside a chapter session is
 the same run again without `--chapter-from` and `--chapter-again`, so it stays in the chapter (a setup that ends in Classic drops the chapter);
 outside one it is back on the file's arguments.
@@ -1245,7 +1251,7 @@ times: with the art (`<label>-art.png`), without (`-plain.png`) and the two side
 `colours` measures, for each art file, the mean colour the art draws inside the pose's mask against the mean colour of
 the original's pixels it replaces, and lists the files that differ most, for fighters and effects, drawn from colour art
 and from luma art (a luma file is the original's colour with the art's shading, so its mean should stay close).
-`m7scan` plays the replays and lists the Mode 7 planes they show by content: the key (`ssd_hd::mode7art::plane_key`), the frames, the game modes, the palettes and
+`m7scan` plays the replays and lists the Mode 7 planes they show by content: the key (`ssd_hd::mode7art::plane_key`) and the key of what they draw (`drawn_key`), the frames, the game modes, the palettes and
 the ranges of the matrix, with a frame to take the plane from; `m7dump` writes the plane of a frame as it is at 1x (`plane-src.png`, 1024 x 1024, the colour
 index 0 as the backdrop; `plane-idx.png`, the indexes; `palette.txt`; `key.txt`; `frame.png`) and prints the matrix of the lines: the research behind `mode7\`.
 `bgscan` plays the replays and lists, for each class of battle background layer, its distinct contents with their key, frames,
@@ -1617,6 +1623,15 @@ own data and is never tracked (`*.sav` is on the forbidden list of `publish-chec
     cargo run --release -p xtask -- chapter-save <pack>... --chapter <id> --out <folder> [--from <main.sav> [--slot N]]
 
 `chapter-save` writes the save slot a chapter of the packs starts from (`<folder>/ssd.sav`, and `<folder>/ssd.mods` when the chapter sets extended flags or a level is past what a record holds; a new start, or with `--from` one with the levels of a slot of that save): the same two files a chapter session starts from, see `docs/mods/chapters.md`. It refuses to overwrite a file.
+
+A chapter is played from its new start to its `chapter.end` by an ignored real-ROM test, with the input a player gives (a
+joypad, no cheats): `SSD_ROM_PATH=... cargo test -p ssd-game --release --test androids_play_real_rom -- --ignored
+--nocapture` plays "The Androids" (about five minutes): the wait, the attack and its stills, four random battles of the
+wasteland, the story fights (Goku's hold, Vegeta's reveal and Super Saiyan card, his win), the end save and the title,
+and prints the numbers of each battle. It needs the pack's art (`tools/mods/story-art.py`). With
+`SSD_PLAY_STATES=<dir>` it also writes machine states at its key moments (`<name>@<frame>.state`), which
+`xtask shots <timeline> --state-in <file> --mods examples/story-trunks --chapter androids --hd-scale 3 --frames <frame+3>
+--upto <frame+3>` draws in the HD view (a still needs two frames run after the state).
 
 `save-dump` prints the status of each slot (empty, good, good from the backup, corrupt) and, with the ROM cached,
 the party with names and stats, the items, the zeni, the map and the positions. `save-edit` copies the file and

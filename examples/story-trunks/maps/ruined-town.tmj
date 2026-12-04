@@ -1,0 +1,306 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.10",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "compressionlevel": -1,
+ "width": 3,
+ "height": 3,
+ "tilewidth": 256,
+ "tileheight": 256,
+ "nextlayerid": 5,
+ "nextobjectid": 105,
+ "properties": [
+  {
+   "name": "music_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "palette_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "sprites_like",
+   "type": "int",
+   "value": 9
+  },
+  {
+   "name": "field_set",
+   "type": "string",
+   "value": "ruins"
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "blocks",
+   "image": "blocks.png",
+   "imagewidth": 3072,
+   "imageheight": 2560,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tilecount": 120,
+   "columns": 12,
+   "margin": 0,
+   "spacing": 0
+  },
+  {
+   "firstgid": 121,
+   "name": "new",
+   "tilecount": 9,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tiles": [
+    {
+     "id": 0,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "bushes_3:0, bushes_3:1, bushes_3:2, bushes_3:3, bushes_3:0, bushes_3:1, bushes_3:2, bushes_3:3, bushes_3:0, bushes_3:1, bushes_3:2, bushes_3:3, bushes_3:0, bushes_3:1, bushes_3:2, bushes_3:3, bushes_3:4, bushes_3:5, bushes_3:6, bushes_3:7, bushes_3:4, bushes_3:5, bushes_3:6, bushes_3:7, bushes_3:4, bushes_3:5, bushes_3:6, bushes_3:7, bushes_3:4, bushes_3:5, bushes_3:6, bushes_3:7, bushes_3:8, bushes_3:9, bushes_3:10, bushes_3:11, bushes_3:8, bushes_3:9, bushes_3:10, bushes_3:11, bushes_3:8, bushes_3:9, bushes_3:10, bushes_3:11, bushes_3:8, bushes_3:9, bushes_3:10, bushes_3:11, bushes:0, bushes:1, bushes:2, bushes:3, bushes_f:0, bushes_f:1, bushes_f:2, bushes_f:3, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, bushes:4, bushes:5, bushes:6, bushes:7, bushes_f:4, bushes_f:5, bushes_f:6, bushes_f:7, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, bushes:8, bushes:9, bushes:10, bushes:11, bushes_f:8, bushes_f:9, bushes_f:10, bushes_f:11, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, bushes:12, bushes:13, bushes:14, bushes:15, bushes_f:12, bushes_f:13, bushes_f:14, bushes_f:15, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, bushes:16, bushes:17, bushes:18, bushes:19, bushes_f:16, bushes_f:17, bushes_f:18, bushes_f:19, bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, scorch0:0, scorch0:1, scorch0:0, scorch0:1, rubble0:0, rubble0:1, rubble0:2, rubble0:3, cul_s:0, cul_s:1, cul_s:2, cul_s:3, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, scorch0:2, scorch0:3, scorch0:2, scorch0:3, rubble0:4, rubble0:5, rubble0:6, rubble0:7, cul_s:5, cul_s:6, cul_s:7, cul_s:8, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, scorch0:0, scorch0:1, scorch0:0, scorch0:1, rubble0:8, rubble0:9, rubble0:10, rubble0:11, cul_s:10, cul_s:11, cul_s:12, cul_s:13, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, scorch0:2, scorch0:3, scorch0:2, scorch0:3, rubble0:12, rubble0:13, rubble0:14, rubble0:15, cul_s:15, cul_s:16, cul_s:17, cul_s:18, bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, pave_s:0, pave_s:0, ruin_shop:0, ruin_shop:1, ruin_shop:2, ruin_shop:3, ruin_shop:4, ruin_shop:5, cul_s:20, cul_s:21, cul_s:22, cul_s:23, bushes_f:0, bushes_f:1, bushes_f:2, bushes_f:3, pave1:0, pave1:1, ruin_shop:6, ruin_shop:7, ruin_shop:8, ruin_shop:9, ruin_shop:10, ruin_shop:11, road_v2:0, road_v2:1, road_v2:2, road_v2:3, bushes_f:4, bushes_f:5, bushes_f:6, bushes_f:7, pave1:2, pave1:3, ruin_shop:12, ruin_shop:13, ruin_shop:14, ruin_shop:15, ruin_shop:16, ruin_shop:17, road_v2:5, road_v2:6, road_v2:7, road_v2:8, bushes_f:8, bushes_f:9, bushes_f:10, bushes_f:11, pave1:0, pave1:1, ruin_shop:18, ruin_shop:19, ruin_shop:20, ruin_shop:21, ruin_shop:22, ruin_shop:23, road_v3:0, road_v3:1, road_v3:2, road_v3:3"
+      }
+     ]
+    },
+    {
+     "id": 1,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "bushes_3:0, bushes_3:1, bushes_3:2, bushes_3:3, bushes_3:0, bushes_3:1, bushes_3:2, bushes_3:3, bushes_3:0, bushes_3:1, bushes_3:2, bushes_3:3, bushes_3:0, bushes_3:1, bushes_3:2, bushes_3:3, bushes_3:4, bushes_3:5, bushes_3:6, bushes_3:7, bushes_3:4, bushes_3:5, bushes_3:6, bushes_3:7, bushes_3:4, bushes_3:5, bushes_3:6, bushes_3:7, bushes_3:4, bushes_3:5, bushes_3:6, bushes_3:7, bushes_3:8, bushes_3:9, bushes_3:10, bushes_3:11, bushes_3:8, bushes_3:9, bushes_3:10, bushes_3:11, bushes_3:8, bushes_3:9, bushes_3:10, bushes_3:11, bushes_3:8, bushes_3:9, bushes_3:10, bushes_3:11, bushes:0, bushes:1, bushes:2, bushes:3, bushes:0, bushes:1, bushes:2, bushes:3, bushes_f:0, bushes_f:1, bushes_f:2, bushes_f:3, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, bushes:4, bushes:5, bushes:6, bushes:7, bushes:4, bushes:5, bushes:6, bushes:7, bushes_f:4, bushes_f:5, bushes_f:6, bushes_f:7, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, bushes:8, bushes:9, bushes:10, bushes:11, bushes:8, bushes:9, bushes:10, bushes:11, bushes_f:8, bushes_f:9, bushes_f:10, bushes_f:11, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, bushes:12, bushes:13, bushes:14, bushes:15, bushes:12, bushes:13, bushes:14, bushes:15, bushes_f:12, bushes_f:13, bushes_f:14, bushes_f:15, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, bushes:16, bushes:17, bushes:18, bushes:19, bushes:16, bushes:17, bushes:18, bushes:19, bushes_f:16, bushes_f:17, bushes_f:18, bushes_f:19, bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, cul_s:4, fire1:0, fire1:1, fire1:2, fire1:3, pave_s:0, burnt:0, burnt:1, burnt:2, burnt:3, scorch1:0, scorch1:1, scorch0:0, scorch0:1, scorch0:0, scorch0:1, cul_s:9, fire1:4, fire1:5, fire1:6, fire1:7, pave_s:0, burnt:4, burnt:5, burnt:6, burnt:7, scorch1:2, scorch1:3, scorch0:2, scorch0:3, scorch0:2, scorch0:3, cul_s:14, fire1:8, fire1:9, fire1:10, fire1:11, pave_s:0, burnt:8, burnt:9, burnt:10, burnt:11, pave_s:0, pave_s:0, rubble1:0, rubble1:1, rubble1:2, rubble1:3, cul_s:19, fire1:12, fire1:13, fire1:14, fire1:15, pave_s:0, burnt:12, burnt:13, burnt:14, burnt:15, pave_s:0, pave_s:0, rubble1:4, rubble1:5, rubble1:6, rubble1:7, cul_s:24, pave_s:0, pave_s:0, pave_s:0, pave_s:0, pave_s:0, ruin_flats_solid:0, ruin_flats_solid:1, ruin_flats_solid:2, ruin_flats_solid:3, ruin_flats_solid:4, ruin_flats_solid:5, rubble1:8, rubble1:9, rubble1:10, rubble1:11, road_v2:4, ruin_house_solid:0, ruin_house_solid:1, ruin_house_solid:2, ruin_house_solid:3, ruin_house_solid:4, ruin_flats_solid:6, ruin_flats_solid:7, ruin_flats_solid:8, ruin_flats_solid:9, ruin_flats_solid:10, ruin_flats_solid:11, rubble1:12, rubble1:13, rubble1:14, rubble1:15, road_v2:9, ruin_house_solid:5, ruin_house_solid:6, ruin_house_solid:7, ruin_house_solid:8, ruin_house_solid:9, ruin_flats_solid:12, ruin_flats_solid:13, ruin_flats_solid:14, ruin_flats_solid:15, ruin_flats_solid:16, ruin_flats_solid:17, ruin_tower_solid:0, ruin_tower_solid:1, ruin_tower_solid:2, ruin_tower_solid:3, road_v3:4, ruin_house_solid:10, ruin_house_solid:11, ruin_house_solid:12, ruin_house_solid:13, ruin_house_solid:14, ruin_flats_solid:18, ruin_flats_solid:19, ruin_flats_solid:20, ruin_flats_solid:21, ruin_flats_solid:22, ruin_flats_solid:23, ruin_tower_solid:5, ruin_tower_solid:6, ruin_tower_solid:7, ruin_tower_solid:8"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "bushes_3:0, bushes_3:1, bushes_3:2, bushes_3:3, bushes_3:0, bushes_3:1, bushes_3:2, bushes_3:3, bushes_3:0, bushes_3:1, bushes_3:2, bushes_3:3, bushes_3:0, bushes_3:1, bushes_3:2, bushes_3:3, bushes_3:4, bushes_3:5, bushes_3:6, bushes_3:7, bushes_3:4, bushes_3:5, bushes_3:6, bushes_3:7, bushes_3:4, bushes_3:5, bushes_3:6, bushes_3:7, bushes_3:4, bushes_3:5, bushes_3:6, bushes_3:7, bushes_3:8, bushes_3:9, bushes_3:10, bushes_3:11, bushes_3:8, bushes_3:9, bushes_3:10, bushes_3:11, bushes_3:8, bushes_3:9, bushes_3:10, bushes_3:11, bushes_3:8, bushes_3:9, bushes_3:10, bushes_3:11, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, bushes:0, bushes:1, bushes:2, bushes:3, bushes:0, bushes:1, bushes:2, bushes:3, bushes_f:0, bushes_f:1, bushes_f:2, bushes_f:3, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, bushes:4, bushes:5, bushes:6, bushes:7, bushes:4, bushes:5, bushes:6, bushes:7, bushes_f:4, bushes_f:5, bushes_f:6, bushes_f:7, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, bushes:8, bushes:9, bushes:10, bushes:11, bushes:8, bushes:9, bushes:10, bushes:11, bushes_f:8, bushes_f:9, bushes_f:10, bushes_f:11, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, bushes:12, bushes:13, bushes:14, bushes:15, bushes:12, bushes:13, bushes:14, bushes:15, bushes_f:12, bushes_f:13, bushes_f:14, bushes_f:15, bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, bushes:16, bushes:17, bushes:18, bushes:19, bushes:16, bushes:17, bushes:18, bushes:19, bushes_f:16, bushes_f:17, bushes_f:18, bushes_f:19, pave_s:0, pave_s:0, pave_s:0, pave_s:0, crater_big:0, crater_big:1, crater_big:2, crater_big:3, crater_big:4, crater_big:5, scorch0:0, scorch0:1, collapse:0, collapse:1, collapse:2, collapse:3, fire2:0, fire2:1, fire2:2, fire2:3, crater_big:6, crater_big:7, crater_big:8, crater_big:9, crater_big:10, crater_big:11, scorch0:2, scorch0:3, collapse:4, collapse:5, collapse:6, collapse:7, fire2:4, fire2:5, fire2:6, fire2:7, crater_big:12, crater_big:13, crater_big:14, crater_big:15, crater_big:16, crater_big:17, pave_s:0, pave_s:0, collapse:8, collapse:9, collapse:10, collapse:11, fire2:8, fire2:9, fire2:10, fire2:11, crater_big:18, crater_big:19, crater_big:20, crater_big:21, crater_big:22, crater_big:23, pave_s:0, pave_s:0, collapse:12, collapse:13, collapse:14, collapse:15, fire2:12, fire2:13, fire2:14, fire2:15, pave_s:0, pave_s:0, pave_s:0, pave_s:0, lamp_broken:0, lamp_broken:1, lamp_broken:2, lamp_broken:3, rubble1:0, rubble1:1, rubble1:2, rubble1:3, pave_s:0, pave_s:0, pave_s:0, pave_s:0, pave_s:0, pave_s:0, pave_s:0, pave_s:0, lamp_broken:4, lamp_broken:5, lamp_broken:6, lamp_broken:7, rubble1:4, rubble1:5, rubble1:6, rubble1:7, ruin_tower_solid:4, pave_s:0, pave_s:0, ruin_glass_solid:0, ruin_glass_solid:1, ruin_glass_solid:2, ruin_glass_solid:3, ruin_glass_solid:4, lamp_broken:8, lamp_broken:9, lamp_broken:10, lamp_broken:11, rubble1:8, rubble1:9, rubble1:10, rubble1:11, ruin_tower_solid:9, pave_s:0, pave_s:0, ruin_glass_solid:5, ruin_glass_solid:6, ruin_glass_solid:7, ruin_glass_solid:8, ruin_glass_solid:9, lamp_broken:12, lamp_broken:13, lamp_broken:14, lamp_broken:15, rubble1:12, rubble1:13, rubble1:14, rubble1:15"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "bushes_f:12, bushes_f:13, bushes_f:14, bushes_f:15, pave1:2, pave1:3, ruin_shop:24, ruin_shop:25, ruin_shop:26, ruin_shop:27, ruin_shop:28, ruin_shop:29, road_v3:5, road_v3:6, road_v3:7, road_v3:8, bushes_f:16, bushes_f:17, bushes_f:18, bushes_f:19, pave_s:0, pave_s:0, ruin_shop:30, ruin_shop:31, ruin_shop:32, ruin_shop:33, ruin_shop:34, ruin_shop:35, road_v3:10, road_v3:11, road_v3:12, road_v3:13, dirt_h:0, dirt_h:1, dirt_h:0, dirt_h:1, dirt_w:0, dirt_w:1, dirt_w:2, dirt_w:3, dirt_w:4, road_h3:0, road_h3:1, road_h3:2, cross:0, cross:1, cross:2, cross:3, dirt_h:2, dirt_h:3, dirt_h:2, dirt_h:3, dirt_w:5, dirt_w:6, dirt_w:7, dirt_w:8, dirt_w:9, road_h3:3, road_h3:4, road_h3:5, cross:5, cross:6, cross:7, cross:8, dirt_h:4, dirt_h:5, dirt_h:4, dirt_h:5, dirt_w:10, dirt_w:11, dirt_w:12, dirt_w:13, dirt_w:14, road_h3:6, road_h3:7, road_h3:8, cross:10, cross:11, cross:12, cross:13, dirt_h:6, dirt_h:7, dirt_h:6, dirt_h:7, dirt_w:15, dirt_w:16, dirt_w:17, dirt_w:18, dirt_w:19, road_h3:9, road_h3:10, road_h3:11, cross:15, cross:16, cross:17, cross:18, dirt_h:8, dirt_h:9, dirt_h:8, dirt_h:9, dirt_w:20, dirt_w:21, dirt_w:22, dirt_w:23, dirt_w:24, road_h3:12, road_h3:13, road_h3:14, cross:20, cross:21, cross:22, cross:23, bushes:0, bushes:1, bushes:2, bushes:3, parking:0, parking:1, parking:2, parking:3, parking:4, parking:5, pave0:0, pave0:1, road_v3:0, road_v3:1, road_v3:2, road_v3:3, bushes:4, bushes:5, bushes:6, bushes:7, parking:6, parking:7, parking:8, parking:9, parking:10, parking:11, pave0:2, pave0:3, road_v3:5, road_v3:6, road_v3:7, road_v3:8, bushes:8, bushes:9, bushes:10, bushes:11, parking:12, parking:13, parking:14, parking:15, parking:16, parking:17, pave1:0, pave1:1, road_v3:10, road_v3:11, road_v3:12, road_v3:13, bushes:12, bushes:13, bushes:14, bushes:15, ruin_dome:0, ruin_dome:1, ruin_dome:2, ruin_dome:3, ruin_dome:4, ruin_dome:5, pave1:2, pave1:3, road_v3:0, road_v3:1, road_v3:2, road_v3:3, bushes:16, bushes:17, bushes:18, bushes:19, ruin_dome:6, ruin_dome:7, ruin_dome:8, ruin_dome:9, ruin_dome:10, ruin_dome:11, pave0:0, pave0:1, road_v3:5, road_v3:6, road_v3:7, road_v3:8, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, ruin_dome:12, ruin_dome:13, ruin_dome:14, ruin_dome:15, ruin_dome:16, ruin_dome:17, pave0:2, pave0:3, road_v3:10, road_v3:11, road_v3:12, road_v3:13, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, ruin_dome:18, ruin_dome:19, ruin_dome:20, ruin_dome:21, ruin_dome:22, ruin_dome:23, pave0:0, pave0:1, road_v2:0, road_v2:1, road_v2:2, road_v2:3, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, ruin_dome:24, ruin_dome:25, ruin_dome:26, ruin_dome:27, ruin_dome:28, ruin_dome:29, pave0:2, pave0:3, road_v2:5, road_v2:6, road_v2:7, road_v2:8, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, cul_e:0, cul_e:1, cul_e:2, cul_e:3, cul_e:4, road_h3:0, road_h3:1, road_h3:2, curve_nw:0, curve_nw:1, curve_nw:2, curve_nw:3"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "road_v3:9, ruin_house_solid:15, ruin_house_solid:16, ruin_house_solid:17, ruin_house_solid:18, ruin_house_solid:19, ruin_flats_solid:24, ruin_flats_solid:25, ruin_flats_solid:26, ruin_flats_solid:27, ruin_flats_solid:28, ruin_flats_solid:29, ruin_tower_solid:10, ruin_tower_solid:11, ruin_tower_solid:12, ruin_tower_solid:13, road_v3:14, ruin_house_solid:20, ruin_house_solid:21, ruin_house_solid:22, ruin_house_solid:23, ruin_house_solid:24, ruin_flats_solid:30, ruin_flats_solid:31, ruin_flats_solid:32, ruin_flats_solid:33, ruin_flats_solid:34, ruin_flats_solid:35, ruin_tower_solid:15, ruin_tower_solid:16, ruin_tower_solid:17, ruin_tower_solid:18, cross:4, crater_h0:0, crater_h0:1, crater_h0:2, crater_h0:3, crater_h0:4, road_sbend:0, road_sbend:1, road_sbend:2, road_sbend:3, road_sbend:4, road_sbend:5, ruin_tower_solid:20, ruin_tower_solid:21, ruin_tower_solid:22, ruin_tower_solid:23, cross:9, crater_h0:5, crater_h0:6, crater_h0:7, crater_h0:8, crater_h0:9, road_sbend:6, road_sbend:7, road_sbend:8, road_sbend:9, road_sbend:10, road_sbend:11, ruin_tower_solid:25, ruin_tower_solid:26, ruin_tower_solid:27, ruin_tower_solid:28, cross:14, crater_h0:10, crater_h0:11, crater_h0:12, crater_h0:13, crater_h0:14, road_sbend:12, road_sbend:13, road_sbend:14, road_sbend:15, road_sbend:16, road_sbend:17, tee_n:0, tee_n:1, tee_n:2, tee_n:3, cross:19, crater_h0:15, crater_h0:16, crater_h0:17, crater_h0:18, crater_h0:19, road_sbend:18, road_sbend:19, road_sbend:20, road_sbend:21, road_sbend:22, road_sbend:23, tee_n:5, tee_n:6, tee_n:7, tee_n:8, cross:24, crater_h0:20, crater_h0:21, crater_h0:22, crater_h0:23, crater_h0:24, road_sbend:24, road_sbend:25, road_sbend:26, road_sbend:27, road_sbend:28, road_sbend:29, tee_n:10, tee_n:11, tee_n:12, tee_n:13, road_v3:4, bungalow_solid:0, bungalow_solid:1, bungalow_solid:2, bungalow_solid:3, bungalow_solid:4, road_sbend:30, road_sbend:31, road_sbend:32, road_sbend:33, road_sbend:34, road_sbend:35, tee_n:15, tee_n:16, tee_n:17, tee_n:18, road_v3:9, bungalow_solid:5, bungalow_solid:6, bungalow_solid:7, bungalow_solid:8, bungalow_solid:9, road_sbend:36, road_sbend:37, road_sbend:38, road_sbend:39, road_sbend:40, road_sbend:41, tee_n:20, tee_n:21, tee_n:22, tee_n:23, road_v3:14, bungalow_solid:10, bungalow_solid:11, bungalow_solid:12, bungalow_solid:13, bungalow_solid:14, ruin_heap_house_solid:0, ruin_heap_house_solid:1, ruin_heap_house_solid:2, ruin_heap_house_solid:3, ruin_heap_house_solid:4, ruin_heap_house_solid:5, road_v3:0, road_v3:1, road_v3:2, road_v3:3, road_v3:4, bungalow_solid:15, bungalow_solid:16, bungalow_solid:17, bungalow_solid:18, bungalow_solid:19, ruin_heap_house_solid:6, ruin_heap_house_solid:7, ruin_heap_house_solid:8, ruin_heap_house_solid:9, ruin_heap_house_solid:10, ruin_heap_house_solid:11, road_v3:5, road_v3:6, road_v3:7, road_v3:8, road_v3:9, bungalow_solid:20, bungalow_solid:21, bungalow_solid:22, bungalow_solid:23, bungalow_solid:24, ruin_heap_house_solid:12, ruin_heap_house_solid:13, ruin_heap_house_solid:14, ruin_heap_house_solid:15, ruin_heap_house_solid:16, ruin_heap_house_solid:17, road_v3:10, road_v3:11, road_v3:12, road_v3:13, road_v3:14, bungalow_solid:25, bungalow_solid:26, bungalow_solid:27, bungalow_solid:28, bungalow_solid:29, ruin_heap_house_solid:18, ruin_heap_house_solid:19, ruin_heap_house_solid:20, ruin_heap_house_solid:21, ruin_heap_house_solid:22, ruin_heap_house_solid:23, road_v2:0, road_v2:1, road_v2:2, road_v2:3, road_v2:4, grass0:0, grass0:1, grass0:0, grass0:1, grass_s:0, ruin_heap_house_solid:24, ruin_heap_house_solid:25, ruin_heap_house_solid:26, ruin_heap_house_solid:27, ruin_heap_house_solid:28, ruin_heap_house_solid:29, road_v2:5, road_v2:6, road_v2:7, road_v2:8, road_v2:9, grass0:2, grass0:3, grass0:2, grass0:3, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, road_cracked:0, road_cracked:1, road_cracked:2, road_cracked:3, curve_nw:4, grass0:0, grass0:1, grass0:0, grass0:1, grass_s:0, ruin_shell_g:0, ruin_shell_g:1, ruin_shell_g:2, ruin_shell_g:3, ruin_shell_g:4, grass_s:0, road_cracked:5, road_cracked:6, road_cracked:7, road_cracked:8"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "ruin_tower_solid:14, pave_s:0, pave_s:0, ruin_glass_solid:10, ruin_glass_solid:11, ruin_glass_solid:12, ruin_glass_solid:13, ruin_glass_solid:14, bricks:0, bricks:1, bricks:2, bricks:3, bricks2:0, bricks2:1, bricks2:2, bricks2:3, ruin_tower_solid:19, pave_s:0, pave_s:0, ruin_glass_solid:15, ruin_glass_solid:16, ruin_glass_solid:17, ruin_glass_solid:18, ruin_glass_solid:19, bricks:4, bricks:5, bricks:6, bricks:7, bricks2:4, bricks2:5, bricks2:6, bricks2:7, ruin_tower_solid:24, pave_s:0, pave_s:0, ruin_glass_solid:20, ruin_glass_solid:21, ruin_glass_solid:22, ruin_glass_solid:23, ruin_glass_solid:24, bricks:8, bricks:9, bricks:10, bricks:11, bricks2:8, bricks2:9, bricks2:10, bricks2:11, ruin_tower_solid:29, pave_s:0, pave_s:0, ruin_glass_solid:25, ruin_glass_solid:26, ruin_glass_solid:27, ruin_glass_solid:28, ruin_glass_solid:29, bricks:12, bricks:13, bricks:14, bricks:15, bricks2:12, bricks2:13, bricks2:14, bricks2:15, tee_n:4, road_h3:0, road_h3:1, road_h3:2, crater_h1:0, crater_h1:1, crater_h1:2, crater_h1:3, crater_h1:4, dirt:0, dirt:1, dirt:2, dirt:3, dirt:4, dirt_h:0, dirt_h:1, tee_n:9, road_h3:3, road_h3:4, road_h3:5, crater_h1:5, crater_h1:6, crater_h1:7, crater_h1:8, crater_h1:9, dirt:5, dirt:6, dirt:7, dirt:8, dirt:9, dirt_h:2, dirt_h:3, tee_n:14, road_h3:6, road_h3:7, road_h3:8, crater_h1:10, crater_h1:11, crater_h1:12, crater_h1:13, crater_h1:14, dirt:10, dirt:11, dirt:12, dirt:13, dirt:14, dirt_h:4, dirt_h:5, tee_n:19, road_h3:9, road_h3:10, road_h3:11, crater_h1:15, crater_h1:16, crater_h1:17, crater_h1:18, crater_h1:19, dirt:15, dirt:16, dirt:17, dirt:18, dirt:19, dirt_h:6, dirt_h:7, tee_n:24, road_h3:12, road_h3:13, road_h3:14, crater_h1:20, crater_h1:21, crater_h1:22, crater_h1:23, crater_h1:24, dirt:20, dirt:21, dirt:22, dirt:23, dirt:24, dirt_h:8, dirt_h:9, road_v3:4, crater_big:0, crater_big:1, crater_big:2, crater_big:3, crater_big:4, crater_big:5, pave_s:0, burnt:0, burnt:1, burnt:2, burnt:3, rubble0:0, rubble0:1, rubble0:2, rubble0:3, road_v3:9, crater_big:6, crater_big:7, crater_big:8, crater_big:9, crater_big:10, crater_big:11, pave_s:0, burnt:4, burnt:5, burnt:6, burnt:7, rubble0:4, rubble0:5, rubble0:6, rubble0:7, road_v3:14, crater_big:12, crater_big:13, crater_big:14, crater_big:15, crater_big:16, crater_big:17, pave_s:0, burnt:8, burnt:9, burnt:10, burnt:11, rubble0:8, rubble0:9, rubble0:10, rubble0:11, road_v2:4, crater_big:18, crater_big:19, crater_big:20, crater_big:21, crater_big:22, crater_big:23, pave_s:0, burnt:12, burnt:13, burnt:14, burnt:15, rubble0:12, rubble0:13, rubble0:14, rubble0:15, road_v2:9, pave_s:0, scorch1:0, scorch1:1, scorch1:0, scorch1:1, scorch0:0, scorch0:1, scorch1:0, scorch1:1, scorch1:0, scorch1:1, ruin_grey2:0, ruin_grey2:1, ruin_grey2:2, ruin_grey2:3, road_cracked:4, pave_s:0, scorch1:2, scorch1:3, scorch1:2, scorch1:3, scorch0:2, scorch0:3, scorch1:2, scorch1:3, scorch1:2, scorch1:3, ruin_grey2:4, ruin_grey2:5, ruin_grey2:6, ruin_grey2:7, road_cracked:9, pave_s:0, scorch0:0, scorch0:1, scorch0:0, scorch0:1, scorch0:0, scorch0:1, scorch0:0, scorch0:1, scorch1:0, scorch1:1, ruin_grey2:8, ruin_grey2:9, ruin_grey2:10, ruin_grey2:11"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, cul_e:5, cul_e:6, cul_e:7, cul_e:8, cul_e:9, road_h3:3, road_h3:4, road_h3:5, curve_nw:5, curve_nw:6, curve_nw:7, curve_nw:8, bushes:0, bushes:1, bushes:2, bushes:3, cul_e:10, cul_e:11, cul_e:12, cul_e:13, cul_e:14, road_h3:6, road_h3:7, road_h3:8, curve_nw:10, curve_nw:11, curve_nw:12, curve_nw:13, bushes:4, bushes:5, bushes:6, bushes:7, cul_e:15, cul_e:16, cul_e:17, cul_e:18, cul_e:19, road_h3:9, road_h3:10, road_h3:11, curve_nw:15, curve_nw:16, curve_nw:17, curve_nw:18, bushes:8, bushes:9, bushes:10, bushes:11, cul_e:20, cul_e:21, cul_e:22, cul_e:23, cul_e:24, road_h3:12, road_h3:13, road_h3:14, curve_nw:20, curve_nw:21, curve_nw:22, curve_nw:23, bushes:12, bushes:13, bushes:14, bushes:15, grass0:0, grass0:1, grass0:0, grass0:1, grass0:0, grass0:1, grass0:0, grass0:1, grass0:0, grass0:1, grass0:0, grass0:1, bushes:16, bushes:17, bushes:18, bushes:19, grass0:2, grass0:3, grass0:2, grass0:3, grass0:2, grass0:3, grass0:2, grass0:3, grass0:2, grass0:3, grass0:2, grass0:3, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, bushes_f:0, bushes_f:1, bushes_f:2, bushes_f:3, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, bushes_f:4, bushes_f:5, bushes_f:6, bushes_f:7, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, bushes_f:8, bushes_f:9, bushes_f:10, bushes_f:11, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, bushes_f:12, bushes_f:13, bushes_f:14, bushes_f:15, bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, bushes_f:16, bushes_f:17, bushes_f:18, bushes_f:19, bushes_f:0, bushes_f:1, bushes_f:2, bushes_f:3, bushes:0, bushes:1, bushes:2, bushes:3, bushes_f:0, bushes_f:1, bushes_f:2, bushes_f:3, bushes:0, bushes:1, bushes:2, bushes:3, bushes_f:4, bushes_f:5, bushes_f:6, bushes_f:7, bushes:4, bushes:5, bushes:6, bushes:7, bushes_f:4, bushes_f:5, bushes_f:6, bushes_f:7, bushes:4, bushes:5, bushes:6, bushes:7, bushes_f:8, bushes_f:9, bushes_f:10, bushes_f:11, bushes:8, bushes:9, bushes:10, bushes:11, bushes_f:8, bushes_f:9, bushes_f:10, bushes_f:11, bushes:8, bushes:9, bushes:10, bushes:11, bushes_f:12, bushes_f:13, bushes_f:14, bushes_f:15, bushes:12, bushes:13, bushes:14, bushes:15, bushes_f:12, bushes_f:13, bushes_f:14, bushes_f:15, bushes:12, bushes:13, bushes:14, bushes:15, bushes_f:16, bushes_f:17, bushes_f:18, bushes_f:19, bushes:16, bushes:17, bushes:18, bushes:19, bushes_f:16, bushes_f:17, bushes_f:18, bushes_f:19, bushes:16, bushes:17, bushes:18, bushes:19"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "curve_nw:9, grass0:2, grass0:3, grass0:2, grass0:3, grass_s:0, ruin_shell_g:5, ruin_shell_g:6, ruin_shell_g:7, ruin_shell_g:8, ruin_shell_g:9, grass_s:0, road_cracked:10, road_cracked:11, road_cracked:12, road_cracked:13, curve_nw:14, fire2:0, fire2:1, fire2:2, fire2:3, grass_s:0, ruin_shell_g:10, ruin_shell_g:11, ruin_shell_g:12, ruin_shell_g:13, ruin_shell_g:14, grass_s:0, road_cracked:15, road_cracked:16, road_cracked:17, road_cracked:18, curve_nw:19, fire2:4, fire2:5, fire2:6, fire2:7, grass_s:0, ruin_shell_g:15, ruin_shell_g:16, ruin_shell_g:17, ruin_shell_g:18, ruin_shell_g:19, grass_s:0, pave_s:0, pave_s:0, pave_s:0, pave_s:0, curve_nw:24, fire2:8, fire2:9, fire2:10, fire2:11, grass_s:0, ruin_shell_g:20, ruin_shell_g:21, ruin_shell_g:22, ruin_shell_g:23, ruin_shell_g:24, grass_s:0, pave1:0, pave1:1, pave1:0, pave1:1, grass_s:0, fire2:12, fire2:13, fire2:14, fire2:15, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, pave1:2, pave1:3, pave1:2, pave1:3, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, bushes:0, bushes:1, bushes:2, bushes:3, bushes:0, bushes:1, bushes:2, bushes:3, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, bushes:4, bushes:5, bushes:6, bushes:7, bushes:4, bushes:5, bushes:6, bushes:7, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, bushes:8, bushes:9, bushes:10, bushes:11, bushes:8, bushes:9, bushes:10, bushes:11, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, bushes:12, bushes:13, bushes:14, bushes:15, bushes:12, bushes:13, bushes:14, bushes:15, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, bushes:16, bushes:17, bushes:18, bushes:19, bushes:16, bushes:17, bushes:18, bushes:19, bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, bushes_f:0, bushes_f:1, bushes_f:2, bushes_f:3, bushes:0, bushes:1, bushes:2, bushes:3, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, bushes_f:0, bushes_f:1, bushes_f:2, bushes_f:3, bushes_f:4, bushes_f:5, bushes_f:6, bushes_f:7, bushes:4, bushes:5, bushes:6, bushes:7, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, bushes_f:4, bushes_f:5, bushes_f:6, bushes_f:7, bushes_f:8, bushes_f:9, bushes_f:10, bushes_f:11, bushes:8, bushes:9, bushes:10, bushes:11, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, bushes_f:8, bushes_f:9, bushes_f:10, bushes_f:11, bushes_f:12, bushes_f:13, bushes_f:14, bushes_f:15, bushes:12, bushes:13, bushes:14, bushes:15, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, bushes_f:12, bushes_f:13, bushes_f:14, bushes_f:15, bushes_f:16, bushes_f:17, bushes_f:18, bushes_f:19, bushes:16, bushes:17, bushes:18, bushes:19, bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, bushes_f:16, bushes_f:17, bushes_f:18, bushes_f:19"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "road_cracked:14, pave_s:0, scorch0:2, scorch0:3, scorch0:2, scorch0:3, scorch0:2, scorch0:3, scorch0:2, scorch0:3, scorch1:2, scorch1:3, ruin_grey2:12, ruin_grey2:13, ruin_grey2:14, ruin_grey2:15, road_cracked:19, pave_s:0, scorch0:0, scorch0:1, scorch1:0, scorch1:1, scorch0:0, scorch0:1, fire1:0, fire1:1, fire1:2, fire1:3, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, pave_s:0, pave_s:0, scorch0:2, scorch0:3, scorch1:2, scorch1:3, scorch0:2, scorch0:3, fire1:4, fire1:5, fire1:6, fire1:7, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, pave0:0, pave0:1, scorch1:0, scorch1:1, scorch1:0, scorch1:1, scorch1:0, scorch1:1, fire1:8, fire1:9, fire1:10, fire1:11, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, pave0:2, pave0:3, scorch1:2, scorch1:3, scorch1:2, scorch1:3, scorch1:2, scorch1:3, fire1:12, fire1:13, fire1:14, fire1:15, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, bushes_f:0, bushes_f:1, bushes_f:2, bushes_f:3, bushes:0, bushes:1, bushes:2, bushes:3, bushes:0, bushes:1, bushes:2, bushes:3, bushes:0, bushes:1, bushes:2, bushes:3, bushes_f:4, bushes_f:5, bushes_f:6, bushes_f:7, bushes:4, bushes:5, bushes:6, bushes:7, bushes:4, bushes:5, bushes:6, bushes:7, bushes:4, bushes:5, bushes:6, bushes:7, bushes_f:8, bushes_f:9, bushes_f:10, bushes_f:11, bushes:8, bushes:9, bushes:10, bushes:11, bushes:8, bushes:9, bushes:10, bushes:11, bushes:8, bushes:9, bushes:10, bushes:11, bushes_f:12, bushes_f:13, bushes_f:14, bushes_f:15, bushes:12, bushes:13, bushes:14, bushes:15, bushes:12, bushes:13, bushes:14, bushes:15, bushes:12, bushes:13, bushes:14, bushes:15, bushes_f:16, bushes_f:17, bushes_f:18, bushes_f:19, bushes:16, bushes:17, bushes:18, bushes:19, bushes:16, bushes:17, bushes:18, bushes:19, bushes:16, bushes:17, bushes:18, bushes:19, bushes_g:0, bushes_g:1, bushes_g:2, bushes_g:3, bushes:0, bushes:1, bushes:2, bushes:3, bushes_f:0, bushes_f:1, bushes_f:2, bushes_f:3, bushes_f:0, bushes_f:1, bushes_f:2, bushes_f:3, bushes_g:4, bushes_g:5, bushes_g:6, bushes_g:7, bushes:4, bushes:5, bushes:6, bushes:7, bushes_f:4, bushes_f:5, bushes_f:6, bushes_f:7, bushes_f:4, bushes_f:5, bushes_f:6, bushes_f:7, bushes_g:8, bushes_g:9, bushes_g:10, bushes_g:11, bushes:8, bushes:9, bushes:10, bushes:11, bushes_f:8, bushes_f:9, bushes_f:10, bushes_f:11, bushes_f:8, bushes_f:9, bushes_f:10, bushes_f:11, bushes_g:12, bushes_g:13, bushes_g:14, bushes_g:15, bushes:12, bushes:13, bushes:14, bushes:15, bushes_f:12, bushes_f:13, bushes_f:14, bushes_f:15, bushes_f:12, bushes_f:13, bushes_f:14, bushes_f:15, bushes_g:16, bushes_g:17, bushes_g:18, bushes_g:19, bushes:16, bushes:17, bushes:18, bushes:19, bushes_f:16, bushes_f:17, bushes_f:18, bushes_f:19, bushes_f:16, bushes_f:17, bushes_f:18, bushes_f:19"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "blocks",
+   "type": "tilelayer",
+   "width": 3,
+   "height": 3,
+   "data": [
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 2,
+   "name": "objects",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "name": "mechanic",
+     "point": true,
+     "x": 184,
+     "y": 296,
+     "width": 0,
+     "height": 0,
+     "properties": [
+      {
+       "name": "object",
+       "type": "int",
+       "value": 16
+      },
+      {
+       "name": "message",
+       "type": "int",
+       "value": 631
+      }
+     ],
+     "id": 101
+    },
+    {
+     "name": "passer-by",
+     "point": true,
+     "x": 104,
+     "y": 312,
+     "width": 0,
+     "height": 0,
+     "properties": [
+      {
+       "name": "object",
+       "type": "int",
+       "value": 16
+      },
+      {
+       "name": "message",
+       "type": "int",
+       "value": 1049
+      }
+     ],
+     "id": 102
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 3,
+   "name": "zones",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 103,
+     "name": "",
+     "x": 272,
+     "y": 128,
+     "width": 432,
+     "height": 80,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "level",
+       "type": "int",
+       "value": 1
+      },
+      {
+       "name": "groups",
+       "type": "string",
+       "value": "134,121,128,136,137,138,139,141"
+      }
+     ]
+    },
+    {
+     "id": 104,
+     "name": "",
+     "x": 272,
+     "y": 464,
+     "width": 176,
+     "height": 144,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "level",
+       "type": "int",
+       "value": 1
+      },
+      {
+       "name": "groups",
+       "type": "string",
+       "value": "134,121,128,136,137,138,139,141"
+      }
+     ]
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 4,
+   "name": "start",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 90,
+     "name": "",
+     "point": true,
+     "x": 72,
+     "y": 328,
+     "width": 0,
+     "height": 0
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ]
+}

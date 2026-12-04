@@ -1,0 +1,67 @@
+# The music of both chapters (docs/mods/music.md): which theme each moment has, and the song of the original game that
+# stands for a theme when no music pack has its track. A theme without a fallback keeps the game's own music there.
+
+[fallback]
+recap = 5       # the song of the original's story interludes
+story = 4       # the town's calm song
+tension = 12    # the song of Frieza's Namek
+sad = 7         # the quiet song of the original's other places
+boss = 6        # the song of the last fight against Frieza
+# field: the map's own song; battle: the game's battle song; victory: the game's own.
+
+# Walking outdoors: the wasteland (64), the island city (65), the ruins (66), the mountains (67), the mountain road (70),
+# the countryside (71), the old town (72), the Lookout (76), the villages (79, 80), Karin's foot (83) and the woods (85).
+# Houses and shops keep the game's music.
+[[map]]
+maps = [64, 65, 66, 67, 70, 71, 72, 76, 79, 80, 83, 85]
+theme = "field"
+
+# Gero's cave and lab, its floors (77, 78) too.
+[[map]]
+maps = [68, 69, 77, 78]
+theme = "tension"
+
+# Chapter openings and time skips: the Trunks chapter's start (82), "The Androids" three years later (88), and the
+# countryside three days on (103).
+[[scene]]
+scenes = [82, 88, 103]
+theme = "recap"
+
+# The enemy shows itself: King Cold's soldiers and the landing (83, 84), the warning (86), the Androids (89, 90), the
+# chase, the lab and the road (96, 97, 99 to 101), Seventeen (107).
+[[scene]]
+scenes = [83, 84, 86, 89, 90, 96, 97, 99, 100, 101, 107]
+theme = "tension"
+
+# Long talks: Goku's return (85), Vegeta (91), Yajirobe (102), Goku's recovery (104), the Lookout (106).
+[[scene]]
+scenes = [85, 91, 102, 104, 106]
+theme = "story"
+
+# Goku, struck by the virus, is carried home; the torn old town. The same track turns the story: Vegeta is a Super
+# Saiyan and destroys Nineteen (92), Gero wakes Seventeen and Eighteen (98).
+[[scene]]
+scenes = [92, 93, 98, 105]
+theme = "sad"
+
+# The bosses: Mecha Frieza (116), King Cold (117), Goku's test (118), Android 19 (123), Doctor Gero (124), Eighteen
+# (125), Seventeen and Sixteen (126), Piccolo against Seventeen (130), the Proto Android (155). Every other battle is a
+# `battle`.
+[[battle]]
+groups = [116, 117, 118, 123, 124, 125, 126, 130, 155]
+theme = "boss"
+
+# "The Androids", the extension: the hangar and the lab's boss, the villages' fights (108, 117, 119, 122, 129).
+[[scene]]
+scenes = [108, 117, 119, 122, 129]
+theme = "tension"
+
+# Its twists: the empty time machine (127) and the lab's computer (128).
+[[scene]]
+scenes = [127, 128]
+theme = "sad"
+
+# Its long talks: Goku's house and Kame House (114, 115), the radio's calls (121, 126) and Karin (125).
+[[scene]]
+scenes = [114, 115, 121, 125, 126]
+theme = "story"

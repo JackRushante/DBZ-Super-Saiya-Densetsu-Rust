@@ -1,0 +1,24 @@
+# "The Androids": the lines for a full bag (messages 1085 to 1087 and 1128).
+
+[[message]]
+id = 1085
+window = "dialogue"
+portrait = 150
+pages = [["\"No room in the bag?", "I will carry the", "medicine myself.\""]]
+
+[[message]]
+id = 1086
+window = "narration"
+pages = [["The gardener on the", "farm road keeps it."], ["Ask them once there", "is room."]]
+
+[[message]]
+id = 1087
+window = "dialogue"
+portrait = 170
+pages = [["\"Your friends left", "this with me.", "Here you are.\""]]
+
+[[message]]
+id = 1128
+window = "dialogue"
+portrait = 185
+pages = [["\"No room for three", "beans? Make some,", "then talk to me.\""]]

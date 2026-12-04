@@ -1,0 +1,16 @@
+# The island of Kame House (map 81), the first time: Master Roshi takes Goku in (still 22), and the radio brings the news of
+# a raided farm village, where the jetty leads (scene 120).
+# Still 22: Gohan and Krillin carry Goku to the door, Chi-Chi beside them, Roshi on the step.
+const kame_house = 22
+
+scene kame_house:
+    still kame_house, left
+    wait $30
+    text 1076
+    text 1077
+    still.off
+    wait $30
+    text 1078
+    text 1079
+    flagx.set 53
+    end

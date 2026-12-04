@@ -1,0 +1,8 @@
+# After the end: from map 72 to map 76 (triggers.toml, "After the end"). The leader arrives at (360, 168).
+scene town_to_lookout:
+    fade $8f
+    wait $10
+    gomap $80, 76, 232, 48
+    fade $0f
+    wait $10
+    end

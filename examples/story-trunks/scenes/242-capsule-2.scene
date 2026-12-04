@@ -1,0 +1,9 @@
+# A capsule lying by the park on the island city's map (flag 121, props in pack.toml): a Medkit, once.
+scene capsule_2:
+    text 911
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 41
+    flagx.set 121
+    end
+full:
+    end

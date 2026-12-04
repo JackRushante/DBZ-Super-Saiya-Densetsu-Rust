@@ -27,6 +27,7 @@
 //! - `03:CD87`, the EXP the gravity trials' last stage pays: its carry past 24 bits goes to the EXP's high byte;
 //! - `05:C8D5`, the Porunga card: its own cap (47, 48 for Gohan) gives way to the level cap, and a level comes with the EXP of the
 //!   next level on the extended rows and the level-up check.
+//!   A slot a chapter casts takes the cast's own cap (`cast_card_cap`), whether or not the level cap is on.
 
 use super::cast::is_cast;
 use super::progression::level_cap;
@@ -55,6 +56,10 @@ pub(super) const FORM_KEY: u32 = 0x03_85F0;
 pub(super) const GIFT_KEY: u32 = 0x03_C64A;
 /// `01:E3FC`: the commit of Porunga's level wish on the chosen member (step 7 of the Item effect `01:E2A5`, after the A button).
 pub(super) const WISH_KEY: u32 = 0x01_E3FC;
+/// `01:E42A`: the level wish's store of the new level ([`wish_level`]).
+pub(super) const WISH_LEVEL_KEY: u32 = 0x01_E42A;
+/// `05:AB83`: the Kaioken's multiplier is looked up by level ([`kaioken_level`]).
+pub(super) const KAIOKEN_LEVEL_KEY: u32 = 0x05_AB83;
 /// `03:C845`: the end of the party's load in effect `$3C` (Goku and the party list are in their records, the enemy is built).
 pub(super) const ARRIVAL_KEY: u32 = 0x03_C845;
 
@@ -349,11 +354,18 @@ fn record_of(ctx: &Ctx<'_>, offset: u16) -> Option<(u32, u8)> {
     (id < WITH_TABLE && !is_cast(ctx, id)).then_some((record, id))
 }
 
-/// The gains of one level on the record: BP added, maximum HP set, KI added to the maximum, byte `$0E` set.
+/// The maximum HP a gained level leaves: the row's, or the record's own when that is higher (a fused fighter, a join or a
+/// save above the rows): a level never takes maximum HP away.
+fn kept_max_hp(ctx: &Ctx<'_>, record: u32, row: u16) -> u16 {
+    ctx.peek16(record + MAX_HP).max(row)
+}
+
+/// The gains of one level on the record: BP added, maximum HP set ([`kept_max_hp`]), KI added to the maximum, byte `$0E` set.
 fn apply_row(ctx: &mut Ctx<'_>, record: u32, row: &Row) {
     let bp = bp_of(ctx, record) + row.bp_gain;
     set_bp(ctx, record, bp);
-    ctx.write16(record + MAX_HP, row.max_hp);
+    let max_hp = kept_max_hp(ctx, record, row.max_hp);
+    ctx.write16(record + MAX_HP, max_hp);
     let max_ki = (u64::from(ctx.peek16(record + MAX_KI)) + u64::from(row.ki_gain)).min(HP_KI_MAX);
     ctx.write16(record + MAX_KI, max_ki as u16);
     ctx.write8(record + BYTE_0E, row.byte_0e);
@@ -411,7 +423,7 @@ fn raised_level(byte: u8, wide: u16, delta: u8, cap: u16) -> u16 {
 
 /// Raises the party record of character `id` from level `before` to `after` (above `before`, at most the level cap): the rows of
 /// every level reached add their BP and KI, the EXP is set to the start of the level reached, and the maximum HP and byte `$0E`
-/// are the last row's. HP and KI are filled.
+/// are the last row's (the maximum HP [`kept_max_hp`]). HP and KI are filled.
 fn raise_levels(ctx: &mut Ctx<'_>, record: u32, id: u8, before: u16, after: u16) {
     for level in before + 1..=after {
         let row = row_at(ctx, id, level);
@@ -425,8 +437,9 @@ fn raise_levels(ctx: &mut Ctx<'_>, record: u32, id: u8, before: u16, after: u16)
     set_level(ctx, record, id, after);
     let last = row_at(ctx, id, after);
     set_exp(ctx, record, id, last.exp_start);
-    ctx.write16(record + MAX_HP, last.max_hp);
-    ctx.write16(record + HP, last.max_hp);
+    let max_hp = kept_max_hp(ctx, record, last.max_hp);
+    ctx.write16(record + MAX_HP, max_hp);
+    ctx.write16(record + HP, max_hp);
     ctx.write8(record + BYTE_0E, last.byte_0e);
 }
 
@@ -454,8 +467,14 @@ fn raise(ctx: &mut Ctx<'_>) {
 
 /// The carry of a 24-bit EXP add to the record at `offset` goes to the EXP's high byte (the carry flag is the add's).
 fn carry_to_high_byte(ctx: &mut Ctx<'_>, offset: u16) {
+    if ctx.c() {
+        carry_exp(ctx, offset);
+    }
+}
+
+/// A 24-bit EXP add to the record at `offset` has carried: the carry goes to the EXP's high byte of a character with a level cap.
+pub(super) fn carry_exp(ctx: &mut Ctx<'_>, offset: u16) {
     if level_cap(ctx).is_some()
-        && ctx.c()
         && let Some((_, id)) = record_of(ctx, offset)
     {
         make_levels_live(ctx);
@@ -506,6 +525,7 @@ fn trial_win(ctx: &mut Ctx<'_>) {
 /// the message shows the real level (the record's byte stops at 99); a member at the level cap is refused as before. Below the
 /// card's cap, and for any other record, the original runs (a level and its EXP, no stats).
 fn porunga_card(ctx: &mut Ctx<'_>) {
+    cast_card_cap(ctx);
     if let Some(cap) = level_cap(ctx)
         && let Some((record, id)) = record_of(ctx, ctx.y())
     {
@@ -522,6 +542,20 @@ fn porunga_card(ctx: &mut Ctx<'_>) {
         }
     }
     ctx.resume_at(CARD_KEY);
+}
+
+/// The card's cap for a slot the chapter casts is the cast's own (the original's 47 or 48 stops it at those levels): `$00`
+/// takes it, and the original then gives the level and its EXP as to anyone below the card's cap.
+fn cast_card_cap(ctx: &mut Ctx<'_>) {
+    let offset = ctx.y();
+    if u32::from(offset) < 0x20 * PARTY_SLOTS && offset.is_multiple_of(0x20) {
+        let id = ctx.peek8(party_record(0) + u32::from(offset) + CHARACTER);
+        if is_cast(ctx, id)
+            && let Some(item) = overlay(ctx, Family::LevelCap, u16::from(id))
+        {
+            ctx.write_dp8(0, ctx.peek8(item));
+        }
+    }
 }
 
 /// The factor of a level over the form's own level, `((level + 5) / 52)^power`, applied to `value` (rounded, halves up).
@@ -815,7 +849,7 @@ pub(super) fn wish_past_cap(ctx: &mut Ctx<'_>, record: u32) -> Option<Wish> {
     add_to_snapshot(ctx, id, row.bp_gain);
     ctx.write8(record + BYTE_0E, row.byte_0e);
     let max_ki = (u64::from(ctx.peek16(record + MAX_KI)) + u64::from(row.ki_gain)).min(HP_KI_MAX);
-    Some(Wish { max_hp: row.max_hp, max_ki: max_ki as u16, bp })
+    Some(Wish { max_hp: kept_max_hp(ctx, record, row.max_hp), max_ki: max_ki as u16, bp })
 }
 
 /// The variables of the Item effect that Porunga's level wish uses: the chosen member's offset, the effect's step and pending bits,
@@ -858,6 +892,34 @@ fn wish_step(ctx: &mut Ctx<'_>) {
     ctx.resume_at(WISH_KEY);
 }
 
+/// The highest level the byte of a record shows in the original's level wish.
+const WISH_BYTE_MAX: u8 = 99;
+
+/// `01:E42A`: the commit of the level wish is about to store the new level, which it has just stopped at 99. A member that
+/// passed the cap test at 99 or above (a cap over 99: a slot of the cast, a `[[character]]` row) gets the level above his.
+fn wish_level(ctx: &mut Ctx<'_>) {
+    ctx.mark_gated();
+    let offset = ctx.y();
+    if u32::from(offset) < 0x20 * PARTY_SLOTS && offset.is_multiple_of(0x20) {
+        let level = ctx.peek8(party_record(0) + u32::from(offset) + LEVEL);
+        if level >= WISH_BYTE_MAX && ctx.al() == WISH_BYTE_MAX {
+            ctx.set_al(level.saturating_add(1));
+        }
+    }
+    ctx.resume_at(WISH_LEVEL_KEY);
+}
+
+/// `05:AB83`: the set-up of a Kaioken move has Goku's level in A and is about to take the multiplier of the level and the card
+/// from `1D:8E7B`, which has rows for the levels 11 to 48. A higher level (the level cap) takes the row of 48; past it the
+/// original would read whatever follows the table.
+fn kaioken_level(ctx: &mut Ctx<'_>) {
+    ctx.mark_gated();
+    if u16::from(ctx.al()) > TABLE_ROWS {
+        ctx.set_al(TABLE_ROWS as u8);
+    }
+    ctx.resume_at(KAIOKEN_LEVEL_KEY);
+}
+
 /// One hook, a `Patch` that costs nothing. `m8` is the width of the accumulator at the key.
 fn patch(name: &str, key: u32, func: RoutineFn) -> HookEntry {
     HookEntry {
@@ -888,6 +950,8 @@ pub(super) fn hooks() -> Vec<HookEntry> {
         patch("mod_fp_trial_exp_carry", TRIAL_EXP_KEY, trial_exp_carry),
         patch("mod_fp_porunga_card", CARD_KEY, porunga_card),
         patch("mod_fp_porunga_wish", WISH_KEY, wish_step),
+        patch("mod_fp_porunga_level", WISH_LEVEL_KEY, wish_level),
+        patch("mod_fp_kaioken_level", KAIOKEN_LEVEL_KEY, kaioken_level),
     ]
 }
 
@@ -1002,7 +1066,7 @@ mod tests {
             keys,
             [
                 0x03_841E, 0x03_851B, 0x05_8FDD, 0x03_85F0, 0x03_C64A, 0x03_C845, 0x05_8E3F,
-                0x03_CD87, 0x05_C8D5, 0x01_E3FC
+                0x03_CD87, 0x05_C8D5, 0x01_E3FC, 0x01_E42A, 0x05_AB83
             ]
         );
         let cheats = crate::cheats::entry_points();

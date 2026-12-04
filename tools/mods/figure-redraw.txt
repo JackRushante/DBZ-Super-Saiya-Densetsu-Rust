@@ -1,0 +1,2 @@
+# Paintings of battle poses that figure-check finds cut and that wait for a new picture: `<unit> <pose>`.
+# Their cuts are reported, not failed; their size is still checked. Take a line out when the new picture is placed.

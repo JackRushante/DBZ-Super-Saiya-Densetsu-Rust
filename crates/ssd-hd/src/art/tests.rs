@@ -85,6 +85,7 @@ fn pack_of(dir: &std::path::Path, assets: Vec<Asset>, art: ArtIndex) -> Arc<Pack
         variants: Vec::new(),
         pose_art: Vec::new(),
         props: Vec::new(),
+        battle: Vec::new(),
     })
 }
 
@@ -1273,6 +1274,49 @@ fn background_frame(h_scroll: u16) -> FrameLog {
     }
     log.cgram_start[0x61] = 0x001F;
     log
+}
+
+#[test]
+fn a_data_packs_battle_background_takes_the_layers_place_on_its_maps_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = background_frame(0);
+    write_png(&dir.path().join("own.png"), 1024, 128, |_, _| [0, 0, 200, 255]);
+    let mut pack = Arc::unwrap_or_clone(background_pack(dir.path(), &log.vram, true));
+    pack.bg.layer[0].source = String::new();
+    pack.battle = vec![crate::pack::BattleArt {
+        maps: vec![66],
+        replaces: "test".to_owned(),
+        file: Some(dir.path().join("own.png").to_string_lossy().into_owned()),
+    }];
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(Arc::new(pack)));
+    let mut wram = vec![0; 0x2_0000];
+    for (map, shown) in [(66, [0, 0, 200]), (5, [0, 1, 0]), (66, [0, 0, 200])] {
+        wram[0x01A0] = map;
+        renderer.set_conditions(Conditions::of_work_ram(&wram));
+        let picture = renderer.render_hd(&log, options(4)).unwrap();
+        assert_eq!(pixel(&picture, 0, 0), shown, "map {map}");
+    }
+}
+
+#[test]
+fn a_hidden_battle_layer_draws_no_art_of_its_own_on_its_maps_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = background_frame(0);
+    let mut pack = Arc::unwrap_or_clone(background_pack(dir.path(), &log.vram, true));
+    pack.bg.layer[0].fill = false;
+    pack.battle =
+        vec![crate::pack::BattleArt { maps: vec![66], replaces: "test".to_owned(), file: None }];
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(Arc::new(pack)));
+    let mut wram = vec![0; 0x2_0000];
+    // On map 66 the pixel is left as the look drew it (what the far layer's art is drawn over); elsewhere the art
+    for (map, shown) in [(66, [255, 0, 0]), (5, [0, 1, 0]), (66, [255, 0, 0])] {
+        wram[0x01A0] = map;
+        renderer.set_conditions(Conditions::of_work_ram(&wram));
+        let picture = renderer.render_hd(&log, options(4)).unwrap();
+        assert_eq!(pixel(&picture, 0, 0), shown, "map {map}");
+    }
 }
 
 #[test]
@@ -2516,6 +2560,35 @@ fn in_the_formation_view_a_palette_is_the_enemy_of_its_slot() {
     }
 }
 
+/// The enemies of the slots 3 and 4 are BG tiles with no OBJ palette: the side of the screen names them (slot 3 the left
+/// end, slot 4 the right one, `ssd-game`'s `battle_formation_real_rom`).
+#[test]
+fn in_the_formation_view_the_ends_of_the_row_are_the_enemies_of_the_slots_3_and_4() {
+    use ssd_mod::pose::Condition::Unit;
+    let mut wram = wram_in_battle(0x02, 7, 8);
+    for (slot, unit) in [(3, 108_u8), (4, 109)] {
+        wram[0x0E00 + 0x20 * slot] = 0x40;
+        wram[0x0E00 + 0x20 * slot + 1] = unit;
+    }
+    // A fighter drawn as BG tiles, 40 pixels wide, at `x` of a frame whose middle is 128; its BG palette says nothing
+    let end = |x: i32| poses::bg_pose(vec![1; 40 * 8], 40, 8, (x, 60), 2);
+    let holds = |wram: &[u8], unit: u8, pose: &Pose| {
+        Conditions::of_work_ram(wram).holds(Unit(unit), pose, 128)
+    };
+    assert!(holds(&wram, 108, &end(20)) && !holds(&wram, 109, &end(20)), "the left end");
+    assert!(holds(&wram, 109, &end(190)) && !holds(&wram, 108, &end(190)), "the right end");
+    // The battle that is being left shows them too; an action does not draw them
+    let mut leaving = wram.clone();
+    (leaving[0x24], leaving[0x61]) = (0x00, 1);
+    assert!(holds(&leaving, 108, &end(20)));
+    wram[0x24] = 0x04;
+    assert!(!holds(&wram, 108, &end(20)) && !holds(&wram, 109, &end(190)));
+    // A slot out of the battle is nobody
+    wram[0x24] = 0x02;
+    wram[0x0E00 + 0x20 * 3] = 0;
+    assert!(!holds(&wram, 108, &end(20)) && holds(&wram, 109, &end(190)));
+}
+
 #[test]
 fn in_an_action_the_palettes_are_the_two_sides() {
     for mode in [0x04, 0x84] {
@@ -2544,6 +2617,22 @@ fn any_other_mode_names_no_unit() {
         assert_eq!(units_of(&wram), [], "{mode:#04x}");
     }
     assert_eq!(units_of(&[]), [], "no work RAM names no unit");
+}
+
+#[test]
+fn a_battle_that_is_being_left_still_names_the_enemies_on_screen() {
+    // After a flee the main loop is in mode 0 while the formation fades out, the game mode (`$0061`) still a battle's
+    for mode in [0x00, 0x80] {
+        let mut wram = wram_in_battle(mode, 7, 8);
+        wram[0x61] = 1;
+        wram[0x0E20] = 0x40;
+        wram[0x0E21] = 105;
+        assert_eq!(units_of(&wram), [(2, 105)], "{mode:#04x}");
+        assert!(!Conditions::of_work_ram(&wram).field_state(mode), "its fighters are a battle's");
+        wram[0x61] = 0;
+        assert_eq!(units_of(&wram), [], "{mode:#04x}: the field");
+        assert!(Conditions::of_work_ram(&wram).field_state(mode), "{mode:#04x}: the field");
+    }
 }
 
 #[test]

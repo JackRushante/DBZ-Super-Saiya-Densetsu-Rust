@@ -1,0 +1,9 @@
+# A Senzu bean in a planter of the Lookout (map 76, a trigger, flag 132).
+scene find_find_lookout_1:
+    text 922
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 40
+    flagx.set 132
+    end
+full:
+    end

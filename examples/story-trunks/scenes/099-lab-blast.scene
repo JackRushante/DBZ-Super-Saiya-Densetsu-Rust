@@ -1,0 +1,21 @@
+# Trunks brings the lab down. The party and the androids come out on the mountain road (map 70, where the figure of the
+# party is not seen during the scenes). Scene 100 follows.
+const lab_blast = 6
+
+scene blast:
+    text 574
+    still lab_blast, down
+    wait $30
+    text 575
+    still.off
+    wait $30
+    fade $8f
+    wait $20
+    flagx.set 29
+    gomap $00, 70, 8, 272
+    fade $0f
+    wait $20
+    text 576
+    text 577
+    scene 100
+    end

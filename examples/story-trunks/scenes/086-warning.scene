@@ -4,6 +4,7 @@ scene warning:
     text 452
     text 453
     text 454
+    theme recap
     text 455
     fade $8f
     wait $20

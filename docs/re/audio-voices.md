@@ -40,3 +40,12 @@ Music and Effects collapse to one Volume row (`audio.volume`, 0 to 10, default 1
 dropped. The host scales the samples it hands to the speakers (`crates/ssd-app/src/audio.rs`); at 10 the samples
 are unchanged bit for bit, at 0 they are silence. Output (stereo or mono, `audio.output`) folds the pair to its mean.
 Nothing reaches the machine.
+
+## The command queues
+
+Music and effects are separate one step earlier, in the commands the game gives its sound program. The routine at
+`04:85A1` queues a music command in `$1306`, and the one at `04:8514`, run from the NMI, sends it to port `$2140` and
+clears it. Effects have their own queue (`$1309`) and port (`$2141`). A command below `$80` is a song; `$84` fades the
+music out, and effects are still heard after it. So the music alone can be silenced from inside the game's image, by
+changing the queued command, with no change to the core: a data pack's themed music does this (`docs/mods/music.md`).
+It does not give the player a separate music volume.

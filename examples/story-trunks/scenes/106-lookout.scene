@@ -1,0 +1,52 @@
+# The way up to the Lookout and Piccolo's fusion with Kami, from Karin's room: scene 125 goes on here once Karin has given
+# the senzu. Piccolo goes alone: the map is the Lookout (76, where the figure of the party is not seen) and the fusion
+# follows (the still is drawn, 9). Piccolo becomes unit 121 for good (`unit.fuse`): the fused figure's moves, picture and a
+# jump in power. He comes back down to the old town, where the party waits.
+const piccolo = 2
+const fusion = 9
+# Still 19: Piccolo and Kami face to face, Mr. Popo behind them, before they join.
+const before_kami = 19
+
+scene to_lookout:
+    text 685
+    text 686
+    text 687
+    text 688
+    text 689
+    fade $8f
+    wait $20
+    gomap $00, 76, 232, 48
+    fade $0f
+    wait $20
+    still before_kami, left
+    wait $30
+    text 690
+    text 691
+    text 973
+    text 974
+    text 692
+    text 693
+    text 975
+    text 694
+    still.off
+    wait $30
+    text 700
+    theme victory
+    still fusion, none
+    wait $30
+    text 701
+    unit.fuse piccolo, 121
+    text 702
+    still.off
+    wait $30
+    text 703
+    flagx.set 35
+    fade $8f
+    wait $20
+    gomap $80, 72, 424, 240
+    fade $0f
+    wait $20
+    text 705
+    text 706
+    text 707
+    end

@@ -1,0 +1,327 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.10",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "compressionlevel": -1,
+ "width": 3,
+ "height": 3,
+ "tilewidth": 256,
+ "tileheight": 256,
+ "nextlayerid": 5,
+ "nextobjectid": 106,
+ "properties": [
+  {
+   "name": "music_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "palette_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "sprites_like",
+   "type": "int",
+   "value": 9
+  },
+  {
+   "name": "field_set",
+   "type": "string",
+   "value": "farm"
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "blocks",
+   "image": "blocks.png",
+   "imagewidth": 3072,
+   "imageheight": 2560,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tilecount": 120,
+   "columns": 12,
+   "margin": 0,
+   "spacing": 0
+  },
+  {
+   "firstgid": 121,
+   "name": "new",
+   "tilecount": 9,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tiles": [
+    {
+     "id": 0,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "woods0_5x3:0, woods0_5x3:1, woods0_5x3:2, woods0_5x3:3, woods0_5x3:4, woods0_2x2:0, woods0_2x2:1, woods1_4x4:0, woods1_4x4:1, woods1_4x4:2, woods1_4x4:3, woods2_2x1:0, woods2_2x1:1, woods1_1x1:0, woods1_1x1:0, woods0_4x3:0, woods0_5x3:5, woods0_5x3:6, woods0_5x3:7, woods0_5x3:8, woods0_5x3:9, woods0_2x2:2, woods0_2x2:3, woods1_4x4:4, woods1_4x4:5, woods1_4x4:6, woods1_4x4:7, woods1_4x4:0, woods1_4x4:1, woods1_4x4:2, woods1_4x4:3, woods0_4x3:4, woods0_5x3:10, woods0_5x3:11, woods0_5x3:12, woods0_5x3:13, woods0_5x3:14, woods1_2x1:0, woods1_2x1:1, woods1_4x4:8, woods1_4x4:9, woods1_4x4:10, woods1_4x4:11, woods1_4x4:4, woods1_4x4:5, woods1_4x4:6, woods1_4x4:7, woods0_4x3:8, woods2_2x1:0, woods2_2x1:1, woods0_2x2:0, woods0_2x2:1, woods0_2x1:0, woods0_2x1:1, woods1_1x1:0, woods1_4x4:12, woods1_4x4:13, woods1_4x4:14, woods1_4x4:15, woods1_4x4:8, woods1_4x4:9, woods1_4x4:10, woods1_4x4:11, woods1_2x1:0, woods2_1x2:0, woods2_1x1:0, woods0_2x2:2, woods0_2x2:3, woods0_4x3:0, woods0_4x3:1, woods0_4x3:2, woods0_4x3:3, woods2_2x1:0, woods2_2x1:1, woods1_1x1:0, woods1_4x4:12, woods1_4x4:13, woods1_4x4:14, woods1_4x4:15, woods0_3x5:0, woods2_1x2:1, woods0_3x3:0, woods0_3x3:1, woods0_3x3:2, woods0_4x3:4, woods0_4x3:5, woods0_4x3:6, woods0_4x3:7, woods2_1x1:0, woods1_2x2:0, woods1_2x2:1, woods0_4x3:0, woods0_4x3:1, woods0_4x3:2, woods0_4x3:3, woods0_3x5:3, woods1_1x2:0, woods0_3x3:3, woods0_3x3:4, woods0_3x3:5, woods0_4x3:8, woods0_4x3:9, woods0_4x3:10, woods0_4x3:11, woods2_1x1:0, woods1_2x2:2, woods1_2x2:3, woods0_4x3:4, woods0_4x3:5, woods0_4x3:6, woods0_4x3:7, woods0_3x5:6, woods1_1x2:1, woods0_3x3:6, woods0_3x3:7, woods0_3x3:8, woods1_1x2:0, woods0_3x5:0, woods0_3x5:1, woods0_3x5:2, woods2_2x1:0, woods2_2x1:1, woods1_1x1:0, woods0_4x3:8, woods0_4x3:9, woods0_4x3:10, woods0_4x3:11, woods0_3x5:9, woods0_3x3:0, woods0_3x3:1, woods0_3x3:2, woods0_1x2:0, woods1_1x2:1, woods0_3x5:3, woods0_3x5:4, woods0_3x5:5, tree:0, tree:1, tree:2, grass1:0, grass1:1, grass0:0, grass0:1, woods0_3x5:12, woods0_3x3:3, woods0_3x3:4, woods0_3x3:5, woods0_1x2:1, woods1_1x2:0, woods0_3x5:6, woods0_3x5:7, woods0_3x5:8, tree:3, tree:4, tree:5, grass1:2, grass1:3, grass0:2, grass0:3, grass1:0, woods0_3x3:6, woods0_3x3:7, woods0_3x3:8, woods2_1x1:0, woods1_1x2:1, woods0_3x5:9, woods0_3x5:10, woods0_3x5:11, tree:6, tree:7, tree:8, ash_1:0, ash_1:0, grass_s:0, grass_s:0, grass1:2, woods1_2x2:0, woods1_2x2:1, woods0_3x5:0, woods0_3x5:1, woods0_3x5:2, woods0_3x5:12, woods0_3x5:13, woods0_3x5:14, ash_1:0, burnt_dome:0, burnt_dome:1, burnt_dome:2, burnt_dome:3, ash_1:0, grass1:0, grass1:1, woods1_2x2:2, woods1_2x2:3, woods0_3x5:3, woods0_3x5:4, woods0_3x5:5, woods0_2x1:0, woods0_2x1:1, ash_1:0, ash_1:0, burnt_dome:4, burnt_dome:5, burnt_dome:6, burnt_dome:7, ash_1:0, grass1:2, grass1:3, woods2_2x2:0, woods2_2x2:1, woods0_3x5:6, woods0_3x5:7, woods0_3x5:8, woods0_1x2:0, grass1:0, grass1:1, ash_1:0, burnt_dome:8, burnt_dome:9, burnt_dome:10, burnt_dome:11, farmhouse:0, farmhouse:1, farmhouse:2, woods2_2x2:2, woods2_2x2:3, woods0_3x5:9, woods0_3x5:10, woods0_3x5:11, woods0_1x2:1, grass1:2, grass1:3, ash_1:0, burnt_dome:12, burnt_dome:13, burnt_dome:14, burnt_dome:15, farmhouse:4, farmhouse:5, farmhouse:6, woods0_2x1:0, woods0_2x1:1, woods0_3x5:12, woods0_3x5:13, woods0_3x5:14, grass0:0, grass0:1, haystack:0, haystack:1, haystack:2, ash_1:0, ash_1:0, ash_1:0, farmhouse:8, farmhouse:9, farmhouse:10"
+      }
+     ]
+    },
+    {
+     "id": 1,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "woods0_4x3:1, woods0_4x3:2, woods0_4x3:3, woods0_2x1:0, woods0_2x1:1, woods0_3x4:0, woods0_3x4:1, woods0_3x4:2, woods0_1x1:0, woods1_3x4:0, woods1_3x4:1, woods1_3x4:2, woods1_1x2:0, water:0, water:0, woods2_2x1:0, woods0_4x3:5, woods0_4x3:6, woods0_4x3:7, woods0_2x1:0, woods0_2x1:1, woods0_3x4:3, woods0_3x4:4, woods0_3x4:5, woods0_1x2:0, woods1_3x4:3, woods1_3x4:4, woods1_3x4:5, woods1_1x2:1, water:0, water:0, woods0_5x3:0, woods0_4x3:9, woods0_4x3:10, woods0_4x3:11, woods2_2x1:0, woods2_2x1:1, woods0_3x4:6, woods0_3x4:7, woods0_3x4:8, woods0_1x2:1, woods1_3x4:6, woods1_3x4:7, woods1_3x4:8, woods2_1x1:0, water:0, water:0, woods0_5x3:5, woods1_2x1:1, woods1_2x1:0, woods1_2x1:1, woods1_2x1:0, woods1_2x1:1, woods0_3x4:9, woods0_3x4:10, woods0_3x4:11, woods0_1x2:0, woods1_3x4:9, woods1_3x4:10, woods1_3x4:11, woods2_1x1:0, water:0, water:0, woods0_5x3:10, woods0_3x5:1, woods0_3x5:2, woods1_1x1:0, woods1_2x1:0, woods1_2x1:1, woods1_2x1:0, woods1_2x1:1, woods2_1x2:0, woods0_1x2:1, woods2_2x2:0, woods2_2x2:1, woods2_1x1:0, water:0, water:0, water:0, woods0_1x1:0, woods0_3x5:4, woods0_3x5:5, woods1_2x2:0, woods1_2x2:1, woods1_2x1:0, woods1_2x1:1, woods1_1x1:0, woods2_1x2:1, woods0_1x1:0, woods2_2x2:2, woods2_2x2:3, woods2_1x2:0, water:0, water:0, woods2_1x1:0, grass_s:0, woods0_3x5:7, woods0_3x5:8, woods1_2x2:2, woods1_2x2:3, woods1_1x1:0, grass0:0, grass0:1, grass1:0, grass1:1, woods1_2x1:0, woods1_2x1:1, woods2_1x2:1, water:0, water:0, barn_solid:0, barn_solid:1, woods0_3x5:10, woods0_3x5:11, woods2_1x1:0, grass1:0, grass1:1, grass0:2, grass0:3, grass1:2, grass1:3, grass_s:0, grass_s:0, water:0, water:0, water:0, barn_solid:4, barn_solid:5, woods0_3x5:13, woods0_3x5:14, grass_s:0, grass1:2, grass1:3, grass_s:0, grass_s:0, grass1:0, grass1:1, grass_s:0, water:0, water:0, water:0, grass_s:0, barn_solid:8, barn_solid:9, grass1:1, soil_1:0, soil_1:0, soil_1:0, soil_1:0, soil_1:0, soil_1:0, grass1:2, grass1:3, grass_s:0, water:0, water:0, grass0:0, grass0:1, barn_solid:12, barn_solid:13, grass1:3, soil_1:0, soil_1:0, soil_1:0, soil_1:0, soil_1:0, soil_1:0, grass_s:0, grass_s:0, grass_s:0, water:0, water:0, grass0:2, grass0:3, dirt_s:0, dirt_s:1, grass0:0, grass0:1, soil_1:0, soil_1:0, soil_1:0, soil_1:0, soil_1:0, soil_1:0, grass_s:0, water:0, water:0, water:0, dirt_s:0, dirt_s:1, dirt_s:2, dirt_s:3, grass0:2, grass0:3, grass_s:0, grass_s:0, grass_s:0, flowers:0, flowers:1, flowers:2, grass_s:0, water:0, water:0, grass_s:0, dirt_s:2, dirt_s:3, wheat_1:0, wheat_1:0, farmhouse:3, grass0:0, grass0:1, water_tower:0, water_tower:1, flowers:3, flowers:4, flowers:5, grass_s:0, water:0, water:0, grass_s:0, dirt_s:0, dirt_s:1, wheat_1:0, wheat_1:0, farmhouse:7, grass0:2, grass0:3, water_tower:2, water_tower:3, flowers:6, flowers:7, flowers:8, grass_s:0, water:0, water:0, grass_s:0, dirt_s:2, dirt_s:3, wheat_1:0, field_trampled:0, farmhouse:11, dirt_s:0, dirt_s:1, water_tower:4, water_tower:5, grass_s:0, grass1:0, grass1:1, grass_s:0, water:0, water:0, grass_s:0, dirt_s:0, dirt_s:1, wheat_1:0, field_trampled:4"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "woods2_2x1:1, woods2_1x1:0, woods2_1x1:0, woods2_1x1:0, woods0_3x5:0, woods0_3x5:1, woods0_3x5:2, woods0_2x2:0, woods0_2x2:1, woods2_2x1:0, woods2_2x1:1, woods1_1x1:0, woods0_1x1:0, woods0_3x4:0, woods0_3x4:1, woods0_3x4:2, woods0_5x3:1, woods0_5x3:2, woods0_5x3:3, woods0_5x3:4, woods0_3x5:3, woods0_3x5:4, woods0_3x5:5, woods0_2x2:2, woods0_2x2:3, woods1_1x1:0, woods0_3x4:0, woods0_3x4:1, woods0_3x4:2, woods0_3x4:3, woods0_3x4:4, woods0_3x4:5, woods0_5x3:6, woods0_5x3:7, woods0_5x3:8, woods0_5x3:9, woods0_3x5:6, woods0_3x5:7, woods0_3x5:8, woods0_1x1:0, woods0_2x2:0, woods0_2x2:1, woods0_3x4:3, woods0_3x4:4, woods0_3x4:5, woods0_3x4:6, woods0_3x4:7, woods0_3x4:8, woods0_5x3:11, woods0_5x3:12, woods0_5x3:13, woods0_5x3:14, woods0_3x5:9, woods0_3x5:10, woods0_3x5:11, woods1_1x2:0, woods0_2x2:2, woods0_2x2:3, woods0_3x4:6, woods0_3x4:7, woods0_3x4:8, woods0_3x4:9, woods0_3x4:10, woods0_3x4:11, woods0_1x1:0, grass0:0, grass0:1, woods1_1x1:0, woods0_3x5:12, woods0_3x5:13, woods0_3x5:14, woods1_1x2:1, woods0_1x1:0, woods1_1x1:0, woods0_3x4:9, woods0_3x4:10, woods0_3x4:11, woods1_3x3:0, woods1_3x3:1, woods1_3x3:2, grass_s:0, grass0:2, grass0:3, grass_s:0, grass_s:0, grass_s:0, woods2_1x1:0, woods0_4x3:0, woods0_4x3:1, woods0_4x3:2, woods0_4x3:3, woods2_2x2:0, woods2_2x2:1, woods1_3x3:3, woods1_3x3:4, woods1_3x3:5, barn_solid:2, barn_solid:3, grass_s:0, windmill_solid:0, windmill_solid:1, windmill_solid:2, grass_s:0, woods0_4x3:4, woods0_4x3:5, woods0_4x3:6, woods0_4x3:7, woods2_2x2:2, woods2_2x2:3, woods1_3x3:6, woods1_3x3:7, woods1_3x3:8, barn_solid:6, barn_solid:7, grass_s:0, windmill_solid:3, windmill_solid:4, windmill_solid:5, grass_s:0, woods0_4x3:8, woods0_4x3:9, woods0_4x3:10, woods0_4x3:11, woods0_3x4:0, woods0_3x4:1, woods0_3x4:2, woods0_2x2:0, woods0_2x2:1, barn_solid:10, barn_solid:11, grass_s:0, windmill_solid:6, windmill_solid:7, windmill_solid:8, grass_s:0, woods1_2x1:0, woods1_2x1:1, woods0_2x2:0, woods0_2x2:1, woods0_3x4:3, woods0_3x4:4, woods0_3x4:5, woods0_2x2:2, woods0_2x2:3, barn_solid:14, barn_solid:15, grass_s:0, windmill_solid:9, windmill_solid:10, windmill_solid:11, grass1:0, grass1:1, woods0_1x1:0, woods0_2x2:2, woods0_2x2:3, woods0_3x4:6, woods0_3x4:7, woods0_3x4:8, woods0_2x2:0, woods0_2x2:1, dirt_s:0, dirt_s:1, dirt_1:0, grass1:0, grass1:1, grass_s:0, grass1:2, grass1:3, woods1_2x2:0, woods1_2x2:1, woods1_1x1:0, woods0_3x4:9, woods0_3x4:10, woods0_3x4:11, woods0_2x2:2, woods0_2x2:3, dirt_s:2, dirt_s:3, dirt_1:0, grass1:2, grass1:3, grass_s:0, grass_s:0, grass_s:0, woods1_2x2:2, woods1_2x2:3, woods0_2x1:0, woods0_2x1:1, woods0_4x3:0, woods0_4x3:1, woods0_4x3:2, woods0_4x3:3, wheat_1:0, wheat_1:0, wheat_1:0, wheat_1:0, tree_burnt:0, tree_burnt:1, tree_burnt:2, grass_s:0, woods2_2x1:0, woods2_2x1:1, woods1_2x2:0, woods1_2x2:1, woods0_4x3:4, woods0_4x3:5, woods0_4x3:6, woods0_4x3:7, wheat_1:0, wheat_1:0, wheat_1:0, wheat_1:0, tree_burnt:3, tree_burnt:4, tree_burnt:5, grass_s:0, woods0_2x1:0, woods0_2x1:1, woods1_2x2:2, woods1_2x2:3, woods0_4x3:8, woods0_4x3:9, woods0_4x3:10, woods0_4x3:11, field_trampled:1, field_trampled:2, field_trampled:3, wheat_1:0, tree_burnt:6, tree_burnt:7, tree_burnt:8, woods0_2x1:0, woods0_2x1:1, woods1_2x1:0, woods1_2x1:1, woods2_2x1:0, woods2_2x1:1, woods0_2x1:0, woods0_2x1:1, woods1_1x1:0, field_trampled:5, field_trampled:6, field_trampled:7, wheat_1:0, tree_burnt:9, tree_burnt:10, tree_burnt:11, woods1_3x4:0, woods1_3x4:1, woods1_3x4:2, woods0_2x1:0, woods0_2x1:1, woods1_4x4:0, woods1_4x4:1, woods1_4x4:2, woods1_4x4:3"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "woods1_2x1:0, woods1_2x1:1, woods2_2x2:0, woods2_2x2:1, woods1_1x2:0, grass0:2, grass0:3, haystack:3, haystack:4, haystack:5, grass1:0, grass1:1, grass_s:0, dirt_s:0, dirt_s:1, dirt_s:0, woods1_1x1:0, woods0_1x1:0, woods2_2x2:2, woods2_2x2:3, woods1_1x2:1, grass0:0, grass0:1, haystack:6, haystack:7, haystack:8, grass1:2, grass1:3, dirt_1:0, dirt_s:2, dirt_s:3, dirt_s:2, woods0_2x2:0, woods0_2x2:1, woods2_2x2:0, woods2_2x2:1, woods0_1x1:0, grass0:2, grass0:3, grass1:0, grass1:1, wagon:0, wagon:1, wagon:2, dirt_1:0, dirt_s:0, dirt_s:1, dirt_s:0, woods0_2x2:2, woods0_2x2:3, woods2_2x2:2, woods2_2x2:3, grass0:0, grass0:1, grass_s:0, grass1:2, grass1:3, wagon:3, wagon:4, wagon:5, grass_s:0, dirt_s:2, dirt_s:3, dirt_s:2, woods2_2x1:0, woods2_2x1:1, woods1_2x1:0, woods1_2x1:1, grass0:2, grass0:3, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, dirt_s:0, dirt_s:1, dirt_s:0, dirt_s:1, dirt_s:0, woods1_2x2:0, woods1_2x2:1, woods2_1x1:0, woods2_1x1:0, grass0:0, grass0:1, grass_s:0, dirt_s:0, dirt_s:1, dirt_s:0, dirt_s:1, dirt_s:2, dirt_s:3, dirt_s:2, dirt_s:3, dirt_s:2, woods1_2x2:2, woods1_2x2:3, grass_s:0, grass_s:0, grass0:2, grass0:3, dirt_1:0, dirt_s:2, dirt_s:3, dirt_s:2, dirt_s:3, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_s:0, dirt_s:1, dirt_s:0, dirt_s:1, dirt_s:0, dirt_s:1, dirt_s:0, dirt_s:1, dirt_1:0, dirt_1:0, grass_s:0, grass_s:0, grass0:0, grass0:1, grass1:0, grass1:1, dirt_s:2, dirt_s:3, dirt_s:2, dirt_s:3, dirt_s:2, dirt_s:3, dirt_s:2, dirt_s:3, grass0:0, grass0:1, dirt_1:0, dirt_1:0, grass0:2, grass0:3, grass1:2, grass1:3, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, grass1:0, grass1:1, grass0:2, grass0:3, grass_s:0, dirt_s:0, dirt_s:1, grass_s:0, grass1:0, grass1:1, woods2_1x2:0, woods2_1x1:0, grass_s:0, grass_s:0, grass0:0, grass0:1, grass1:2, grass1:3, grass0:0, grass0:1, grass_s:0, dirt_s:2, dirt_s:3, dirt_1:0, grass1:2, grass1:3, woods2_1x2:1, woods2_2x2:0, woods2_2x2:1, woods1_1x1:0, grass0:2, grass0:3, grass1:0, grass1:1, grass0:2, grass0:3, grass_s:0, grass_s:0, dirt_1:0, dirt_1:0, dirt_s:0, dirt_s:1, woods0_1x2:0, woods2_2x2:2, woods2_2x2:3, woods0_1x2:0, grass_s:0, grass_s:0, grass1:2, grass1:3, greens_1:0, greens_1:0, greens_1:0, greens_1:0, greens_1:0, greens_1:0, dirt_s:2, dirt_s:3, woods0_1x2:1, woods0_2x1:0, woods0_2x1:1, woods0_1x2:1, woods2_1x2:0, grass0:0, grass0:1, grass_s:0, greens_1:0, greens_1:0, greens_1:0, greens_1:0, greens_1:0, greens_1:0, greens_1:0, greens_1:0, woods0_2x2:0, woods0_2x2:1, woods1_2x2:0, woods1_2x2:1, woods2_1x2:1, grass0:2, grass0:3, grass_s:0, grass_s:0, greens_1:0, greens_1:0, greens_1:0, greens_1:0, greens_1:0, grass_s:0, grass_s:0, woods0_2x2:2, woods0_2x2:3, woods1_2x2:2, woods1_2x2:3, woods0_1x1:0, grass_s:0, grass_s:0, fence_br_a:0, fence_br_a:1, fence_br_a:2, fence_h:0, fence_h:1, fence_h:2, fence_h:3, grass_s:0, dirt_s:0"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "dirt_s:1, dirt_s:2, dirt_s:3, dirt_1:0, dirt_1:0, dirt_1:0, grass1:2, grass1:3, grass_s:0, water:0, water:0, grass_s:0, dirt_s:2, dirt_s:3, wheat_1:0, field_trampled:8, dirt_s:3, dirt_s:0, dirt_s:1, dirt_1:0, dome_house_solid:0, dome_house_solid:1, dome_house_solid:2, grass1:0, grass1:1, water:0, water:0, water:0, dirt_s:0, dirt_s:1, wheat_1:0, field_trampled:12, dirt_s:1, dirt_s:2, dirt_s:3, dirt_1:0, dome_house_solid:3, dome_house_solid:4, dome_house_solid:5, grass1:2, grass1:3, grass_s:0, water:0, water:0, dirt_s:2, dirt_s:3, wheat_1:0, wheat_1:0, dirt_s:3, dirt_s:0, dirt_s:1, dirt_1:0, dome_house_solid:6, dome_house_solid:7, dome_house_solid:8, grass1:0, grass1:1, grass_s:0, water:0, water:0, grass_s:0, dirt_s:0, dirt_s:1, wheat_1:0, dirt_s:1, dirt_s:2, dirt_s:3, dirt_1:0, dirt_1:0, grass0:0, grass0:1, grass1:2, grass1:3, water:0, water:0, water:0, grass_s:0, dirt_s:2, dirt_s:3, wheat_1:0, dirt_s:3, dirt_s:0, dirt_s:1, grass_s:0, grass_s:0, grass0:2, grass0:3, grass1:0, grass1:1, water:0, water:0, grass1:0, grass1:1, dirt_s:0, dirt_s:1, grass_s:0, dirt_1:0, dirt_s:2, dirt_s:3, dirt_s:0, dirt_s:1, grass_s:0, grass_s:0, grass1:2, grass1:3, water:0, water:0, grass1:2, grass1:3, dirt_s:2, dirt_s:3, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_s:2, dirt_s:3, dirt_s:0, dirt_s:1, dirt_1:0, plank_bridge:0, plank_bridge:1, plank_bridge:2, plank_bridge:3, dirt_s:0, dirt_s:1, dirt_s:0, dirt_s:1, grass0:0, grass0:1, grass_s:0, dirt_1:0, dirt_1:0, dirt_s:2, dirt_s:3, dirt_1:0, plank_bridge:4, plank_bridge:5, plank_bridge:6, plank_bridge:7, dirt_s:2, dirt_s:3, dirt_s:2, dirt_s:3, grass0:2, grass0:3, grass1:0, grass1:1, grass_s:0, dirt_1:0, dirt_1:0, dirt_1:0, plank_bridge:8, plank_bridge:9, plank_bridge:10, plank_bridge:11, dirt_1:0, dirt_s:0, dirt_s:1, dirt_s:0, grass_s:0, grass_s:0, grass1:2, grass1:3, grass_s:0, grass_s:0, grass_s:0, grass1:0, grass1:1, water:0, water:0, grass1:0, grass1:1, dirt_s:2, dirt_s:3, dirt_s:2, dirt_s:0, dirt_s:1, grass_s:0, wreck_wagon:0, wreck_wagon:1, wreck_wagon:2, wreck_wagon:3, grass1:2, grass1:3, water:0, water:0, grass1:2, grass1:3, grass_s:0, grass_s:0, grass_s:0, dirt_s:2, dirt_s:3, grass_s:0, wreck_wagon:4, wreck_wagon:5, wreck_wagon:6, wreck_wagon:7, grass1:0, grass1:1, water:0, water:0, water:0, grass_s:0, wreck_barn:0, wreck_barn:1, wreck_barn:2, dirt_s:0, dirt_s:1, grass_s:0, wreck_wagon:8, wreck_wagon:9, wreck_wagon:10, wreck_wagon:11, grass1:2, grass1:3, grass_s:0, water:0, water:0, grass_s:0, wreck_barn:5, wreck_barn:6, wreck_barn:7, dirt_s:2, dirt_s:3, grass1:0, grass1:1, grass0:0, grass0:1, grass1:0, grass1:1, grass0:0, grass0:1, water:0, water:0, water:0, wreck_barn:10, wreck_barn:11, wreck_barn:12, dirt_s:1, dirt_1:0, grass1:2, grass1:3, grass0:2, grass0:3, grass1:2, grass1:3, grass0:2, grass0:3, grass_s:0, water:0, water:0, wreck_barn:15, wreck_barn:16, wreck_barn:17"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "field_trampled:9, field_trampled:10, field_trampled:11, ash_1:0, ash_1:0, woods0_2x2:0, woods0_2x2:1, woods1_3x4:3, woods1_3x4:4, woods1_3x4:5, woods2_2x1:0, woods2_2x1:1, woods1_4x4:4, woods1_4x4:5, woods1_4x4:6, woods1_4x4:7, field_trampled:13, field_trampled:14, field_trampled:15, ash_1:0, woods1_1x1:0, woods0_2x2:2, woods0_2x2:3, woods1_3x4:6, woods1_3x4:7, woods1_3x4:8, woods2_2x1:0, woods2_2x1:1, woods1_4x4:8, woods1_4x4:9, woods1_4x4:10, woods1_4x4:11, ash_1:0, ash_1:0, ash_1:0, ash_1:0, woods0_2x1:0, woods0_2x1:1, woods0_1x2:0, woods1_3x4:9, woods1_3x4:10, woods1_3x4:11, woods0_2x1:0, woods0_2x1:1, woods1_4x4:12, woods1_4x4:13, woods1_4x4:14, woods1_4x4:15, ash_1:0, ash_1:0, farm_rubble:0, farm_rubble:1, farm_rubble:2, woods1_1x1:0, woods0_1x2:1, woods1_3x3:0, woods1_3x3:1, woods1_3x3:2, woods0_1x1:0, woods1_4x3:0, woods1_4x3:1, woods1_4x3:2, woods1_4x3:3, woods2_1x1:0, ash_1:0, ash_1:0, farm_rubble:3, farm_rubble:4, farm_rubble:5, woods2_2x2:0, woods2_2x2:1, woods1_3x3:3, woods1_3x3:4, woods1_3x3:5, woods1_1x2:0, woods1_4x3:4, woods1_4x3:5, woods1_4x3:6, woods1_4x3:7, woods0_1x1:0, grass0:0, grass0:1, farm_rubble:6, farm_rubble:7, farm_rubble:8, woods2_2x2:2, woods2_2x2:3, woods1_3x3:6, woods1_3x3:7, woods1_3x3:8, woods1_1x2:1, woods1_4x3:8, woods1_4x3:9, woods1_4x3:10, woods1_4x3:11, woods2_1x1:0, grass0:2, grass0:3, grass1:0, grass1:1, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass1:2, grass1:3, dirt_s:0, dirt_s:1, dirt_s:0, dirt_s:1, dirt_s:0, dirt_s:1, dirt_s:0, dirt_s:1, dirt_s:0, dirt_s:1, dirt_s:0, dirt_s:1, dirt_1:0, grass_s:0, dirt_s:0, dirt_s:1, dirt_s:2, dirt_s:3, dirt_s:2, dirt_s:3, dirt_s:2, dirt_s:3, dirt_s:2, dirt_s:3, dirt_s:2, dirt_s:3, dirt_s:2, dirt_s:3, dirt_s:1, dirt_1:0, dirt_s:2, dirt_s:3, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_1:0, dirt_s:3, dirt_s:0, dirt_s:1, dirt_1:0, grass_s:0, woods2_1x1:0, woods2_1x1:0, woods0_5x3:0, woods0_5x3:1, woods0_5x3:2, woods0_5x3:3, woods0_5x3:4, woods2_2x1:0, woods2_2x1:1, woods1_1x1:0, woods1_1x2:0, dirt_1:0, dirt_s:2, dirt_s:3, grass1:0, grass1:1, grass_s:0, woods0_1x1:0, woods0_5x3:5, woods0_5x3:6, woods0_5x3:7, woods0_5x3:8, woods0_5x3:9, woods1_3x4:0, woods1_3x4:1, woods1_3x4:2, woods1_1x2:1, wreck_barn:3, wreck_barn:4, dirt_1:0, grass1:2, grass1:3, grass_s:0, woods2_1x1:0, woods0_5x3:10, woods0_5x3:11, woods0_5x3:12, woods0_5x3:13, woods0_5x3:14, woods1_3x4:3, woods1_3x4:4, woods1_3x4:5, woods0_1x2:0, wreck_barn:8, wreck_barn:9, dirt_s:0, dirt_s:1, grass0:0, grass0:1, woods1_2x1:0, woods1_2x1:1, woods0_1x2:0, woods1_2x1:0, woods1_2x1:1, woods2_1x2:0, woods1_3x4:6, woods1_3x4:7, woods1_3x4:8, woods0_1x2:1, wreck_barn:13, wreck_barn:14, dirt_s:2, dirt_s:3, grass0:2, grass0:3, grass_s:0, woods2_1x1:0, woods0_1x2:1, woods1_2x2:0, woods1_2x2:1, woods2_1x2:1, woods1_3x4:9, woods1_3x4:10, woods1_3x4:11, woods1_1x1:0, wreck_barn:18, wreck_barn:19, dirt_1:0, dirt_s:0, dirt_s:1, grass_s:0, grass1:0, grass1:1, woods0_1x1:0, woods1_2x2:2, woods1_2x2:3, woods1_2x1:0, woods1_2x1:1, woods0_3x5:0, woods0_3x5:1, woods0_3x5:2"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "woods1_2x1:0, woods1_2x1:1, woods0_4x4:0, woods0_4x4:1, woods0_4x4:2, woods0_4x4:3, grass_s:0, fence_br_a:3, fence_br_a:4, fence_br_a:5, grass_s:0, grass_s:0, grass_s:0, grass_s:0, dirt_1:0, dirt_s:2, woods0_2x1:0, woods0_2x1:1, woods0_4x4:4, woods0_4x4:5, woods0_4x4:6, woods0_4x4:7, fence_corner:0, fence_corner:1, grass_s:0, haystack:0, haystack:1, haystack:2, grass_s:0, dirt_1:0, dirt_1:0, dirt_1:0, woods1_2x2:0, woods1_2x2:1, woods0_4x4:8, woods0_4x4:9, woods0_4x4:10, woods0_4x4:11, fence_corner:2, fence_corner:3, grass_s:0, haystack:3, haystack:4, haystack:5, grass_s:0, dirt_1:0, grass1:0, grass1:1, woods1_2x2:2, woods1_2x2:3, woods0_4x4:12, woods0_4x4:13, woods0_4x4:14, woods0_4x4:15, fence_corner:4, fence_corner:5, grass_s:0, haystack:6, haystack:7, haystack:8, grass0:0, grass0:1, grass1:2, grass1:3, woods2_1x2:0, woods0_4x3:0, woods0_4x3:1, woods0_4x3:2, woods0_4x3:3, woods1_1x2:0, woods2_1x1:0, woods2_1x1:0, grass_s:0, grass0:0, grass0:1, grass_s:0, grass0:2, grass0:3, grass_s:0, grass_s:0, woods2_1x2:1, woods0_4x3:4, woods0_4x3:5, woods0_4x3:6, woods0_4x3:7, woods1_1x2:1, fence_br_b:0, fence_br_b:1, fence_br_b:2, grass0:2, grass0:3, grass_s:0, grass_s:0, fence_br_a:0, fence_br_a:1, fence_br_a:2, woods1_1x1:0, woods0_4x3:8, woods0_4x3:9, woods0_4x3:10, woods0_4x3:11, woods1_1x1:0, fence_br_b:3, fence_br_b:4, fence_br_b:5, fence_h:0, fence_h:1, fence_h:2, fence_h:3, fence_br_a:3, fence_br_a:4, fence_br_a:5, woods0_3x5:0, woods0_3x5:1, woods0_3x5:2, woods0_2x1:0, woods0_2x1:1, woods0_3x4:0, woods0_3x4:1, woods0_3x4:2, woods0_2x1:0, woods0_2x1:1, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass1:0, grass1:1, woods0_3x5:3, woods0_3x5:4, woods0_3x5:5, woods0_2x2:0, woods0_2x2:1, woods0_3x4:3, woods0_3x4:4, woods0_3x4:5, woods2_2x2:0, woods2_2x2:1, woods0_1x1:0, tree:0, tree:1, tree:2, grass1:2, grass1:3, woods0_3x5:6, woods0_3x5:7, woods0_3x5:8, woods0_2x2:2, woods0_2x2:3, woods0_3x4:6, woods0_3x4:7, woods0_3x4:8, woods2_2x2:2, woods2_2x2:3, woods1_1x2:0, tree:3, tree:4, tree:5, grass1:0, grass1:1, woods0_3x5:9, woods0_3x5:10, woods0_3x5:11, woods1_2x1:0, woods1_2x1:1, woods0_3x4:9, woods0_3x4:10, woods0_3x4:11, woods0_2x1:0, woods0_2x1:1, woods1_1x2:1, tree:6, tree:7, tree:8, grass1:2, grass1:3, woods0_3x5:12, woods0_3x5:13, woods0_3x5:14, woods1_2x1:0, woods1_2x1:1, woods0_2x1:0, woods0_2x1:1, woods0_5x3:0, woods0_5x3:1, woods0_5x3:2, woods0_5x3:3, woods0_5x3:4, woods2_2x1:0, woods2_2x1:1, woods1_3x3:0, woods1_3x3:1, woods0_1x1:0, woods0_5x3:0, woods0_5x3:1, woods0_5x3:2, woods0_5x3:3, woods0_5x3:4, woods1_1x1:0, woods0_5x3:5, woods0_5x3:6, woods0_5x3:7, woods0_5x3:8, woods0_5x3:9, woods1_2x1:0, woods1_2x1:1, woods1_3x3:3, woods1_3x3:4, woods2_1x2:0, woods0_5x3:5, woods0_5x3:6, woods0_5x3:7, woods0_5x3:8, woods0_5x3:9, woods2_1x2:0, woods0_5x3:10, woods0_5x3:11, woods0_5x3:12, woods0_5x3:13, woods0_5x3:14, woods0_2x1:0, woods0_2x1:1, woods1_3x3:6, woods1_3x3:7, woods2_1x2:1, woods0_5x3:10, woods0_5x3:11, woods0_5x3:12, woods0_5x3:13, woods0_5x3:14, woods2_1x2:1, woods1_2x2:0, woods1_2x2:1, woods2_2x2:0, woods2_2x2:1, woods0_2x1:0, woods0_2x1:1, woods2_2x1:0, woods2_2x1:1, woods2_2x1:0, woods2_2x1:0, woods2_2x1:1, woods1_1x1:0, woods1_1x1:0, woods2_1x1:0, woods1_2x1:0, woods1_2x1:1, woods1_2x2:2, woods1_2x2:3, woods2_2x2:2, woods2_2x2:3, woods1_2x1:0, woods1_2x1:1, woods1_2x1:0, woods1_2x1:1, woods1_1x1:0"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "dirt_s:3, grass0:0, grass0:1, grass_s:0, grass_s:0, grass_s:0, grass_s:0, grass1:0, grass1:1, grass0:0, grass0:1, water:0, water:0, water:0, grass_s:0, grass_s:0, grass_s:0, grass0:2, grass0:3, pond:0, pond:1, pond:2, pond:3, grass1:2, grass1:3, grass0:2, grass0:3, grass_s:0, water:0, water:0, soil_1:0, soil_1:0, grass0:0, grass0:1, grass_s:0, pond:4, pond:5, pond:6, pond:7, grass1:0, grass1:1, grass0:0, grass0:1, grass_s:0, water:0, water:0, soil_1:0, soil_1:0, grass0:2, grass0:3, grass_s:0, pond:8, pond:9, pond:10, pond:11, grass1:2, grass1:3, grass0:2, grass0:3, water:0, water:0, water:0, soil_1:0, soil_1:0, grass0:0, grass0:1, grass_s:0, pond:12, pond:13, pond:14, pond:15, grass1:0, grass1:1, grass_s:0, grass_s:0, water:0, tree_burnt:0, tree_burnt:1, tree_burnt:2, ash_1:0, grass0:2, grass0:3, grass_s:0, grass_s:0, grass_s:0, grass0:0, grass0:1, grass1:2, grass1:3, grass_s:0, water:0, water:0, tree_burnt:3, tree_burnt:4, tree_burnt:5, crater_farm:0, grass_s:0, wheat_1:0, wheat_1:0, wheat_1:0, wheat_1:0, grass0:2, grass0:3, grass1:0, grass1:1, grass_s:0, water:0, water:0, tree_burnt:6, tree_burnt:7, tree_burnt:8, crater_farm:4, wheat_1:0, wheat_1:0, wheat_1:0, wheat_1:0, wheat_1:0, wheat_1:0, wheat_1:0, grass1:2, grass1:3, water:0, water:0, water:0, tree_burnt:9, tree_burnt:10, tree_burnt:11, crater_farm:8, wheat_1:0, wheat_1:0, wheat_1:0, wheat_1:0, wheat_1:0, wheat_1:0, flowers:0, flowers:1, flowers:2, water:0, water:0, grass1:0, grass1:1, grass_s:0, ash_1:0, ash_1:0, wheat_1:0, wheat_1:0, wheat_1:0, wheat_1:0, wheat_1:0, wheat_1:0, flowers:3, flowers:4, flowers:5, water:0, grass_s:0, grass1:2, grass1:3, grass_s:0, woods0_2x1:0, woods0_2x1:1, grass_s:0, grass_s:0, grass1:0, grass1:1, grass0:0, grass0:1, flowers:6, flowers:7, flowers:8, water:0, grass_s:0, woods0_4x3:0, woods0_4x3:1, woods0_4x3:2, woods0_4x3:3, woods0_1x1:0, woods1_3x3:2, woods1_1x2:0, grass1:2, grass1:3, grass0:2, grass0:3, grass_s:0, grass_s:0, water:0, water:0, water:0, woods0_4x3:4, woods0_4x3:5, woods0_4x3:6, woods0_4x3:7, woods0_1x1:0, woods1_3x3:5, woods1_1x2:1, woods1_4x3:0, woods1_4x3:1, woods1_4x3:2, woods1_4x3:3, woods1_2x1:0, woods1_2x1:1, woods1_1x1:0, water:0, water:0, woods0_4x3:8, woods0_4x3:9, woods0_4x3:10, woods0_4x3:11, woods0_2x1:0, woods1_3x3:8, woods2_1x1:0, woods1_4x3:4, woods1_4x3:5, woods1_4x3:6, woods1_4x3:7, woods1_2x2:0, woods1_2x2:1, woods2_1x1:0, water:0, water:0, woods2_1x1:0, woods1_3x3:0, woods1_3x3:1, woods1_3x3:2, woods0_1x2:0, woods2_2x1:1, woods0_1x2:0, woods1_4x3:8, woods1_4x3:9, woods1_4x3:10, woods1_4x3:11, woods1_2x2:2, woods1_2x2:3, woods0_1x2:0, water:0, water:0, woods0_1x1:0, woods1_3x3:3, woods1_3x3:4, woods1_3x3:5, woods0_1x2:1, woods1_1x1:0, woods0_1x2:1, woods2_2x1:0, woods2_2x1:1, woods1_1x1:0, woods1_2x1:0, woods1_2x1:1, woods2_1x1:0, woods0_1x2:1, water:0, water:0, woods1_1x1:0, woods1_3x3:6, woods1_3x3:7, woods1_3x3:8, woods1_1x1:0"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "grass_s:0, grass0:0, grass0:1, dirt_s:2, dirt_s:3, dirt_1:0, grass1:2, grass1:3, burnt_dome:0, burnt_dome:1, burnt_dome:2, burnt_dome:3, woods0_1x2:0, woods0_3x5:3, woods0_3x5:4, woods0_3x5:5, soil_1:0, grass0:2, grass0:3, dirt_1:0, dirt_1:0, dirt_s:0, dirt_s:1, dirt_1:0, burnt_dome:4, burnt_dome:5, burnt_dome:6, burnt_dome:7, woods0_1x2:1, woods0_3x5:6, woods0_3x5:7, woods0_3x5:8, soil_1:0, grass_s:0, grass1:0, grass1:1, grass_s:0, dirt_s:2, dirt_s:3, dirt_1:0, burnt_dome:8, burnt_dome:9, burnt_dome:10, burnt_dome:11, woods2_1x2:0, woods0_3x5:9, woods0_3x5:10, woods0_3x5:11, soil_1:0, ash_1:0, grass1:2, grass1:3, grass_s:0, grass_s:0, dirt_s:0, dirt_s:1, burnt_dome:12, burnt_dome:13, burnt_dome:14, burnt_dome:15, woods2_1x2:1, woods0_3x5:12, woods0_3x5:13, woods0_3x5:14, ash_1:0, ash_1:0, ash_1:0, ash_1:0, ash_1:0, ash_1:0, dirt_s:2, dirt_s:3, ash_1:0, ash_1:0, ash_1:0, ash_1:0, woods0_4x3:0, woods0_4x3:1, woods0_4x3:2, woods0_4x3:3, crater_farm:1, crater_farm:2, crater_farm:3, ash_1:0, ash_1:0, ash_1:0, dirt_1:0, dirt_1:0, dirt_1:0, ash_1:0, ash_1:0, woods1_1x2:0, woods0_4x3:4, woods0_4x3:5, woods0_4x3:6, woods0_4x3:7, crater_farm:5, crater_farm:6, crater_farm:7, ash_1:0, ash_1:0, ash_1:0, ash_1:0, ash_1:0, ash_1:0, ash_1:0, ash_1:0, woods1_1x2:1, woods0_4x3:8, woods0_4x3:9, woods0_4x3:10, woods0_4x3:11, crater_farm:9, crater_farm:10, crater_farm:11, ash_1:0, farm_rubble:0, farm_rubble:1, farm_rubble:2, ash_1:0, ash_1:0, ash_1:0, grass_s:0, woods2_2x1:0, woods2_2x1:1, woods0_3x3:0, woods0_3x3:1, woods0_3x3:2, ash_1:0, ash_1:0, ash_1:0, ash_1:0, farm_rubble:3, farm_rubble:4, farm_rubble:5, grass1:0, grass1:1, grass_s:0, woods0_3x4:0, woods0_3x4:1, woods0_3x4:2, woods0_3x3:3, woods0_3x3:4, woods0_3x3:5, ash_1:0, ash_1:0, ash_1:0, ash_1:0, farm_rubble:6, farm_rubble:7, farm_rubble:8, grass1:2, grass1:3, grass_s:0, woods0_3x4:3, woods0_3x4:4, woods0_3x4:5, woods0_3x3:6, woods0_3x3:7, woods0_3x3:8, woods0_2x2:0, woods0_2x2:1, woods2_1x1:0, grass_s:0, grass_s:0, grass_s:0, grass_s:0, woods1_3x3:0, woods1_3x3:1, woods1_3x3:2, woods0_3x4:6, woods0_3x4:7, woods0_3x4:8, woods2_2x2:0, woods2_2x2:1, woods2_1x2:0, woods0_2x2:2, woods0_2x2:3, woods0_2x1:0, woods0_2x1:1, woods1_2x1:0, woods1_2x1:1, woods2_1x1:0, woods1_3x3:3, woods1_3x3:4, woods1_3x3:5, woods0_3x4:9, woods0_3x4:10, woods0_3x4:11, woods2_2x2:2, woods2_2x2:3, woods2_1x2:1, woods0_2x1:1, woods2_2x1:0, woods2_2x1:1, woods2_1x1:0, woods2_1x1:0, woods0_2x2:0, woods0_2x2:1, woods1_3x3:6, woods1_3x3:7, woods1_3x3:8, woods0_4x3:0, woods0_4x3:1, woods0_4x3:2, woods0_4x3:3, woods1_2x2:0, woods1_2x2:1, woods0_5x3:0, woods0_5x3:1, woods0_5x3:2, woods0_5x3:3, woods0_5x3:4, woods0_2x2:2, woods0_2x2:3, woods2_2x1:0, woods2_2x1:1, woods2_1x1:0, woods0_4x3:4, woods0_4x3:5, woods0_4x3:6, woods0_4x3:7, woods1_2x2:2, woods1_2x2:3, woods0_5x3:5, woods0_5x3:6, woods0_5x3:7, woods0_5x3:8, woods0_5x3:9, woods0_2x2:0, woods0_2x2:1, woods1_1x2:0, woods2_2x2:0, woods2_2x2:1, woods0_4x3:8, woods0_4x3:9, woods0_4x3:10, woods0_4x3:11, woods1_2x1:0, woods1_2x1:1, woods0_5x3:10, woods0_5x3:11, woods0_5x3:12, woods0_5x3:13, woods0_5x3:14, woods0_2x2:2, woods0_2x2:3, woods1_1x2:1, woods2_2x2:2, woods2_2x2:3, woods1_1x1:0, woods2_1x1:0, woods0_1x1:0, woods0_1x1:0, woods2_2x1:0, woods2_2x1:1"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "blocks",
+   "type": "tilelayer",
+   "width": 3,
+   "height": 3,
+   "data": [
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 2,
+   "name": "objects",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "name": "farmer",
+     "point": true,
+     "x": 184,
+     "y": 344,
+     "width": 0,
+     "height": 0,
+     "properties": [
+      {
+       "name": "object",
+       "type": "int",
+       "value": 16
+      },
+      {
+       "name": "message",
+       "type": "int",
+       "value": 1043
+      }
+     ],
+     "id": 101
+    },
+    {
+     "name": "woman",
+     "point": true,
+     "x": 296,
+     "y": 280,
+     "width": 0,
+     "height": 0,
+     "properties": [
+      {
+       "name": "object",
+       "type": "int",
+       "value": 17
+      },
+      {
+       "name": "message",
+       "type": "int",
+       "value": 1044
+      }
+     ],
+     "id": 102
+    },
+    {
+     "name": "mother",
+     "point": true,
+     "x": 616,
+     "y": 584,
+     "width": 0,
+     "height": 0,
+     "properties": [
+      {
+       "name": "object",
+       "type": "int",
+       "value": 17
+      },
+      {
+       "name": "message",
+       "type": "int",
+       "value": 1045
+      }
+     ],
+     "id": 103
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 3,
+   "name": "zones",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 104,
+     "name": "",
+     "x": 0,
+     "y": 0,
+     "width": 256,
+     "height": 256,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "level",
+       "type": "int",
+       "value": 0
+      },
+      {
+       "name": "groups",
+       "type": "string",
+       "value": "112"
+      }
+     ]
+    },
+    {
+     "id": 105,
+     "name": "",
+     "x": 0,
+     "y": 0,
+     "width": 768,
+     "height": 768,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "level",
+       "type": "int",
+       "value": 1
+      },
+      {
+       "name": "groups",
+       "type": "string",
+       "value": "134,121,128,136,137,138,139,141"
+      }
+     ]
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 4,
+   "name": "start",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "name": "",
+     "point": true,
+     "x": 136,
+     "y": 392,
+     "width": 0,
+     "height": 0,
+     "id": 1
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ]
+}

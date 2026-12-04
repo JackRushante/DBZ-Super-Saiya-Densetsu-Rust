@@ -1,0 +1,32 @@
+# "The Androids", slice 2: the chase, Doctor Gero's lab and the mountain road (scenes 96 to 102)
+#
+# Maps: 67 the mountains (10 x 9, the path of map 64 run the other way: in at the south-west, east, north through the pass,
+#       west along the north corridor to the cave mouth; its random battles are the prototypes, guard robots and soldiers),
+#       68 the lab's cave and 69 the lab (interiors joined by doors, triggers.toml), 70 the mountain road. All of the
+#       original's blocks for now; each map's `note` property says how it is to look when it is rebuilt on new tiles.
+# Extended flags: 25 the chase has begun, 26 Doctor Gero is beaten and has fled into the cave, 27 Trunks has joined (the cave
+#       door opens), 28 the androids are awake (Gero is dead), 29 the lab is blown up, 30 Eighteen has beaten Vegeta, 31 the
+#       party has lost to Seventeen and Sixteen (scene 102 leads into the third slice, which ends the chapter: scenes/103-countryside.scene).
+# Scenes: 96 the chase begins (the way to the mountains), 97 Gero's chase (an objective fight: he runs at 45 percent of his
+#       HP) and Trunks' arrival, 98 the awakening in the lab (stills 5), 99 the lab is blown up (still 6), 100 Eighteen against
+#       Vegeta (a story loss: his arm is broken; a party that wins anyway has another line and a Senzu), 101 the party against
+#       Seventeen and Sixteen (a story loss: Krillin is spared, still 7; a win has a Medkit), 102 Yajirobe's senzu and the end
+#       of the chapter.
+# Groups: 124 Android 20 (Doctor Gero), 125 Android 18, 126 Android 17 with Android 16, 127 to 129 the mountains' random
+#       battles. Units: 118 to 120 Androids 17, 18 and 16. Faces: 163 to 165 (also 118 to 120), 166 Yajirobe. Stills: 5 the
+#       pods open, 6 the lab's blast, 7 Eighteen and Krillin. Messages: 530 to 615 (text/androids.toml). Objects: 44 the
+#       remote (Trunks takes it from Gero's coat).
+#
+# The way to the mountains: Piccolo hears Gero running. The party goes to map 67's start, which is the south-west corner.
+scene chase_begins:
+    text 530
+    text 531
+    text 532
+    flagx.set 25
+    fade $8f
+    wait $20
+    gomap $80, 67, 8, 528
+    fade $0f
+    wait $20
+    text 533
+    end

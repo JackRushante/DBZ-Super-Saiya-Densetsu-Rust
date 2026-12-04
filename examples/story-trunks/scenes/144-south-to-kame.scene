@@ -1,0 +1,8 @@
+# After the end: from the south edge of the countryside (map 71) to Kame House's island. The leader arrives at (384, 392).
+scene south_to_kame_house:
+    fade $8f
+    wait $10
+    gomap $80, 81, 256, 272
+    fade $0f
+    wait $10
+    end

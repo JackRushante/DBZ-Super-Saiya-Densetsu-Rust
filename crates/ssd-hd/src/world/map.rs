@@ -70,6 +70,8 @@ const MAP_TABLE_BANK: u8 = 0x06;
 /// A map header as `00:8E26` leaves it in work RAM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FieldMap {
+    /// The map's id (`$01A0`): a pack map's block definitions past its first file are found by it.
+    id: u8,
     /// Width and height in blocks of 256 x 256 pixels.
     pub blocks: (u8, u8),
     /// The grid of block ids, a byte per block, row by row (bank, address).
@@ -114,8 +116,24 @@ impl FieldMap {
             grid_bank,
             grid_address.wrapping_add((block_y * u32::from(self.blocks.0) + block_x) as u16),
         );
-        // The block's definition: 16 x 16 cells of 16 x 16 pixels, a word each (the metatile)
-        let definition = rom.word(BLOCK_TABLE_BANK, BLOCK_TABLE.wrapping_add(u16::from(id) * 2));
+        // The block's definition: 16 x 16 cells of 16 x 16 pixels, a word each (the metatile). A block of a pack map
+        // from `$78` is not in the game's table (which ends there): its definition follows the grid in the pack's data.
+        let definition = if id >= ssd_mod::map::NEW_BLOCK_BASE {
+            let grid = u32::from(grid_bank) << 16 | u32::from(grid_address);
+            let cells = usize::from(self.blocks.0) * usize::from(self.blocks.1);
+            let chunk = |chunk: u8| {
+                let slot = ssd_mod::map::chunk_slot(self.id, chunk);
+                ssd_mod::find(
+                    |bus| rom.byte((bus >> 16) as u8, bus as u16),
+                    ssd_mod::Family::MapBlocksMore,
+                    slot,
+                )
+            };
+            // A block the image does not define reads as cell 0 (the definition is outside the ROM).
+            ssd_mod::map::block_definition_word(grid, cells, id, chunk).unwrap_or(0)
+        } else {
+            rom.word(BLOCK_TABLE_BANK, BLOCK_TABLE.wrapping_add(u16::from(id) * 2))
+        };
         let (definition_bank, definition_address) = ((definition >> 8) as u8, definition << 8);
         let cell = (y & 0xF0) | ((x & 0xFF) >> 4);
         let metatile =
@@ -165,6 +183,7 @@ impl FieldState {
             return None;
         }
         let map = FieldMap {
+            id: wram[MAP_ID],
             blocks: (width, height),
             grid: (wram[MAP_GRID + 2], word(MAP_GRID)),
             metatiles: (wram[MAP_METATILES + 2], word(MAP_METATILES)),
@@ -254,7 +273,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn synthetic_map() -> FieldMap {
-        FieldMap { blocks: (2, 1), grid: (4, 0x8000), metatiles: (3, 0x8000) }
+        FieldMap { id: 0, blocks: (2, 1), grid: (4, 0x8000), metatiles: (3, 0x8000) }
     }
 
     #[test]
@@ -269,6 +288,29 @@ pub(crate) mod tests {
             let expected = 0x2000 | (metatile & 0x3FDE) | quarter;
             assert_eq!(map.tile_word(Rom(&rom), x, y), expected, "pixel ({x}, {y})");
         }
+    }
+
+    #[test]
+    fn a_new_block_of_a_pack_map_is_read_from_the_definitions_after_its_grid() {
+        let mut rom = synthetic_rom();
+        // The grid at 04:8000 holds the original block 0 and the new block $78; the grid pads to 256 bytes, so the
+        // definition of $78 is at 04:8100, and its first cells are the metatiles 6 and 0x20 (words 12 and 64).
+        put(&mut rom, 4, 0x8000, &[0, 0x78]);
+        let mut cells = vec![0_u8; 512];
+        cells[..4].copy_from_slice(&[12, 0, 64, 0]);
+        put(&mut rom, 4, 0x8100, &cells);
+        let map = synthetic_map();
+        let expected = |metatile: u16, quarter: u16| 0x2000 | (metatile & 0x3FDE) | quarter;
+        assert_eq!(map.tile_word(Rom(&rom), 256, 0), expected(12, 0), "cell 0 of the new block");
+        assert_eq!(map.tile_word(Rom(&rom), 256 + 8, 8), expected(12, 3), "its last quarter");
+        assert_eq!(map.tile_word(Rom(&rom), 256 + 16, 0), expected(64, 0), "cell 1");
+        assert_eq!(
+            map.tile_word(Rom(&rom), 256 + 32, 0),
+            expected(0, 0),
+            "an empty cell is metatile 0"
+        );
+        // An original block still reads the game's own table
+        assert_eq!(map.tile_word(Rom(&rom), 0, 0), expected(metatile_of(0, 0, 0), 0));
     }
 
     #[test]

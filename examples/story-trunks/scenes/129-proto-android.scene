@@ -1,0 +1,23 @@
+# The tank room (map 78): the Proto Android, the lab's optional boss, stands up (pack.toml, "Props"; a trigger on him). An
+# ordinary battle, so a loss is a Game Over. Flag 45; the gift is a Senzu and an Armor.
+const proto_group = 155
+const senzu = 40
+const armor = 42
+
+scene proto_android:
+    text 1006
+    text 1007
+    battle proto_group, $00, won
+    end
+won:
+    flagx.set 45
+    text 1008
+    item.room 2, kept
+    item.give senzu
+    item.give armor
+    text 1009
+    end
+kept:
+    flagx.set 58                # the gardener of the farm road keeps them (scene 147)
+    text 1086
+    end

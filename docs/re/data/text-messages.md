@@ -80,6 +80,9 @@ battle           [F4 nn mm] FB 01 <tiles> FF <tiles> FD FF FF                   
 - `F4 nn` (battle: `F4 nn mm`): `$0D01 = nn` (the face), `message_indent = $8002`: the first line starts 1 cell left. The portrait
   ids met in the ROM's dialogue and narration: 44 distinct values, `00-0F`, `18, 1B, 1E, 22-25, 28, 2B, 2E, 31, 34-38, 54, 61, 6A-6F, 74, 76,
   7B, 80, 83, 91, 92, 96, EF` (SEEN, from the dump tokens). Which picture each is (face tables, `menus.md`) is not decoded here.
+- The face of a dialogue is made of objects, not of a BG layer (the field's corner faces are BG1): four 16 x 16 sprites
+  of the characters `$E0`, `$E2`, `$E4`, `$E6`, object palette 1, priority 3, at (32, 159) to (63, 190) of OAM
+  coordinates in the lower window (SEEN, shadow OAM). The window's BG3 is clear under them.
 - Page control: `FE FF` ends a page (the engine waits for A, clears, starts the next page after the `FF`), `FF` ends a line, `FF FF` the string,
   `FD` the string with an automatic close (state 6 after a countdown). `E0`-`E7` as a tile code (inside text) = the inline phrase
   `inline_phrase_pointers[code & 7]` (`07:939E`).
@@ -104,9 +107,10 @@ a recount with `.work/m10-research/r456/lines.py`, tokens counted as zero cells)
 | 7 | short system lines | per string (`07:8F06`) | 13 for string 6 | 26 | 1-3 |
 
 The dialogue window is the box of columns 2 to 29; the 4-column portrait sits at its left; the text starts at column 9 (screenshots of
-`story-1` frame 2616, narration, and `secret-raditz` frame 2317, dialogue: SEEN). The line pitch is 16 pixels. The box visible in the
-screenshot of the dialogue fits about 3 to 4 lines; pages of 4 and 5 lines exist in the ROM (57 and 13 of 547) and I did not measure whether
-they are clipped or the window is taller (not verified).
+`story-1` frame 2616, narration, and `secret-raditz` frame 2317, dialogue: SEEN). The line pitch is 16 pixels. The dialogue box shows 5
+lines. The narration box (its frame ends just above the foot of the picture) shows **3**: a fourth line is drawn
+below its frame, partly off the screen (seen with a test pack, Classic and Enhanced), so the packs' narration budget is 3
+lines a page, though the ROM has one page of 4 (`str3:0x55`).
 
 ## 4. The English font and the printable set
 

@@ -1,0 +1,4 @@
+# The locked way from the farm village to the market town: the looters have not been beaten.
+scene farm_not_yet:
+    text 1042
+    end

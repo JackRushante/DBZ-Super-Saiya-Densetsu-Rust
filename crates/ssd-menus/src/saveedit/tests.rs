@@ -530,6 +530,7 @@ fn a_write_rekeys_every_sidecar_to_the_new_checksum_and_drops_the_wide_bp_of_the
             flags: Some(vec![1; crate::mods_state::FLAG_BYTES]),
             high: Some(high),
             levels: None,
+            door: None,
         },
     );
     let mut options = SlotOptions::empty();
@@ -585,6 +586,7 @@ fn a_slot_that_moves_to_a_new_checksum_takes_its_sidecar_entries_unchanged() {
         flags: Some(vec![1; crate::mods_state::FLAG_BYTES]),
         high: Some(vec![5; HIGH_BYTES]),
         levels: None,
+        door: None,
     };
     mods.store(1, 7, state.clone());
     let mut options = SlotOptions::empty();
@@ -1087,7 +1089,7 @@ fn a_member_outside_the_party_has_no_wide_bp_and_keeps_his_wide_level() {
     let mut mods = ModsSidecar::empty();
     let mut high = vec![0_u8; HIGH_BYTES];
     high[0] = 9; // Goku's part of the party (position 0) stays
-    mods.store(0, commit.old_checksum, ModState { flags: None, high: Some(high), levels: None });
+    mods.store(0, commit.old_checksum, ModState { high: Some(high), ..ModState::default() });
     rekeyed(&commit, &mut mods);
     let state = mods.entry_for(0, commit.new_checksum).unwrap();
     assert_eq!(state.high.as_ref().unwrap()[0], 9, "Goku's high part is untouched");

@@ -1,0 +1,233 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.10",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "compressionlevel": -1,
+ "width": 3,
+ "height": 2,
+ "tilewidth": 256,
+ "tileheight": 256,
+ "nextlayerid": 5,
+ "nextobjectid": 103,
+ "properties": [
+  {
+   "name": "music_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "palette_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "sprites_like",
+   "type": "int",
+   "value": 9
+  },
+  {
+   "name": "field_set",
+   "type": "string",
+   "value": "lookout"
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "blocks",
+   "image": "blocks.png",
+   "imagewidth": 3072,
+   "imageheight": 2560,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tilecount": 120,
+   "columns": 12,
+   "margin": 0,
+   "spacing": 0
+  },
+  {
+   "firstgid": 121,
+   "name": "new",
+   "tilecount": 6,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tiles": [
+    {
+     "id": 0,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, rim_nw:0, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, rim_nw:3, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, rim_nw:6, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, rim_nw:0, rim_nw:1, rim_nw:2, palm_b:0, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, rim_nw:3, rim_nw:4, rim_nw:5, palm_b:3, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, rim_nw:6, rim_nw:7, rim_nw:8, palm_b:6, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, rim_curb:0, marble0:0, marble0:1, palm_b:9, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, rim_curb:0, marble0:2, marble0:3, marble_s:0, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, rim_curb:0, railing:0, railing:1, railing:2, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, rim_curb:0, railing:4, railing:5, railing:6, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, rim_curb:0, marble0:0, marble0:1, garden:0, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, rim_curb:0, marble0:2, marble0:3, garden:6, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, rim_curb:0, marble0:0, marble0:1, garden:12"
+      }
+     ]
+    },
+    {
+     "id": 1,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, rim_nw:1, rim_nw:2, rim_curb:0, rim_curb:0, rim_curb:0, rim_curb:0, rim_curb:0, rim_curb:0, rim_curb:0, rim_curb:0, rim_curb:0, rim_ne:0, rim_ne:1, rim_ne:2, sky_b:0, sky_b:1, rim_nw:4, rim_nw:5, marble_s:0, marble_s:0, temple_solid:0, temple_solid:1, temple_solid:2, temple_solid:3, temple_solid:4, marble_s:0, marble_s:0, rim_ne:3, rim_ne:4, rim_ne:5, sky_b:3, sky_b:4, rim_nw:7, rim_nw:8, marble_s:0, marble_s:0, temple_solid:5, temple_solid:6, temple_solid:7, temple_solid:8, temple_solid:9, marble_s:0, marble_s:0, rim_ne:6, rim_ne:7, rim_ne:8, sky_b:6, sky_b:7, palm_b:1, palm_b:2, planter_a:0, planter_a:1, temple_solid:10, temple_solid:11, temple_solid:12, temple_solid:13, temple_solid:14, planter_b:0, planter_b:1, marble_s:0, marble_s:0, marble_s:0, rim_ne:0, rim_ne:1, palm_b:4, palm_b:5, planter_a:2, planter_a:3, temple_solid:15, temple_solid:16, temple_solid:17, temple_solid:18, temple_solid:19, planter_b:2, planter_b:3, marble0:0, marble0:1, marble_s:0, rim_ne:3, rim_ne:4, palm_b:7, palm_b:8, planter_a:4, planter_a:5, temple_solid:20, temple_solid:21, temple_solid:22, temple_solid:23, temple_solid:24, planter_b:4, planter_b:5, marble0:2, marble0:3, marble_s:0, rim_ne:6, rim_ne:7, palm_b:10, palm_b:11, marble_s:0, marble0:0, marble0:1, marble0:0, marble0:1, marble0:0, marble0:1, railing_corner:0, railing_corner:1, railing_corner:2, marble_s:0, marble_s:0, marble_s:0, marble_s:0, marble_s:0, marble_s:0, marble_s:0, marble0:2, marble0:3, marble0:2, marble0:3, marble0:2, marble0:3, railing_corner:3, railing_corner:4, railing_corner:5, railing:0, railing:1, railing:2, railing:3, railing:3, railing:0, railing:1, railing:2, railing:3, marble_s:0, marble_s:0, marble_s:0, marble_s:0, railing_corner:6, railing_corner:7, railing_corner:8, railing:4, railing:5, railing:6, railing:7, railing:7, railing:4, railing:5, railing:6, railing:7, stairs:0, stairs:1, stairs:2, stairs:3, railing_corner:9, railing_corner:10, railing_corner:11, marble_s:0, marble_s:0, marble_s:0, marble_s:0, garden:1, garden:2, garden:3, garden:4, garden:5, stairs:4, stairs:5, stairs:6, stairs:7, planter_a:0, planter_a:1, palm:0, palm:1, palm:2, palm:3, marble_s:0, garden:7, garden:8, garden:9, garden:10, garden:11, stairs:8, stairs:9, stairs:10, stairs:11, planter_a:2, planter_a:3, palm:4, palm:5, palm:6, palm:7, marble_s:0, garden:13, garden:14, garden:15, garden:16, garden:17, stairs:12, stairs:13, stairs:14, stairs:15, planter_a:4, planter_a:5, palm:8, palm:9, palm:10, palm:11, marble_s:0"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:2, sky_b:0, sky_b:1, sky_b:2, sky_b:0, sky_b:1, sky_b:2, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, cloud_b:0, cloud_b:1, cloud_b:2, sky_b:5, sky_b:3, sky_b:4, sky_b:5, sky_b:3, sky_b:4, sky_b:5, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, cloud_b:3, cloud_b:4, cloud_b:5, sky_b:8, sky_b:6, sky_b:7, sky_b:8, sky_b:6, sky_b:7, sky_b:8, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, cloud_b:6, cloud_b:7, cloud_b:8, rim_ne:2, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, cloud_b:0, cloud_b:1, cloud_b:2, rim_ne:5, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, cloud_b:3, cloud_b:4, cloud_b:5, rim_ne:8, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, cloud_b:6, cloud_b:7, cloud_b:8, rim_curb:0, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, cloud_b:0, cloud_b:1, cloud_b:2, rim_curb:0, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, cloud_b:3, cloud_b:4, cloud_b:5, rim_curb:0, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, cloud_b:6, cloud_b:7, cloud_b:8, rim_curb:0, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, cloud_b:0, cloud_b:1, cloud_b:2, rim_curb:0, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, cloud_b:3, cloud_b:4, cloud_b:5, marble_s:0, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, cloud_b:6, cloud_b:7, cloud_b:8, marble_s:0, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, cloud_b:0, cloud_b:1, cloud_b:2"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, rim_curb:0, marble0:2, marble0:3, garden:18, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, rim_curb:0, marble_s:0, marble_s:0, garden:24, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, rim_sw:0, rim_sw:1, rim_sw:2, garden:30, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, rim_sw:3, rim_sw:4, rim_sw:5, marble0:0, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, rim_sw:6, rim_sw:7, rim_sw:8, marble0:2, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, cloud_b:0, cloud_b:1, cloud_b:2, rim_sw:0, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, cloud_b:3, cloud_b:4, cloud_b:5, rim_sw:3, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, cloud_b:6, cloud_b:7, cloud_b:8, rim_sw:6, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, clouds:0, clouds:1, clouds:2, clouds:3, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, clouds:6, clouds:7, clouds:8, clouds:9, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, clouds:12, clouds:13, clouds:14, clouds:15, cloud_w:0, cloud_w:1, cloud_w:2, cloud_w:3, cloud_w:4, cloud_w:5, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, clouds:18, clouds:19, clouds:20, clouds:21, cloud_w:6, cloud_w:7, cloud_w:8, cloud_w:9, cloud_w:10, cloud_w:11, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, clouds:24, clouds:25, clouds:26, clouds:27, cloud_w:0, cloud_w:1, cloud_w:2, cloud_w:3, cloud_w:4, cloud_w:5, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, clouds:30, clouds:31, clouds:32, clouds:33, cloud_w:6, cloud_w:7, cloud_w:8, cloud_w:9, cloud_w:10, cloud_w:11, cloud_w:0, cloud_w:1, cloud_w:2, cloud_w:3, cloud_w:4, cloud_w:5, cloud_w:0, cloud_w:1, cloud_w:2, cloud_w:3, cloud_u:0, cloud_u:0, cloud_s:0, cloud_u:0, cloud_u:0, cloud_s:0, cloud_w:6, cloud_w:7, cloud_w:8, cloud_w:9, cloud_w:10, cloud_w:11, cloud_w:6, cloud_w:7, cloud_w:8, cloud_w:9"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "garden:19, garden:20, garden:21, garden:22, garden:23, marble_s:0, marble_s:0, marble_s:0, marble_s:0, marble_s:0, marble_s:0, palm:12, palm:13, palm:14, palm:15, marble_s:0, garden:25, garden:26, garden:27, garden:28, garden:29, marble0:0, marble0:1, marble0:0, marble0:1, marble0:0, marble0:1, palm:16, palm:17, palm:18, palm:19, marble_s:0, garden:31, garden:32, garden:33, garden:34, garden:35, marble0:2, marble0:3, marble0:2, marble0:3, marble0:2, marble0:3, marble_s:0, planter_b:0, planter_b:1, rim_se:0, rim_se:1, marble0:1, marble_s:0, palm_b:0, palm_b:1, palm_b:2, marble0:0, marble0:1, marble_s:0, palm_b:0, palm_b:1, palm_b:2, marble_s:0, planter_b:2, planter_b:3, rim_se:3, rim_se:4, marble0:3, marble_s:0, palm_b:3, palm_b:4, palm_b:5, marble0:2, marble0:3, marble_s:0, palm_b:3, palm_b:4, palm_b:5, marble_s:0, planter_b:4, planter_b:5, rim_se:6, rim_se:7, rim_sw:1, rim_sw:2, palm_b:6, palm_b:7, palm_b:8, marble0:0, marble0:1, marble_s:0, palm_b:6, palm_b:7, palm_b:8, rim_se:0, rim_se:1, rim_se:2, cloud_b:0, cloud_b:1, rim_sw:4, rim_sw:5, palm_b:9, palm_b:10, palm_b:11, marble0:2, marble0:3, marble_s:0, palm_b:9, palm_b:10, palm_b:11, rim_se:3, rim_se:4, rim_se:5, cloud_b:3, cloud_b:4, rim_sw:7, rim_sw:8, rim_curb:0, rim_curb:0, rim_curb:0, rim_curb:0, rim_curb:0, rim_curb:0, rim_curb:0, rim_curb:0, rim_curb:0, rim_se:6, rim_se:7, rim_se:8, cloud_b:6, cloud_b:7, clouds:4, clouds:5, cloud_b:0, cloud_b:1, cloud_b:2, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:10, clouds:11, cloud_b:3, cloud_b:4, cloud_b:5, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:16, clouds:17, cloud_b:6, cloud_b:7, cloud_b:8, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:22, clouds:23, cloud_b:0, cloud_b:1, cloud_b:2, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:28, clouds:29, cloud_b:3, cloud_b:4, cloud_b:5, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:34, clouds:35, cloud_b:6, cloud_b:7, cloud_b:8, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, cloud_w:4, cloud_w:5, cloud_w:0, cloud_w:1, cloud_w:2, cloud_w:3, cloud_w:4, cloud_w:5, cloud_w:0, cloud_w:1, cloud_w:2, cloud_w:3, cloud_w:4, cloud_w:5, cloud_w:0, cloud_w:1, cloud_w:10, cloud_w:11, cloud_w:6, cloud_w:7, cloud_w:8, cloud_w:9, cloud_w:10, cloud_w:11, cloud_w:6, cloud_w:7, cloud_w:8, cloud_w:9, cloud_w:10, cloud_w:11, cloud_w:6, cloud_w:7"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "marble_s:0, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, cloud_b:3, cloud_b:4, cloud_b:5, rim_curb:0, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, cloud_b:6, cloud_b:7, cloud_b:8, rim_se:2, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, cloud_b:0, cloud_b:1, cloud_b:2, rim_se:5, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, cloud_b:3, cloud_b:4, cloud_b:5, rim_se:8, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, cloud_b:6, cloud_b:7, cloud_b:8, cloud_b:2, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, cloud_b:0, cloud_b:1, cloud_b:2, cloud_b:5, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, cloud_b:3, cloud_b:4, cloud_b:5, cloud_b:8, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, cloud_b:6, cloud_b:7, cloud_b:8, clouds:5, clouds:0, clouds:1, clouds:2, clouds:3, clouds:4, clouds:5, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, cloud_b:0, cloud_b:1, cloud_b:2, clouds:11, clouds:6, clouds:7, clouds:8, clouds:9, clouds:10, clouds:11, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, cloud_b:3, cloud_b:4, cloud_b:5, clouds:17, clouds:12, clouds:13, clouds:14, clouds:15, clouds:16, clouds:17, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, cloud_b:6, cloud_b:7, cloud_b:8, clouds:23, clouds:18, clouds:19, clouds:20, clouds:21, clouds:22, clouds:23, cloud_w:0, cloud_w:1, cloud_w:2, cloud_w:3, cloud_w:4, cloud_w:5, cloud_b:0, cloud_b:1, cloud_b:2, clouds:29, clouds:24, clouds:25, clouds:26, clouds:27, clouds:28, clouds:29, cloud_w:6, cloud_w:7, cloud_w:8, cloud_w:9, cloud_w:10, cloud_w:11, cloud_b:3, cloud_b:4, cloud_b:5, clouds:35, clouds:30, clouds:31, clouds:32, clouds:33, clouds:34, clouds:35, cloud_w:0, cloud_w:1, cloud_w:2, cloud_w:3, cloud_w:4, cloud_w:5, cloud_b:6, cloud_b:7, cloud_b:8, cloud_w:2, cloud_w:3, cloud_w:4, cloud_w:5, cloud_w3:0, cloud_w3:1, cloud_w3:2, cloud_w:6, cloud_w:7, cloud_w:8, cloud_w:9, cloud_w:10, cloud_w:11, cloud_w3:0, cloud_w3:1, cloud_w3:2, cloud_w:8, cloud_w:9, cloud_w:10, cloud_w:11, cloud_w3:3, cloud_w3:4, cloud_w3:5, cloud_s:0, cloud_s:0, cloud_s:0, cloud_t:0, cloud_t:0, cloud_s:0, cloud_w3:3, cloud_w3:4, cloud_w3:5"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "blocks",
+   "type": "tilelayer",
+   "width": 3,
+   "height": 2,
+   "data": [
+    121,
+    122,
+    123,
+    124,
+    125,
+    126
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 2,
+   "name": "objects",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "name": "kami",
+     "point": true,
+     "x": 360,
+     "y": 152,
+     "width": 0,
+     "height": 0,
+     "properties": [
+      {
+       "name": "object",
+       "type": "int",
+       "value": 12
+      },
+      {
+       "name": "message",
+       "type": "int",
+       "value": 642
+      },
+      {
+       "name": "hidden_if",
+       "type": "int",
+       "value": 35
+      }
+     ],
+     "id": 101
+    },
+    {
+     "name": "popo",
+     "point": true,
+     "x": 440,
+     "y": 136,
+     "width": 0,
+     "height": 0,
+     "properties": [
+      {
+       "name": "object",
+       "type": "int",
+       "value": 13
+      },
+      {
+       "name": "message",
+       "type": "int",
+       "value": 925
+      }
+     ],
+     "id": 102
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 3,
+   "name": "zones",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 4,
+   "name": "start",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 90,
+     "name": "",
+     "point": true,
+     "x": 344,
+     "y": 168,
+     "width": 0,
+     "height": 0
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ]
+}

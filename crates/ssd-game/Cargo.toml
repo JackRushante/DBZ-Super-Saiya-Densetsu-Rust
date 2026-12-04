@@ -31,10 +31,14 @@ toml = { workspace = true }
 
 [dev-dependencies]
 ssd-rom = { workspace = true }   # ROM normalisation in the real-ROM verification test
+toml = { workspace = true }     # music: a pack manifest made in a test
 # The save slot of a test chapter, made with the game's own records (the sprites and scene commands' real-ROM tests).
 ssd-catalogue = { workspace = true }
 # The pictures of the test packs' objects.
 png = { workspace = true }
+# The play tests' captured frames (`tests/look`): the Enhanced picture of a frame and the sidecar of each.
+ssd-hd = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

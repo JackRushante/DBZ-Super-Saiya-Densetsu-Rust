@@ -6,10 +6,15 @@
 //! The keys, and what each does for a pack map (id `64` to `127`):
 //!
 //! - `00:8E26`, the map header lookup: writes the height, the width, the grid's 24-bit address (`$0704-$0706`) and the
-//!   music byte (`$01E7`, from the original's `02:E41B` at the pack's music map), and returns without the original.
+//!   music byte (`$01E7`, from the original's `02:E41B` at the pack's music map), and returns without the original. A map
+//!   with a field set also gets the set's metatile table pointer (`super::field_set`).
 //! - `06:F0E6`, the block word of `06:F089` (the pixel to tile word): a block id of `$78` or more gets the word the
 //!   table `06:F1EE` would hold, `(bank << 8) | middle byte` of its definition, which the original then reads.
-//! - `03:93FA`, the object loader: fills the 16 slots of `$1180` from the pack's objects and returns.
+//! - `03:93FA`, the object loader: fills the 16 slots of `$1180` from the pack's objects and returns. An object whose
+//!   `shown_if` flag is clear or whose `hidden_if` flag is set leaves its slot empty ([`load_objects`]): the slots keep
+//!   the numbers of the records, which the talk (`super::talk`) and a scene's slot numbers rely on, and the original's
+//!   loops over the sixteen slots skip one whose byte 0 has bit 7 clear. The flags are read when the loader runs, so a
+//!   change shows at the next load of the objects.
 //! - `02:D38B`, the encounter zone: tests the pack's zones (the first whose blocks hold the camera), and sets the zone
 //!   and the encounter level the way the original does; `02:D428`, the post-load reset, does not zero them for a pack
 //!   map (the original zeroes every id from `$20` up).
@@ -32,8 +37,9 @@
 //! - `03:92CF`, the entrance entities: a pack map has none (no landing spot), so its entity slots are cleared.
 
 use super::redirect::overlay;
+use super::scene_ext::{self, Bus, Cpu};
 use ssd_mod::Family;
-use ssd_mod::map::{FIRST_ID, NEW_BLOCK_BASE, ZONE_PICKS};
+use ssd_mod::map::{FIRST_ID, NEW_BLOCK_BASE, NO_FLAG, ZONE_PICKS};
 use ssd_oracle::Ctx;
 
 /// The header lookup's entry (`00:8E26`, a whole routine that returns with RTL).
@@ -75,9 +81,10 @@ const OBJECT_SET: u32 = 0x7E_01D3;
 const WALKER_HELD: u32 = 0x7E_01D7;
 /// The original's two sprite sets per map (`02:8484`).
 const MAP_SETS: u32 = 0x02_8484;
-/// The offsets of `palette_like` and `sprites_like` in a pack map's header.
+/// The offsets of `palette_like`, `sprites_like` and the map of the battle background in a pack map's header.
 const PALETTE_LIKE_AT: u32 = 3;
 const SPRITES_LIKE_AT: u32 = 8;
+const BATTLE_LIKE_AT: u32 = 9;
 /// The list `06:EC12` copies for the map (`$074C`, words, `$FFFF` ends it).
 const MAP_LIST: u32 = 0x7E_074C;
 const COPY_SELECT: u32 = 0x7E_01E7;
@@ -103,6 +110,11 @@ const LEVEL: u32 = 0x7E_0D8A;
 /// map's own (`06:EB34`).
 pub(super) const BACKGROUND_KEYS: [u32; 3] = [0x06_EB82, 0x06_EB04, 0x06_EB34];
 const BACKGROUNDS: u32 = 0x02_E44B;
+/// The attack animations' setup (`05:98C8`) picks their background by the place byte (`$01E7`), and for an indoor place by
+/// the map id: the instructions after its three reads of the byte (`05:98CE`, `05:98DE`, `05:9927`) and after its read of
+/// the map id (`05:98E6`).
+pub(super) const PLACE_KEYS: [u32; 3] = [0x05_98D1, 0x05_98E1, 0x05_992A];
+pub(super) const PLACE_MAP_KEY: u32 = 0x05_98E9;
 /// The object slots of the loader (`$1180`, 7 bytes each, 16 slots) and the entrance entities (`$1000`, 6 bytes, 32).
 pub(super) const OBJECT_SLOTS: u32 = 0x7E_1180;
 const ENTITIES: u32 = 0x7E_1000;
@@ -113,11 +125,11 @@ const OBJECT_RECORDS: u32 = 0x02_EB67;
 /// The length of an object slot and of the object record of a pack map (`MapObjects`: object, x, y, message).
 const SLOT_LEN: u32 = 7;
 const PACK_OBJECT_LEN: u32 = 7;
+/// The length of an object's flags after the records: `shown_if` and `hidden_if`, a word each.
+const OBJECT_FLAGS_LEN: u32 = 4;
 /// The number of entrance entities the original keeps (`$1000`, 6 bytes each).
 const ENTITY_SLOTS: u32 = 32;
 const ENTITY_LEN: u32 = 6;
-/// The bytes of a block definition: 256 cells of one word.
-const BLOCK_LEN: u32 = 512;
 /// The zone record of a pack map (`MapZones`): x0, x1, y0, y1, level and the eight picks of its groups.
 const ZONE_LEN: u32 = 5 + ZONE_PICKS as u32;
 /// The game's random byte (`rng_seed_a`), a pack zone's pick.
@@ -157,10 +169,11 @@ pub(super) fn header_wrapper(ctx: &mut Ctx<'_>) {
     }
     let copy = ctx.peek8(MUSIC_BYTES + u32::from(music));
     ctx.write8(COPY_SELECT, copy);
+    super::field_set::point_table(ctx, map);
 }
 
 /// The block word of `06:F089` (`06:F0E6`): a block id of `$78` or more of a pack map takes the word of its definition in
-/// the pack's data (see [`definition_word`]). Any other block is left to the original.
+/// the pack's data (`ssd_mod::map::block_definition_word`, the rule the HD picture reads too). Any other block is left to the original.
 pub(super) fn block_wrapper(ctx: &mut Ctx<'_>) {
     let map = ctx.peek8(MAP_ID);
     let block = ctx.peek8(BLOCK_ID);
@@ -170,17 +183,12 @@ pub(super) fn block_wrapper(ctx: &mut Ctx<'_>) {
     }
     let grid = u32::from(ctx.peek16(MAP_GRID)) | u32::from(ctx.peek8(MAP_GRID + 2)) << 16;
     let cells = usize::from(ctx.peek8(MAP_WIDTH)) * usize::from(ctx.peek8(MAP_HEIGHT));
-    ctx.set_a(definition_word(grid, cells, block));
+    let chunk =
+        |chunk: u8| overlay(ctx, Family::MapBlocksMore, ssd_mod::map::chunk_slot(map, chunk));
+    if let Some(word) = ssd_mod::map::block_definition_word(grid, cells, block, chunk) {
+        ctx.set_a(word);
+    }
     ctx.resume_at(BLOCK_KEY);
-}
-
-/// The word `06:F1EE` would hold for block `block` of a pack map whose grid is at `grid` and holds `cells` block ids:
-/// the bank in the high byte and the middle byte of the definition in the low byte. The definitions follow the grid,
-/// padded to 256 bytes, 512 bytes each, from the first new block (`$78`); the pack's image aligns them to 256.
-fn definition_word(grid: u32, cells: usize, block: u8) -> u16 {
-    let padded = cells.div_ceil(256) * 256;
-    let address = grid + padded as u32 + u32::from(block - NEW_BLOCK_BASE) * BLOCK_LEN;
-    ((address >> 16) as u16) << 8 | ((address >> 8) & 0xFF) as u16
 }
 
 /// The object loader (`03:93FA`): a pack map's objects fill the slots, and the routine returns without the original.
@@ -190,25 +198,49 @@ pub(super) fn objects_wrapper(ctx: &mut Ctx<'_>) {
         ctx.resume_at(OBJECTS_KEY);
         return;
     };
+    load_objects(&mut Cpu(ctx), list);
+}
+
+/// Fills the object slots from the compiled objects of a pack map at `list` (`MapObjects`, see
+/// `ssd_mod::map::MapData`): record `n` goes to slot `n`, and the slot of an object that is not shown
+/// ([`object_shown`]) stays empty.
+fn load_objects(bus: &mut impl Bus, list: u32) {
     // The original clears the 112 bytes of the slots first (and writes the terminator at the end of the list).
     for k in 0..SLOT_LEN * ssd_mod::map::MAX_OBJECTS as u32 {
-        ctx.write8(OBJECT_SLOTS + k, 0);
+        bus.write(OBJECT_SLOTS + k, 0);
     }
-    let count = usize::from(ctx.peek8(list)).min(ssd_mod::map::MAX_OBJECTS);
+    let records = u32::from(bus.read(list));
+    let count = records.min(ssd_mod::map::MAX_OBJECTS as u32);
+    // The flags of the objects follow the last record.
+    let flags = list + 1 + PACK_OBJECT_LEN * records;
     for index in 0..count {
-        let record = list + 1 + PACK_OBJECT_LEN * index as u32;
-        let object = ctx.peek8(record);
-        let (x, y) = (ctx.peek16(record + 1), ctx.peek16(record + 3));
-        let kind = ctx.peek8(OBJECT_RECORDS + 5 * u32::from(object));
-        let at = OBJECT_SLOTS + SLOT_LEN * index as u32;
-        ctx.write8(at, 0x80 | (kind & 0x7F));
-        ctx.write8(at + 1, object.wrapping_add(0x30));
-        ctx.write16(at + 2, x);
-        ctx.write16(at + 4, y);
+        if !object_shown(bus, flags + OBJECT_FLAGS_LEN * index) {
+            continue;
+        }
+        let record = list + 1 + PACK_OBJECT_LEN * index;
+        let object = bus.read(record);
+        let kind = bus.read(OBJECT_RECORDS + 5 * u32::from(object));
+        let at = OBJECT_SLOTS + SLOT_LEN * index;
+        bus.write(at, 0x80 | (kind & 0x7F));
+        bus.write(at + 1, object.wrapping_add(0x30));
+        // x and y, as the record holds them.
+        for k in 0..4 {
+            let byte = bus.read(record + 1 + k);
+            bus.write(at + 2 + k, byte);
+        }
         // The slot's flag is 2 when the original's record has its bit 7 (the object's own flag).
-        ctx.write8(at + 6, if kind & 0x80 != 0 { 2 } else { 0 });
+        bus.write(at + 6, if kind & 0x80 != 0 { 2 } else { 0 });
     }
-    ctx.write8(OBJECT_SLOTS + SLOT_LEN * count as u32, 0);
+    bus.write(OBJECT_SLOTS + SLOT_LEN * count, 0);
+}
+
+/// Whether the object whose two flag words (`shown_if`, `hidden_if`) are at `at` is shown now: its `shown_if` extended
+/// flag, if it has one, is set, and its `hidden_if` flag, if it has one, is clear.
+fn object_shown(bus: &impl Bus, at: u32) -> bool {
+    let word = |at: u32| u16::from_le_bytes([bus.read(at), bus.read(at + 1)]);
+    let (shown_if, hidden_if) = (word(at), word(at + 2));
+    (shown_if == NO_FLAG || scene_ext::is_set(bus, shown_if))
+        && (hidden_if == NO_FLAG || !scene_ext::is_set(bus, hidden_if))
 }
 
 /// The zone test (`02:D38B`): a pack map's zones are tested with the camera's block, as the original tests its own
@@ -273,7 +305,7 @@ pub(super) fn group_wrapper(ctx: &mut Ctx<'_>) {
 }
 
 /// A read of the original by map id, at `key`: a pack map reads the row of the map its header names at offset `like_at`
-/// ([`PALETTE_LIKE_AT`] or [`SPRITES_LIKE_AT`]), in place of its own id, which the original would look up past its table.
+/// ([`PALETTE_LIKE_AT`], [`SPRITES_LIKE_AT`] or [`BATTLE_LIKE_AT`]), in place of its own id, which the original would look up past its table.
 fn like_wrapper(ctx: &mut Ctx<'_>, key: u32, like_at: u32) {
     if let Some(like) = like_of(ctx, like_at) {
         ctx.set_al(like);
@@ -332,15 +364,33 @@ pub(super) fn palette_86db(ctx: &mut Ctx<'_>) {
 
 /// [`BACKGROUND_KEYS`]: the map id about to look up a battle's background, for its picture, its colours or, for the
 /// background 3, the map's own colours. A battle outside a scene, the random one among them, takes its background from a
-/// table of the original's maps. A pack map is looked up as the map its `palette_like` names.
+/// table of the original's maps. A pack map is looked up as the map of its header's battle background: the `like` of its
+/// `[[battle_background]]`, else its `palette_like`.
 pub(super) fn background_wrapper<const KEY: u32>(ctx: &mut Ctx<'_>) {
-    like_wrapper(ctx, KEY, PALETTE_LIKE_AT);
+    like_wrapper(ctx, KEY, BATTLE_LIKE_AT);
 }
 
-/// The background the original's table gives the map the party is on, with a pack map's `palette_like` for it. A battle in
+/// [`PLACE_KEYS`]: the place byte the animations have just read. A pack map's is the one of its battle background's map,
+/// so that the animations show the place the command screen does.
+pub(super) fn place_wrapper<const KEY: u32>(ctx: &mut Ctx<'_>) {
+    if let Some(like) = like_of(ctx, BATTLE_LIKE_AT) {
+        let place = ctx.peek8(MUSIC_BYTES + u32::from(like));
+        ctx.set_al(place);
+        // `05:98E1` branches on the flags of the load.
+        ctx.set_nz8(place);
+    }
+    ctx.resume_at(KEY);
+}
+
+/// [`PLACE_MAP_KEY`]: the map id the animations have just read, for an indoor place's own background.
+pub(super) fn place_map_wrapper(ctx: &mut Ctx<'_>) {
+    like_wrapper(ctx, PLACE_MAP_KEY, BATTLE_LIKE_AT);
+}
+
+/// The background the original's table gives the map the party is on, with a pack map's battle background map for it. A battle in
 /// a scene does not read the table: it takes the number its command puts in `$164B`.
 pub(super) fn battle_background(ctx: &mut Ctx<'_>) -> u8 {
-    let map = like_of(ctx, PALETTE_LIKE_AT).unwrap_or_else(|| ctx.peek8(MAP_ID));
+    let map = like_of(ctx, BATTLE_LIKE_AT).unwrap_or_else(|| ctx.peek8(MAP_ID));
     ctx.peek8(BACKGROUNDS + u32::from(map))
 }
 
@@ -490,17 +540,6 @@ mod tests {
     }
 
     #[test]
-    fn the_definition_word_is_the_bank_and_the_middle_byte_of_the_block_after_the_padded_grid() {
-        // A 2 x 2 grid pads to 256 bytes; the first new block then starts at grid + 256, the second 512 bytes on.
-        assert_eq!(definition_word(0x20_9000, 4, NEW_BLOCK_BASE), 0x2091);
-        assert_eq!(definition_word(0x20_9000, 4, NEW_BLOCK_BASE + 1), 0x2093);
-        // A 16 x 16 grid (256 bytes) pads to exactly 256.
-        assert_eq!(definition_word(0x21_8000, 256, NEW_BLOCK_BASE), 0x2181);
-        // A 17 x 16 grid pads to 512.
-        assert_eq!(definition_word(0x21_8000, 272, NEW_BLOCK_BASE), 0x2182);
-    }
-
-    #[test]
     fn the_first_zone_that_holds_the_camera_block_is_numbered_from_one() {
         let zones = [
             Zone { x0: 0, x1: 1, y0: 0, y1: 0, level: 5, groups: [3; 8] },
@@ -531,6 +570,110 @@ mod tests {
         assert_eq!(pointer_bytes(0x20_9000), [0x00, 0x90, 0x20]);
     }
 
+    /// A bus of sparse bytes: an unwritten address reads zero.
+    #[derive(Default)]
+    struct Memory(std::collections::BTreeMap<u32, u8>);
+
+    impl Bus for Memory {
+        fn read(&self, address: u32) -> u8 {
+            self.0.get(&address).copied().unwrap_or(0)
+        }
+
+        fn write(&mut self, address: u32, value: u8) {
+            self.0.insert(address, value);
+        }
+    }
+
+    const LIST: u32 = 0x20_9000;
+
+    /// A memory with the compiled objects of `objects` at [`LIST`]: each is a record number and its two flags.
+    fn with_objects(objects: &[(u8, Option<u16>, Option<u16>)]) -> Memory {
+        let map = ssd_mod::map::PackMap {
+            id: 64,
+            width: 1,
+            height: 1,
+            grid: vec![0],
+            blocks: Vec::new(),
+            music_like: 0,
+            palette_like: 0,
+            sprites_like: 0,
+            start: (0, 0),
+            objects: objects
+                .iter()
+                .map(|&(object, shown_if, hidden_if)| ssd_mod::map::MapObject {
+                    object,
+                    x: 10 + u16::from(object),
+                    y: 20,
+                    message: 0,
+                    shown_if,
+                    hidden_if,
+                })
+                .collect(),
+            zones: Vec::new(),
+            field_set: None,
+        };
+        let mut memory = Memory::default();
+        for (k, byte) in map.compile().unwrap().objects.into_iter().enumerate() {
+            memory.write(LIST + k as u32, byte);
+        }
+        memory
+    }
+
+    /// The object of each of the first `count` slots, `None` for a slot not in use (its byte 0 has bit 7 clear, which
+    /// every loop of the original over the sixteen slots skips).
+    fn slots(memory: &Memory, count: u32) -> Vec<Option<u8>> {
+        (0..count)
+            .map(|index| {
+                let at = OBJECT_SLOTS + SLOT_LEN * index;
+                (memory.read(at) & 0x80 != 0).then(|| memory.read(at + 1) - 0x30)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_object_without_flags_is_always_shown() {
+        let mut memory = with_objects(&[(5, None, None)]);
+        load_objects(&mut memory, LIST);
+        assert_eq!(slots(&memory, 1), [Some(5)], "with no extended flag at all");
+        scene_ext::set(&mut memory, 0);
+        load_objects(&mut memory, LIST);
+        assert_eq!(slots(&memory, 1), [Some(5)]);
+    }
+
+    #[test]
+    fn a_flag_set_shows_and_hides_objects_at_the_next_load_and_each_keeps_its_slot() {
+        let mut memory =
+            with_objects(&[(5, Some(40), None), (9, None, Some(40)), (11, None, None)]);
+        // Power-on bytes in the bank without the marker are no flags.
+        memory.write(0x7F_FD05, 0xFF);
+        load_objects(&mut memory, LIST);
+        assert_eq!(slots(&memory, 3), [None, Some(9), Some(11)]);
+        scene_ext::set(&mut memory, 40);
+        assert_eq!(slots(&memory, 3), [None, Some(9), Some(11)], "not before the next load");
+        load_objects(&mut memory, LIST);
+        assert_eq!(slots(&memory, 3), [Some(5), None, Some(11)]);
+        // A shown slot is written whole, and the one of a hidden object is empty.
+        let first: Vec<u8> = (0..SLOT_LEN).map(|k| memory.read(OBJECT_SLOTS + k)).collect();
+        assert_eq!(first[1..6], [0x35, 15, 0, 20, 0]);
+        let hidden: Vec<u8> =
+            (SLOT_LEN..2 * SLOT_LEN).map(|k| memory.read(OBJECT_SLOTS + k)).collect();
+        assert_eq!(hidden, [0; SLOT_LEN as usize]);
+    }
+
+    #[test]
+    fn with_both_flags_an_object_needs_the_one_set_and_the_other_clear() {
+        let mut memory = with_objects(&[(5, Some(1), Some(2))]);
+        let shown = |memory: &mut Memory| {
+            load_objects(memory, LIST);
+            slots(memory, 1)[0].is_some()
+        };
+        assert!(!shown(&mut memory), "neither set");
+        scene_ext::set(&mut memory, 1);
+        assert!(shown(&mut memory));
+        scene_ext::set(&mut memory, 2);
+        assert!(!shown(&mut memory), "hidden wins");
+    }
+
     #[test]
     fn the_keys_are_distinct_and_are_the_addresses_the_disassembly_gave() {
         let mut keys = vec![
@@ -549,8 +692,10 @@ mod tests {
             BACKGROUND_KEYS[0],
             BACKGROUND_KEYS[1],
             BACKGROUND_KEYS[2],
+            PLACE_MAP_KEY,
         ];
         keys.extend(PALETTE_KEYS);
+        keys.extend(PLACE_KEYS);
         let count = keys.len();
         keys.sort_unstable();
         keys.dedup();
@@ -558,5 +703,6 @@ mod tests {
         assert_eq!(BLOCK_KEY, 0x06_F0E6);
         assert_eq!(GROUP_KEY, 0x02_D379);
         assert_eq!(BACKGROUND_KEYS, [0x06_EB82, 0x06_EB04, 0x06_EB34]);
+        assert_eq!((PLACE_KEYS, PLACE_MAP_KEY), ([0x05_98D1, 0x05_98E1, 0x05_992A], 0x05_98E9));
     }
 }

@@ -1,0 +1,39 @@
+# The awakening, in the lab (map 69): a trigger on the whole map starts it when the party comes in. Gero wakes Seventeen and
+# Eighteen, Seventeen kills him (not shown), Trunks takes the remote from the floor, and Sixteen's pod opens. Scene 99 follows.
+const pods_open = 5
+# Still 14: Gero at the switch of the pods, before they open.
+const gero_wakes = 14
+
+scene awakening:
+    text 560
+    still gero_wakes, right
+    wait $30
+    text 959
+    text 561
+    text 960
+    text 562
+    still pods_open, up
+    wait $30
+    text 563
+    text 564
+    text 565
+    text 566
+    still.off
+    wait $30
+    text 567
+    text 568
+    text 569
+    text 570
+    item.room 1, kept
+    item.give 44
+    jump taken
+kept:
+    flagx.set 59                # the gardener of the farm road keeps it (scene 147)
+    text 1086
+taken:
+    text 571
+    text 572
+    text 573
+    flagx.set 28
+    scene 99
+    end

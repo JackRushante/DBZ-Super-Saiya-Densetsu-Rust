@@ -1,0 +1,33 @@
+# "The Androids" (design note of the chapter's first slice, scenes 88 to 95)
+#
+# Maps: 65 the island city (4 x 3 blocks on the pack's own tiles, laid out from a designer's plan: a plaza with the ship by the park, rows of houses and
+#       towers, Bulma by the plaza, the way east along the main avenue as a dirt road at the east edge), 66 the wasteland outskirts (8 x 6, the arena in
+#       the east, the way back in the west). Both borrow map 5's music and palette and map 9's sprites.
+# Extended flags: 20 the wait is over (the city is free to walk), 21 the attack is over (Yamcha is gone, Bulma too, the
+#       wasteland is open, Android 19 stands there), 22 Goku's fight is over (the heart virus), 23 Vegeta has arrived (the
+#       Super Saiyan card is his: pack.toml, `super_saiyan_card`), 24 Android 19 is beaten.
+# Scenes: 88 the wait (the start), 89 the attack (the plaza and east of it), 90 Goku against 19 (a story fight: a
+#       win and a loss both go on), 91 Vegeta's arrival and reveal, 92 Vegeta against 19, 93 Goku taken home and the
+#       chapter's temporary end, 94 and 95 the way from the city to the wasteland and back.
+# Groups: 119 to 122 the wasteland's random battles, 123 Android 19. Units: 113 Android 19, 114 Android 20, 115 to 117 the
+#       prototypes, the guard robots and the Red Ribbon soldiers. Faces: 160 Android 19 (also unit 113), 161 Android 20
+#       (also unit 114), 162 Super Saiyan Vegeta. Stills: 1 the androids in the city, 2 Yamcha struck, 3 Vegeta's reveal,
+#       4 Goku carried home. Messages: 460 to 523 (text/androids.toml).
+#
+# Later stills of the key moments, in all three slices: 11 to 20 (pack.toml), with their lines, messages 950 to 977.
+#
+# The wait: the party in the city, Bulma and baby Trunks by the plaza (her talk is the map object's message, 467).
+# Nothing is felt: the androids hide their ki. The trigger that starts the scene holds the chapter's start.
+const city_wait_done = 20
+
+scene city_wait:
+    text 460
+    wait $20
+    text 461
+    text 462
+    text 463
+    text 464
+    text 465
+    text 466
+    flagx.set 20
+    end

@@ -68,6 +68,8 @@ test-log = "0.2"
 thiserror = "2"
 time = "0.3"
 toml = "1"
+lewton = "0.10"   # decoding the Ogg Vorbis tracks of a music pack (ssd-app), MIT or Apache-2.0
+vorbis_rs = "0.5"   # tests only: encoding the generated tones of a test music pack (BSD-3-Clause)
 wgpu = "30"
 # The debug panel (ssd-app). egui-wgpu 0.36 is built on the same wgpu major as jgenesis-renderer.
 egui = { version = "0.36", default-features = false }

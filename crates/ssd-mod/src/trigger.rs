@@ -15,7 +15,8 @@
 //! A rectangle holds the position `(x, y)` when `x` is from its `x` up to, not including, `x + width`, and `y` likewise.
 //! The conditions are `flag N` (story flag `N`, 0 to 127), `flagx N` (extended flag `N`, 0 to 2047), `member C` (character
 //! `C`, 0 to 11, is in the party) and `flying` (the leader is airborne: `$01BC` bit 0); each may be preceded by `not`.
-//! Every error names the trigger by its number in the file, counted from 1.
+//! Every error names the trigger by its number in the file, counted from 1. The same file may hold `[[door]]` tables, which
+//! [`crate::door`] reads, and `[[shop]]` tables, which [`crate::shop`] reads.
 //!
 //! The data item (all numbers little-endian): `count:u8`, then `count` records, sorted by map id (the triggers of one map
 //! keep the order of their packs, by pack id, and of their files). A record is `map:u8`, `scene:u8`, `x:u16`, `y:u16`,
@@ -152,9 +153,12 @@ struct RawTrigger {
 pub fn parse(text: &str) -> Result<Vec<Trigger>, TriggerError> {
     let table: toml::Table =
         toml::from_str(text).map_err(|error| TriggerError::File(error.to_string()))?;
-    if let Some(key) = table.keys().find(|key| key.as_str() != "trigger") {
+    if let Some(key) = table
+        .keys()
+        .find(|key| !matches!(key.as_str(), "trigger" | "door" | "shop" | "machine" | "gravity"))
+    {
         return Err(TriggerError::File(format!(
-            "the key `{key}` is not `trigger`: a triggers file holds `[[trigger]]` tables"
+            "the key `{key}` is not `trigger`, `door`, `shop`, `machine` or `gravity`: a triggers file holds `[[trigger]]`, `[[door]]`, `[[shop]]`, `[[machine]]` and `[[gravity]]` tables"
         )));
     }
     let Some(value) = table.get("trigger") else { return Ok(Vec::new()) };

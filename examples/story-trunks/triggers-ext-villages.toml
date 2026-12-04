@@ -1,0 +1,178 @@
+# "The Androids", the extension: the villages on the androids' trail (scenes/116-farm-village.scene lists the flags).
+# Map 79, the farm village: in from Kame House by the west road, out to the market town by the east one. Every new gate
+# excludes flag 33 (Goku has recovered), so a party past the trail sees none of it.
+
+[[trigger]]
+map = 79
+rect = [80, 336, 80, 96]
+when = ["flagx 41", "not flagx 47", "not flagx 33"]
+scene = 116
+
+# The looters stand across the narrow way east (pack.toml, "Props").
+[[trigger]]
+map = 79
+rect = [624, 352, 32, 64]
+when = ["flagx 41", "not flagx 42", "not flagx 33"]
+scene = 117
+
+[[trigger]]
+map = 79
+rect = [0, 352, 32, 80]
+scene = 139
+
+[[door]]
+map = 79
+rect = [752, 352, 16, 64]
+when = ["flagx 42"]
+locked_scene = 140
+to = 80
+x = 40
+y = 392
+facing = "right"
+
+# Map 80, the market town: the robot across the main street, and Chi-Chi's call at the east edge.
+[[trigger]]
+map = 80
+rect = [16, 352, 96, 112]
+when = ["not flagx 48", "not flagx 33"]
+scene = 118
+
+[[trigger]]
+map = 80
+rect = [592, 384, 32, 80]
+when = ["not flagx 43", "not flagx 33"]
+scene = 119
+
+[[trigger]]
+map = 80
+rect = [736, 384, 32, 80]
+when = ["flagx 43", "not flagx 52", "not flagx 33"]
+scene = 121
+
+[[door]]
+map = 80
+rect = [0, 352, 16, 80]
+to = 79
+x = 632
+y = 392
+facing = "left"
+
+# The looters of the old town (map 72), across the main street past the first crossing.
+[[trigger]]
+map = 72
+rect = [384, 288, 32, 112]
+when = ["flagx 34", "not flagx 51", "not flagx 35"]
+scene = 122
+
+# The shops: the farm village's house, the market town's shop and the old town's, with the awning torn.
+[[door]]
+map = 79
+rect = [240, 224, 16, 48]
+to = 124
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 80
+rect = [112, 256, 16, 48]
+to = 125
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 72
+rect = [144, 256, 16, 48]
+to = 126
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 124
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+[[door]]
+map = 125
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+[[door]]
+map = 126
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+# Each sells what the countryside's store sells (map 74) and buys the parts of broken robots.
+[[shop]]
+map = 124
+object = 0
+portrait = 175
+name = "Clerk"
+sells = [
+    { object = 41, price = 30 },
+    { object = 42, price = 50 },
+    { object = 2, price = 3 },
+    { object = 1, price = 6 },
+    { object = 0, price = 10 },
+    { object = 4, price = 4 },
+    { object = 3, price = 10 },
+    { object = 8, price = 20 },
+    { object = 13, price = 4 },
+    { object = 22, price = 15 },
+    { object = 21, price = 10 },
+    { object = 25, price = 6 },
+]
+buys = [
+    { object = 45, price = 20 },
+]
+
+[[shop]]
+map = 125
+object = 0
+portrait = 175
+name = "Clerk"
+sells = [
+    { object = 41, price = 30 },
+    { object = 42, price = 50 },
+    { object = 2, price = 3 },
+    { object = 1, price = 6 },
+    { object = 0, price = 10 },
+    { object = 4, price = 4 },
+    { object = 3, price = 10 },
+    { object = 8, price = 20 },
+    { object = 13, price = 4 },
+    { object = 22, price = 15 },
+    { object = 21, price = 10 },
+    { object = 25, price = 6 },
+]
+buys = [
+    { object = 45, price = 20 },
+]
+
+[[shop]]
+map = 126
+object = 0
+portrait = 175
+name = "Clerk"
+sells = [
+    { object = 41, price = 30 },
+    { object = 42, price = 50 },
+    { object = 2, price = 3 },
+    { object = 1, price = 6 },
+    { object = 0, price = 10 },
+    { object = 4, price = 4 },
+    { object = 3, price = 10 },
+    { object = 8, price = 20 },
+    { object = 13, price = 4 },
+    { object = 22, price = 15 },
+    { object = 21, price = 10 },
+    { object = 25, price = 6 },
+]
+buys = [
+    { object = 45, price = 20 },
+]

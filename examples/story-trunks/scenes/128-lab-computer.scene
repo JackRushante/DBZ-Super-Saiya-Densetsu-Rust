@@ -1,0 +1,14 @@
+# The console room of the second floor (map 78): every way down crosses it. The first clue to what Gero left growing below
+# (still 21); the name is not said in this chapter. Flag 44.
+const lab_computer = 21
+
+scene lab_computer_screen:
+    still lab_computer, right
+    wait $30
+    text 1002
+    text 1003
+    still.off
+    wait $30
+    text 1004
+    flagx.set 44
+    end
