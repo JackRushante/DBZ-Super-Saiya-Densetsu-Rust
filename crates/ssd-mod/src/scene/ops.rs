@@ -243,7 +243,8 @@ pub const OPS: &[Op] = &[
     extension(0x4D, "item.take", &[Item]),
     // Room in the item list for a gift, else the label.
     extension(0x4E, "item.room", &[Byte, Label]),
-    // `$4F` is left free.
+    // The character starts the next battle as a Super Saiyan (`super_saiyan_card`).
+    extension(0x4F, "saiyan.next", &[Character]),
     // The gravity capsule: the selector, then the trial.
     extension(0x50, "gravity", &[Label, Label]),
 ];
@@ -272,14 +273,14 @@ mod tests {
 
     #[test]
     fn every_opcode_is_in_the_table_once_and_the_extensions_come_last() {
-        for code in (0..=0x3B_u8).chain(0x40..=0x4E).chain([0x50]) {
+        for code in (0..=0x3B_u8).chain(0x40..=0x50) {
             let op = by_code(code).unwrap_or_else(|| panic!("opcode {code:02X}"));
             assert_eq!(op.code, code);
             assert_eq!(op.extension, code >= 0x33, "opcode {code:02X}");
         }
-        assert!(by_code(0x3C).is_none() && by_code(0x4F).is_none());
+        assert!(by_code(0x3C).is_none() && by_code(0x51).is_none());
         assert_eq!(OPS.iter().filter(|op| op.code < 0x40).count(), 0x3C);
-        assert_eq!(OPS.len(), 0x3C + 15 + 1);
+        assert_eq!(OPS.len(), 0x3C + 17);
     }
 
     #[test]

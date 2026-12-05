@@ -76,10 +76,6 @@ enum Arrival {
 struct Running {
     player: Player,
     arrival: Arrival,
-    /// Talk/Look waits for `Until::Taken` after `Step::Lift` reveals the original's command menu;
-    /// once lifted, the host steps at 1x speed instead of bursting so waiting or retrying does not
-    /// overflow the audio queue.
-    pace_when_lifted: bool,
 }
 
 /// How the bag is bound: by the driver itself, from the save and the sidecar, or by a replay's
@@ -717,16 +713,12 @@ impl Driver {
         self.state.running.is_some()
     }
 
-    /// Whether the running plan should burst in the window loop (`HD_BURST`): `true` for every
-    /// running plan behind `Curtain::Up`, and for non-Talk/Look lifted plans (Fly, Land, Use, and
-    /// battle `pick_steps`). Returns `false` once `Talk` or `Look` lifts the curtain (`Until::Taken`)
-    /// so waiting or retrying runs at 1x speed without bursting audio.
+    /// Whether the running plan should burst in the window loop (`HD_BURST`): every running plan, but for the press
+    /// of `Talk` or `Look` and the wait for it to be taken, which run at 1x speed so that waiting or retrying does
+    /// not burst the audio.
     #[must_use]
     pub fn bursts(&self) -> bool {
-        let Some(running) = self.state.running.as_ref() else {
-            return false;
-        };
-        !(self.state.curtain == Curtain::Lifted && running.pace_when_lifted)
+        self.state.running.as_ref().is_some_and(|running| !running.player.taking())
     }
 
     /// What the last plan that ended reached, if one has ended.
@@ -848,14 +840,25 @@ impl Driver {
         (self.state.curtain == Curtain::Up).then(|| self.state.nav.screen())
     }
 
-    /// What the HD draws now: the screen the HD shows, with its cursors, while the curtain is up.
+    /// What the HD draws now, on the work RAM `wram` of the picture shown: the screen the HD shows, with its cursors,
+    /// while the curtain is up, and the one it comes up with at the next press when the original has just opened its
+    /// own: that one is never seen alone.
     #[must_use]
     pub fn scene(&self, wram: &[u8]) -> Option<DrawList> {
-        if self.state.curtain != Curtain::Up {
+        let probe = MenuProbe::new(wram, &self.labels);
+        if self.state.curtain == Curtain::Up {
+            return self.state.scene(&probe, &self.labels);
+        }
+        // The curtain follows the work RAM read before a frame, and the picture is the one after it.
+        let may_come_up = probe.menu_open() || probe.opening() || probe.in_battle();
+        if self.state.running.is_some() || !may_come_up {
             return None;
         }
-        let probe = MenuProbe::new(wram, &self.labels);
-        self.state.scene(&probe, &self.labels)
+        let mut next = self.state.clone();
+        next.observe(&probe);
+        (next.curtain == Curtain::Up && next.running.is_none())
+            .then(|| next.scene(&probe, &self.labels))
+            .flatten()
     }
 
     /// Whether the HD's screen is up over the original's own, which takes the player's buttons: the use of an item.
@@ -1590,7 +1593,8 @@ impl State {
     fn scene(&self, probe: &MenuProbe<'_>, labels: &Labels) -> Option<DrawList> {
         let style = ssd_menus::options::accessibility::style(&self.options.pc);
         self.scene_plain(probe, labels).map(|mut list| {
-            if probe.in_battle() && matches!(self.nav.screen(), Screen::Items | Screen::Use) {
+            // The battle's picture behind a screen holds the original's windows.
+            if probe.in_battle() {
                 screens::over_battle(&mut list);
             }
             style.apply(list)
@@ -1765,9 +1769,11 @@ impl State {
             .map(|stack| {
                 let label = label_now(labels, stack.object, group);
                 let label = label.as_deref();
+                let usable = self.usable(stack.object, label);
                 ItemRow {
                     id: stack.id,
-                    usable: self.usable(stack.object, label),
+                    usable,
+                    why: why_not(self.battle_items, label).filter(|_| !usable),
                     droppable: self.can_drop(label, stack.class.key),
                 }
             })
@@ -2144,9 +2150,7 @@ impl State {
     }
 
     fn start(&mut self, steps: Vec<Step>, arrival: Arrival) {
-        let pace_when_lifted =
-            steps.iter().any(|step| matches!(step, Step::Press { until: Until::Taken, .. }));
-        self.running = Some(Running { player: Player::new(steps), arrival, pace_when_lifted });
+        self.running = Some(Running { player: Player::new(steps), arrival });
     }
 
     /// The curtain follows the menu the player opens or closes, when no plan runs.
@@ -2365,6 +2369,22 @@ fn usable_in_battle(label: Option<&ObjectLabel>) -> bool {
     label.is_some_and(|label| label.battle && !label.story)
 }
 
+/// What A says on an object of the map in a battle, and on one of battles on the map: the original answers "can't
+/// use" to both (`docs/re/data/menus.md`).
+const USE_ON_THE_MAP: &str = "Can't use in battle. Use it on the map.";
+const USE_IN_BATTLE: &str = "Can't use here. It works in battle.";
+
+/// Where an object that is not offered here works instead: `None` for one with no other place (a story object, or
+/// one of this context).
+fn why_not(battle: bool, label: Option<&ObjectLabel>) -> Option<&'static str> {
+    let label = label.filter(|label| !label.story)?;
+    match (battle, label.battle, label.field) {
+        (true, false, true) => Some(USE_ON_THE_MAP),
+        (false, true, false) => Some(USE_IN_BATTLE),
+        _ => None,
+    }
+}
+
 /// Whether an object can be dropped: not a key item (a Dragon Ball or a story object), and not fixed.
 fn droppable(label: Option<&ObjectLabel>, key: bool) -> bool {
     !key && label.is_some_and(|label| !label.fixed)
@@ -2417,15 +2437,12 @@ fn choice(screen: Screen, entry: Entry, flying: bool, town: bool) -> Option<(Vec
             return None;
         }
     };
-    // The original draws what comes next, so the curtain lifts as the last press goes: the HD cursor moved on the
-    // rows above, and the HD window does not stay up (with rows the original's own window may not have) while
-    // the original runs its message or its scene.
-    let mut steps =
-        vec![Step::Row { row: u8::try_from(row).ok()?, rows: u8::try_from(rows).ok()? }];
-    if arrival == Arrival::Lifted {
-        steps.push(Step::Lift);
-    }
-    steps.push(Step::Press { button: Button::A, until });
+    // The curtain goes where it arrives once the original has taken the last press: lifted before it, the original's
+    // command window would show until then.
+    let steps = vec![
+        Step::Row { row: u8::try_from(row).ok()?, rows: u8::try_from(rows).ok()? },
+        Step::Press { button: Button::A, until },
+    ];
     Some((steps, arrival))
 }
 
@@ -2657,6 +2674,23 @@ mod tests {
     }
 
     #[test]
+    fn the_battle_list_the_original_has_just_drawn_is_covered_at_once() {
+        let (mut driver, mut menu) = battle_with_bag();
+        frame(&mut driver, &mut menu, Joypad { down: true, ..Joypad::default() });
+        frame(&mut driver, &mut menu, Joypad { a: true, ..Joypad::default() });
+        for _ in 0..10 {
+            if MenuProbe::new(&menu.wram(), &driver.labels).step() == Some(1) {
+                break;
+            }
+            frame(&mut driver, &mut menu, Joypad::default());
+        }
+        // The list is in the picture of the frame that ran; the curtain follows at the next press
+        assert_eq!(driver.curtain(), Curtain::Lifted);
+        assert!(driver.scene(&menu.wram()).is_some(), "no frame shows the original's list alone");
+        assert_eq!(driver.curtain(), Curtain::Lifted, "looking changes nothing");
+    }
+
+    #[test]
     fn a_pick_on_the_battle_list_stages_its_stack_and_presses_the_originals_use() {
         let (mut driver, mut menu) = battle_with_bag();
         open_battle_list(&mut driver, &mut menu);
@@ -2775,7 +2809,7 @@ mod tests {
         open_battle_list(&mut driver, &mut menu);
         driver.key(Key::Down, &menu.wram());
         driver.key(Key::Confirm, &menu.wram());
-        assert_eq!(driver.notice(), Some("This cannot be used or dropped here."));
+        assert_eq!(driver.notice(), Some(USE_ON_THE_MAP), "the Scouter is put on from the map");
         assert!(!driver.busy(), "nothing is staged for a refused object");
         assert_eq!(menu.step, 1, "the original's list is not touched");
     }
@@ -2860,6 +2894,17 @@ mod tests {
     }
 
     #[test]
+    fn an_object_of_the_other_context_says_where_it_works() {
+        let labels = battle_labels();
+        let why = |battle, object| why_not(battle, label(&labels, object));
+        assert_eq!(why(true, 16), Some(USE_ON_THE_MAP), "the Scouter, in a battle");
+        assert_eq!(why(false, 16), None, "it is offered on the map");
+        assert_eq!(why(false, 18), Some(USE_IN_BATTLE), "Yajirobe, on the map");
+        assert_eq!(why(true, 18), None);
+        assert_eq!(why(true, 33), None, "a story object has no place to be used");
+    }
+
+    #[test]
     fn a_battle_uses_the_objects_with_its_bit_and_no_story_object() {
         let labels = battle_labels();
         assert!(usable_in_battle(label(&labels, 2)), "Bulma works in a battle");
@@ -2886,17 +2931,14 @@ mod tests {
     }
 
     #[test]
-    fn a_talk_whose_message_holds_the_field_is_taken_at_once_and_the_hd_window_goes_down_with_the_press()
-     {
+    fn a_talk_whose_message_holds_the_field_is_taken_at_once_and_the_hd_window_goes_down() {
         let mut driver = Driver::new(Labels::default());
         let mut menu = FakeMenu::default();
         menu.hold = true;
         open_by_player(&mut driver, &mut menu);
         driver.key(Key::Confirm, &menu.wram());
-        // The press goes under a lifted curtain: the HD window is not drawn while the plan runs.
-        for frames in 1..=12 {
+        for _ in 0..12 {
             frame(&mut driver, &mut menu, Joypad::default());
-            assert!(driver.scene(&menu.wram()).is_none(), "no HD window at frame {frames}");
             if !driver.busy() {
                 break;
             }
@@ -2907,26 +2949,24 @@ mod tests {
         );
         assert_eq!(menu.field, 5, "the message holds the field");
         assert_eq!(driver.curtain(), Curtain::Lifted);
+        assert!(driver.scene(&menu.wram()).is_none(), "the HD does not cover the message");
         assert_eq!(driver.last_outcome(), Some(Outcome::Reached));
     }
 
     #[test]
-    fn fly_hides_the_hd_window_once_the_cursor_is_on_its_row() {
+    fn fly_keeps_the_original_command_window_covered_until_it_is_gone() {
         let mut driver = Driver::new(Labels::default());
         let mut menu = FakeMenu::default();
         open_by_player(&mut driver, &mut menu);
         driver.key(Key::Down, &menu.wram());
         driver.key(Key::Down, &menu.wram());
         driver.key(Key::Confirm, &menu.wram());
-        let mut shown = 0;
         while driver.busy() {
             frame(&mut driver, &mut menu, Joypad::default());
-            // The last Down is held for three frames under the HD window; then the curtain lifts.
-            if menu.cursor == 2 && driver.scene(&menu.wram()).is_some() {
-                shown += 1;
+            if driver.busy() {
+                assert!(driver.scene(&menu.wram()).is_some(), "the HD stays up under the press");
             }
         }
-        assert!(shown <= 3, "the window is down once the Down press is over ({shown} frames)");
         assert_eq!(driver.curtain(), Curtain::Lifted);
     }
 
@@ -4557,61 +4597,34 @@ mod tests {
     }
 
     #[test]
-    fn bursts_only_pauses_after_talk_or_look_lifts_the_curtain() {
-        // Talk: bursts behind Curtain::Up if still waiting, then pauses bursting once lifted.
-        let mut driver = Driver::new(Labels::default());
-        let mut menu = FakeMenu::default();
-        open_by_player(&mut driver, &mut menu);
-        driver.key(Key::Confirm, &menu.wram());
-        assert!(driver.bursts(), "Talk starts behind Curtain::Up");
-        for _ in 0..20 {
-            let pad = driver.frame(&menu.wram(), None, Joypad::default()).pad;
-            menu.tick(pad);
-            if driver.curtain() == Curtain::Lifted {
-                break;
+    fn talk_look_and_fly_keep_the_curtain_up_until_taken() {
+        // Talk and Look burst while the cursor moves, then run at 1x for the press and its wait; Fly always bursts.
+        for (downs, paced) in [(0, true), (1, true), (2, false)] {
+            let mut driver = Driver::new(Labels::default());
+            let mut menu = FakeMenu::default();
+            open_by_player(&mut driver, &mut menu);
+            for _ in 0..downs {
+                driver.key(Key::Down, &menu.wram());
             }
-        }
-        assert_eq!(driver.curtain(), Curtain::Lifted);
-        assert!(driver.busy(), "Talk is still waiting to finish after lifting the curtain");
-        assert!(!driver.bursts(), "Talk stops bursting once the curtain lifts");
-
-        // Look: moves cursor behind Curtain::Up (bursting), then drops burst after Step::Lift.
-        let mut driver = Driver::new(Labels::default());
-        let mut menu = FakeMenu::default();
-        open_by_player(&mut driver, &mut menu);
-        driver.key(Key::Down, &menu.wram());
-        driver.key(Key::Confirm, &menu.wram());
-        assert!(driver.bursts(), "Look starts behind Curtain::Up while moving the cursor");
-        let mut saw_lifted_unbursted = false;
-        for _ in 0..40 {
-            let pad = driver.frame(&menu.wram(), None, Joypad::default()).pad;
-            if driver.curtain() == Curtain::Lifted && driver.busy() {
-                assert!(!driver.bursts(), "Look stops bursting once the curtain lifts");
-                saw_lifted_unbursted = true;
-                break;
+            driver.key(Key::Confirm, &menu.wram());
+            assert!(driver.bursts(), "a plan starts bursting");
+            let mut unbursted = false;
+            for _ in 0..200 {
+                let pad = driver.frame(&menu.wram(), None, Joypad::default()).pad;
+                if !driver.busy() {
+                    break;
+                }
+                assert_eq!(
+                    driver.curtain(),
+                    Curtain::Up,
+                    "{downs}: the HD covers the command window"
+                );
+                unbursted |= !driver.bursts();
+                menu.tick(pad);
             }
-            menu.tick(pad);
+            assert_eq!((driver.busy(), driver.curtain()), (false, Curtain::Lifted), "{downs}");
+            assert_eq!(unbursted, paced, "{downs}");
         }
-        assert!(saw_lifted_unbursted, "Look lifted before pressing A");
-
-        // Fly (non-Talk/Look lifted plan): keeps bursting even after Curtain::Lifted.
-        let mut driver = Driver::new(Labels::default());
-        let mut menu = FakeMenu::default();
-        open_by_player(&mut driver, &mut menu);
-        driver.key(Key::Down, &menu.wram());
-        driver.key(Key::Down, &menu.wram());
-        driver.key(Key::Confirm, &menu.wram());
-        let mut saw_lifted_burst = false;
-        for _ in 0..60 {
-            let pad = driver.frame(&menu.wram(), None, Joypad::default()).pad;
-            if driver.curtain() == Curtain::Lifted && driver.busy() {
-                assert!(driver.bursts(), "Fly keeps bursting after lifting the curtain");
-                saw_lifted_burst = true;
-                break;
-            }
-            menu.tick(pad);
-        }
-        assert!(saw_lifted_burst, "Fly lifted while pressing A");
 
         // Battle auto-pick (`pick_steps`): keeps bursting even though curtain is Lifted.
         let mut driver = Driver::new(battle_labels());

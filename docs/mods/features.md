@@ -67,6 +67,10 @@ times `bp_percent`. His other commands and his picture are those of the Super Sa
 animation and factor in the command list are not used by a turn that transforms. Over 16 777 215 the battle power needs
 the packs' wide battle power; without it, it stops there.
 
+**Arriving transformed.** The scene command `saiyan.next <character>` ([scenes.md](scenes.md)), before a `battle.with`,
+has that character start the next battle as the Super Saiyan: the same unit, full HP and KI and `bp_percent`, without
+the card, its KI cost or its animation. It needs the character unlocked.
+
 **The form ends with the battle**, however it ends: the fighter is back in the unit he had (Goku without that memory, as
 from a saved game, in unit 57), with the battle power he had before the turn plus what the battle gave. So the map, the
 menus and the next battle start in the normal form. This holds for every unit 59 or 75 of the party of a character the

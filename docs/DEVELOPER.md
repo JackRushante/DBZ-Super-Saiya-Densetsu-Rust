@@ -205,8 +205,8 @@ While an HD menu is up the keys belong to it: the arrows move its cursor, X conf
 the bag's tab (the game gets no buttons until the original draws a message or a screen of its own, such as Cards, Save
 or the take-off). The original menu keeps running underneath and performs every consequence (Talk, Look, the take-off,
 saving, the effects of the objects): the HD only presses its buttons, so Classic stays byte-exact. The HD window goes down
-as the last press of Talk, Look, Fly, Land or a Menu entry goes (the original shows its own window, message or scene from
-there, and the press is taken when the original answers, a message that holds the field included). While the HD plays
+once the original has taken the last press of Talk, Look, Fly, Land or a Menu entry (so that its command window never
+shows; it takes the press when it answers, a message that holds the field included). While the HD plays
 a choice (a few seconds), its keys wait for it to end. Options is greyed out: A on it does nothing, and its help line
 says "Coming soon."
 

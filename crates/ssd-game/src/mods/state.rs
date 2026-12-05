@@ -25,6 +25,7 @@
 //!   not saved.
 //! - `+0xA0` to `+0xA3`: the marker `SSDk` of `chapter.end` holding a frame for the end save (`chapter::END_HELD_AT`).
 //! - `+0xA4` and `+0xA5`: a Super Saiyan's transformation under way (`super_saiyan`), not saved.
+//! - `+0xA6` and `+0xA7`: the character who starts the next battle as a Super Saiyan (`super_saiyan`), not saved.
 //! - `+0xB0`: the door's return point (`doors`): the marker `SSDd` (4 bytes), then one byte that is 1 while a door has been gone
 //!   through and not yet come back by, the 7 bytes of the return point (the map, the leader's x and y as 16 bits each, the
 //!   facing `$0D59`, the number of the door gone through from 1), and the stay: the number of the door the party stands in
@@ -130,6 +131,8 @@ pub fn before_unit_at(id: u8) -> u32 {
 
 /// A Super Saiyan's transformation under way (`super_saiyan`): two bytes at `+0xA4`, not saved.
 pub const SSJ_TURNING: usize = 0xA4;
+/// The block offset of a fighter who starts the next battle transformed (`super_saiyan`): two bytes, not saved.
+pub const SSJ_ARRIVING: usize = 0xA6;
 
 /// The wide levels (`levels`): the block offset of their marker, the marker, and the bus address of the 36 bytes behind it
 /// (twelve levels of 16 bits, then twelve EXP high bytes).
@@ -174,10 +177,11 @@ pub const SCOUTER_HIGH: usize = 0xF0;
 /// The mod state block's users above the high parts, as block offsets and lengths: the Super Saiyans' units (`+0x90`, 16), the
 /// hold of `chapter.end` (`+0xA0`, 4), the transformation of a Super Saiyan (`+0xA4`, 2), the door (`+0xB0`, 13), the gravity trial (`+0xC0`, 12) the shop block (`+0xE0`, 6) and the scouter's high byte (`+0xF0`, 1).
 /// No two overlap, and the last ends inside the block.
-const USERS: [(usize, usize); 7] = [
+const USERS: [(usize, usize); 8] = [
     (0x90, 16),
     (0xA0, 4),
     (SSJ_TURNING, 2),
+    (SSJ_ARRIVING, 2),
     (DOOR, DOOR_STAY_AT as usize + 1 - DOOR_MARKER_AT as usize),
     ((super::gravity::TRIAL - BLOCK) as usize, 12),
     (super::shops::BLOCK_OFFSET as usize, 6),

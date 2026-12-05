@@ -105,8 +105,8 @@ pub fn use_screen(view: &UseView) -> DrawList {
     list
 }
 
-/// Puts an item screen (the list, or the use) that stands over a battle on an opaque ground: the battle's frame behind
-/// it holds the original's windows, none of which may show beside the HD ones.
+/// Puts a screen that stands over a battle on an opaque ground: the battle's frame behind it holds the original's
+/// windows, none of which may show beside the HD ones.
 pub fn over_battle(list: &mut DrawList) {
     list.underlay(Rect::new(0.0, 0.0, WIDTH, HEIGHT), GROUND);
 }

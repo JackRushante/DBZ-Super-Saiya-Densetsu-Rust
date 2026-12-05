@@ -307,3 +307,58 @@ fn the_title_gives_way_to_its_track_only_when_there_is_one() {
         }
     }
 }
+
+/// With a track on the map, the field menu's screens (Cards, Status, Order, Text, Item) leave it playing: the game's
+/// song never goes out.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn the_field_menus_screens_keep_the_maps_track() {
+    let mut run = Run::start(1 << (TENSION - 1));
+    let a = Joypad { a: true, ..Joypad::default() };
+    let b = Joypad { b: true, ..Joypad::default() };
+    let down = Joypad { down: true, ..Joypad::default() };
+    // The modes seen, and every frame on which the track was not the map's or the game's song went out.
+    let mut modes = Vec::new();
+    let mut cut = Vec::new();
+    let mut press = |run: &mut Run, what: &str, pad: Joypad| {
+        for frame in 0..90 {
+            run.listen(1, if frame < 4 { pad } else { Joypad::default() });
+            let mode = run.byte(GAME_MODE) & 0x7F;
+            if !modes.contains(&mode) {
+                modes.push(mode);
+            }
+            let sent = run.byte(SENT);
+            if run.playing() != Some(TENSION) || (1..0x80).contains(&sent) {
+                cut.push((what.to_owned(), mode, sent, run.playing()));
+            }
+        }
+    };
+    // The command menu: Talk, Look, Fly, Item, Menu. The Menu list: Cards, Status, Order, Text, Save.
+    for (screen, row) in [("cards", 0), ("status", 1), ("order", 2), ("text", 3)] {
+        press(&mut run, screen, a);
+        for _ in 0..4 {
+            press(&mut run, screen, down);
+        }
+        press(&mut run, screen, a);
+        for _ in 0..row {
+            press(&mut run, screen, down);
+        }
+        // Into the screen, a choice in it, and back out.
+        press(&mut run, screen, a);
+        press(&mut run, screen, a);
+        for _ in 0..4 {
+            press(&mut run, screen, b);
+        }
+    }
+    press(&mut run, "item", a);
+    for _ in 0..3 {
+        press(&mut run, "item", down);
+    }
+    press(&mut run, "item", a);
+    for _ in 0..3 {
+        press(&mut run, "item", b);
+    }
+    println!("modes seen {modes:02X?}, cuts {:02X?}", &cut[..cut.len().min(12)]);
+    assert!(modes.contains(&3), "the status page was opened: {modes:02X?}");
+    assert!(cut.is_empty(), "{} frames cut the track", cut.len());
+}

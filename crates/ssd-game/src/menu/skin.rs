@@ -40,10 +40,14 @@ const TITLE_MENU_AT: usize = 0x0FFC;
 const TITLE_MODE: u8 = 0x87;
 const CONTINUE_MODE: u8 = 0x0E;
 const LOAD_MODE: u8 = 0x03;
+/// `game_mode` of the map, without the init flag it takes once the screen before it has gone.
+const MAP_MODE: u8 = 0x00;
 const TOWN_MODE: u8 = 0x01;
 /// The step of the field and of the menu while "Load game?" waits.
 const LOAD_FIELD_STATE: u8 = 0x0E;
 const LOAD_STEP: u8 = 2;
+/// The step of the field while the original draws the party of the slot, before "Load game?".
+const LOAD_DRAWS: u8 = 0x03;
 /// The string table of the shop's messages, and its strings.
 const SHOP_TABLE: u8 = 2;
 const ASK_TRADE: u16 = 0x48;
@@ -85,6 +89,9 @@ pub(super) struct Skins {
     shop: bool,
     /// The A that chose on the title, kept from the game until released.
     swallow_a: bool,
+    /// The slot list was left for the party of a slot: the original draws it, asks "Load game?", and after a Yes
+    /// fades its windows out.
+    loading: bool,
 }
 
 fn byte(wram: &[u8], at: usize) -> u8 {
@@ -129,11 +136,19 @@ impl Skins {
         if mode & 0x7F == CONTINUE_MODE {
             return Some(Kind::Continue);
         }
+        // After the first look at a slot the menu's step is no longer the first question's: the list before tells.
         if mode == LOAD_MODE
             && read(wram, d::FIELD_STATE) == LOAD_FIELD_STATE
             && probe.screen() != Some(super::SAVE_SCREEN)
-            && probe.step() == Some(LOAD_STEP)
+            && (self.loading || probe.step() == Some(LOAD_STEP))
         {
+            return Some(Kind::Load);
+        }
+        // The list stays up while the original draws its own windows for the slot
+        if self.loading && mode == LOAD_MODE && read(wram, d::FIELD_STATE) == LOAD_DRAWS {
+            return Some(Kind::Continue);
+        }
+        if self.loading && mode == MAP_MODE && read(wram, d::FIELD_STATE) == LOAD_DRAWS {
             return Some(Kind::Load);
         }
         if read(wram, d::FIELD_STATE) == 0 {
@@ -193,6 +208,7 @@ impl Skins {
     /// The joypad the game gets while a skin is up: `pad` as the player holds it, changed as the module says.
     pub(super) fn input(&mut self, kind: Option<Kind>, wram: &[u8], pad: &mut Joypad) {
         self.shop = kind == Some(Kind::Shop);
+        self.loading = matches!(kind, Some(Kind::Continue | Kind::Load));
         self.swallow_a &= pad.a;
         // (the title's A is Start for as long as it is held)
         pad.a &= !(self.swallow_a && kind != Some(Kind::Title));
@@ -400,6 +416,29 @@ mod tests {
         assert_eq!(step(&mut skins, Kind::Continue, &wram, a()), Joypad::default());
         step(&mut skins, Kind::Continue, &wram, Joypad::default());
         assert_eq!(step(&mut skins, Kind::Continue, &wram, a()), a());
+    }
+
+    #[test]
+    fn a_slot_looked_at_again_keeps_hd_screens_up() {
+        let labels = Labels::default();
+        let mut wram = vec![0; 0x2_0000];
+        let mut skins = Skins::default();
+        let mut seen = |mode: u8, field: u8, step: u8| {
+            wram[at(d::GAME_MODE)] = mode;
+            wram[at(d::FIELD_STATE)] = field;
+            wram[at(d::MENU_STEP)] = step;
+            let kind = skins.kind(&MenuProbe::new(&wram, &labels), &wram, false);
+            skins.input(kind, &wram, &mut Joypad::default());
+            kind
+        };
+        assert_eq!(seen(CONTINUE_MODE, LOAD_DRAWS, 2), Some(Kind::Continue));
+        // The party of the slot is drawn, then asked about, at a step that is not the first one
+        assert_eq!(seen(LOAD_MODE, LOAD_DRAWS, 4), Some(Kind::Continue));
+        assert_eq!(seen(LOAD_MODE, LOAD_FIELD_STATE, 4), Some(Kind::Load));
+        // Yes: the question stays while the original fades its windows, then the map loads with nothing over it
+        assert_eq!(seen(MAP_MODE, LOAD_DRAWS, 0), Some(Kind::Load));
+        assert_eq!(seen(MAP_MODE | 0x80, LOAD_DRAWS, 0), None);
+        assert_eq!(seen(MAP_MODE, LOAD_DRAWS, 0), None);
     }
 
     #[test]

@@ -2312,6 +2312,28 @@ fn bag_kinds(_h: &mut Harness, r: &mut Report, rom: &[u8], base: &[u8]) -> anyho
     Ok(())
 }
 
+/// The first Scouter's object id, and the byte that says one is worn (bit 7) with the count of its battles.
+const SCOUTER_ID: u8 = 16;
+const SCOUTER_WORN: u32 = 0x7E_01AE;
+
+/// The Scouter used on the map from the HD screen: the original puts it on, as its own use does (the battles that
+/// follow read an enemy), and the unit leaves the bag.
+fn bag_scouter(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
+    h.frames(1)?;
+    r.check(h.byte(SCOUTER_WORN) == 0, "no Scouter is worn at the start");
+    open_items(h)?;
+    h.key(Key::Confirm)?;
+    h.key(Key::Confirm)?;
+    h.answer()?;
+    h.frames(SETTLE)?;
+    let worn = h.byte(SCOUTER_WORN);
+    r.check(worn == 0x81, &format!("the Scouter is worn ({worn:#04x})"));
+    r.check(h.byte(d::FIELD_STATE) == 0, "the menu closes");
+    let left = bag_summary(h).0.iter().any(|&(object, _)| object == SCOUTER_ID);
+    r.check(!left, "it left the bag");
+    Ok(())
+}
+
 /// The Dragon Radar's object id: its screen is the player's to leave (see [`bag_radar`]).
 const DRAGON_RADAR_ID: u8 = 23;
 
@@ -2491,7 +2513,7 @@ fn pictures_check(rom: &[u8], out: &mut String) -> anyhow::Result<bool> {
 /// The bag's scenarios from the base save: each builds its own crafted start.
 type BagScenario = fn(&mut Harness, &mut Report, &[u8], &[u8]) -> anyhow::Result<()>;
 
-const BAG_SCENARIOS: [(&str, BagScenario); 14] = [
+const BAG_SCENARIOS: [(&str, BagScenario); 15] = [
     ("original-items", |h, r, _, _| original_items(h, r)),
     ("use-bulma", |h, r, _, _| bag_use(h, r)),
     ("use-second", |h, r, _, _| bag_use_second(h, r)),
@@ -2500,6 +2522,7 @@ const BAG_SCENARIOS: [(&str, BagScenario); 14] = [
     ("ally", |h, r, _, _| bag_ally(h, r)),
     ("dead-input", |h, r, _, _| bag_dead_input(h, r)),
     ("kinds", |h, r, rom, base| bag_kinds(h, r, rom, base)),
+    ("scouter", |h, r, _, _| bag_scouter(h, r)),
     ("pickup", |h, r, rom, _| bag_pickup(h, r, rom)),
     ("shop", |h, r, rom, _| bag_shop(h, r, rom)),
     ("drop", |h, r, _, _| bag_drop(h, r)),
@@ -2568,6 +2591,7 @@ fn bag_scenario(
         "ally" => vec![19],
         "heal" => vec![1, 1, 1],
         "radar" => vec![23],
+        "scouter" => vec![SCOUTER_ID],
         "dead-input" => vec![16, 16],
         "original-items" => vec![21, 22, 23],
         "pickup" | "save-continue" | "classic-rebuild" | "bag-full" => (0..21).collect(),

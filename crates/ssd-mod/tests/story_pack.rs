@@ -191,6 +191,12 @@ fn vegeta_turns_super_saiyan_from_the_flag_of_his_reveal() {
     let source =
         std::fs::read_to_string(Path::new(DIR).join("scenes/091-vegeta-arrives.scene")).unwrap();
     assert!(source.lines().any(|line| line.trim() == "flagx.set 23"));
+    // He fights Android 19 as the Super Saiyan he arrived as.
+    let fight =
+        std::fs::read_to_string(Path::new(DIR).join("scenes/092-vegeta-against-19.scene")).unwrap();
+    let lines: Vec<&str> = fight.lines().map(str::trim).collect();
+    let marked = lines.iter().position(|&line| line == "saiyan.next 7").expect("saiyan.next");
+    assert!(lines[marked + 1].starts_with("battle.with 7,"));
     pack.features(Some("androids")).unwrap();
     pack.features(Some("trunks")).unwrap();
 }

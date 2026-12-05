@@ -10,6 +10,8 @@
 //! other group of a pack or battle on a pack map, until the game's victory song; a running scene has the theme of the last
 //! `theme` command, else the one the cues give its number; the field of a pack map has the map's.
 //!
+//! A menu's own full screen (`game_mode` 3, the Status page) is no moment: a track that plays goes on there.
+//!
 //! **What plays.** A theme whose track the host has ([`host_write`]) silences the game's music: the host plays the file
 //! ([`playing`]). For a theme it has no track for, the track that is playing goes on, except in a battle: there it
 //! ends, so a battle never carries the map's track. With no track playing (as always without music packs), the theme's fallback song is played, when the loaded sound bank is one the original plays that
@@ -35,6 +37,8 @@ const MAP_ID: u32 = 0x7E_01A0;
 const SCENE_ID: u32 = 0x7E_01D8;
 const SCENE_STATE: u32 = 0x7E_1648;
 const GROUP: u32 = 0x7E_0EA3;
+/// The mode of the menus' own full screens, as the party's Status page (over the field or a battle).
+const MENU_PAGE: u8 = 0x03;
 /// The modes after the title in which its theme goes on: the saved games ("Continue") and "Load game?".
 const TITLE_MODES: [u8; 2] = [0x0E, 0x03];
 /// The command that fades the music out, and the others that leave it silent.
@@ -307,10 +311,13 @@ fn send(bus: &mut impl Bus) {
             bus.write(WON, 1);
         }
     }
-    let theme = moment(bus, item);
-    let known = (1..=THEMES.len() as u8).contains(&theme);
     let mask = host_mask(bus);
     let has = |code: u8| (1..=THEMES.len() as u8).contains(&code) && mask & (1 << (code - 1)) != 0;
+    // A menu's own screen is no moment of its own: the track that plays there goes on, whatever its theme.
+    let playing = bus.read(HOST_PLAYS);
+    let menu = bus.read(GAME_MODE) & 0x7F == MENU_PAGE && has(playing);
+    let theme = if menu { playing } else { moment(bus, item) };
+    let known = (1..=THEMES.len() as u8).contains(&theme);
     // The host's track of the theme; for a theme it has none for, the track that is playing goes on, but not into or
     // within a battle.
     let held = if in_battle(bus.read(GAME_MODE)) { NONE } else { bus.read(HOST_PLAYS) };
@@ -326,8 +333,10 @@ fn send(bus: &mut impl Bus) {
     if bus.read(HOST_PLAYS) != host {
         bus.write(HOST_PLAYS, host);
     }
-    let changed = bus.read(LAST) != theme;
-    bus.write(LAST, theme);
+    let changed = !menu && bus.read(LAST) != theme;
+    if !menu {
+        bus.write(LAST, theme);
+    }
     if STOPS.contains(&pending) {
         bus.write(GAME_STOPPED, 1);
         bus.write(APPLIED, STOPPED);
@@ -638,6 +647,32 @@ mod tests {
             assert_eq!(frame(&mut memory, 2), 2);
             assert_eq!(host_plays(&memory), None);
         }
+    }
+
+    #[test]
+    fn a_menu_page_keeps_the_track_that_plays_and_changes_nothing_without_one() {
+        let mut memory = cued();
+        mask(&mut memory, &["field"]);
+        field(&mut memory, 65);
+        frame(&mut memory, 3);
+        // The Status page, over the field and over a battle: the game may ask for a song, which is not heard.
+        for mode in [0x83, 0x03] {
+            memory.write(GAME_MODE, mode);
+            assert_eq!(frame(&mut memory, 0), 0);
+            assert_eq!(frame(&mut memory, 3), 0);
+            assert_eq!(host_plays(&memory), Some(3), "mode {mode:02X}");
+        }
+        field(&mut memory, 65);
+        assert_eq!(frame(&mut memory, 0), 0);
+        assert_eq!(host_plays(&memory), Some(3));
+        // Without music packs the page is as any screen without a theme: the game's song, then the fallback again.
+        let mut memory = cued();
+        field(&mut memory, 66);
+        assert_eq!(frame(&mut memory, 3), 12);
+        memory.write(GAME_MODE, 3);
+        assert_eq!(frame(&mut memory, 0), 3);
+        field(&mut memory, 66);
+        assert_eq!(frame(&mut memory, 0), 12);
     }
 
     #[test]

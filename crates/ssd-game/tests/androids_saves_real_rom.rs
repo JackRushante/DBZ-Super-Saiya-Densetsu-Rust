@@ -437,3 +437,37 @@ fn saves_of_pack_0_8_go_on() {
     assert!(run.mash(6_000, |r| r.map() == 85 && r.byte(SCENE_STATE) == 0), "to the woods");
     assert!(!run.flagx(50), "the end is still to be played");
 }
+
+/// Vegeta starts the fight with Android 19 as the Super Saiyan (unit 75, the form's BP), and has his own unit and BP
+/// again after it.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn vegeta_starts_the_fight_with_19_as_a_super_saiyan() {
+    let pack = Pack::open(&this_pack());
+    let story: Vec<usize> = (20..=22).collect();
+    let mut run = pack.load(&pack.fresh(66, (696, 336)), Some(&story));
+    // Vegeta's unit and whole BP, wherever he is in the party.
+    let vegeta = |run: &Run| {
+        let w = run.machine.wram();
+        let slot = (0..usize::from(w[PARTY_COUNT]))
+            .find(|slot| w[0xB1C + 0x20 * slot] == 7)
+            .expect("Vegeta is in the party");
+        let at = 0xB00 + 0x20 * slot;
+        let high = (state::BLOCK - 0x7E_0000) as usize + state::PARTY_HIGH + 2 * slot;
+        let low = u32::from_le_bytes([w[at + 7], w[at + 8], w[at + 9], 0]);
+        let high = u16::from_le_bytes([w[high], w[high + 1]]);
+        (w[at + 1], u64::from(low) | u64::from(high) << 24)
+    };
+    assert!(run.mash(8_000, |r| r.mode() == BATTLE), "Vegeta's fight starts");
+    run.wait(240);
+    let (unit, boosted) = vegeta(&run);
+    assert_eq!(unit, 75, "Super Saiyan Vegeta from the start");
+    // The enemy falls to the next blow, so that the fight is short.
+    run.machine.write_wram(ENEMIES + 3, &1_u16.to_le_bytes()).unwrap();
+    assert!(run.mash(30_000, |r| r.flagx(24)), "the fight is won");
+    let (unit, after) = vegeta(&run);
+    assert_eq!(unit, 80, "himself again");
+    println!("Vegeta's BP: {boosted} in the fight, {after} after it");
+    // 150 percent in the fight; the win may add to the BP he had.
+    assert!(after < boosted && after >= boosted * 100 / 150, "{boosted} -> {after}");
+}

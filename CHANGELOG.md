@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.2 (2026-12-05)
+
+Fixes for 0.6.1. The Story Chapters pack, `story-trunks.ssdpack`, is now 0.11.1: install it over the one of 0.6.0.
+
+- "The Androids": Vegeta starts the fight with Android 19 as the Super Saiyan he arrived as, with the form's battle
+  power; after it he is himself again and has the Super Saiyan card in his list of moves.
+- Music: with a music pack on, opening the party's Status page from the field menu no longer cuts to the original's
+  song; the track that plays goes on.
+- Remastered: the Scouter says how it works. It is put on from the map (Item > Use: it leaves the bag and reads an enemy
+  as the next battles open); in a battle the Item list now says to use it on the map, and other objects of the wrong
+  place say where they work.
+- Remastered: Continue keeps its HD screens while the original draws and fades its own windows, and "Load this game?"
+  is in HD again after another look at a slot.
+- Remastered: the original's menu windows no longer flash between HD screens: opening the battle's Item list, Stats,
+  Order and Text over a battle, and Talk (the shop), Look and Fly from the command window.
+
 ## 0.6.1 (2026-12-05)
 
 Fixes for 0.6.0.

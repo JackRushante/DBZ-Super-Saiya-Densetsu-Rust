@@ -1,5 +1,5 @@
 # Vegeta against Android 19, alone. A trigger over the wasteland starts it for a save made between the scenes (flag 23,
-# not 24). The first and the third card of his hand become the symbol that opens the list of moves with his Super Saiyan
+# not 24). He starts the fight as the Super Saiyan he arrived as (`saiyan.next`). The first and the third card of his hand become the symbol that opens the list of moves with his Super Saiyan
 # card from the first turn, as in Goku's test of the Trunks chapter (scene 85). A win ends Nineteen; a loss is a Game
 # Over. He gets his own unit back after the fight, whatever form he fought in.
 # A win has two stills: 12 the Big Bang Attack on Nineteen, 13 Doctor Gero running for the mountains.
@@ -10,6 +10,7 @@ scene vegeta_against_19:
     text 510
     poke $0145, 5
     poke $0151, 5
+    saiyan.next 7
     battle.with 7, 123, won
     end
 won:

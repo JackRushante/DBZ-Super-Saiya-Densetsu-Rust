@@ -12,6 +12,11 @@ use ssd_menus::screens::{Foe, UsePhase, UseView};
 
 /// The Dragon Radar's object.
 const RADAR: u8 = 23;
+/// The two Scouters. Using one puts it on (it leaves the bag), and it reads an enemy as the next battles open
+/// (`01:E615`).
+const SCOUTERS: [u8; 2] = [16, 17];
+/// What the HD says for the original's "Scouter used".
+const SCOUTER_ON: &str = "Scouter on: it reads enemies in battle.";
 /// The steps after a use in which the original refuses: the object is not usable, or the fighter is at the maximum.
 const REFUSED_STEP: u8 = 8;
 const MAXIMUM_STEP: u8 = 10;
@@ -51,7 +56,13 @@ impl MenuProbe<'_> {
         if !mirrored(object) {
             return None;
         }
-        let used = || UsePhase::Message(format!("{} used.", label.name));
+        let used = || {
+            UsePhase::Message(if SCOUTERS.contains(&object) {
+                SCOUTER_ON.to_owned()
+            } else {
+                format!("{} used.", label.name)
+            })
+        };
         let state = self.byte(d::FIELD_STATE)?;
         let open = state == STATE_OPEN || state == STATE_BATTLE;
         let pending = self.byte(d::EFFECT_PENDING).is_some_and(|pending| pending & 0x80 != 0);
@@ -197,6 +208,20 @@ mod tests {
         let mut scene = using(4);
         set(&mut scene, d::FIELD_STATE, 5);
         assert_eq!(phase(&scene, true), Some(UsePhase::Message("Bulma used.".to_owned())));
+    }
+
+    #[test]
+    fn the_scouters_use_says_when_it_reads() {
+        for object in [16, 17] {
+            let mut ram = using(2);
+            set(&mut ram, d::MENU_ITEM_ID, object);
+            set(&mut ram, d::EFFECT_PENDING, 0xC0);
+            let mut labels = labels();
+            labels.objects[usize::from(object)] =
+                ObjectLabel { name: "Scouter".into(), ..ObjectLabel::default() };
+            let wanted = Some(UsePhase::Message(SCOUTER_ON.to_owned()));
+            assert_eq!(MenuProbe::new(&ram, &labels).item_use(false), wanted, "{object}");
+        }
     }
 
     #[test]

@@ -68,6 +68,7 @@ A script that does not assemble refuses the pack, with the line and the column.
 | `item.room <n>, <full>` | goes on when the item list can take `n` more objects; else the game says "You can't carry any more." and the scene goes on at `<full>` ("A full bag", below) |
 | `unit.set <character>, <unit>` | gives that party member another unit (stats row, commands, battle picture) |
 | `unit.fuse <character>, <unit>` | the member becomes the stronger unit of a fusion, for good: the unit's commands and picture, and its HP, KI and BP as stats ("Fusions" below); the level and the EXP stay |
+| `saiyan.next <character>` | that member starts the next battle as a Super Saiyan, with the pack's `super_saiyan_card` ([features.md](features.md)): the card names him and he is unlocked |
 | `party.restore` | every member of the party is back at full HP and KI (the record's maximums), as a Senzu given to each; a slot with no member stays as it is |
 | `flagx.set <n>`, `flagx.clear <n>` | sets or clears extended flag `0` to `2047` |
 | `flagx.if <n>, <label>` | goes to the label when the extended flag is set |

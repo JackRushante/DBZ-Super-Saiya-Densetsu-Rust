@@ -1035,31 +1035,14 @@ fn the_chapter_from_a_new_start_to_its_end() {
     assert!(play.stills.contains(&3), "the reveal's still was shown");
     assert!([11].iter().all(|id| play.stills.contains(id)), "the collapse was shown");
     assert!(play.mash_until(2_000, Play::in_battle), "Vegeta's fight starts");
-    let mut player = CardPlayer::new(5);
-    // `SSD_PLAY_NO_CARD=1`: the player never plays the card (A pressed now and then), to see the fight is won without it.
-    let no_card = std::env::var_os("SSD_PLAY_NO_CARD").is_some();
-    let fought = play.fight_with("vegeta-19", |frame, phase| {
-        if no_card {
-            Joypad { a: frame % 32 < 4, ..Joypad::default() }
-        } else {
-            player.pad(frame, phase)
-        }
-    });
-    let turns = player.turns;
+    // He starts it as the Super Saiyan (`saiyan.next`), so there is no card to play: A is pressed now and then.
+    let fought =
+        play.fight_with("vegeta-19", |frame, _| Joypad { a: frame % 32 < 4, ..Joypad::default() });
     report(&mut play, "Vegeta against 19", &fought);
-    play.note(format!(
-        "Vegeta against 19: {turns} turns taken by the player; Goku's ki before the fight {goku_ki}"
-    ));
+    play.note(format!("Vegeta against 19: Goku's ki before the fight {goku_ki}"));
     assert!(!fought.game_over, "Vegeta wins");
     assert_eq!(fought.levels.len(), 1, "Vegeta fights alone");
-    assert!(
-        no_card
-            || (fought.units.contains(&(VEGETA, SUPER_SAIYAN_VEGETA))
-                && fought.transformed.is_some_and(|(_, before, after)| before == after)),
-        "Vegeta turned Super Saiyan without a blow: {:?} {:?}",
-        fought.units,
-        fought.transformed
-    );
+    assert_eq!(fought.units, [(VEGETA, SUPER_SAIYAN_VEGETA)], "Super Saiyan from the first frame");
     assert_eq!(fought.enemy_hp_end, 0, "Android 19 is beaten");
     assert!(play.mash_until(4_000, |p| p.flagx(24)), "the win is told");
     assert!(play.order().contains(&VEGETA), "Vegeta joined: {:?}", play.order());

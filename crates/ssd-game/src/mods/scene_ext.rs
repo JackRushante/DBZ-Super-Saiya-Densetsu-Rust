@@ -87,6 +87,9 @@
 //! `battle.fleeable` (`$39`, the operands of `battle`): the bit is cleared and the command goes on as the original's
 //! `battle`, which reads its operands itself.
 //!
+//! **`saiyan.next`** (`$4F`) `character` has that character start the next battle as a Super Saiyan
+//! ([`super::super_saiyan`]).
+//!
 //! **`unit.set`** gives the party record of a character another unit id (`+01`: its commands, its class and its battle
 //! picture), wherever in the party the character is. The record's slot is no fixed one: the game drops the knocked-out
 //! members and moves the others up. A character who is not in the party is left alone.
@@ -857,6 +860,12 @@ pub(super) fn run(bus: &mut impl Bus, code: u8) -> Then {
             fusion::fuse(bus, character, unit);
         }
         0x4A => party_restore(bus),
+        // `saiyan.next` (`super_saiyan`).
+        0x4F => {
+            let [character, _] = operand(bus, pointer, at).to_le_bytes();
+            set_offset(bus, at + 1);
+            super::super_saiyan::arrive_next(bus, character);
+        }
         // `chapter.complete`: the end is recorded and the party stays where the scene leaves it.
         0x4B => super::chapter::mark_roam(bus),
         0x48 => {

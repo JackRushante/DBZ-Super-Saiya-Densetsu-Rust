@@ -3,7 +3,7 @@
 [pack]
 id = "story.trunks"
 name = "Story Chapters"
-version = "0.11.0"
+version = "0.11.1"
 game = "A8CF4F2A"
 author = "The project"
 

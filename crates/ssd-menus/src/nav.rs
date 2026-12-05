@@ -149,6 +149,8 @@ pub struct ItemRow {
     pub id: u32,
     /// Usable here (on the map): Use is offered.
     pub usable: bool,
+    /// Why Use is not offered, when the object works elsewhere: A says it.
+    pub why: Option<&'static str>,
     /// Can be dropped: Drop is offered.
     pub droppable: bool,
 }
@@ -1205,10 +1207,15 @@ impl Nav {
                 Key::Cancel => return Action::Back,
                 Key::Confirm => {
                     if !row.usable && !row.droppable {
-                        return Action::Notice("This cannot be used or dropped here.");
+                        return Action::Notice(
+                            row.why.unwrap_or("This cannot be used or dropped here."),
+                        );
                     }
                     bag.choice = u8::from(!row.usable);
                     bag.sheet = Sheet::Choose;
+                    if let Some(why) = row.why {
+                        return Action::Notice(why);
+                    }
                 }
             },
             Sheet::Choose => match key {
@@ -1310,7 +1317,7 @@ mod tests {
     use super::*;
 
     fn stack(id: u32, usable: bool, droppable: bool) -> ItemRow {
-        ItemRow { id, usable, droppable }
+        ItemRow { id, usable, droppable, why: None }
     }
 
     #[test]
@@ -1738,6 +1745,20 @@ mod tests {
         assert_eq!(nav.choice(), 1, "the choice is Drop again: an unusable object is never used");
         assert_eq!(nav.key_bag(Key::Confirm, &rows), Action::None, "and A opens the question");
         assert_eq!(nav.sheet(), Sheet::Confirm);
+    }
+
+    #[test]
+    fn a_stack_with_a_reason_says_it_in_a_battle_and_on_the_map() {
+        const WHY: &str = "Use it on the map.";
+        // A battle offers no drop: A says why.
+        let rows = [ItemRow { why: Some(WHY), ..stack(1, false, false) }];
+        let mut nav = Nav::default();
+        nav.enter(Screen::Items);
+        assert_eq!(nav.key_bag(Key::Confirm, &rows), Action::Notice(WHY));
+        // The map offers Drop: the sheet opens on it and says why Use is greyed.
+        let rows = [ItemRow { why: Some(WHY), ..stack(1, false, true) }];
+        assert_eq!(nav.key_bag(Key::Confirm, &rows), Action::Notice(WHY));
+        assert_eq!((nav.sheet(), nav.choice()), (Sheet::Choose, 1));
     }
 
     #[test]

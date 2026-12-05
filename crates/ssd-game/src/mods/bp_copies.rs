@@ -110,6 +110,8 @@ fn snapshot_save(ctx: &mut Ctx<'_>) {
             }
         }
     }
+    // After the copies: a form taken now goes with the battle's end.
+    super::super_saiyan::battle_start(ctx);
     ctx.resume_at(SNAPSHOT_SAVE_KEY);
 }
 

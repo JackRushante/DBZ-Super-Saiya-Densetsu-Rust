@@ -68,6 +68,10 @@ pub(super) const MENU_KEY: u32 = 0x01_9EE3;
 /// plus one, until the animation ends.
 const TURNING_AT: u32 = BLOCK + state::SSJ_TURNING as u32;
 const TURNING: u8 = b'J';
+/// A fighter who starts the next battle transformed (the scene command `saiyan.next`): two bytes of the mod state block,
+/// [`ARRIVING`] and the character's id, until that battle's start.
+const ARRIVING_AT: u32 = BLOCK + state::SSJ_ARRIVING as u32;
+const ARRIVING: u8 = b'N';
 /// `$14C3`: the offset of the party record whose action is under way.
 const ACTOR: u32 = 0x7E_14C3;
 /// `$AB`: the battle's phase; `$13` ends a battle and starts by restoring the party's BP.
@@ -236,10 +240,22 @@ fn turn(bus: &mut impl Bus, params: u32) -> bool {
     let card = Card::read(bus, params);
     let offset = u32::from(word(bus, ACTOR));
     let Some((record, index)) = candidate(bus, &card, offset) else { return false };
-    let fighter = &FIGHTERS[index];
+    take_form(bus, &card, record, offset / 0x20, &FIGHTERS[index]);
+    let ki = word(bus, record + REC_KI).saturating_sub(u16::from(card.ki_cost));
+    set_word(bus, record + REC_KI, ki);
+    bus.write(record + REC_COMMAND, 0);
+    bus.write(record + REC_SLOT, 0);
+    let acted = bus.read(record + REC_ACTED) | ACTED;
+    bus.write(record + REC_ACTED, acted);
+    true
+}
+
+/// The record of party `slot` takes the Super Saiyan's form: the unit (the one he had is remembered), full HP and KI and
+/// the BP times `bp_percent`.
+fn take_form(bus: &mut impl Bus, card: &Card, record: u32, slot: u32, fighter: &Fighter) {
     let unit = bus.read(record + REC_UNIT);
     let wide = (0..4).all(|k| bus.read(state::MARKER_AT + k) == state::MARKER[k as usize]);
-    let high_at = BLOCK + state::PARTY_HIGH as u32 + 2 * (offset / 0x20);
+    let high_at = BLOCK + state::PARTY_HIGH as u32 + 2 * slot;
     let low =
         u32::from(word(bus, record + REC_BP)) | u32::from(bus.read(record + REC_BP + 2)) << 16;
     let high = if wide { word(bus, high_at) } else { 0 };
@@ -257,13 +273,47 @@ fn turn(bus: &mut impl Bus, params: u32) -> bool {
         let byte = bus.read(record + REC_MAXIMA + k);
         bus.write(record + REC_HP + k, byte);
     }
-    let ki = word(bus, record + REC_KI).saturating_sub(u16::from(card.ki_cost));
-    set_word(bus, record + REC_KI, ki);
-    bus.write(record + REC_COMMAND, 0);
-    bus.write(record + REC_SLOT, 0);
-    let acted = bus.read(record + REC_ACTED) | ACTED;
-    bus.write(record + REC_ACTED, acted);
-    true
+}
+
+/// The scene command `saiyan.next`: `character` starts the next battle as a Super Saiyan.
+pub(super) fn arrive_next(bus: &mut impl Bus, character: u8) {
+    bus.write(ARRIVING_AT, ARRIVING);
+    bus.write(ARRIVING_AT + 1, character);
+}
+
+/// The start of a battle, once the game has kept the party's BP for its end (so that the boost goes with the form): the
+/// character marked by [`arrive_next`] takes his Super Saiyan's form, when the card names him and he is unlocked.
+fn arrive(bus: &mut impl Bus, params: u32) {
+    if bus.read(ARRIVING_AT) != ARRIVING {
+        return;
+    }
+    let character = bus.read(ARRIVING_AT + 1);
+    bus.write(ARRIVING_AT, 0);
+    bus.write(ARRIVING_AT + 1, 0);
+    let card = Card::read(bus, params);
+    for slot in 0..PARTY_SLOTS {
+        let record = party_record(slot);
+        // A slot out of use holds what an earlier party left.
+        if bus.read(record) < 0xC0 || bus.read(record + REC_CHARACTER) != character {
+            continue;
+        }
+        let unit = bus.read(record + REC_UNIT);
+        let found = FIGHTERS
+            .iter()
+            .zip(card.unlocks)
+            .find(|(fighter, unlock)| fighter.units.contains(&unit) && unlocked(bus, *unlock));
+        if let Some((fighter, _)) = found {
+            take_form(bus, &card, record, slot, fighter);
+            return;
+        }
+    }
+}
+
+/// [`arrive`], with the feature on: the snapshot's save calls it.
+pub(super) fn battle_start(ctx: &mut Ctx<'_>) {
+    if let Some(at) = overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD) {
+        arrive(&mut Cpu(&mut *ctx), at);
+    }
 }
 
 /// The end of a battle on a bus ([`crate::mods::scene_ext`]'s hook): every Super Saiyan of the party, of a character the
@@ -621,6 +671,38 @@ mod tests {
             assert_eq!(turning(|at| memory.read(at)), None);
             assert!(!turn(&mut memory, PARAMS), "once");
         }
+    }
+
+    #[test]
+    fn the_character_marked_starts_the_next_battle_transformed_once() {
+        let mut memory = vegeta_by_flag(10);
+        unlock(&mut memory, VEGETA_FLAG);
+        let record = fighter(&mut memory, 0, 80, 0);
+        memory.put(record, &[0xC0]);
+        memory.put(record + REC_CHARACTER, &[7]);
+        arrive_next(&mut memory, 7);
+        arrive(&mut memory, PARAMS);
+        assert_eq!(memory.read(record + 1), 75, "Super Saiyan Vegeta");
+        assert_eq!(memory.value(record + 7, 3), 2_000_000, "the form's BP");
+        assert_eq!(memory.bytes::<4>(record + 3), [0x20, 0x03, 189, 0], "full HP and KI");
+        assert_eq!(memory.read(record + REC_ACTED), 0, "his turn is not used up");
+        // The end of the battle gives him his own unit back, and the next battle starts without the form.
+        memory.put(PHASE, &[END_PHASE]);
+        end(&mut memory, PARAMS);
+        assert_eq!(memory.read(record + 1), 80);
+        arrive(&mut memory, PARAMS);
+        assert_eq!(memory.read(record + 1), 80, "once");
+    }
+
+    #[test]
+    fn a_character_still_locked_does_not_arrive_transformed() {
+        let mut memory = vegeta_by_flag(10);
+        let record = fighter(&mut memory, 0, 80, 0);
+        memory.put(record, &[0xC0]);
+        memory.put(record + REC_CHARACTER, &[7]);
+        arrive_next(&mut memory, 7);
+        arrive(&mut memory, PARAMS);
+        assert_eq!((memory.read(record + 1), memory.value(record + 7, 3)), (80, 1_000_000));
     }
 
     #[test]

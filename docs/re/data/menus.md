@@ -255,7 +255,7 @@ The help texts say what each does; the groups:
 | 10 to 13 | change a card or the whole hand (they ask for a card, bit 4; `$7E:2BA0` keeps a mask of the three choices already used) |
 | 14 | restores HP and KI for the whole party |
 | 15 | Porunga's three wishes (see "Porunga" below) |
-| 16, 17 | the Scouter: information on the enemy |
+| 16, 17 | the Scouter: information on the enemy. A use on the map puts it on (`$01AE` = `$81`, `$01AF` = the object) and takes the entry off the list; each normal battle then counts up (`02:D314`) and opens by reading an enemy (`01:973D`), until the count takes it off (object 16 after two battles, 17 after five, by the code; one battle seen). A battle's Item list refuses it (EXT only) |
 | 18, 19, 26 | call Yajirobe, Vegeta, Gohan to help in a battle |
 | 20 | Oozaru transformation (battle) |
 | 21 | Bubbles: no random battles for a while |
@@ -344,7 +344,8 @@ attribute; the stock list of the shop or, when selling, a copy of `item_list`) a
 
 - **A question of two answers** keeps its cursor in `$7E:0734` (0 the first), set one under the other: the shop's
   (`message_state` `$90`/`$91`, or `message_state` 0 with string `$4F` at step 4 or 9, after a trade), the Continue list
-  (three rows) and "Load game?" (`game_mode` 3, `field_state` `$0E`, `menu_step` 2).
+  (three rows) and "Load game?" (`game_mode` 3, `field_state` `$0E`; `menu_step` is 2 the first time and not after
+  another slot was looked at). While the party of the slot is drawn, before the question, `field_state` is 3.
 - **The title's menu** waits while the word of the stack at `$7E:0FFC` returns into its loop; its cursor is `$7E:0082`
   (0 the new game). It is confirmed with Start. Continue is `game_mode` `$0E`.
 - **Porunga's wishes** run as the item's effect (`effect_pending` bit 7): `effect_step` 5 and 6 the list, 7 the fighter of

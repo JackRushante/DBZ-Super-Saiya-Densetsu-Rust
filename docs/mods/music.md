@@ -103,6 +103,10 @@ The theme of a moment is the first of these:
 2. **In a scene:** the last `theme` command of the scene; else the cue of the scene's number.
 3. **On a pack map:** the map's cue.
 
+The menus' own full screens (the party's Status page, `game_mode` 3) are no moment of their own: a track that plays
+goes on there, on a map and in a battle. The menu's other screens are drawn over the map or the battle, whose theme they
+keep. Without a track, nothing differs from the game.
+
 A map, scene or group takes one theme in a set, and a theme one fallback: two packs that disagree are refused.
 
 ## What is heard

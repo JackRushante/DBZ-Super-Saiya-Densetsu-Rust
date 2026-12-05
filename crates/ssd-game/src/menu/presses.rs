@@ -218,6 +218,14 @@ pub struct Player {
 }
 
 impl Player {
+    /// Whether the press of `Talk` or `Look` is under way, or waited for.
+    pub(super) fn taking(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::Holding { until: Until::Taken, .. } | Phase::Settle { until: Until::Taken, .. }
+        )
+    }
+
     /// A plan of `steps`, not started yet.
     #[must_use]
     pub fn new(steps: Vec<Step>) -> Self {
