@@ -11,7 +11,11 @@
 # object table ($1180, 7 bytes an object: $80 | the record's type, the record + $30, x, y, 0; record 11). `rmobj` takes
 # the type. A map load, and the end of a battle, clear the table.
 #
-# The scene goes on into Goku's return (scene 85), at the same place.
+# The scene goes on into Goku's return (scene 85), at the same place. Still 29 is Trunks' cut, still 30 King Cold before
+# the party's battle (a battle takes the still away).
+const cut = 29
+const cold = 30
+
 scene landing:
     # The party goes to the spot the figures are seen from.
     gomap $00, 64, 168, 112
@@ -39,7 +43,15 @@ frieza_beaten:
     flagx.set 5
     gomap $00, 64, 168, 112
     wait $20
+    theme hype
+    still cut, right
+    wait $30
     text 426
+    still.off
+    wait $30
+    theme menace
+    still cold, up
+    wait $30
     text 427
     text 428
     battle 117, $00, cold_beaten

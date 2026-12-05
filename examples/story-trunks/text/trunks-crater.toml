@@ -1,0 +1,66 @@
+# "The Boy from the Future", the rework (pack.toml, "M11 crater"): the messages 1330 to 1399.
+# 85's first half (1330), the wait (150: 1331 to 1334), Goku's pod (151: 1335, 1336), the way out of the crater before the
+# end (158: 1337) and the time machine (152: 1338 to 1340, then 455 of messages.toml). Portraits: 150 Trunks, 152 Goku, 9
+# Gohan; Bulma's and the narrator's lines are in the narration window.
+
+[[message]]
+id = 1330
+window = "dialogue"
+portrait = 150
+pages = [["\"Goku lands in", "three hours.", "Come with me.\""]]
+
+[[message]]
+id = 1331
+window = "narration"
+pages = [["Three hours to wait."], ["Trunks opens a capsule.", "A small box full of", "cold drinks!"]]
+
+[[message]]
+id = 1332
+window = "dialogue"
+portrait = 150
+pages = [["\"Please, have one.", "It will be a long", "wait.\""]]
+
+[[message]]
+id = 1333
+window = "narration"
+pages = [["Vegeta stands apart,", "arms crossed."], ["\"Tell me, young man,\"", "says Bulma. \"What is", "your name?\""]]
+
+[[message]]
+id = 1334
+window = "dialogue"
+portrait = 150
+pages = [["\"...I cannot say.", "Please forgive me.\""]]
+
+[[message]]
+id = 1335
+window = "narration"
+pages = [["A ball of light falls", "from the sky. The", "ground shakes!"], ["A round pod lies in", "a smoking crater."]]
+
+[[message]]
+id = 1336
+window = "dialogue"
+portrait = 152
+pages = [["\"Huh? You were all", "waiting for me?\""]]
+
+[[message]]
+id = 1337
+window = "dialogue"
+portrait = 9
+pages = [["\"We should stay", "here for now.\""]]
+
+[[message]]
+id = 1338
+window = "dialogue"
+portrait = 150
+pages = [["\"I must go back to", "my own time.\""], ["\"Three years.", "Be ready.\""]]
+
+[[message]]
+id = 1339
+window = "narration"
+pages = [["From a capsule, a", "small yellow time", "machine unfolds."]]
+
+[[message]]
+id = 1340
+window = "dialogue"
+portrait = 152
+pages = [["\"See you in three", "years. Take care!\""]]

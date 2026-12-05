@@ -245,6 +245,8 @@ pub enum Opens {
     Packs,
     /// The touch controls' places and sizes go back to the design (M9).
     ResetTouchLayout,
+    /// The game's log: shared on Android, its folder opened on a desktop.
+    Log,
 }
 
 /// Where a row's value lives.

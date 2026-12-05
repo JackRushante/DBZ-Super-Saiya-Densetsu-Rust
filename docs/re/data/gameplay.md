@@ -44,6 +44,16 @@ host's A is a joypad bit like the player's. The auto-run holds A for three frame
 state leaves `$82`/`$83` (checked on `story-1`: from the wait at frame 2616 A comes after the 45 frames of the Short wait and the
 message moves on the next frame).
 
+## The technique Auto takes (`03:8E7B`)
+
+Auto (`03:812D` on) lets the member with the most BP who has not chosen yet take a card first (`03:829D`): the technique
+card with the largest value, else a card of the member's own symbol, else the strongest card. When the member's KI pays
+any technique (`03:826F`), `03:8E7B` says which one a technique card plays: a rotation of the unit's own list of move
+slots (the turn counter at `+13` of the record), passing over the moves the KI does not pay. It leaves the slot, not the
+command's number, in `+12` and `$0D83`. The command list it reads is the one `03:8752` pointed `$1A..$1C` at:
+`[N][N command ids][N attributes][N words]`, slot 0 the plain attack, `$FF` a blank slot; the low byte of a word is the
+attack factor, `$FF` for a move without damage.
+
 ## Where a battle spends its time
 
 The battle is a state machine in the main loop (`05:8336` jumps through the table at `05:834E`, indexed by `battle_phase`,

@@ -14,9 +14,12 @@ mod hd_install;
 mod hook_setup;
 mod hotkeys;
 mod input;
+mod journal;
 mod lang;
 mod language_pick;
 mod layout;
+mod loading;
+mod logger;
 mod music;
 mod options;
 mod packs;
@@ -52,6 +55,7 @@ use ssd_menus::options::Values;
 use ssd_menus::packs::LevelsFrom;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 
 /// No ROM in the data directory and none given.
 const EXIT_ROM_MISSING: u8 = 2;
@@ -245,11 +249,23 @@ fn main() -> ExitCode {
 
 /// The whole program for the arguments `args` (the first is the program's name). The Android library
 /// (`crates/ssd-android`) calls this with the arguments it reads, since a shared library has no `argv`.
+#[must_use]
 pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
-    // `try_init`: the Android library installs its own logger first.
-    let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
-        .try_init();
-    let cli = Cli::parse_from(args);
+    // The Android library has installed it already.
+    logger::install();
+    let code = run_game(args);
+    logger::flush();
+    code
+}
+
+fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
+    let started = std::time::Instant::now();
+    let cli = Cli::parse_from(&args);
+    // A run that writes the player's files keeps its log; `SSD_LOG=1` makes any other keep it too.
+    if persists(&cli) || std::env::var("SSD_LOG").is_ok_and(|v| v == "1") {
+        logger::open();
+    }
+    log::info!("run: arguments {:?}", args.get(1..).unwrap_or_default());
     if cli.record.is_some() && cli.hooks != HooksArg::Original {
         Cli::command()
             .error(
@@ -284,7 +300,7 @@ pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
         {
             Ok(hooks) => hooks,
             Err(e) => {
-                eprintln!("symbols error: {e:#}");
+                loading::failed(persists(&cli), &format!("symbols error: {e:#}"));
                 return ExitCode::from(EXIT_SYMBOLS);
             }
         };
@@ -305,36 +321,57 @@ pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
             return ExitCode::from(EXIT_ROM_MISSING);
         }
         Err(e) => {
-            eprintln!("ROM rejected: {e:#}");
+            loading::failed(persists(&cli), &format!("ROM rejected: {e:#}"));
             return ExitCode::from(EXIT_ROM_REJECTED);
         }
     };
+    log::info!(
+        "ROM ready: {} bytes, CRC32 {:08X}, after {:.1} s",
+        rom.len(),
+        ssd_rom::crc32(&rom),
+        started.elapsed().as_secs_f32()
+    );
     let mut session =
         match replay_io::Session::new(cli.replay.as_deref(), cli.record.as_deref(), &rom) {
             Ok(session) => session,
-            Err(e) => return error_exit(&e),
+            Err(e) => return error_exit(persists(&cli), &e),
         };
+    // Only a windowed run writes the player's files (see `persists`): set before the first read.
+    paths::set_persistent(persists(&cli));
     // No chapter until the packs start one: Android runs the game again in the same process.
     chapter::configure(None);
-    let loaded = match load_packs(&cli, &rom) {
-        Ok(loaded) => loaded,
-        Err(code) => return code,
-    };
-    if let Some(id) = cli.chapter.as_deref()
-        && loaded.image.is_none()
+    logger::mark("starting");
+    // Said before anything is loaded: a start that failed while loading may well fail there again.
+    if persists(&cli)
+        && let Some(log) = logger::take_trouble()
+        && !loading::tell_trouble(&log)
     {
-        // A set of packs that is not used (see `load_packs`) has no chapter: the start is an error, not a silent start.
-        let why =
-            loaded.notice.as_deref().map_or_else(String::new, |notice| format!(" ({notice})"));
-        chapter_failed(&cli, &format!("no chapter `{id}` in the data packs of this run{why}"));
-        return ExitCode::from(EXIT_PACKS);
+        logger::mark("ended");
+        return ExitCode::SUCCESS;
     }
-    // The Data packs screen's list: the packs of the folder and of the run's set, with the reason the set is not used, if it is not.
-    if cli.mode == ModeArg::Enhanced {
-        let playing =
-            cli.chapter.as_deref().and_then(|id| packs::chapter_name(id, &loaded.applied));
-        packs::configure(packs::build(&rom, &loaded.applied, loaded.notice, playing), &rom);
-    }
+    // The packs and the HD pack, on a thread of their own while the screen says what the start is doing.
+    let cli = Arc::new(cli);
+    let work = {
+        let (cli, rom) = (Arc::clone(&cli), rom.clone());
+        move || prepare(&cli, &rom)
+    };
+    let notice = |loaded: &Result<Loaded, Failure>| {
+        loaded.as_ref().ok().and_then(|loaded| loaded.notice.clone())
+    };
+    let loaded = match loading::run(persists(&cli), work, notice) {
+        Ok(Some(Ok(loaded))) => loaded,
+        Ok(Some(Err(failure))) => {
+            loading::failed(persists(&cli), &failure.message);
+            return ExitCode::from(failure.code);
+        }
+        // The player closed the window while the game loaded.
+        Ok(None) => {
+            log::info!("the window was closed while the game loaded");
+            logger::mark("ended");
+            return ExitCode::SUCCESS;
+        }
+        Err(error) => return error_exit(persists(&cli), &error),
+    };
     let image = loaded.image.as_ref().map(|image| image.bytes.clone());
     let faces = loaded.image.as_ref().map_or_else(Vec::new, |image| image.faces.clone());
     let cast = loaded.image.as_ref().map_or_else(Vec::new, |image| image.cast.clone());
@@ -342,30 +379,10 @@ pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
     let overlays = loaded.overlays;
     session.set_packs(loaded.image);
     music::configure(loaded.music);
-    // The HD pack of the ROM, built from the art pack beside the game when the HD picture or the HD
-    // menus will draw it (Classic never does)
-    let need = if cli.install_hd_pack.is_some() {
-        hd_install::Need::Asked
-    } else if !cli.no_hd_art
-        && cli.hd_pack.is_none()
-        && (cli.hd_scale.is_some() || cli.mode == ModeArg::Enhanced)
-    {
-        hd_install::Need::Wanted
-    } else {
-        hd_install::Need::No
-    };
-    if let Err(hd_install::Failed(message)) =
-        hd_install::ensure(&rom, need, cli.install_hd_pack.as_deref(), cli.force_rom)
-    {
-        eprintln!("HD pack: {message}");
-        return ExitCode::from(EXIT_HD_PACK);
-    }
     lang::configure(cli.lang);
-    // Only a windowed run writes the player's files (see `persists`): set before the first read.
-    paths::set_persistent(persists(&cli));
     // The chapter's fresh files: a run that persists writes them, any other keeps them in memory (see `chapter`).
     if let Err(error) = chapter::write_fresh() {
-        eprintln!("chapter: {error:#}");
+        loading::failed(persists(&cli), &format!("chapter: {error:#}"));
         return ExitCode::from(EXIT_PACKS);
     }
     touch::force(cli.touch_ui);
@@ -417,7 +434,7 @@ pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
         let switch = load_switch(&cli);
         return match app::bench::run(&rom, hooks.as_ref(), switch.as_ref(), &request) {
             Ok(()) => ExitCode::SUCCESS,
-            Err(e) => error_exit(&e),
+            Err(e) => error_exit(persists(&cli), &e),
         };
     }
     let result = match (cli.headless_frames, cli.ui_snapshot.as_deref()) {
@@ -461,18 +478,79 @@ pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
         }
     };
     let code = match result {
-        Ok(stats) => ExitCode::from(finish(hooks.as_ref(), &stats)),
-        Err(e) => error_exit(&e),
+        Ok(stats) => {
+            log::info!("the game ends after {:.0} s", started.elapsed().as_secs_f32());
+            logger::mark("ended");
+            ExitCode::from(finish(hooks.as_ref(), &stats))
+        }
+        Err(e) => error_exit(persists(&cli), &e),
     };
     // A set applied, or a chapter asked for, in the window: the game starts again now, after this run has written its files.
     if let Err(error) = packs::start_next_run() {
-        eprintln!("the game did not restart: {error}");
+        log::error!("the game did not restart: {error}");
     }
     code
 }
 
+/// A start that cannot go on: its exit code, and what the screen and the log say.
+#[derive(Debug)]
+struct Failure {
+    code: u8,
+    message: String,
+}
+
+/// What a run loads before its first frame: the packs, the Data packs screen's list and the HD pack.
+fn prepare(cli: &Cli, rom: &[u8]) -> Result<Loaded, Failure> {
+    if cli.mode == ModeArg::Enhanced && persists(cli) {
+        packs::clean_cache(&cli.mods);
+        packs::install_all(rom);
+    }
+    let loaded = load_packs(cli, rom)?;
+    if let Some(id) = cli.chapter.as_deref()
+        && loaded.image.is_none()
+    {
+        // A set of packs that is not used (see `load_packs`) has no chapter: the start is an error, not a silent start.
+        let why =
+            loaded.notice.as_deref().map_or_else(String::new, |notice| format!(" ({notice})"));
+        return Err(Failure {
+            code: EXIT_PACKS,
+            message: format!("chapter: no chapter `{id}` in the data packs of this run{why}"),
+        });
+    }
+    // The Data packs screen's list: the packs of the folder and of the run's set, with what of the set is not used.
+    if cli.mode == ModeArg::Enhanced {
+        let playing =
+            cli.chapter.as_deref().and_then(|id| packs::chapter_name(id, &loaded.applied));
+        let catalog = packs::build(rom, &loaded.applied, loaded.notice.clone(), playing);
+        packs::configure(catalog, rom);
+    }
+    // The HD pack of the ROM, built from the art pack beside the game when the HD picture or the HD
+    // menus will draw it (Classic never does)
+    let need = if cli.install_hd_pack.is_some() {
+        hd_install::Need::Asked
+    } else if !cli.no_hd_art
+        && cli.hd_pack.is_none()
+        && (cli.hd_scale.is_some() || cli.mode == ModeArg::Enhanced)
+    {
+        hd_install::Need::Wanted
+    } else {
+        hd_install::Need::No
+    };
+    if need != hd_install::Need::No {
+        loading::step("Checking the HD pack...", None);
+    }
+    if let Err(hd_install::Failed(message)) =
+        hd_install::ensure(rom, need, cli.install_hd_pack.as_deref(), cli.force_rom)
+    {
+        return Err(Failure { code: EXIT_HD_PACK, message: format!("HD pack: {message}") });
+    }
+    loading::step("Starting the game...", None);
+    Ok(loaded)
+}
+
 /// The data packs of this run, loaded on `rom`: the image they make (`None` without packs), the HD art of the packs to draw
-/// over the installed art, the packs the run uses with their paths, and why a set the data folder enables is not used.
+/// over the installed art, the packs the run uses with their paths, and why the set the data folder enables, or a part of
+/// it, is not used.
 struct Loaded {
     /// The tracks of the music packs of the run.
     music: music::Library,
@@ -483,11 +561,11 @@ struct Loaded {
 }
 
 /// The packs of this run: the `--mods` packs; else, in an Enhanced run that persists, the set `mods/mods.toml` enables; else
-/// none. A `--mods` set the checks refuse is printed in full, and ends the run with the packs' exit code. A set from the file
-/// that is refused or cannot be read is not loaded: the run goes on without packs, and the Data packs screen says why. A
-/// `--chapter` starts that chapter of the set, and the image and the HD art hold the data of its session
-/// (`ssd_mod::applies`).
-fn load_packs(cli: &Cli, rom: &[u8]) -> Result<Loaded, ExitCode> {
+/// none. A `--mods` set the checks refuse ends the run with the packs' exit code. Of a set from the file, a pack that is
+/// not there, does not open or is refused by itself is left out and the others load; a set that is still refused is not
+/// used at all. Either way the notice says which and why, on the start's screen and the Data packs screen. A `--chapter`
+/// starts that chapter of the set, and the image and the HD art hold the data of its session (`ssd_mod::applies`).
+fn load_packs(cli: &Cli, rom: &[u8]) -> Result<Loaded, Failure> {
     packs::configure_objects(Vec::new());
     let without = |notice| Loaded {
         music: music::Library::default(),
@@ -496,82 +574,115 @@ fn load_packs(cli: &Cli, rom: &[u8]) -> Result<Loaded, ExitCode> {
         applied: Vec::new(),
         notice,
     };
+    let refused = |message: String| Failure { code: EXIT_PACKS, message };
     let from_file =
         cli.mods.is_empty() && !cli.no_mods && cli.mode == ModeArg::Enhanced && persists(cli);
-    let paths = if !cli.mods.is_empty() {
+    // What of the file's set is left out, one line each.
+    let mut left_out = Vec::new();
+    let wanted = if !cli.mods.is_empty() {
         cli.mods.clone()
     } else if from_file {
-        match packs::set_paths() {
-            Ok(paths) => paths,
+        match packs::set_found() {
+            Ok((found, missing)) => {
+                left_out = missing;
+                found
+            }
             Err(message) => return Ok(without(Some(message))),
         }
     } else {
         Vec::new()
     };
-    if paths.is_empty() {
-        return Ok(without(None));
-    }
+    let notice_of = |lines: &[String]| (!lines.is_empty()).then(|| lines.join("\n"));
     let session = cli.chapter.as_deref();
+    let mut paths = Vec::new();
     let mut packs = Vec::new();
     let mut errors = Vec::new();
-    for path in &paths {
-        match ssd_mod::Pack::open(path) {
-            Ok(pack) => packs.push(pack),
+    for path in wanted {
+        let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        packs::say_reading(&file);
+        match ssd_mod::Pack::open(&path) {
+            Ok(pack) => {
+                packs.push(pack);
+                paths.push(path);
+            }
+            Err(error) if from_file => {
+                let why = packs::refusal_text(std::slice::from_ref(&error));
+                left_out.push(format!("{file} was not loaded: {why}"));
+            }
             Err(error) => errors.push(error),
         }
     }
-    if errors.is_empty()
-        && let Err(refused) = ssd_mod::check_set(
-            rom,
-            &packs,
-            ssd_mod::CheckOptions { chapter: session.map(str::to_owned), ..Default::default() },
-        )
-    {
-        errors = refused;
+    if errors.is_empty() && !packs.is_empty() {
+        loading::step("Checking the data packs...", None);
+        if let Err(mut found) = packs::check_set(rom, &paths, &packs, session) {
+            if from_file {
+                // The packs refused by themselves go, and the rest is checked again.
+                for at in (0..packs.len()).rev() {
+                    if let Some(why) = packs::own_refusal(rom, &paths[at], &packs[at]) {
+                        let name = &packs[at].manifest.pack.name;
+                        left_out.push(format!("{name} was not loaded: {why}"));
+                        packs.remove(at);
+                        paths.remove(at);
+                    }
+                }
+                found = packs::check_set(rom, &paths, &packs, session).err().unwrap_or_default();
+            }
+            errors = found;
+        }
     }
     if !errors.is_empty() {
+        let text = packs::refusal_text(&errors);
         if from_file {
-            let text = packs::refusal_text(&errors);
             log::warn!("the packs of mods.toml are not used: {text}");
-            return Ok(without(Some(text)));
+            left_out.push(text);
+            return Ok(without(notice_of(&left_out)));
         }
         for error in &errors {
-            eprintln!("data pack refused: {error}");
+            log::error!("data pack refused: {error}");
         }
-        return Err(ExitCode::from(EXIT_PACKS));
+        return Err(refused(format!("data pack refused: {text}")));
     }
+    if packs.is_empty() {
+        return Ok(without(notice_of(&left_out)));
+    }
+    loading::step("Building the game with the data packs...", None);
     let image = match ssd_mod::build(rom, &packs, session) {
         Ok(image) => image,
         Err(error) if from_file => {
             log::warn!("the packs of mods.toml are not used: {error}");
-            return Ok(without(Some(error.to_string())));
+            left_out.push(error.to_string());
+            return Ok(without(notice_of(&left_out)));
         }
-        Err(error) => {
-            eprintln!("data packs: {error}");
-            return Err(ExitCode::from(EXIT_PACKS));
-        }
+        Err(error) => return Err(refused(format!("data packs: {error}"))),
     };
+    for pack in &packs {
+        log::info!("data pack on: {} {}", pack.manifest.pack.id, pack.manifest.pack.version);
+    }
+    log::info!("data packs: image built, CRC32 {:08X}", ssd_rom::crc32(&image.bytes));
     if let Some(id) = session {
+        log::info!(
+            "chapter: {id} starts (from {:?}, again: {})",
+            cli.chapter_from,
+            cli.chapter_again
+        );
         let from = cli.chapter_from.as_ref();
         match chapter::start(id, &packs, rom, &image.bytes, from, cli.chapter_again) {
             Ok(session) => chapter::configure(Some(session)),
-            Err(message) => {
-                chapter_failed(cli, &message);
-                return Err(ExitCode::from(EXIT_PACKS));
-            }
+            Err(message) => return Err(refused(format!("chapter: {message}"))),
         }
     }
-    let overlays = overlays_of(&paths, &packs, &image);
+    let overlays = overlays_of(&paths, &packs, &image, &mut left_out);
     match ssd_mod::pack_objects(&packs, session) {
         Ok(objects) => packs::configure_objects(objects),
         Err(error) => log::warn!("the new objects of the packs have no HD labels: {error}"),
     }
+    let music = music_of(&paths, &packs, &mut left_out);
     Ok(Loaded {
-        music: music_of(&paths, &packs),
+        music,
         image: Some(image),
         overlays,
         applied: paths.into_iter().zip(packs).collect(),
-        notice: None,
+        notice: notice_of(&left_out),
     })
 }
 
@@ -581,6 +692,7 @@ fn overlays_of(
     paths: &[PathBuf],
     packs: &[ssd_mod::Pack],
     image: &ssd_mod::Image,
+    left_out: &mut Vec<String>,
 ) -> Vec<ssd_hd::pack::Overlay> {
     paths
         .iter()
@@ -604,7 +716,8 @@ fn overlays_of(
             match packs::unpacked(path, pack) {
                 Ok(dir) => Some(ssd_hd::pack::Overlay::of_pack(image, id, &dir)),
                 Err(error) => {
-                    log::warn!("the HD art of the zip pack {id} is not drawn: {error:#}");
+                    let name = &manifest.pack.name;
+                    left_out.push(format!("The HD art of {name} is not drawn: {error:#}"));
                     None
                 }
             }
@@ -614,7 +727,11 @@ fn overlays_of(
 
 /// The tracks of the music packs among `packs` (at `paths`): a folder's are read from the folder, a zip's from its files
 /// unpacked once into the cache.
-fn music_of(paths: &[PathBuf], packs: &[ssd_mod::Pack]) -> music::Library {
+fn music_of(
+    paths: &[PathBuf],
+    packs: &[ssd_mod::Pack],
+    left_out: &mut Vec<String>,
+) -> music::Library {
     let mut folders = Vec::new();
     for (path, pack) in paths.iter().zip(packs) {
         if pack.manifest.track.is_empty() {
@@ -627,26 +744,12 @@ fn music_of(paths: &[PathBuf], packs: &[ssd_mod::Pack]) -> music::Library {
         match packs::unpacked(path, pack) {
             Ok(dir) => folders.push((dir, &pack.manifest)),
             Err(error) => {
-                log::warn!("the music of the zip pack {} is not played: {error:#}", path.display());
+                let name = &pack.manifest.pack.name;
+                left_out.push(format!("The music of {name} is not played: {error:#}"));
             }
         }
     }
     music::Library::new(folders.iter().map(|(dir, manifest)| (dir.as_path(), *manifest)))
-}
-
-/// Says why a chapter does not start: on stderr and, in a windowed run, in a message box too. The Data packs screen's
-/// start ends the run before this one, so without the box the game would only close (on Android stderr is the log).
-fn chapter_failed(cli: &Cli, why: &str) {
-    let message = format!("chapter: {why}");
-    eprintln!("{message}");
-    if persists(cli) {
-        let _ = sdl3::messagebox::show_simple_message_box(
-            sdl3::messagebox::MessageBoxFlag::ERROR,
-            TITLE,
-            &message,
-            None,
-        );
-    }
 }
 
 /// Whether this run writes the player's files (see [`paths::persists`]): a windowed run does. A headless run (a UI
@@ -717,12 +820,12 @@ fn load_switch(cli: &Cli) -> Option<HookSwitch> {
 }
 
 /// Reports a failed run: a rejected replay exits with [`EXIT_REPLAY`], anything else with 1.
-fn error_exit(error: &anyhow::Error) -> ExitCode {
+fn error_exit(windowed: bool, error: &anyhow::Error) -> ExitCode {
     if replay_io::is_rejection(error) {
-        eprintln!("{error:#}");
+        loading::failed(windowed, &format!("{error:#}"));
         return ExitCode::from(EXIT_REPLAY);
     }
-    eprintln!("error: {error:#}");
+    loading::failed(windowed, &format!("error: {error:#}"));
     ExitCode::FAILURE
 }
 
@@ -927,6 +1030,51 @@ mod tests {
         let headless = parse(&["--mode", "enhanced", "--headless-frames", "1"]);
         let Ok(loaded) = load_packs(&headless, &rom) else { panic!("no packs is not a refusal") };
         assert!(loaded.image.is_none() && loaded.notice.is_none());
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
+    }
+
+    #[test]
+    fn a_pack_that_cannot_be_loaded_is_left_out_by_name_and_the_others_load_at_every_start() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", data.path()) };
+        let rom = vec![0_u8; ssd_mod::ROM_LEN];
+        let game = format!("{:08X}", ssd_rom::crc32(&rom));
+        let write = |folder: &str, id: &str, game: &str| {
+            let dir = data.path().join("source").join(folder);
+            std::fs::create_dir_all(&dir).unwrap();
+            let manifest = format!(
+                "[pack]\nid = \"{id}\"\nname = \"{folder}\"\nversion = \"1.0.0\"\ngame = \"{game}\"\n"
+            );
+            std::fs::write(dir.join("pack.toml"), manifest).unwrap();
+            std::fs::create_dir_all(packs::mods_dir()).unwrap();
+            let zip = packs::mods_dir().join(format!("{id}.ssdpack"));
+            ssd_mod::Pack::from_dir(&dir).unwrap().write_zip(&zip).unwrap();
+            zip
+        };
+        write("Good", "good.pack", &game);
+        write("Old", "old.pack", "00000001");
+        // A copy cut short.
+        let cut = write("Cut", "cut.pack", &game);
+        let bytes = std::fs::read(&cut).unwrap();
+        std::fs::write(&cut, &bytes[..bytes.len() / 2]).unwrap();
+        paths::set_persistent(true);
+        let ids = ["good.pack", "old.pack", "cut.pack"].map(str::to_owned);
+        packs::write_set(&ids).unwrap();
+        // A battery save of an earlier session: the next start reads the same set again.
+        hd::write_beside(&paths::saves_dir().join("ssd.sav"), &[0; 8192]).unwrap();
+        let windowed = parse(&["--mode", "enhanced"]);
+        for start in 0..2 {
+            let Ok(loaded) = load_packs(&windowed, &rom) else { panic!("start {start}") };
+            let applied: Vec<&str> =
+                loaded.applied.iter().map(|(_, pack)| pack.manifest.pack.id.as_str()).collect();
+            assert_eq!(applied, ["good.pack"], "start {start}");
+            let notice = loaded.notice.expect("what was left out");
+            assert!(notice.contains("cut.pack.ssdpack was not loaded"), "{notice}");
+            assert!(notice.contains("Old was not loaded"), "{notice}");
+        }
+        paths::set_persistent(false);
         unsafe { std::env::remove_var("SSD_DATA_DIR") };
     }
 }

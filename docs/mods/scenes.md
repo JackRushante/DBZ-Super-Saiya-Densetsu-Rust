@@ -17,7 +17,7 @@ file = "scenes/082-intro.scene"
 
 The `id` is `0` to `255`. The game's own scenes are `0` to `81`: **a new scene takes an id from `82` up** (a lower one
 replaces an original scene). A `[[scene]]` entry takes no `chapters` list (`README.md`, "Chapter scope"), so two packs that
-are on together cannot use one id. `examples/story-trunks` uses `82` to `102`.
+are on together cannot use one id. `examples/story-trunks` uses `82` to `159` and `240` to `254`.
 
 ## The file
 

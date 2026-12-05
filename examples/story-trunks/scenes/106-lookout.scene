@@ -31,7 +31,7 @@ scene to_lookout:
     still.off
     wait $30
     text 700
-    theme victory
+    theme hype
     still fusion, none
     wait $30
     text 701

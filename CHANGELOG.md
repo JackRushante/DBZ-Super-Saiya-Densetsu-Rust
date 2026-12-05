@@ -1,5 +1,73 @@
 # Changelog
 
+## 0.6.0 (2026-12-05)
+
+Levels past 99 with whole numbers, Smart Auto, HD screens in place of the original's menus, data packs installed once
+with a loading screen (issue #24) and an always-on log. The Story Chapters pack, `story-trunks.ssdpack`, is now 0.11.0:
+install it over the one of 0.5.1.
+
+### Start-up
+
+- Black screen at start with large data packs (Android): the start now shows what it is doing, no longer checks and reads
+  the packs twice, and remembers an accepted check, so later starts are much shorter.
+- A pack is installed once (also one copied into `mods`), with a percent; switching packs off and on installs nothing,
+  and the files of removed or updated packs are cleaned up. Large packs open and build about ten times faster.
+- An unpack cut short is done again. A pack that cannot be loaded is left out by name and the others load. A start that
+  fails says why in a message.
+
+- Data packs: **Select** uninstalls the pack under the cursor, after a Yes/No question (on Android too). Chapter saves
+  are kept.
+
+### Log and bug reports
+
+- The game always writes a log (`logs` in the data folder, the last five sessions), crashes with their backtrace
+  included. Options > Gameplay > Share log (Android) or Open log folder (Windows).
+- After a crash, or a start that never reached the title screen, the next start says so and offers the log.
+
+### HD screens
+
+- Shops, Porunga's wishes, the title menu, Continue and "Load game?" have HD screens; the Dragon Radar has an HD frame.
+- The HD menus write money as "N Zeni" everywhere (before: "040P", "Pt").
+
+### Menus
+
+- Remastered: using an item, on the map and in battle, has its own HD screen (the party with its figures, the card to
+  change, "Can't use" and the other lines) instead of the original's windows.
+- The Scouter reads a chapter's enemy whole, however large its battle power, instead of breaking or stopping at
+  16,777,215; Remastered writes the number as every screen does (19,000,000; 1.8B).
+
+### Music
+
+- Two new themes for music packs and chapters: `menace` (the villains' scenes) and `hype` (a turn for the better).
+- New theme `title`: a music pack can give the title screen its own track.
+- A battle no longer carries the map's track: with no track for its theme, the game's own battle music plays.
+- Story Chapters 0.11.0: the music of both chapters' scenes chosen anew; the crater has the walking theme.
+
+### Chapters
+
+- A fighter who joins or comes back arrives at least 3 levels under the party's highest, with that level's numbers.
+- "From a saved game" also brings the save's money and items (not the story's own).
+
+### Levels, numbers and battle
+
+- New option, Options > Gameplay > Smart Auto (on until switched off): in battle, Auto plays a technique card as the
+  strongest technique the fighter's KI pays, instead of the next one of the fighter's rotation.
+- Past level 99 and with large numbers, no more letters in place of digits: levels up to 999 and HP and KI up to 65,535
+  (before: cut at 9,999) are shown whole in the menus and in battle.
+- BP is written with thousands separators, and past 999,999,999 as `1.8B`, `12.4T`.
+- Healing, form changes, power-ups and the battle's BP comparisons no longer wrap around with very large values.
+- Guru's and King Kai's BP boosts and Porunga's level wish are computed on the whole BP: no more wrong BP, or a boost
+  that stopped at 9,999,999, with large values.
+- Using an item in battle with large HP and KI: the list behind the member panel shows them whole, on two lines a
+  fighter, and the panel shows a shorter number without the tail of the one before.
+- The original's Status screens fit large HP, KI and BP, and no stray level number appears on a member's page.
+- Auto no longer lets a weaker fighter choose first once BP passes about 8 million.
+- In a battle, Menu > Stats, Order and Text now open the same screens as the field menu, not the original's.
+- Story chapters: the two-handed strike, the dive and a few other battle poses are no longer drawn with the original's
+  low-resolution sprites; each shows the nearest HD pose of the same fighter.
+- A pack's enemies keep their pictures after the battle's Menu: they no longer turn into the original soldiers they
+  borrow their shape from.
+
 ## 0.5.1 (2026-12-04)
 
 Fixes. The Story Chapters pack, `story-trunks.ssdpack`, is now 0.9.1: install it over the one of 0.5.0.

@@ -160,6 +160,12 @@ impl DrawList {
         self.ops.extend(other.ops);
     }
 
+    /// Fills `rect` over the backdrop and under everything else.
+    pub fn underlay(&mut self, rect: Rect, color: Color) {
+        let at = usize::from(matches!(self.ops.first(), Some(Op::Backdrop)));
+        self.ops.insert(at, Op::Fill { rect, color });
+    }
+
     /// Appends a filled rectangle.
     pub fn fill(&mut self, rect: Rect, color: Color) {
         self.push(Op::Fill { rect, color });

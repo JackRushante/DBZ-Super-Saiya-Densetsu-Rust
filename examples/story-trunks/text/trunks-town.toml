@@ -1,0 +1,133 @@
+# "The Boy from the Future", the rework (pack.toml, "M11 town"): the messages 1200 to 1269.
+
+# Scene 148: the ship's streak over the town (still 26).
+[[message]]
+id = 1200
+window = "narration"
+pages = [["A streak of fire cuts", "the evening sky. Sirens", "wail over the town."]]
+
+[[message]]
+id = 1211
+window = "dialogue"
+portrait = 9
+pages = [["\"That ki...", "Frieza!\""]]
+
+[[message]]
+id = 1212
+window = "dialogue"
+portrait = 1
+pages = [["\"The wasteland,", "east of here.", "Move, Gohan!\""]]
+
+# The people of the town (map 86), while it is leaving: policeman, bus driver, woman, boy, old man.
+[[message]]
+id = 1201
+window = "dialogue"
+portrait = 179
+pages = [["\"A ship came down", "in the wasteland.", "Everyone out of", "town, now!\""], ["\"The army? It is", "not coming. We", "are on our own.\""]]
+
+[[message]]
+id = 1202
+window = "dialogue"
+portrait = 179
+pages = [["\"Last bus! Leave", "your things and", "climb aboard.", "We are leaving!\""]]
+
+[[message]]
+id = 1203
+window = "dialogue"
+portrait = 177
+pages = [["\"I left the car", "where it stalled.", "Who cares about", "a car today?\""]]
+
+[[message]]
+id = 1204
+window = "dialogue"
+pages = [["\"I want to see", "the spaceship!", "Just once! Mom", "says no.\""]]
+
+[[message]]
+id = 1205
+window = "dialogue"
+portrait = 179
+pages = [["\"This fountain and", "I are staying.", "I am too old to", "run from lights.\""]]
+
+# The same people back home, once the danger is over (flag 69).
+[[message]]
+id = 1206
+window = "dialogue"
+portrait = 179
+pages = [["\"All clear! The", "danger is over.", "Back to your", "homes, folks.\""]]
+
+[[message]]
+id = 1207
+window = "dialogue"
+portrait = 179
+pages = [["\"I drove everyone", "out, and now I", "drive everyone", "back. Good day!\""]]
+
+[[message]]
+id = 1208
+window = "dialogue"
+portrait = 177
+pages = [["\"My car is right", "where I left it.", "Not a scratch.", "Thank you.\""]]
+
+[[message]]
+id = 1209
+window = "dialogue"
+pages = [["\"I saw a light go", "up in the sky!", "Was that another", "spaceship?\""]]
+
+[[message]]
+id = 1210
+window = "dialogue"
+portrait = 179
+pages = [["\"Told you. The", "danger passes,", "the fountain", "stays.\""]]
+
+# The back alley's capsule (scene 156).
+[[message]]
+id = 1213
+window = "narration"
+pages = [["A capsule lies at the", "end of the back alley.", "A Medkit is inside."]]
+
+# The shop (map 87): the shopkeeper's talk opens the shop.
+[[message]]
+id = 1214
+window = "dialogue"
+portrait = 175
+pages = [["\"Open for the last", "customers. Take", "what you need.\""]]
+
+# The house (map 88): the son, before and after.
+[[message]]
+id = 1215
+window = "dialogue"
+pages = [["\"We are not going.", "Dad built this", "house, and Mom", "says we stay.\""]]
+
+[[message]]
+id = 1216
+window = "dialogue"
+pages = [["\"See? The house", "is fine. I was", "not scared. Not", "very.\""]]
+
+# The mother (scene 157): the first rest, the later ones, and after the danger.
+[[message]]
+id = 1217
+window = "dialogue"
+portrait = 176
+pages = [["\"We are staying.", "You look worn", "out. Sit down", "and rest here.\""]]
+
+[[message]]
+id = 1218
+window = "dialogue"
+portrait = 176
+pages = [["\"Back again? The", "beds are made.", "Rest a while.\""]]
+
+[[message]]
+id = 1219
+window = "dialogue"
+portrait = 176
+pages = [["\"The sky is quiet", "again. Come, have", "a rest before you", "go.\""]]
+
+[[message]]
+id = 1220
+window = "narration"
+pages = [["Everyone is fully healed!"]]
+
+# The west road (scene 159).
+[[message]]
+id = 1222
+window = "narration"
+pages = [["The ship came down to", "the east. The wasteland", "is that way."]]

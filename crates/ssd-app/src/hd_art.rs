@@ -38,7 +38,12 @@ static CONFIG: Mutex<Config> = Mutex::new(Config {
     image: None,
     faces: Vec::new(),
     cast: Vec::new(),
-    commands: ssd_mod::PackCommands { attacks: Vec::new(), lists: Vec::new() },
+    commands: ssd_mod::PackCommands {
+        attacks: Vec::new(),
+        lists: Vec::new(),
+        shops: Vec::new(),
+        units: Vec::new(),
+    },
 });
 
 /// The bytes the field of the Enhanced picture is read from: the image the data packs run on, or else the ROM.

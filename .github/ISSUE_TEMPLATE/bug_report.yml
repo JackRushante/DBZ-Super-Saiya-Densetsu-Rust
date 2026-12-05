@@ -42,10 +42,17 @@ body:
     validations:
       required: true
   - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >-
+        Drag the log file here. In the game: Options > Gameplay > "Open log folder" (Windows) or "Share log" (Android);
+        take the file of the session with the problem (the newest is the one running now). On Windows the files are in
+        %LOCALAPPDATA%\dbz-ssd-recompiled\logs. After a crash the next start offers the same button.
+  - type: textarea
     id: files
     attributes:
-      label: Screenshot, state and log
+      label: Screenshot and state
       description: >-
         Drag files here. On Windows, F12 at the moment of the problem saves a .png and, beside it, a .ssdstate that
-        reproduces it, in Pictures\DBZ SSD Recompiled (put the state in a .zip). The log is the text of the console window.
-        On a phone, a screenshot is already a help.
+        reproduces it, in Pictures\DBZ SSD Recompiled (put the state in a .zip). On a phone, a screenshot is already a help.

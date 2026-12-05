@@ -1,7 +1,7 @@
 # Shops in data packs
 
 A data pack can make an object of one of its maps a shopkeeper. The party talks to it and the original's own shop opens on the
-pack map: the same Buy and Sell lists, the same price box, portraits and messages, with the pack's stock and the pack's prices.
+pack map: the same Buy and Sell lists, the same price box, portraits and messages (in Remastered the HD shop draws them), with the pack's stock and the pack's prices.
 The shop is a table of a triggers file (`triggers.md`), beside the triggers and doors, and the money is the game's own.
 
 ## The `[[shop]]` table

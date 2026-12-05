@@ -20,15 +20,16 @@ links the page that has every field and limit. Read [`README.md`](README.md) fir
 - Write the story on paper first: where it starts, two or three places, the forced fights, what each one changes, and how
   it ends. Give each step an **extended flag**: this is how the chapter remembers where it is.
 
-`story-trunks` is one path on one map:
+The first chapter of `story-trunks` goes from a town (map `86`) over the wasteland (`64`) to a crater (`90`):
 
 | Step | Starts from | Sets |
 |---|---|---|
-| the intro (`082`) | the start of the map | flag 1 |
+| the intro (`082`) | the way into the wasteland | flag 1 |
 | the vanguard (`083`) | walking into the soldiers in the pass | flag 2 |
 | the landing (`084`) | the landing site | flag 5, then flag 3 |
-| Goku returns (`085`), Goku's test | the end of the landing | flag 4 |
-| the warning and the end (`086`) | the end of the test | `chapter.end` |
+| the way to the crater (`085`), the wait (`150`), Goku's pod (`151`) | the end of the landing | flags 67, 68 |
+| the talk and Goku's test (`085` again) | the end of `151` | flag 4 |
+| the warning (`086`), the time machine (`152`) | the end of the test | flag 69, `chapter.complete` |
 
 ## 1. The folder and the manifest
 
@@ -77,8 +78,8 @@ file = "scenes/087-intro.scene"
 **Scope and ids.** Give `chapters = [...]` to everything that takes it (tables, messages, faces, map art, map props,
 features, pose variants), so that the pack leaves the main story and other chapters as they are
 ([README.md](README.md), "Chapter scope"). Scenes, maps, triggers and chapters take no scope: choose scene and map ids that
-other chapters do not use, so that both packs can be on together. `story-trunks` has maps `64` to `66`, scenes `82` to
-`95` and messages `400` to `523`.
+other chapters do not use, so that both packs can be on together. `story-trunks` has maps `64` to `90` and `120` to `126`,
+scenes `82` to `159` and `240` to `254`, and messages from `400` to `1399`.
 
 **One pack, several chapters.** A pack may hold more than one chapter, which then share what their scopes give them.
 `story-trunks` keeps its objects in a tables file of their own (`objects.toml`), limited to both chapters, while
@@ -94,9 +95,9 @@ back into the chapter's save, which would end it again ([chapters.md](chapters.m
 id = "trunks"
 name = "The Boy from the Future"
 description = "A year after Namek, a huge ki falls toward Earth."
-map = 64
-leader = [704, 1792]
-follower = [576, 1672]
+map = 86
+leader = [384, 392]
+follower = [256, 272]
 party = [{ character = 1 }, { character = 2 }, { character = 3 }]   # the leader first
 roster = [0, 9]                                                    # join later, by a scene
 items = [{ object = 40, count = 2 }]
@@ -142,8 +143,8 @@ and the properties `music_like`, `palette_like` and, if needed, `sprites_like`.
 - Walls are walls because of their blocks. Put formations together as the original maps do, so that no rock is cut at a
   block's edge.
 - A **zone** gives random battles: a `level` and one `group`, or up to eight in `groups` (`"112,113,113"`).
-- A small map with one path is easy to script. `story-trunks` is 10 x 9 blocks: a corridor in the south, a pass in the
-  east and a corridor in the north, harder towards the end.
+- A small map with one path is easy to script. The wasteland of `story-trunks` (map `64`, 4 x 3 blocks) is a corridor in
+  the south, a pass in the east and a corridor in the north, harder towards the end.
 - **Not every block can be dressed.** The HD art of a block exists only for the blocks of the original maps whose art you
   name with `--from-map`; `mod-map-art` names the blocks that have none. With `--from-map 5 --from-map 0` the blocks `$00`
   to `$2C` (grass, sand, rocks, hills) are available; the world map's road block (`$4F`) is a wall across the block, not a

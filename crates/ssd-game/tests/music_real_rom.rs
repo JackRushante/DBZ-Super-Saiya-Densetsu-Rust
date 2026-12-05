@@ -100,11 +100,11 @@ type Heard = (u8, Option<u8>);
 struct Run {
     machine: Machine,
     /// The tracks the host says it has (bit `code - 1`), as the app writes it.
-    mask: u8,
+    mask: u16,
 }
 
 impl Run {
-    fn start(mask: u8) -> Self {
+    fn start(mask: u16) -> Self {
         let rom = rom();
         let dir =
             std::env::temp_dir().join(format!("ssd-music-pack-{}-{mask}", std::process::id()));
@@ -223,4 +223,87 @@ fn with_tracks_the_games_music_is_silent_its_effects_are_not_and_the_host_is_tol
     run.mask = 0;
     run.listen(240, Joypad::default());
     assert_eq!((run.byte(SENT), run.playing()), (12, None));
+}
+
+/// The level and theme on the title, the (mode, theme) pairs seen after it, and the last command sent.
+type Title = (f64, Option<u8>, Vec<(u8, Option<u8>)>, u8);
+
+/// Boots the game itself (a save in the first slot or none, the music mods in) to its title, goes through its menus by
+/// pressing Start, Select and A, and returns what was heard on the title, every new (mode, theme) after the presses and the
+/// last command sent.
+fn title(mask: u16, save: bool) -> Title {
+    let rom = rom();
+    let mut saves = MemorySaveStore::default();
+    if save {
+        let chapter = pack_files(&rom);
+        let dir =
+            std::env::temp_dir().join(format!("ssd-title-pack-{}-{mask}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, text) in chapter {
+            std::fs::write(dir.join(name), text).unwrap();
+        }
+        let pack = ssd_mod::Pack::open(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let pack = pack.unwrap();
+        let chapter = pack.chapters(&pack.manifest.chapters[0]).unwrap().unwrap().remove(0);
+        let game = Game::from_rom(&rom).unwrap();
+        let save = ssd_mod::chapter::synthesize(&game, &chapter, &Source::Fresh).unwrap().save;
+        saves.0.insert("sav".to_owned(), save.as_bytes().to_vec());
+    }
+    let image = rom.clone();
+    let machine =
+        Machine::with_image(image, ssd_rom::crc32(&rom), Box::new(saves), DEFAULT_WRAM_SEED)
+            .unwrap();
+    let mut run = Run { machine, mask };
+    let mut table = HookTable::new();
+    ssd_game::mods::install(&mut table);
+    run.machine.set_hook_table(Some(table));
+    run.listen(300, Joypad::default());
+    let level = run.listen(300, Joypad::default());
+    let on_title = run.playing();
+    let mut seen: Vec<(u8, Option<u8>)> = Vec::new();
+    for frame in 0..3000_u32 {
+        // With a save the title has a menu: Start, Start once the title is still, Select to "Continue", Start; then A through the slots and "Load
+        // game?". Without one, Start leaves the title for the new game.
+        let press = (frame % 120 < 4).then_some(frame / 120);
+        let pad = Joypad {
+            start: matches!(press, Some(0 | 3 | 5)) || !save && press == Some(1),
+            select: save && press == Some(4),
+            a: matches!(press, Some(6..)),
+            ..Joypad::default()
+        };
+        run.listen(1, pad);
+        let now = (run.byte(GAME_MODE), run.playing());
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+    }
+    (level, on_title, seen, run.byte(SENT))
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn the_title_gives_way_to_its_track_only_when_there_is_one() {
+    const TITLE: u8 = 11;
+    for save in [false, true] {
+        let (level, theme, seen, original) = title(0, save);
+        println!("save {save}, no track: {level} {theme:?} {seen:02X?}");
+        assert!(level > 0.01, "the original's title music: {level}");
+        assert!(theme.is_none() && seen.iter().all(|&(_, theme)| theme.is_none()));
+        let (level, theme, seen, sent) = title(1 << (TITLE - 1), save);
+        println!("save {save}, with the track: {level} {theme:?} {seen:02X?}");
+        assert!(level < 0.002, "the title's own music is not sent: {level}");
+        assert_eq!(theme, Some(TITLE));
+        assert_ne!(seen.last().unwrap().1, Some(TITLE), "the game goes on without it");
+        assert_eq!(sent, original, "and with the original's last song");
+        if save {
+            // "Continue": the saved games and "Load game?" keep the title's track.
+            for mode in [0x0E, 0x03] {
+                assert!(
+                    seen.contains(&(mode, Some(TITLE)))
+                        || seen.contains(&(mode | 0x80, Some(TITLE)))
+                );
+            }
+        }
+    }
 }

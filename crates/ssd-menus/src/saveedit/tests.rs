@@ -934,7 +934,7 @@ fn the_editor_draws_three_digit_levels_and_a_ten_digit_bp_inside_its_windows() {
     assert!(bp > 1_000_000_000, "{bp}");
     let list = scene(&e);
     assert!(list.texts().any(|(_, _, t)| t == "LV 999"), "the list row");
-    assert!(list.texts().any(|(_, _, t)| t == format!("BP {bp}")));
+    assert!(list.texts().any(|(_, _, t)| t == format!("BP {}", crate::numbers::bp_text(bp))));
     for (left, right, _, text) in extents(&list) {
         assert!(left >= 0.0 && right <= WIDTH, "{text:?} {left} {right}");
     }

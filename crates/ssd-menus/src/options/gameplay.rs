@@ -32,6 +32,9 @@ pub const ANIM_SPEEDS: &[&str] = &["Normal", "x2", "x3", "x4"];
 /// The frames of the machine to one frame of the screen at each animation speed.
 pub const ANIM_FACTORS: [u32; 4] = [1, 2, 3, 4];
 
+/// The key of Smart Auto (Off, On), kept in the slot file; the default is On.
+pub const SMART_AUTO: &str = "gameplay.smart_auto";
+
 /// The rows of the page.
 pub const ROWS: &[RowDef] = &[
     RowDef {
@@ -67,6 +70,14 @@ pub const ROWS: &[RowDef] = &[
         source: Source::Stored { default: 0 },
     },
     RowDef {
+        key: SMART_AUTO,
+        label: "Smart Auto",
+        group: "Battle",
+        help: "Auto plays each technique card as the strongest technique the fighter's KI pays. Off: the original's Auto.",
+        kind: Kind::Choice(AUTO_RUN_CHOICES),
+        source: Source::Stored { default: 1 },
+    },
+    RowDef {
         key: "gameplay.encounters",
         label: "Random encounters",
         group: "Exploring",
@@ -82,6 +93,14 @@ pub const ROWS: &[RowDef] = &[
         kind: Kind::Button("Open"),
         source: Source::Opens(Opens::Packs),
     },
+    RowDef {
+        key: "gameplay.log",
+        label: if cfg!(target_os = "android") { "Share log" } else { "Open log folder" },
+        group: "Bug reports",
+        help: "The game's log. Attach it when you report a problem; it holds nothing of your ROM.",
+        kind: Kind::Button(if cfg!(target_os = "android") { "Share" } else { "Open" }),
+        source: Source::Opens(Opens::Log),
+    },
 ];
 
 /// A line under the rows, if the page has one.
@@ -91,6 +110,12 @@ pub const NOTE: Option<&str> = None;
 #[must_use]
 pub fn auto_run_on(values: &super::Values) -> bool {
     values.get(AUTO_RUN).is_some_and(|value| value > 0)
+}
+
+/// Whether Smart Auto is on in the slot's values: it is unless it was switched off.
+#[must_use]
+pub fn smart_auto_on(values: &super::Values) -> bool {
+    values.get(SMART_AUTO).is_none_or(|value| value > 0)
 }
 
 /// The frames a finished message waits before the host presses A, in the slot's values.
@@ -124,6 +149,7 @@ mod tests {
     fn the_defaults_are_the_original_game() {
         let values = Values::new();
         assert!(!auto_run_on(&values));
+        assert!(smart_auto_on(&values), "Smart Auto is on until it is switched off");
         assert_eq!(auto_wait_frames(&values), 90);
         assert_eq!(anim_factor(&values), 1);
     }
@@ -134,6 +160,8 @@ mod tests {
         values.set(AUTO_RUN, 1);
         values.set(AUTO_WAIT, 0);
         values.set(ANIM_SPEED, 3);
+        values.set(SMART_AUTO, 0);
+        assert!(!smart_auto_on(&values));
         assert!(auto_run_on(&values));
         assert_eq!(auto_wait_frames(&values), 45);
         assert_eq!(anim_factor(&values), 4);
@@ -152,7 +180,8 @@ mod tests {
 
     #[test]
     fn the_data_packs_row_is_a_button_that_opens_the_packs_and_stores_nothing() {
-        let row = ROWS.last().expect("the Data packs row");
+        let row =
+            ROWS.iter().find(|row| row.key == "gameplay.data_packs").expect("the Data packs row");
         assert_eq!(row.key, "gameplay.data_packs");
         assert_eq!(row.source, Source::Opens(Opens::Packs));
         assert_eq!(row.text(0), "Open");

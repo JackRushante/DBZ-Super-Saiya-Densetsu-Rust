@@ -13,7 +13,7 @@ scene vegeta_against_19:
     battle.with 7, 123, won
     end
 won:
-    theme story
+    theme hype
     unit.set 7, 80
     flagx.set 24
     gomap $00, 66, 696, 336

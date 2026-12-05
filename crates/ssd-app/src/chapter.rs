@@ -12,6 +12,7 @@
 use crate::{hd, paths};
 use anyhow::Context as _;
 use ssd_catalogue::Game;
+use ssd_menus::bag::{Bag, Sidecar};
 use ssd_menus::packs::{LevelsFrom, MainSaves};
 use ssd_mod::chapter::Source;
 use ssd_mod::home::Moved;
@@ -25,6 +26,8 @@ const COMPLETED: &str = "completed";
 /// The end save of a completed chapter (a battery save with the party as slot 1) and its mod state.
 const END_SAVE: &str = "end.sav";
 const END_MODS: &str = "end.mods";
+/// The bag beside the end save, keyed to its slot.
+const END_BAG: &str = "end.bag";
 
 /// A chapter session: its folder, and the files a fresh start writes (`None` when the folder has its own).
 pub struct Session {
@@ -35,6 +38,8 @@ pub struct Session {
     pub sram: Option<Vec<u8>>,
     /// The sidecar of that slot (`ssd.mods`), when the chapter sets extended flags.
     pub mods: Option<Vec<u8>>,
+    /// The bag of that slot (`ssd.bag`), for a start from a save.
+    pub bag: Option<Vec<u8>>,
     /// "Start again": the fresh start replaces the folder's save and what belongs to it (see [`REPLACED`]).
     pub replace: bool,
     /// The folder's save had parties the chapter's maps would strand: `sram` is that save with them on the chapter's
@@ -110,6 +115,13 @@ pub fn saves_of(id: &str) -> Option<MainSaves> {
     saves_in(&dir)
 }
 
+/// The bags beside the save [`saves_of`] reads.
+fn bags_of(id: &str) -> Option<Vec<u8>> {
+    let dir = folder(id);
+    let ended = completed(id) && dir.join(END_SAVE).exists();
+    std::fs::read(dir.join(if ended { END_BAG } else { "ssd.bag" })).ok()
+}
+
 /// The battery save of the folder `saves` and the mod state beside it, when it has a save.
 fn saves_in(saves: &Path) -> Option<MainSaves> {
     saves_named(saves, "ssd.sav", "ssd.mods")
@@ -148,6 +160,7 @@ pub fn fresh(name: &str) -> Option<Vec<u8>> {
     with_session(|session| match name {
         "ssd.sav" => session.sram.clone(),
         "ssd.mods" => session.mods.clone(),
+        "ssd.bag" => session.bag.clone(),
         _ => None,
     })?
 }
@@ -174,7 +187,7 @@ pub fn write_fresh() -> anyhow::Result<()> {
             remove(name, &id)?;
         }
     }
-    for name in ["ssd.sav", "ssd.mods"] {
+    for name in ["ssd.sav", "ssd.mods", "ssd.bag"] {
         if let Some(bytes) = fresh(name) {
             hd::write_beside(&battery_dir().join(name), &bytes)
                 .with_context(|| format!("writing {name} of the chapter {id}"))?;
@@ -248,7 +261,7 @@ pub fn start(
             None => (None, None),
         };
         let id = id.to_owned();
-        return Ok(Session { id, dir, sram, mods: None, replace: false, returned });
+        return Ok(Session { id, dir, sram, mods: None, bag: None, replace: false, returned });
     }
     let source = match from {
         None => Source::Fresh,
@@ -256,13 +269,14 @@ pub fn start(
             let main = main_saves().ok_or_else(|| {
                 format!("chapter {id}: the main game has no save to take the levels from")
             })?;
-            Source::Save { sram: main.sram, mods: main.mods, slot }
+            let bag = std::fs::read(paths::saves_dir().join("ssd.bag")).ok();
+            Source::Save { sram: main.sram, mods: main.mods, bag, slot }
         }
         Some(LevelsFrom::Chapter(other)) => {
             let kept = saves_of(other).ok_or_else(|| {
                 format!("chapter {id}: the chapter `{other}` has no save to take the levels from")
             })?;
-            Source::Chapter { sram: kept.sram, mods: kept.mods }
+            Source::Chapter { sram: kept.sram, mods: kept.mods, bag: bags_of(other) }
         }
     };
     // The chapter's start items may name the set's new objects; its levels are those of the set's tables.
@@ -275,8 +289,10 @@ pub fn start(
         .map_err(|error| error.to_string())?;
     let sram = synthesized.save.as_bytes().to_vec();
     let mods = synthesized.sidecar();
+    let bag = synthesized.bag_sidecar();
     log::info!("chapter {id}: a fresh start from its slot, in {}", dir.display());
-    Ok(Session { id: id.to_owned(), dir, sram: Some(sram), mods, replace: again, returned: None })
+    let id = id.to_owned();
+    Ok(Session { id, dir, sram: Some(sram), mods, bag, replace: again, returned: None })
 }
 
 /// The chapter `id` of the packs.
@@ -321,15 +337,15 @@ pub fn write_chapter_completed() -> anyhow::Result<Option<String>> {
     Ok(Some(id))
 }
 
-/// Writes the end save of the chapter this run plays from the work RAM `wram` of the frame its end was reported: `end.sav`
-/// and `end.mods` of its folder, over the ones of an earlier completion. A run with no party, and a run that does not persist
+/// Writes the end save of the chapter this run plays from the work RAM `wram` of the frame its end was reported and the
+/// Enhanced bag of that frame: `end.sav`, `end.mods` and `end.bag` of its folder, over the ones of an earlier completion. A run with no party, and a run that does not persist
 /// (see [`hd::write_beside`]), write none. `false` when there is no chapter session or no party; the player's own saves
 /// are not touched.
 ///
 /// # Errors
 ///
 /// A file cannot be written.
-pub fn write_end_save(wram: &[u8]) -> anyhow::Result<bool> {
+pub fn write_end_save(wram: &[u8], bag: Option<&Bag>) -> anyhow::Result<bool> {
     let Some(dir) = with_session(|session| session.dir.clone()) else { return Ok(false) };
     let Some(end) = ssd_game::mods::chapter::end_save(wram) else { return Ok(false) };
     hd::write_beside(&dir.join(END_SAVE), &end.sram)?;
@@ -337,6 +353,20 @@ pub fn write_end_save(wram: &[u8]) -> anyhow::Result<bool> {
         Some(mods) => hd::write_beside(&dir.join(END_MODS), &mods)?,
         // An older completion's mod state does not belong to this save.
         None if paths::persists() => match std::fs::remove_file(dir.join(END_MODS)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        },
+        None => {}
+    }
+    match bag {
+        Some(bag) => {
+            let at = ssd_save::SLOT_BASES[0] + ssd_save::CHECKSUM_OFFSET;
+            let checksum = u16::from_le_bytes([end.sram[at], end.sram[at + 1]]);
+            let mut sidecar = Sidecar::empty();
+            sidecar.store(0, checksum, bag);
+            hd::write_beside(&dir.join(END_BAG), &sidecar.to_bytes())?;
+        }
+        None if paths::persists() => match std::fs::remove_file(dir.join(END_BAG)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
             _ => {}
         },
@@ -628,6 +658,7 @@ mod tests {
             dir: dir.clone(),
             sram: Some(b"new".to_vec()),
             mods: None,
+            bag: None,
             replace: true,
             returned: None,
         }));
@@ -664,6 +695,7 @@ mod tests {
             dir: folder("androids"),
             sram: None,
             mods: None,
+            bag: None,
             replace: false,
             returned: None,
         }));
@@ -699,20 +731,21 @@ mod tests {
             dir: dir.clone(),
             sram: None,
             mods: None,
+            bag: None,
             replace: false,
             returned: None,
         };
         paths::set_persistent(false);
         configure(Some(session()));
-        assert!(!write_end_save(&party_wram()).unwrap() || !dir.join("end.sav").exists());
+        assert!(!write_end_save(&party_wram(), None).unwrap() || !dir.join("end.sav").exists());
         paths::set_persistent(true);
         // No party, no end save; no chapter session, none either.
-        assert!(!write_end_save(&vec![0_u8; 0x2_0000]).unwrap());
+        assert!(!write_end_save(&vec![0_u8; 0x2_0000], None).unwrap());
         configure(None);
-        assert!(!write_end_save(&party_wram()).unwrap());
+        assert!(!write_end_save(&party_wram(), None).unwrap());
         configure(Some(session()));
         // Not completed yet: the player's own save is what "From a saved game" reads.
-        assert!(write_end_save(&party_wram()).unwrap());
+        assert!(write_end_save(&party_wram(), None).unwrap());
         assert_eq!(saves_of("androids").unwrap().sram, vec![1; 4]);
         write_chapter_completed().unwrap();
         let end = saves_of("androids").unwrap();
@@ -724,7 +757,7 @@ mod tests {
         // The next completion replaces it.
         let mut later = party_wram();
         later[0x0B02] = 80;
-        assert!(write_end_save(&later).unwrap());
+        assert!(write_end_save(&later, None).unwrap());
         let file = ssd_save::SaveFile::from_bytes(&saves_of("androids").unwrap().sram).unwrap();
         assert_eq!(file.slot(0).unwrap().record(0).unwrap().level(), 80);
         // A chapter completed before end saves existed reads its own save.
@@ -743,6 +776,7 @@ mod tests {
             dir: dir.into(),
             sram: Some(dir.as_bytes().to_vec()),
             mods: None,
+            bag: None,
             replace: false,
             returned: None,
         };

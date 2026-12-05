@@ -1,0 +1,9 @@
+# A capsule at the bottom of the south-east pocket of the wasteland: a suit of Armor, once (flagx 71; its picture is a prop, pack.toml, "M11 wasteland").
+scene capsule_pocket:
+    text 1277
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 42
+    flagx.set 71
+    end
+full:
+    end

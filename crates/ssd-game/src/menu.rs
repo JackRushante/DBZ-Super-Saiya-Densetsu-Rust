@@ -10,10 +10,12 @@
 
 pub mod cards;
 pub mod driver;
+pub mod item_use;
 pub mod keeper;
 mod order;
 pub mod presses;
 mod save;
+pub mod skin;
 mod status;
 #[cfg(test)]
 mod testing;
@@ -37,6 +39,10 @@ const SCREEN_ITEMS: u8 = 2;
 const SCREEN_BATTLE_COMMAND: u8 = 17;
 /// The battle's action screen (screen 21): a battle item's effect runs on it after its Use (`docs/re/data/menus.md`).
 const SCREEN_BATTLE_EFFECT: u8 = 21;
+/// The screen of the battle's Menu (Stats, Order, Text).
+pub(super) const SCREEN_BATTLE_MENU: u8 = 19;
+/// `field_state` in a battle whose screen takes the player's presses.
+const BATTLE_TAKES_PRESSES: u8 = 2;
 /// The Menu list (screen 4): Cards, Status, Order, Text, Save.
 const SCREEN_MENU: u8 = 4;
 /// The Status (screen 7): its page 1 idles on step 2 with `menu_busy` set, and takes A and B there.
@@ -136,6 +142,21 @@ impl<'a> MenuProbe<'a> {
     pub fn menu_open(&self) -> bool {
         self.byte(d::FIELD_STATE).is_some_and(|state| state == STATE_OPENING || state == STATE_OPEN)
             || self.battle_list()
+            || self.battle_menu_choice().is_some()
+    }
+
+    /// The screen of a choice of the battle's Menu, when one is open: Stats is the original's Status screen, and Order
+    /// and Text are the field menu's own screens, all with a battle running.
+    #[must_use]
+    pub fn battle_menu_choice(&self) -> Option<u8> {
+        let screen = self.screen()?;
+        let choice = [status::SCREEN, order::SCREEN, text::SCREEN].contains(&screen);
+        (choice && self.in_battle()).then_some(screen)
+    }
+
+    /// Whether a battle's screen holds the player's presses: `field_state` is 2 while a battle takes them.
+    pub(super) fn battle_holds(&self) -> Option<bool> {
+        self.byte(d::FIELD_STATE).map(|state| state != BATTLE_TAKES_PRESSES)
     }
 
     /// Whether a battle runs: `context_61` is 1 in a battle and 2 in the second kind of battle, and 0 on the map.
@@ -386,7 +407,8 @@ impl<'a> MenuProbe<'a> {
             | Screen::Text
             | Screen::Order
             | Screen::Status
-            | Screen::Save => None,
+            | Screen::Save
+            | Screen::Use => None,
         };
         Some(MenuView {
             bag: None,

@@ -1,0 +1,52 @@
+# "The Boy from the Future", the rework (pack.toml, "M11 wasteland"): the messages 1270 to 1329. Bulma, as in "The
+# Androids", speaks in narration windows: she has no portrait.
+
+# Scene 149: the plane.
+[[message]]
+id = 1270
+window = "narration"
+pages = [["A small plane drops", "among the rocks."], ["Bulma climbs out with", "baby Trunks in her", "arms."]]
+
+[[message]]
+id = 1271
+window = "narration"
+pages = [["\"I want to see him", "too, the man who", "beat Frieza.\""]]
+
+[[message]]
+id = 1272
+window = "dialogue"
+portrait = 9
+pages = [["\"Bulma! It is much", "too dangerous out", "here!\""], ["\"Please stay by", "your plane.\""]]
+
+[[message]]
+id = 1273
+window = "narration"
+pages = [["\"All right, all right.", "I will hide here", "among the rocks.\""]]
+
+# Talking to Bulma by her plane.
+[[message]]
+id = 1274
+window = "narration"
+pages = [["Baby Trunks sleeps in", "Bulma's arms."], ["\"I came to see the man", "who beat Frieza.\""], ["\"Goku will be here", "soon. I just know it.\""]]
+
+# Scene 83, under the still of the ship.
+[[message]]
+id = 1275
+window = "narration"
+pages = [["King Cold's ship has", "landed past the pass."], ["His soldiers wait in", "line before it."]]
+
+# The capsules (scenes 153 to 155).
+[[message]]
+id = 1276
+window = "narration"
+pages = [["A capsule lies among", "the rocks. A Medkit", "is inside."]]
+
+[[message]]
+id = 1277
+window = "narration"
+pages = [["A capsule lies in the", "dust. A suit of Armor", "is inside."]]
+
+[[message]]
+id = 1278
+window = "narration"
+pages = [["A capsule glints deep", "in the cave. A Senzu", "is inside."]]

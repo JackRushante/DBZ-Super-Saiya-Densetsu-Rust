@@ -39,7 +39,8 @@
     "pave0",
     "pave1",
     "pave2",
-    "pave_s"
+    "pave_s",
+    "bus_bay"
    ],
    "file": "X-pave.png",
    "scale": 0.4,

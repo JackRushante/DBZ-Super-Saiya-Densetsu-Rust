@@ -19,6 +19,7 @@
 //! items = [{ object = 5, count = 3 }]   # objects of the item list, each entry given `count` times; 24 entries at most; default none
 //! zeni = 200                      # 0 to 999; default 0
 //! level_floor = 60                # 1 to 100; default 48 (see `Source`)
+//! join_below = 3                  # 0 to 99: a `join` brings the fighter at least that near the party's highest level
 //!
 //! [[chapter.cast]]                # who a character slot is in this chapter; one table per slot changed; default none
 //! slot = 9                        # 0 to 11, each once
@@ -43,10 +44,14 @@
 //! slot of a save of the main story or a chapter's save, whose levels, EXP and BP the members keep, from `level_floor` up to
 //! the highest level the set gives them. A slot of the cast starts at the highest level of the rest of the party, unless a
 //! chapter's save has that cast member: then it keeps its own.
+//!
+//! From a save the start also has that save's money added to the chapter's, and its items beside the chapter's, the story's
+//! own ([`story_item`]) left behind. The units go into the Enhanced bag of the slot ([`Synthesized::bag`]).
 
 use crate::Family;
 use crate::tables::{self, CharacterLevels, Compiled, CurveDef, OverrideDef, RowDef};
 use serde::Deserialize;
+use ssd_menus::bag::{self, Bag, Class, Rules};
 use ssd_menus::mods_state::{HIGH_BYTES, LEVEL_BYTES, ModState, ModsSidecar, SNAPSHOT_HIGH_AT};
 use ssd_menus::saveedit::{self, Wide};
 use ssd_save::{
@@ -194,6 +199,9 @@ pub struct Chapter {
     /// The level a member without its own starts at on a fresh start, and the lowest one a member keeps from a save (as
     /// far as the set's table of the character goes): [`START_LEVEL`] when the file gives none.
     pub level_floor: u16,
+    /// With a value `n`, a fighter a scene's `join` brings in comes at least at the highest level of the party's members
+    /// minus `n`, never below its own level or [`Chapter::level_floor`]; `None` leaves the record as the roster has it.
+    pub join_below: Option<u8>,
     /// The character slots the chapter changes, in the order the file gives them.
     pub cast: Vec<CastSlot>,
 }
@@ -300,13 +308,25 @@ impl Grown {
 pub enum Source {
     /// A new start: each member's `level` of the chapter (its [`Chapter::level_floor`] without one).
     Fresh,
-    /// A slot (0 to 2) of a save of the main story: `sram` is its `ssd.sav`, `mods` the `ssd.mods` beside it, when there is
-    /// one. Only the levels, the EXP and the BP are taken: the items and the money are the chapter's. The files are only read.
-    Save { sram: Vec<u8>, mods: Option<Vec<u8>>, slot: u8 },
-    /// The save of a chapter, from its own folder: `sram` and `mods` as above. The slot is its most advanced one
-    /// ([`latest_slot`]). The levels, the EXP and the BP are taken, those of this chapter's cast members that save holds
-    /// under the same unit included. Only read.
-    Chapter { sram: Vec<u8>, mods: Option<Vec<u8>> },
+    /// A slot (0 to 2) of a save of the main story: `sram` is its `ssd.sav`, `mods` the `ssd.mods` and `bag` the `ssd.bag`
+    /// beside it, when there are. The levels, the EXP, the BP, the money and the items that are not the story's are taken.
+    /// The files are only read.
+    Save { sram: Vec<u8>, mods: Option<Vec<u8>>, bag: Option<Vec<u8>>, slot: u8 },
+    /// The save of a chapter, from its own folder: `sram`, `mods` and `bag` as above. The slot is its most advanced one
+    /// ([`latest_slot`]). As above, and the levels of this chapter's cast members that save holds under the same unit too.
+    /// Only read.
+    Chapter { sram: Vec<u8>, mods: Option<Vec<u8>>, bag: Option<Vec<u8>> },
+}
+
+/// The bit of an object's attribute that marks a story object, and the one of an object that cannot be dropped.
+const STORY_BIT: u8 = 0x20;
+const NO_DROP_BIT: u8 = 0x04;
+
+/// Whether the object `object` of attribute `attribute` is a story's own, which a save does not take into a chapter: a key
+/// item of the bag or one the story hands out ([`bag::story_object`]), or one that cannot be dropped.
+#[must_use]
+pub fn story_item(object: u8, attribute: u8) -> bool {
+    bag::story_object(attribute & STORY_BIT != 0, object) || attribute & NO_DROP_BIT != 0
 }
 
 /// The slot of a chapter's save its levels are taken from: of the slots with a game, the one whose party has the highest
@@ -331,6 +351,8 @@ struct Saved {
     state: ModState,
     /// A chapter's save, not the main story's.
     chapter: bool,
+    /// The slot's number (0 to 2) and checksum word: what the sidecars key it by.
+    key: (u8, u16),
 }
 
 impl Saved {
@@ -355,7 +377,26 @@ impl Saved {
             .and_then(|bytes| ModsSidecar::from_bytes(bytes).ok())
             .and_then(|sidecar| sidecar.entry_for(slot, checksum).cloned())
             .unwrap_or_default();
-        Ok(Self { slot: found, state, chapter: false })
+        Ok(Self { slot: found, state, chapter: false, key: (slot, checksum) })
+    }
+
+    /// The units of the items the slot holds, each with its state word: those of its bag in the sidecar `bags`, when it
+    /// has one for this very save, else the entries of its list.
+    fn units(&self, bags: Option<&[u8]>) -> Vec<(u8, u16)> {
+        let sidecar = bags.and_then(|bytes| bag::Sidecar::from_bytes(bytes).ok());
+        if let Some(kept) =
+            sidecar.as_ref().and_then(|sidecar| sidecar.bag_for(self.key.0, self.key.1))
+        {
+            return kept
+                .stacks()
+                .iter()
+                .flat_map(|stack| {
+                    std::iter::repeat_n((stack.object, stack.extra), usize::from(stack.count))
+                })
+                .collect();
+        }
+        let words = self.slot.item_words();
+        self.slot.items().iter().zip(words).map(|(item, word)| (item.id, word)).collect()
     }
 
     /// The most advanced game of a chapter's save (see [`latest_slot`]).
@@ -464,9 +505,27 @@ pub struct Synthesized {
     pub high: Option<Vec<u8>>,
     /// The wide levels ([`LEVEL_BYTES`] bytes), when a member's level or EXP is past what the record holds.
     pub levels: Option<Vec<u8>>,
+    /// The Enhanced bag of a start from a save, which holds more units than the item list shows.
+    pub bag: Option<Bag>,
 }
 
 impl Synthesized {
+    /// The bytes of the `ssd.bag` sidecar of the slot, keyed by the slot's checksum; `None` for a start without a bag of
+    /// its own (a new start: the game makes the bag from the item list).
+    #[must_use]
+    pub fn bag_sidecar(&self) -> Option<Vec<u8>> {
+        let kept = self.bag.as_ref()?;
+        let mut sidecar = bag::Sidecar::empty();
+        sidecar.store(0, self.checksum(), kept);
+        Some(sidecar.to_bytes())
+    }
+
+    fn checksum(&self) -> u16 {
+        let bytes = self.save.as_bytes();
+        let at = SLOT_BASES[0] + CHECKSUM_OFFSET;
+        u16::from_le_bytes([bytes[at], bytes[at + 1]])
+    }
+
     /// The bytes of the `ssd.mods` sidecar of the slot, keyed by the slot's checksum; `None` when it keeps nothing.
     #[must_use]
     pub fn sidecar(&self) -> Option<Vec<u8>> {
@@ -479,11 +538,8 @@ impl Synthesized {
         if state.is_empty() {
             return None;
         }
-        let bytes = self.save.as_bytes();
-        let at = SLOT_BASES[0] + CHECKSUM_OFFSET;
-        let checksum = u16::from_le_bytes([bytes[at], bytes[at + 1]]);
         let mut sidecar = ModsSidecar::empty();
-        sidecar.store(0, checksum, state);
+        sidecar.store(0, self.checksum(), state);
         Some(sidecar.to_bytes())
     }
 }
@@ -564,6 +620,8 @@ struct RawChapter {
     wide_bp: bool,
     #[serde(default)]
     level_floor: Option<i64>,
+    #[serde(default)]
+    join_below: Option<i64>,
     #[serde(default)]
     cast: Vec<RawCast>,
 }
@@ -726,6 +784,11 @@ fn parse_chapter(index: usize, value: &toml::Value) -> Result<Chapter, ChapterEr
         .transpose()
         .map_err(fail)?
         .map_or(START_LEVEL, |floor| floor as u16);
+    let join_below = raw
+        .join_below
+        .map(|below| bounded("join_below", below, 0, 99).map(|below| below as u8))
+        .transpose()
+        .map_err(fail)?;
     if let Some(needed) = &raw.needs_chapter
         && (!valid_id(needed) || *needed == raw.id)
     {
@@ -760,6 +823,7 @@ fn parse_chapter(index: usize, value: &toml::Value) -> Result<Chapter, ChapterEr
         zeni,
         wide_bp: raw.wide_bp,
         level_floor,
+        join_below,
         cast,
     })
 }
@@ -1022,13 +1086,13 @@ pub fn synthesize(
     source: &Source,
 ) -> Result<Synthesized, ChapterError> {
     let fail = |problem: String| ChapterError::Synthesis { id: chapter.id.clone(), problem };
-    let saved = match source {
-        Source::Fresh => None,
-        Source::Save { sram, mods, slot } => {
-            Some(Saved::read(sram, mods.as_deref(), *slot).map_err(fail)?)
+    let (saved, bags) = match source {
+        Source::Fresh => (None, None),
+        Source::Save { sram, mods, bag, slot } => {
+            (Some(Saved::read(sram, mods.as_deref(), *slot).map_err(fail)?), bag.as_deref())
         }
-        Source::Chapter { sram, mods } => {
-            Some(Saved::of_chapter(sram, mods.as_deref()).map_err(fail)?)
+        Source::Chapter { sram, mods, bag } => {
+            (Some(Saved::of_chapter(sram, mods.as_deref()).map_err(fail)?), bag.as_deref())
         }
     };
     let mut party = party_records(tables, chapter, saved.as_ref()).map_err(fail)?;
@@ -1053,14 +1117,26 @@ pub fn synthesize(
     for &flag in &chapter.flags {
         slot.set_flag(usize::from(flag), true).map_err(|error| fail(error.to_string()))?;
     }
-    slot.set_zeni(chapter.zeni).map_err(|error| fail(error.to_string()))?;
+    let saved_zeni = saved.as_ref().map_or(0, |saved| saved.slot.zeni());
+    slot.set_zeni(chapter.zeni.saturating_add(saved_zeni).min(ZENI_MAX))
+        .map_err(|error| fail(error.to_string()))?;
     let mut items = Vec::new();
     for entry in &chapter.items {
         let attr = tables.item_attribute(entry.object).map_err(fail)?;
         items
             .extend(std::iter::repeat_n(Item { id: entry.object, attr }, usize::from(entry.count)));
     }
-    slot.set_items(&items).map_err(|error| fail(error.to_string()))?;
+    let bag = match &saved {
+        None => {
+            slot.set_items(&items).map_err(|error| fail(error.to_string()))?;
+            None
+        }
+        Some(saved) => {
+            let (bag, list) = carried_bag(tables, &items, &saved.units(bags));
+            slot.set_item_list(&list).map_err(|error| fail(error.to_string()))?;
+            Some(bag)
+        }
+    };
     slot.set_page_byte(COUNTDOWN_AT, countdown(chapter.map));
     let mut save = SaveFile::blank();
     save.set_slot(0, &slot).map_err(|error| fail(error.to_string()))?;
@@ -1076,7 +1152,37 @@ pub fn synthesize(
     if chapter.wide_bp && high.is_none() {
         high = Some(vec![0_u8; HIGH_BYTES]);
     }
-    Ok(Synthesized { save, flagx, high, levels })
+    Ok(Synthesized { save, flagx, high, levels, bag })
+}
+
+/// The bag of a start from a save, and the item list that shows it: the chapter's own items first, so that they always
+/// have room, then the units of `saved` as far as the bag's slots and stacks take them. A story's own object
+/// ([`story_item`]) and one the set's tables do not know are left behind.
+fn carried_bag(
+    tables: &dyn Tables,
+    chapter: &[Item],
+    saved: &[(u8, u16)],
+) -> (Bag, Vec<(Item, u16)>) {
+    let mut bag = Bag::new(Rules::default());
+    let own = chapter.iter().map(|item| (item.id, 0, item.attr));
+    let taken = saved.iter().filter_map(|&(object, extra)| {
+        let attr = tables.item_attribute(object).ok()?;
+        (!story_item(object, attr)).then_some((object, extra, attr))
+    });
+    for (object, extra, attr) in own.chain(taken) {
+        // A full bag takes no more.
+        let _ = bag.add(object, extra, Class::of(object, attr & STORY_BIT != 0));
+    }
+    let list = bag
+        .project(None)
+        .iter()
+        .filter_map(|&id| bag.stack(id))
+        .filter_map(|stack| {
+            let attr = tables.item_attribute(stack.object).ok()?;
+            Some((Item { id: stack.object, attr }, stack.extra))
+        })
+        .collect();
+    (bag, list)
 }
 
 /// The sidecar's parts for what the records of `party` (the characters `ids`) cannot hold: the BP's high parts by party
@@ -1612,10 +1718,67 @@ party = [{ character = 2, level = 1 }]
             sidecar.store(1, checksum_of(&sram, 1), state);
             sidecar.to_bytes()
         });
-        Source::Save { sram, mods, slot: 1 }
+        Source::Save { sram, mods, bag: None, slot: 1 }
     }
 
     /// A chapter of the characters `party`, none with a level of its own, and the extra lines `extra`.
+    #[test]
+    fn a_start_from_a_save_adds_its_money_and_its_items_but_the_storys_to_the_chapters() {
+        let chapter = levelless(
+            &[1],
+            "zeni = 200
+join_below = 3
+items = [{ object = 1, count = 2 }]
+",
+        );
+        assert_eq!(chapter.join_below, Some(3));
+        let Source::Save { sram, .. } = main_save(&[(1, 60, 0)], false) else { unreachable!() };
+        let mut file = SaveFile::from_bytes(&sram).unwrap();
+        let mut slot = file.slot(1).unwrap();
+        slot.set_zeni(300).unwrap();
+        // With the test's attributes (object + $40): 1 and 2 are taken; 4 cannot be dropped, 20 is one the story hands
+        // out, 33 is a Dragon Ball and 255 is unknown to the tables.
+        let entry = |id: u8| (Item { id, attr: 0 }, 0);
+        let list: Vec<(Item, u16)> = [1, 4, 20, 33, 2, 255].map(entry).to_vec();
+        slot.set_item_list(&list).unwrap();
+        file.set_slot(1, &slot).unwrap();
+        let sram = file.as_bytes().to_vec();
+        let source = Source::Save { sram: sram.clone(), mods: None, bag: None, slot: 1 };
+        let start = synthesize(&FakeTables::default(), &chapter, &source).unwrap();
+        let got = start.save.slot(0).unwrap();
+        assert_eq!(got.zeni(), 500);
+        let kept = start.bag.as_ref().unwrap();
+        assert_eq!((kept.units_of(1), kept.units_of(2), kept.units()), (3, 1, 4));
+        assert_eq!(got.items().iter().map(|item| item.id).collect::<Vec<_>>(), [1, 2]);
+
+        // The save's bag holds more than its list shows, and the start's bag takes it, as far as it has slots.
+        let mut theirs = Bag::new(Rules::default());
+        for _ in 0..150 {
+            let _ = theirs.add(2, 0, Class::of(2, false));
+        }
+        for object in 64..130 {
+            let _ = theirs.add(object, 0, Class::of(object, false));
+        }
+        let mut sidecar = bag::Sidecar::empty();
+        sidecar.store(1, checksum_of(&sram, 1), &theirs);
+        let source = Source::Save { sram, mods: None, bag: Some(sidecar.to_bytes()), slot: 1 };
+        let start = synthesize(&FakeTables::default(), &chapter, &source).unwrap();
+        let kept = start.bag.as_ref().unwrap();
+        assert_eq!(
+            (kept.units_of(1), kept.units_of(2)),
+            (2, 150),
+            "the chapter's own and the save's"
+        );
+        assert!(kept.stacks().len() <= usize::from(bag::SLOTS));
+        let written = bag::Sidecar::from_bytes(&start.bag_sidecar().unwrap()).unwrap();
+        let checksum = checksum_of(start.save.as_bytes(), 0);
+        assert_eq!(written.bag_for(0, checksum), Some(kept));
+        assert!(start.save.slot(0).unwrap().items().len() <= ITEM_SLOTS);
+
+        let fresh = synthesize(&FakeTables::default(), &chapter, &Source::Fresh).unwrap();
+        assert_eq!((fresh.save.slot(0).unwrap().zeni(), fresh.bag_sidecar()), (200, None));
+    }
+
     fn levelless(party: &[u8], extra: &str) -> Chapter {
         let members: Vec<String> = party.iter().map(|c| format!("{{ character = {c} }}")).collect();
         let text = table("c", "C", "64", "[1, 2]", &format!("[{}]", members.join(", ")), extra);
@@ -1671,8 +1834,8 @@ party = [{ character = 2, level = 1 }]
         assert_eq!((piccolo.bp(), piccolo.exp()), (1002, 2002), "copied");
         assert_eq!((piccolo.max_hp(), piccolo.hp()), (300, 300), "HP full");
         assert_eq!((piccolo.max_ki(), piccolo.ki()), (40, 40), "KI full");
-        assert_eq!(slot.zeni(), 7, "the zeni are the chapter's");
-        assert!(slot.items().is_empty(), "and so are the items");
+        assert_eq!(slot.zeni(), 999, "the save's 999 and the chapter's 7, at most 999");
+        assert_eq!(slot.items(), [Item { id: 9, attr: 0x49 }], "the save's item");
         assert_eq!(slot.party(), [1, 2], "and the party");
     }
 
@@ -1768,7 +1931,7 @@ roster = [0, 9]
 
     /// The whole BP of character `id` in the main save of `source`.
     fn main_bp(source: &Source, id: u8) -> u64 {
-        let Source::Save { sram, mods, slot } = source else { panic!("a save") };
+        let Source::Save { sram, mods, slot, .. } = source else { panic!("a save") };
         let saved = Saved::read(sram, mods.as_deref(), *slot).unwrap();
         let member = saved.member(id).unwrap();
         u64::from(member.record.bp()) | u64::from(member.wide.bp_high) << 24
@@ -1856,13 +2019,13 @@ roster = [0, 9]
     fn a_slot_without_a_game_is_refused() {
         let Source::Save { sram, .. } = main_save(&[(1, 60, 0)], false) else { unreachable!() };
         for (slot, expected) in [(0, "slot 1 of the saved game holds no game"), (3, "slot 4")] {
-            let source = Source::Save { sram: sram.clone(), mods: None, slot };
+            let source = Source::Save { sram: sram.clone(), mods: None, bag: None, slot };
             let error = synthesize(&FakeTables::default(), &levelless(&[1], ""), &source)
                 .unwrap_err()
                 .to_string();
             assert!(error.contains(expected), "{error}");
         }
-        let short = Source::Save { sram: vec![0; 3], mods: None, slot: 0 };
+        let short = Source::Save { sram: vec![0; 3], mods: None, bag: None, slot: 0 };
         assert!(synthesize(&FakeTables::default(), &levelless(&[1], ""), &short).is_err());
     }
 
@@ -1877,8 +2040,12 @@ roster = [0, 9]
         let state = &old.saves[0].state;
         assert_eq!((state.levels.as_ref(), state.high.as_ref()), (None, None));
         // And such a save is a source like any other.
-        let source =
-            Source::Save { sram: synthesized.save.as_bytes().to_vec(), mods: Some(bytes), slot: 0 };
+        let source = Source::Save {
+            sram: synthesized.save.as_bytes().to_vec(),
+            mods: Some(bytes),
+            bag: None,
+            slot: 0,
+        };
         let again = synthesize(&FakeTables::default(), &chapter, &source).unwrap();
         assert_eq!(level_of(&again, 0), 48, "level 30 is raised to the floor");
     }
@@ -1930,7 +2097,7 @@ roster = [0, 9]
         for (index, state) in states {
             sidecar.store(index as u8, checksum_of(&sram, index), state);
         }
-        Source::Chapter { sram, mods: Some(sidecar.to_bytes()) }
+        Source::Chapter { sram, mods: Some(sidecar.to_bytes()), bag: None }
     }
 
     /// A chapter with Trunks cast in slot 9 (unit 105), Goku in the roster and the extra keys `keys`.
@@ -2049,7 +2216,7 @@ roster = [0, 9]
         let early: &[Kept] = &[(1, 1, 61, 0, 0)];
         let late: &[Kept] = &[(1, 1, 99, 130, 0)];
         let source = chapter_save(&[(0, early, &[]), (2, late, &[])]);
-        let Source::Chapter { sram, mods } = &source else { panic!("a chapter's save") };
+        let Source::Chapter { sram, mods, .. } = &source else { panic!("a chapter's save") };
         assert_eq!(latest_slot(sram, mods.as_deref()), Some(2));
         let synthesized = synthesize(&CAPPED_999, &after_trunks(""), &source).unwrap();
         assert_eq!(wide_level_kept(&synthesized, 1), 130);
@@ -2057,7 +2224,7 @@ roster = [0, 9]
         assert_eq!(latest_slot(sram, None), Some(2));
         // Equal levels: the more EXP wins; a full tie, the first slot.
         let same = chapter_save(&[(1, early, &[]), (2, early, &[])]);
-        let Source::Chapter { sram, mods } = &same else { panic!("a chapter's save") };
+        let Source::Chapter { sram, mods, .. } = &same else { panic!("a chapter's save") };
         assert_eq!(latest_slot(sram, mods.as_deref()), Some(1));
     }
 
@@ -2065,7 +2232,7 @@ roster = [0, 9]
     fn a_chapters_save_without_a_game_is_refused() {
         for sram in [SaveFile::blank().as_bytes().to_vec(), vec![0; 3]] {
             assert_eq!(latest_slot(&sram, None), None);
-            let source = Source::Chapter { sram, mods: None };
+            let source = Source::Chapter { sram, mods: None, bag: None };
             let why = synthesize(&CAPPED_999, &after_trunks(""), &source).unwrap_err().to_string();
             assert!(why.contains("the chapter's save holds no game"), "{why}");
         }

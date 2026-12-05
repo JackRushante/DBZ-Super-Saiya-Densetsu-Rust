@@ -30,7 +30,6 @@ pollster = { workspace = true }
 anyhow = { workspace = true }
 clap = { workspace = true }
 log = { workspace = true }
-env_logger = { workspace = true }
 
 [features]
 recomp = ["ssd-game/recomp"]

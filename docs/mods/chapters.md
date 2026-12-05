@@ -34,6 +34,7 @@ flagx = [1]                     # extended flags set at the start
 items = [{ object = 5, count = 3 }]
 zeni = 200
 level_floor = 60                # the lowest level taken from a save
+join_below = 3                  # a `join` brings the fighter at least that near the party's highest level
 ```
 
 | Field | Required | Meaning |
@@ -46,6 +47,7 @@ level_floor = 60                # the lowest level taken from a save
 | `map` | yes | the map the chapter starts on: `0` to `47`, or a pack map of the set (`64` to `127`); the town screens `48` to `63` are refused |
 | `leader`, `follower` | yes | two numbers each, `0` to `65535`: the leader's position and the camera's spot, in pixels of the map. The follower is 128 left of and 120 above the leader (not under 0), as the map's `start` is on a pack map: the game draws the first screen from it, and one that does not fit is refused |
 | `party` | yes | one to nine members, the leader first; each character (`0` to `11`) once; an optional `level` from `1` to `100`, the level of a new start (see "Where the levels come from") |
+| `join_below` | no | `0` to `99`: the level a scene's `join` brings a fighter to (see "The level a fighter joins at"); without it the fighter comes as its record is |
 | `level_floor` | no, `48` | `1` to `100`: the level of a member without a `level` on a new start, and the lowest one a member keeps from a saved game (see "Where the levels come from") |
 | `roster` | no | characters (`0` to `11`), each once and none of the party's, whose records the slot holds although they are not in the party: a scene's `join` brings them in |
 | `flags` | no | story flags `0` to `127` set at the start |
@@ -84,8 +86,8 @@ The **levels the set has** for a character are those of the image the chapter's 
   the chapter is not used. A member under the floor, or one who never joined that story, is raised to it, with the set's
   values for that level. A member over the highest level the set has stops there, with the set's values for it: a save made with a level cap,
   played by a set without one, gives 48. The BP's part past 24 bits is kept for the members of the save's party only, as in
-  the game. Everything else (the party, the place, the flags, the money, the items) is the chapter's. The save and its
-  sidecar are only read.
+  the game. The party, the place and the flags are the chapter's; for the money and the items see "Money and items from
+  a save". The save and its sidecars are only read.
 - **From a chapter's save** the same holds, with three differences. The slot is the save's **most advanced** one (a
   chapter's start writes slot 1, the player's Saves any of the three): the one whose party has the highest sum of levels,
   then of EXP, the first of equals. A character who is not in that party keeps the BP's part past 24 bits too, from its
@@ -113,6 +115,30 @@ What a record cannot hold (a level over 99, EXP and BP past 24 bits) goes to the
 saves keep it: the high part of a party member's BP by its place in the party, and of a `roster` member's as its
 character's snapshot (`state.md`), which a scene's `join` gives its slot. A cast slot's level-up carries past 24 bits
 into the high part too. A chapter's save made without these parts is read as before.
+
+## Money and items from a save
+
+**From a saved game** (the main story's slot or a chapter's save) the start has:
+
+- the save's money **plus** the chapter's `zeni`, at most 999;
+- the chapter's `items`, then the save's: the units of its Enhanced bag (`ssd.bag`) when it has one for that slot (for a
+  completed chapter `end.bag`), else the entries of its item list. The chapter's own come first, so they always have
+  room; the save's follow as far as the bag takes them (60 stacks of 99 units). The new slot gets its bag with them.
+
+The story's own objects stay behind: those with the story bit (AID) or that cannot be dropped, the Dragon Balls, and the
+objects the story hands out itself. Of the original's: **20, 23, 24, 26, 27, 31 and 32 to 39**. Of the story pack:
+**43** (Medicine), **44** (Remote) and **46** (Cape). An object the chapter's set does not know stays behind too. A
+chapter completed before `end.bag` existed brings one unit of each entry of its list.
+
+A **new start** has the chapter's `zeni` and `items` alone.
+
+## The level a fighter joins at
+
+In a chapter with `join_below = n`, a fighter a pack scene's `join` brings into the party (a newcomer, or one who comes
+back) is raised to the highest level among the other members **minus `n`**, never below the chapter's `level_floor` and
+never below its own level, up to its cap. It gets the BP, HP, KI and EXP of the levels it gains, on its own rows (the
+cast's or a `[[character]]`'s, else the game's and the level cap's curve), and comes with HP and KI full. A fighter
+whose stats come from a unit row stays as it is. A `battle.with` that borrows a fighter changes nothing.
 
 ## The cast
 
@@ -372,6 +398,8 @@ the scene goes on to its `end` and the party stays on the field, with every flag
 open the ways back across its maps once it is finished (triggers and doors `when` the last flag), and keep its story
 triggers off by their flags. The note says to explore and save: the chapter's own save has the finished story only once
 the player saves.
+Both chapters of `examples/story-trunks` end so: the first one's last scene (152, on the crater) sets flag 69, which
+opens the way west back to the wasteland (`triggers-trunks-crater.toml`).
 
 The **end save** is the party as it stands when the scene ends, made as the game's save routine makes a slot (the party's
 records, items, money and place, with the mod state: wide levels and BP, extended flags), kept in `saves/chapters/<id>/end.sav`

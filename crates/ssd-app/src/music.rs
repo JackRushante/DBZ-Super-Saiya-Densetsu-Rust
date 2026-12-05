@@ -67,7 +67,7 @@ impl Library {
 
     /// The themes with a track: bit `code - 1` for each.
     #[must_use]
-    pub fn mask(&self) -> u8 {
+    pub fn mask(&self) -> u16 {
         self.tracks
             .iter()
             .enumerate()
@@ -94,7 +94,7 @@ pub fn library() -> Arc<Library> {
 
 /// The themes of this run's library with a track (see [`Library::mask`]).
 #[must_use]
-pub fn mask() -> u8 {
+pub fn mask() -> u16 {
     library().mask()
 }
 

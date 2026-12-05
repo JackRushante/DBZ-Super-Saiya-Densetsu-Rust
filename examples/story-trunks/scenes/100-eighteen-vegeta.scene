@@ -35,7 +35,7 @@ kept:
     text 1086
     jump told
 told:
-    theme sad
+    theme menace
     still arm_broken, right
     wait $30
     text 583

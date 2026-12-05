@@ -65,9 +65,11 @@ The routines that keep the high part consistent are:
 - **Kaioken boost** (`05:AB60`): the boost is computed in 40 bits, `BP + BP * m / 2`, and the pre-boost high part is kept
   for the two restores: the one at the end of the boost by KI (`05:9D3D`) and the stop (`01:9FE0`).
 
-Not yet kept consistent (their BP writes still wrap at 24 bits): the form changes (`05:A54A`, `05:A622`), the power-up
-(`05:A727`), the level-up add (`03:855E`), the form builder (`03:862F`), and the BP objects and stat objects of the item
-menus (`01:DF3E`, `01:E4AE`, `01:E568`).
+- **BP objects and the level wish** (`01:DF87`, `01:E4AB`, `01:E4BE`, `01:E568`): King Kai's and Guru's objects boost the
+  whole BP, and the wish's sums into the record and into the snapshot carry into the high parts.
+
+Not yet kept consistent (their BP writes still wrap at 24 bits): the level-up add (`03:855E`) and the form builder
+(`03:862F`). The form changes and the power-up are in `free-progression.md`, "HP and KI of 16 bits".
 
 The readers that show a BP:
 
@@ -85,27 +87,31 @@ at 99, and the EXP, which is 24 bits in the record, has its bits 24 to 31 in the
 `min(wide, 99)` equals the record's byte. The BP of such a character is the wide BP above. The hooks of the level-up check and of the
 raise (`ssd_game::mods::levels`) keep the three consistent; the readers that show a level read the wide one where they have it.
 
-## Wide numbers on the battle screens
+## Wide numbers in the original's screens
 
-The original's number fields hold a BP of seven digits (its converter keeps the millions in one cell, so from 10 000 000 on
-the digits are wrong) and a level of two. The hooks of `ssd_game::mods::wide_numbers` (Enhanced only, `Patch`) draw longer
-numbers in the battle's own tiles. A longer number keeps its last digits on the original's line and puts the leading ones
-on the line above.
-
-A BP is drawn by the hooks when it is past 24 bits (only the state can hold it), or past 9 999 999 with the pack's
-`level_cap`. A wide level is drawn with `level_cap`. For every other number the hooks write nothing, so the screens are the
-original's.
+The original's number printers hold a BP of seven digits (the first cell holds the millions, so from 10,000,000 on it is a
+letter), a HP or KI of four and a level of two. The hooks of `ssd_game::mods::wide_numbers` (Enhanced only, `Patch`) draw
+longer numbers in the game's own tiles. They write nothing for a number the original draws by itself, so such a screen is the
+original's, tile for tile. A BP is theirs past 9,999,999, or from 1,000 on with the pack's `level_cap`; it is written as
+`ssd_menus::numbers::bp_text` has it. A number longer than its field keeps its last characters on the original's line and puts
+the leading ones on the line above.
 
 | Screen | Key | What is drawn |
 |---|---|---|
-| HUD of an attack, side A and B | `1D:848F`, `1D:852C` | seven cells on the BP's line (the card and the face, drawn later, cover an eighth); up to five leading digits beside the "BP" label. Twelve digits at most: a longer BP reads 999 999 999 999. Digits a longer BP left beside the label are blanked |
-| command window, the member's BP | `01:C03F` | nine digits from the original's cell, ten from one cell earlier; past ten, the leading digits on the line above |
-| BP of the enemy list | `01:C064` | eight cells from the original's, the rest on the line above. This screen was not checked on a run |
-| command window, the member's level | `01:BFA8` | a level past 99 in three digits on the line under the level's own, whose two cells are blanked (the frame of the card's picture covers a third cell there) |
-| the level-up message | `05:8FA0`, `05:8E5E` (a gravity trial) | the number is the wide level (the Porunga card's message is the level cap's own, `free-progression.md`) |
+| HUD of an attack, side A and B | `1D:848F`, `1D:852C` | seven cells on the BP's line, the rest above ("52," over "482,334"); what a longer BP left above is blanked |
+| command window, BP | `01:C03F` | from the original's cell up to nine characters, further left past that, with the "BP" label moved two cells |
+| command window, HP and KI | `01:9A8E` | past four digits, "current/maximum" while it fits nine cells, else the maximum on the line below |
+| command window, level | `01:BFA8` (not for the calls that enter it at `01:BF98` with another number) | a level past 99 in three digits on the line under the level's own (the card's frame covers a third cell there) |
+| enemy list, BP | `01:C064` | eight cells, else seven and the rest above |
+| windows' HP and KI (enemy list, item effect) | `01:BFBA`, `01:EE80` | five digits; in the enemy list HP starts a cell earlier and KI takes the blank line above |
+| party list (HP, KI, BP a line) | `01:AA72`, `01:AA85`, `01:AC35` | with a five-digit HP or KI the KI moves a cell right; the BP then, or when it is past eight characters, goes on the blank line below, ending at the last column |
+| panel of one member (item effect) | `01:8DA5`, `01:EEFF` and the level's and BP's keys | a KI and maximum past eight characters take two lines; a BP past seven keeps the rest above; the current HP and the KI are cleared before they are written; a five-digit HP starts a cell earlier and the side brackets of the symbol's card go; with a five-digit HP or a KI from 1,000 on, the list behind takes two lines a member (HP above, KI on the name's line), left of the panel (`01:8D87`, `01:8DD6`) |
+| member's block of the Status grid and page | `01:91C8` | with a HP or KI of five digits or a BP past seven characters: HP and its maximum on the two lines below the label, the KI without its maximum, the BP as the number up to seven digits, then in millions ("25.7M"), from a thousand millions on as `bp_text` |
+| EXP screen | `01:A898` | the EXP with its high byte, ending where the original's does |
+| messages (damage, EXP won and the rest) | `1C:8044` | all the digits, past seven |
+| the level-up message | `05:8FA0`, `05:8E5E` (a gravity trial) | the wide level (the Porunga card's message is the level cap's own, `free-progression.md`) |
 
-The field menus are not part of this: their Enhanced screens read the real values by themselves, and the original's other
-printers of a BP are left as they are.
+The arithmetic that goes with these numbers is `free-progression.md`, "HP and KI of 16 bits" and "The BP past 24 bits".
 
 The keys are stops of the recompiler, so a recompiled build is regenerated after this change.
 

@@ -1,5 +1,8 @@
 package io.github.dbz_ssd_recompiled;
 
+import android.content.ClipData;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Display;
@@ -13,12 +16,18 @@ import android.view.WindowManager;
 
 import org.libsdl.app.SDLActivity;
 
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+
 /**
  * The game's activity: SDL's activity, which loads libSDL3.so and libmain.so and calls SDL_main.
  */
 public class GameActivity extends SDLActivity {
     /** A light haptic tick under the finger (the touch controls); sent by the native side. */
     private static final int HAPTIC = 0x8002;
+    /** The share sheet with the logs of this session and the one before; sent by the native side. */
+    private static final int SHARE_LOG = 0x8003;
     /** The game's frame rate (the SNES's 60.1, which a 60 Hz screen shows). */
     private static final float GAME_RATE = 60f;
 
@@ -109,6 +118,43 @@ public class GameActivity extends SDLActivity {
             getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             return true;
         }
+        if (command == SHARE_LOG) {
+            shareLogs();
+            return true;
+        }
         return false;
+    }
+
+    /** Offers the two newest log files to whatever the player picks on the system's share sheet. */
+    private void shareLogs() {
+        String[] names = LogProvider.folder(this).list((File dir, String name) -> LogProvider.isLog(name));
+        if (names == null || names.length == 0) {
+            return;
+        }
+        // The names sort by their time of start.
+        Arrays.sort(names);
+        ArrayList<Uri> uris = new ArrayList<>();
+        ClipData clip = null;
+        for (int i = names.length - 1; i >= Math.max(0, names.length - 2); i--) {
+            Uri uri = new Uri.Builder()
+                    .scheme("content")
+                    .authority(LogProvider.authority(this))
+                    .appendPath(names[i])
+                    .build();
+            uris.add(uri);
+            // The clip carries the read grant through the chooser.
+            if (clip == null) {
+                clip = ClipData.newRawUri(names[i], uri);
+            } else {
+                clip.addItem(new ClipData.Item(uri));
+            }
+        }
+        Intent send = new Intent(Intent.ACTION_SEND_MULTIPLE);
+        send.setType("text/plain");
+        send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+        send.putExtra(Intent.EXTRA_SUBJECT, "Super Saiya Densetsu log");
+        send.setClipData(clip);
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(Intent.createChooser(send, "Share log"));
     }
 }

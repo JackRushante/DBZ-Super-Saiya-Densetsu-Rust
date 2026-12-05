@@ -1,0 +1,13 @@
+# "The Boy from the Future", the rework (pack.toml, "M11 crater"): the crater (90).
+
+# West, back to the pass east of the landing site, once the chapter is over (extended flag 69). Before that the way
+# answers with scene 158.
+[[door]]
+map = 90
+rect = [0, 368, 32, 48]
+when = ["flagx 69"]
+locked_scene = 158
+to = 64
+x = 872
+y = 136
+facing = "left"

@@ -94,14 +94,26 @@ the folder:
 - A switches the pack under the cursor on or off;
 - Y held with Up or Down moves the pack in the order, which is the order the packs load in;
 - X asks to apply the set. Apply checks it ("Applying..." on the screen), writes it and restarts the game to the title:
-  save first, unsaved progress is lost. B goes back to where the screen was opened from.
+  save first, unsaved progress is lost. B goes back to where the screen was opened from;
+- Select (Right Shift on a keyboard) uninstalls the pack under the cursor, after a Yes/No question: its file and installed
+  files are removed and the list changes at once. Chapter saves are kept, and need the pack installed again to be played.
+  A pack that is a folder is not removed from the screen: delete the folder.
 
 The set is kept in `mods\mods.toml`, which names the enabled packs by id, in their load order:
 
     enabled = ["super.kaioken", "free.progression"]
 
-A missing file enables none. A windowed run loads the set at its start. If the set is refused, or names a pack the folder does
-not hold, the game starts without packs and the screen says why. The command line overrides the file: `--mods <folder or
+A missing file enables none. A windowed run loads the set at its start. A pack of the set that the folder does not hold,
+that does not open or that is refused by itself is left out and the others load; a set that is still refused is not used.
+The start says which and why, and so does the Data packs screen. A start that takes more than a moment shows what it is
+doing; the check of zipped packs is remembered (`cache\checked\`) until the game, the ROM, the chapter or a pack changes.
+
+A pack is **installed** once: when **Install a pack...** copies it, or at the first start that finds it in the folder (on or
+off), its files are unpacked into `cache\mods\<id>-<version>-<size>\` and it is checked, with a percent on screen. Switching
+a pack off or on installs nothing. A start removes the installed files of a pack that is no longer in the folder or was
+replaced by another version or size; an install cut short is done again.
+
+The command line overrides the file: `--mods <folder or
 .ssdpack>` (repeatable) runs the given packs, and `--no-mods` runs none. A run that does not persist (a headless run, a UI
 snapshot, a benchmark or a replay) reads no set file.
 

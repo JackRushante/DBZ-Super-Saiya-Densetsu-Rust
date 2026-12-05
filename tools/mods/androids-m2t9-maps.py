@@ -43,7 +43,9 @@ ZONES = {
 }
 
 PEOPLE = {
-    64: lambda s: [],
+    # "The Boy from the Future": Bulma by her plane among the rocks above the start, from her landing (scene 149, flag 66)
+    # until the chapter is over (69). Record 18 wears her picture there (pack.toml, "M11 wasteland").
+    64: lambda s: [m8.prop("bulma", 216, 424, message=1274, record=18, extra=[("shown_if", 66), ("hidden_if", 69)])],
     67: lambda s: [],
     68: lambda s: [],
     70: lambda s: [],

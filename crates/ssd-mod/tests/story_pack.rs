@@ -210,7 +210,9 @@ fn the_androids_lines_are_the_chapters_own() {
     };
     assert!(ids(Some("androids")).contains(&460));
     for session in [None, Some("trunks")] {
-        assert!(ids(session).iter().all(|&id| id < 458), "{session:?}");
+        // The Trunks chapter's rework has ids of its own, 1200 to 1399.
+        let own = |id: u16| session.is_some() && (1200..1400).contains(&id);
+        assert!(ids(session).iter().all(|&id| id < 458 || own(id)), "{session:?}");
     }
 }
 
@@ -421,23 +423,33 @@ fn the_townspeople_of_the_androids_have_figures_of_their_own() {
     );
 }
 
-/// `story-art.py` copies the pictures of both chapters into one folder. The two redraw the same field figures (Trunks'
-/// chapter as King Cold and Mecha Frieza, the Androids as townspeople): neither may take the other's file.
+/// `story-art.py` copies the pictures of both chapters into one folder. Both have townspeople on records 16 and 17 (the
+/// Trunks chapter's town, the Androids' villages): one picture each, the civilians', for both.
 #[test]
 fn each_chapters_field_figures_have_files_of_their_own() {
-    let files = |chapter: &str| -> std::collections::BTreeSet<String> {
-        pack()
-            .manifest
-            .pose_variant
-            .into_iter()
-            .filter(|entry| entry.art.starts_with("field-frieza-force-"))
-            .filter(|entry| entry.chapters == [chapter])
-            .map(|entry| entry.file)
-            .collect()
+    let files = |chapter: &str| -> std::collections::BTreeMap<String, String> {
+        let mut found = std::collections::BTreeMap::new();
+        for entry in pack().manifest.pose_variant {
+            if entry.art.starts_with("field-frieza-force-")
+                && entry.chapters.iter().any(|c| c == chapter)
+            {
+                let before = found.insert(entry.art.clone(), entry.file);
+                assert_eq!(before, None, "{chapter}: {} has two pictures", entry.art);
+            }
+        }
+        found
     };
     let (trunks, androids) = (files("trunks"), files("androids"));
     assert_eq!(androids.len(), 11, "five pictures of the civilians, six of the tower folk");
-    assert_eq!(trunks.intersection(&androids).collect::<Vec<_>>(), Vec::<&String>::new());
+    assert_eq!(trunks.len(), 5, "the civilians and Bulma");
+    for (art, file) in &trunks {
+        // Record 18 is Chi-Chi's in the Androids chapter and Bulma's on the Trunks wasteland.
+        if art == "field-frieza-force-003" {
+            assert_eq!(file, "art/hd/variants/field-bulma-wasteland.png");
+        } else {
+            assert_eq!(androids.get(art), Some(file), "{art}");
+        }
+    }
 }
 
 /// A pack unit without a face of its own is portrayed by the unit it borrows its picture from: every enemy of the
@@ -871,7 +883,8 @@ fn only_the_time_machine_ends_the_androids() {
         .scene
         .iter()
         .map(|entry| entry.id)
-        .filter(|id| (88..240).contains(id))
+        // The Androids' own: from 148 on the scenes are the first chapter's rework.
+        .filter(|id| (88..148).contains(id))
         .filter(|&id| scene_keywords(&pack, id).contains(&"chapter.complete"))
         .collect();
     assert_eq!(ends, [127]);
@@ -969,4 +982,208 @@ fn no_gift_of_the_androids_is_lost_to_a_full_bag() {
     };
     assert_eq!(machine(71, 0), Some(147), "the gardener of the farm road");
     assert_eq!((machine(84, 0), machine(84, 1)), (Some(125), Some(125)), "Karin and Yajirobe");
+}
+
+/// "The Boy from the Future", the rework: the town (86) with its
+/// shop and house (87, 88), the cave (89) and the crater (90), on which the later parts build. The chapter starts in the town,
+/// the ways of the design's table lead where it says, each part has files of its own, and the ids it takes (flags 65 to 74,
+/// stills 26 to 33) are no other chapter's.
+#[test]
+fn the_trunks_rework_has_its_maps_and_start() {
+    let pack = pack();
+    // The maps: id, file, size in blocks, `sprites_like` and the leader's first arrival.
+    let maps = [
+        (86, "trunks-town", (3, 3), (384, 392)),
+        (87, "trunks-shop", (2, 2), (256, 328)),
+        (88, "trunks-house", (2, 2), (256, 328)),
+        (89, "trunks-cave", (3, 2), (136, 264)),
+        (90, "trunks-crater", (3, 2), (136, 392)),
+    ];
+    for (id, name, size, (x, y)) in maps {
+        let entry = pack.manifest.map.iter().find(|e| e.id == id).expect("the map's entry");
+        assert_eq!(entry.file, format!("maps/{name}.tmj"), "map {id}");
+        let map = map_of(&pack, id);
+        assert_eq!((map.width, map.height), size, "map {id}");
+        assert_eq!(map.sprites_like, 9, "map {id}");
+        assert_eq!(map.start, (x - 128, y - 120), "map {id}");
+        assert!(map.objects.len() <= 16, "map {id}");
+        assert!(pack.manifest.map_art.iter().any(|art| art.map == id), "map {id}: its art");
+        // Battles only in the cave, with the soldiers' mix of map 64's first stretch.
+        assert_eq!(!map.zones.is_empty(), id == 89, "map {id}: zones");
+        for zone in &map.zones {
+            assert_eq!(zone.groups, [142, 112, 112, 113, 113, 143, 143, 144], "map {id}");
+        }
+    }
+
+    // The chapter starts in the town.
+    let trunks = chapters(&pack).into_iter().find(|c| c.id == "trunks").expect("the chapter");
+    assert_eq!((trunks.map, trunks.leader.x, trunks.leader.y), (86, 384, 392));
+
+    // The ways of the design's table: (from, to, the leader's place there).
+    let places = places(&pack);
+    let ways = [
+        (86, 64, (136, 616)),
+        (86, 87, (256, 328)),
+        (86, 88, (256, 328)),
+        (64, 86, (632, 392)),
+        (64, 89, (136, 264)),
+        (89, 64, (552, 472)),
+        (90, 64, (872, 136)),
+    ];
+    for (from, to, (x, y)) in ways {
+        let found = places
+            .doors
+            .iter()
+            .any(|d| d.map == from && d.dest.is_some_and(|at| (at.map, at.x, at.y) == (to, x, y)));
+        assert!(found, "a door of map {from} to ({x}, {y}) of map {to}");
+    }
+    for room in [87, 88] {
+        let out = places.doors.iter().find(|d| d.map == room && d.back).expect("a way out");
+        assert_eq!(out.dest.map(|at| at.map), Some(86), "map {room}: the fallback");
+    }
+    let crater = places.doors.iter().find(|d| d.map == 90).expect("the way back");
+    assert_eq!(crater.conditions.len(), 1, "open once the chapter is over");
+
+    // Each part has its triggers and its messages, the messages the chapter's alone.
+    for part in ["town", "wasteland", "crater"] {
+        let triggers = format!("triggers-trunks-{part}.toml");
+        assert!(pack.manifest.triggers.iter().any(|e| e.file == triggers), "{triggers}");
+        let text = format!("text/trunks-{part}.toml");
+        let entry = pack.manifest.messages.iter().find(|e| e.file == text).expect("the messages");
+        assert_eq!(entry.chapters, ["trunks"], "{text}");
+    }
+
+    // Stills 26 to 33.
+    let stills = [
+        "town-streak",
+        "ship-landing",
+        "bulma-plane",
+        "trunks-cut",
+        "king-cold",
+        "capsule-drinks",
+        "goku-pod",
+        "time-machine-leaves",
+    ];
+    for (id, name) in (26_u8..).zip(stills) {
+        let entry = pack.manifest.still.iter().find(|s| s.id == id).expect("the still");
+        assert_eq!(entry.file, format!("art/hd/stills/{name}.png"), "still {id}");
+        assert_eq!(entry.chapters, ["trunks"], "still {id}");
+    }
+
+    // Flags 65 to 74 are the rework's: no scene, trigger or prop of another chapter names one.
+    let rework = |id: u16| (82..=86).contains(&id) || (148..=159).contains(&id);
+    let flags = 65..=74_u16;
+    for entry in pack.manifest.scene.iter().filter(|e| !rework(e.id)) {
+        let source = std::fs::read_to_string(Path::new(DIR).join(&entry.file)).unwrap();
+        for line in source.lines().map(|line| line.split('#').next().unwrap().trim()) {
+            if let Some(operands) =
+                line.strip_prefix("flagx.").and_then(|rest| rest.split_once(' '))
+            {
+                let flag: u16 = operands.1.split(',').next().unwrap().trim().parse().unwrap();
+                assert!(!flags.contains(&flag), "scene {}: flag {flag}", entry.id);
+            }
+        }
+    }
+    let taken: Vec<String> = flags.map(|flag| format!("flagx {flag}\"")).collect();
+    let androids = ["triggers.toml", "triggers-ext-lab.toml", "triggers-ext-villages.toml"];
+    for file in androids.into_iter().chain(["triggers-ext-kame.toml", "triggers-ext-end.toml"]) {
+        let source = std::fs::read_to_string(Path::new(DIR).join(file)).unwrap();
+        assert!(!taken.iter().any(|flag| source.contains(flag)), "{file}");
+    }
+}
+
+/// The rework's music (themes.toml): its new scenes, the town and the crater walked, the cave tense, and the villains' and
+/// the turns' themes of both chapters.
+#[test]
+fn the_trunks_rework_has_its_themes() {
+    let text = std::fs::read_to_string(Path::new(DIR).join("themes.toml")).unwrap();
+    let table: toml::Table = toml::from_str(&text).unwrap();
+    let listed = |entry: &str, key: &str, theme: &str, id: i64| {
+        table[entry].as_array().unwrap().iter().any(|e| {
+            e["theme"].as_str() == Some(theme)
+                && e[key].as_array().unwrap().iter().any(|v| v.as_integer() == Some(id))
+        })
+    };
+    for (map, theme) in [(86, "field"), (89, "tension"), (90, "field")] {
+        assert!(listed("map", "maps", theme, map), "map {map}");
+    }
+    for (theme, scenes) in [
+        ("menace", &[83, 84, 89, 90, 93, 98, 99, 100, 101, 105, 148, 149][..]),
+        ("hype", &[91, 92, 104][..]),
+        ("story", &[118, 150, 151, 152][..]),
+        ("tension", &[86, 127, 128][..]),
+    ] {
+        for &scene in scenes {
+            assert!(listed("scene", "scenes", theme, scene), "scene {scene}: {theme}");
+        }
+    }
+    assert!(listed("scene", "scenes", "recap", 82));
+}
+
+/// The rework's end: the landing shows stills 29 and 30, Goku's return (85) goes to the crater through the wait (150) and
+/// Goku's pod (151) and comes back for the talk and the test, the warning (86) leads to the time machine (152), and only that
+/// scene completes the chapter, after flag 69, with `chapter.complete`. The pod is on the crater once Goku has landed, the
+/// time machine from the won test until Trunks has left, and the way west answers (158) until the chapter is over.
+#[test]
+fn the_trunks_chapter_ends_at_the_crater_and_goes_on() {
+    let pack = pack();
+    let source = |id: u16| -> Vec<String> {
+        let entry = pack.manifest.scene.iter().find(|e| e.id == id).expect("the scene");
+        let text = std::fs::read_to_string(Path::new(DIR).join(&entry.file)).unwrap();
+        text.lines().map(|line| line.split('#').next().unwrap().trim().to_owned()).collect()
+    };
+    let has = |id: u16, line: &str| source(id).iter().any(|l| l == line);
+    for (id, line) in [
+        (84, "still cut, right"),
+        (84, "still cold, up"),
+        (85, "flagx.if 68, talk"),
+        (85, "scene 150"),
+        (85, "scene 86"),
+        (86, "scene 152"),
+        (150, "still drinks, left"),
+        (150, "flagx.set 67"),
+        (150, "scene 151"),
+        (151, "still pod, up"),
+        (151, "flagx.set 68"),
+        (151, "join 0"),
+        (151, "scene 85"),
+        (152, "still leaves, up"),
+        (152, "flagx.set 69"),
+        (152, "chapter.complete"),
+    ] {
+        scene_keywords(&pack, id);
+        assert!(has(id, line), "scene {id}: {line}");
+    }
+    for (id, line) in [
+        (84, "const cut = 29"),
+        (84, "const cold = 30"),
+        (150, "const drinks = 31"),
+        (151, "const pod = 32"),
+        (152, "const leaves = 33"),
+    ] {
+        assert!(has(id, line), "scene {id}: {line}");
+    }
+    assert!(source(85).iter().any(|l| l.starts_with("gomap $00, 90,")), "85 goes to the crater");
+
+    // Only 152 ends the chapter, and it does not go back to the title.
+    for id in (82..=86_u16).chain([150, 151, 152, 158]) {
+        let words = scene_keywords(&pack, id);
+        assert!(!words.contains(&"chapter.end"), "scene {id}: {words:?}");
+        assert_eq!(words.contains(&"chapter.complete"), id == 152, "scene {id}: {words:?}");
+    }
+    let farewell = scene_keywords(&pack, 152);
+    assert_eq!(farewell.iter().rev().find(|k| **k != "end"), Some(&"chapter.complete"));
+
+    let places = places(&pack);
+    let west = places.doors.iter().find(|d| d.map == 90).expect("the way back");
+    assert_eq!(west.locked_scene, Some(158), "before the end the way answers");
+
+    let prop = |file: &str| {
+        let found = pack.manifest.map_prop.iter().find(|p| p.map == 90 && p.file.ends_with(file));
+        let prop = found.unwrap_or_else(|| panic!("the prop {file}"));
+        assert_eq!(prop.chapters, ["trunks"], "{file}");
+        prop.when.clone()
+    };
+    assert_eq!(prop("goku-pod-crater.png"), ["flagx 68"]);
+    assert_eq!(prop("trunks-time-machine.png"), ["flagx 4", "not flagx 69"]);
 }

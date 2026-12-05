@@ -11,13 +11,20 @@ use crate::layout::{
 };
 use crate::nav::{Entry, MENU_ROWS, ModsAsk, command_rows};
 use crate::options::{Category, Kind};
+mod parts;
+pub mod radar;
 mod save;
+pub mod shop;
 mod text;
+pub mod title;
+mod use_item;
+pub mod wishes;
 pub use save::{
-    MAX_FACES, SLOTS as SAVE_SLOTS, SaveNav, SavePhase, SaveView, SlotState, Summary, place_name,
-    save_screen,
+    ContinueView, MAX_FACES, SLOTS as SAVE_SLOTS, SaveNav, SavePhase, SaveView, SlotState, Summary,
+    continue_screen, place_name, save_screen,
 };
 pub use text::{TextNav, TextView, text_screen};
+pub use use_item::{Foe, UsePhase, UseView, over_battle, use_screen};
 
 pub mod order;
 pub use order::{OrderMember, OrderNav, OrderView, order_screen};
@@ -65,7 +72,8 @@ pub fn scene(view: &MenuView) -> DrawList {
         | Screen::Text
         | Screen::Order
         | Screen::Status
-        | Screen::Save => DrawList::new(),
+        | Screen::Save
+        | Screen::Use => DrawList::new(),
     }
 }
 
@@ -172,7 +180,7 @@ fn gauge_row(list: &mut DrawList, row: GaugeRow, amount: (u16, u16)) {
 fn zeni(list: &mut DrawList, zeni: u16) {
     let window = Rect::new((WIDTH - 240.0) / 2.0, 36.0, 240.0, 72.0);
     list.push(Op::Window { rect: window });
-    let text = format!("Zeni {zeni:03}P");
+    let text = parts::money(zeni);
     list.text(
         window.x + window.w / 2.0,
         window.middle_y(),
@@ -433,18 +441,9 @@ fn zeni_window(list: &mut DrawList, zeni: u16) {
     let window = Rect::new(MARGIN, 628.0, 640.0, 56.0);
     list.push(Op::Window { rect: window });
     list.text(
-        window.x + FRAME + 20.0,
-        window.middle_y(),
-        "Zeni",
-        LARGE_TEXT,
-        palette::BLACK,
-        Align::Left,
-    );
-    let amount = format!("{zeni:03}P");
-    list.text(
         window.right() - FRAME - 20.0,
         window.middle_y(),
-        &amount,
+        &parts::money(zeni),
         LARGE_TEXT,
         palette::BLACK,
         Align::Right,
@@ -452,7 +451,7 @@ fn zeni_window(list: &mut DrawList, zeni: u16) {
 }
 
 /// The object under the cursor: its picture and price box on the left, its help on the right.
-fn detail(list: &mut DrawList, selected: Option<&Selected>) {
+pub(super) fn detail(list: &mut DrawList, selected: Option<&Selected>) {
     let x = WIDTH - MARGIN - 538.0;
     let picture = Rect::new(x, 36.0, ITEM_PORTRAIT, ITEM_PORTRAIT);
     list.push(Op::Portrait { rect: picture, picture: selected.map(|s| Picture::Object(s.object)) });
@@ -463,7 +462,7 @@ fn detail(list: &mut DrawList, selected: Option<&Selected>) {
     // a small kanji there instead); an empty list shows an empty box
     if let Some(figure) = selected.and_then(|s| s.price) {
         // The figure ends a 4 px gap before the unit, which ends 10 px from the box's edge.
-        let unit_left = price.right() - 10.0 - text_width("Pt", SMALL_TEXT);
+        let unit_left = price.right() - 10.0 - text_width("Zeni", SMALL_TEXT);
         list.text(
             unit_left - 4.0,
             price.middle_y(),
@@ -475,7 +474,7 @@ fn detail(list: &mut DrawList, selected: Option<&Selected>) {
         list.text(
             price.right() - 10.0,
             price.middle_y(),
-            "Pt",
+            "Zeni",
             SMALL_TEXT,
             palette::PRICE_DIGITS,
             Align::Right,
@@ -792,7 +791,7 @@ pub fn mods_screen(view: &ModsView) -> DrawList {
     list.text(
         strip.x + FRAME + 20.0,
         strip.middle_y(),
-        "A on/off   Y + Up/Down move (order)   X Apply",
+        "A on/off   Y + Up/Down move (order)   X Apply   Select Uninstall",
         MODS_LINE_TEXT + 1.0,
         palette::BLACK,
         Align::Left,
@@ -1190,6 +1189,38 @@ const CHAPTER_AFTER_APPLY: &str = "To play a chapter, press A on it instead.";
 
 /// The question over the Data packs screen: its title and lines, its buttons, the one under the cursor drawn as selected,
 /// and the cursor on it.
+/// "Uninstall this pack?" for the pack at place `at`: its name, what goes, whether a chapter's save needs it; Yes and No.
+fn mods_uninstall_question(list: &mut DrawList, view: &ModsView, at: usize, choice: u8) {
+    let Some(pack) = view.packs.get(at) else { return };
+    let window = Rect::new(300.0, 200.0, 680.0, 300.0);
+    list.push(Op::Window { rect: window });
+    let x = window.x + 40.0;
+    list.text(x, window.y + 34.0, "Uninstall this pack?", LARGE_TEXT, palette::BLACK, Align::Left);
+    list.text(
+        x,
+        window.y + 80.0,
+        &fit(&pack.name, MODS_NAME_TEXT, 590.0),
+        MODS_NAME_TEXT,
+        palette::DARK_RED,
+        Align::Left,
+    );
+    let mut lines = vec![("Its file and installed files are removed.", palette::BLACK)];
+    if pack.saves {
+        lines.push(("Its chapters' saves need it. They are kept,", palette::STORY));
+        lines.push(("but cannot be played until it is installed again.", palette::STORY));
+    }
+    for (row, (line, colour)) in lines.into_iter().enumerate() {
+        let y = window.y + 120.0 + 30.0 * row as f32;
+        list.text(x, y, line, MODS_LINE_TEXT, colour, Align::Left);
+    }
+    let yes = Rect::new(window.x + 290.0, window.y + 240.0, 160.0, 36.0);
+    let no = Rect::new(window.x + 470.0, window.y + 240.0, 160.0, 36.0);
+    mods_button(list, yes, "Yes", choice == 0);
+    mods_button(list, no, "No", choice != 0);
+    let chosen = if choice == 0 { yes } else { no };
+    list.push(Op::Cursor { x: chosen.x + 12.0, y: chosen.middle_y() - CURSOR_HEIGHT / 2.0 });
+}
+
 fn mods_question(list: &mut DrawList, view: &ModsView, ask: ModsAsk, choice: u8) {
     match ask {
         ModsAsk::Chapter(_) => return mods_levels_question(list, view.unsaved, choice),
@@ -1202,6 +1233,7 @@ fn mods_question(list: &mut DrawList, view: &ModsView, ask: ModsAsk, choice: u8)
         ModsAsk::Completed(_) => {
             return mods_saved_question(list, "Chapter completed", view.unsaved, choice);
         }
+        ModsAsk::Uninstall(at) => return mods_uninstall_question(list, view, at, choice),
         ModsAsk::Apply | ModsAsk::Again(_) | ModsAsk::Main => {}
     }
     let window = Rect::new(330.0, 230.0, 620.0, 240.0);
@@ -1223,7 +1255,11 @@ fn mods_question(list: &mut DrawList, view: &ModsView, ask: ModsAsk, choice: u8)
             "Start again",
         ),
         // The questions with more than two choices have their own drawing, above.
-        ModsAsk::Continue(_) | ModsAsk::Chapter(_) | ModsAsk::Slot(_) | ModsAsk::Completed(_) => {
+        ModsAsk::Continue(_)
+        | ModsAsk::Chapter(_)
+        | ModsAsk::Slot(_)
+        | ModsAsk::Completed(_)
+        | ModsAsk::Uninstall(_) => {
             return;
         }
     };
@@ -1608,39 +1644,29 @@ pub fn slot_badges(list: SlotList, marked: [bool; 3]) -> DrawList {
     out
 }
 
-/// The original's pixels (left, top, right, bottom) of the tag that carries the units of the stack under the shop's Sell
-/// cursor: the price box of the object under the cursor is a purple strip at (64, 118) to (96, 135), under the
-/// object's portrait, and the tag is the same strip joined to its right edge, so that it reads "6Pt" then "x03".
-const SELL_TAG: (f32, f32, f32, f32) = (95.0, 118.0, 127.0, 135.0);
-/// The colours of the original's price box: the purple of the strip and the yellow of its figure.
-const SELL_TAG_FILL: Color = Color::rgb(0x9C, 0x6B, 0xFF);
-const SELL_TAG_TEXT: Color = Color::rgb(0xFF, 0xFF, 0x63);
+/// The colours of the scouter's reading: the dark of its green picture and the yellow of its figures.
+const SCOUTER_FILL: Color = Color::rgb(0x00, 0x2C, 0x08);
+const SCOUTER_TEXT: Color = Color::rgb(0xFF, 0xFF, 0x63);
 
-/// The count of the stack the shop's Sell list is on, drawn over the original's picture beside the price box as the
-/// Item screen writes it (a times sign and two digits, the HD font). The original lists a stack as one row with no
-/// count.
+/// The scouter's reading of a battle, drawn over the original's: "BP" and the count as every screen writes a battle
+/// power. `column` and `row` are the tile of the original's label; its figures are the six tiles under it, which the box
+/// covers however short the number is.
 #[must_use]
-pub fn sell_count(count: u16) -> DrawList {
+pub fn scouter_reading(column: u8, row: u8, bp: u64) -> DrawList {
     let mut out = DrawList::new();
-    let (left, top, right, bottom) = SELL_TAG;
-    let scale_x = WIDTH / FRAME_WIDTH;
-    let scale_y = HEIGHT / FRAME_HEIGHT;
-    let rect = Rect::new(
-        (left + SNES_LEFT) * scale_x,
-        top * scale_y,
-        (right - left) * scale_x,
-        (bottom - top) * scale_y,
-    );
-    out.fill(rect, SELL_TAG_FILL);
-    out.push(Op::Outline { rect, width: scale_x, color: palette::BLACK });
-    out.text(
-        rect.x + rect.w / 2.0,
-        rect.middle_y(),
-        &format!("\u{d7}{count:02}"),
-        LARGE_TEXT,
-        SELL_TAG_TEXT,
-        Align::Centre,
-    );
+    let (scale_x, scale_y) = (WIDTH / FRAME_WIDTH, HEIGHT / FRAME_HEIGHT);
+    let line = 8.0 * scale_y;
+    let text = crate::numbers::bp_text(bp);
+    let wide = (crate::layout::text_width(&text, line) + 6.0 * scale_x).max(60.0 * scale_x);
+    // The original's figures lie up to 4 pixels left or right of their tiles, by the enemy's place.
+    let x = ((f32::from(column) * 8.0 - 6.0 + SNES_LEFT) * scale_x).clamp(0.0, WIDTH - wide);
+    let rect = Rect::new(x, f32::from(row) * line - scale_y, wide, 2.0 * line + 2.0 * scale_y);
+    out.fill(rect, SCOUTER_FILL);
+    out.push(Op::Outline { rect, width: scale_x, color: SCOUTER_TEXT });
+    for (at, words) in ["BP", text.as_str()].into_iter().enumerate() {
+        let middle = rect.y + scale_y + line * (at as f32 + 0.5);
+        out.text(rect.x + rect.w / 2.0, middle, words, line, SCOUTER_TEXT, Align::Centre);
+    }
     out
 }
 
@@ -2288,7 +2314,7 @@ mod tests {
         let list = command(&field_view(0));
         assert_eq!(list.ops().first(), Some(&Op::Backdrop));
         let text = texts(&list);
-        assert!(text.contains(&"Zeni 040P"), "{text:?}");
+        assert!(text.contains(&"40 Zeni"), "{text:?}");
         let portraits: Vec<Option<Picture>> = list
             .ops()
             .iter()
@@ -2327,12 +2353,15 @@ mod tests {
         let text = texts(&list);
         assert!(text.contains(&"3") && text.contains(&"Bulma"), "{text:?}");
         assert!(text.contains(&"Restores 25") && text.contains(&"HP."), "{text:?}");
-        assert!(text.contains(&"Pt"), "{text:?}");
+        assert!(text.contains(&"Zeni"), "{text:?}");
         // An object with no price: no figure, no dash, no unit
         view.selected.as_mut().unwrap().price = None;
         let list = items(&view);
         let text = texts(&list);
-        assert!(!text.contains(&"-") && !text.contains(&"Pt") && !text.contains(&"3"), "{text:?}");
+        assert!(
+            !text.contains(&"-") && !text.contains(&"Zeni") && !text.contains(&"3"),
+            "{text:?}"
+        );
         assert!(text.contains(&"Bulma") && text.contains(&"Restores 25"), "{text:?}");
     }
 
@@ -3127,28 +3156,6 @@ mod tests {
     }
 
     #[test]
-    fn the_sell_count_is_written_as_the_item_screen_writes_it_beside_the_price_box() {
-        for (count, text) in [(1, "\u{d7}01"), (3, "\u{d7}03"), (99, "\u{d7}99")] {
-            let list = sell_count(count);
-            assert!(has_text(&list, text, SELL_TAG_TEXT), "{text}");
-            assert_eq!(list.texts().count(), 1);
-        }
-        // The price box is the original's strip at x 64 to 96: the tag starts at its right edge and does not cover it.
-        let list = sell_count(3);
-        let tag = list
-            .ops()
-            .iter()
-            .find_map(|op| if let Op::Fill { rect, .. } = op { Some(*rect) } else { None })
-            .expect("the tag's ground");
-        let strip_right = (96.0 + SNES_LEFT) * WIDTH / FRAME_WIDTH;
-        assert!(tag.x < strip_right && tag.x > strip_right - 2.0 * WIDTH / FRAME_WIDTH, "{tag:?}");
-        assert!(tag.x >= (64.0 + SNES_LEFT) * WIDTH / FRAME_WIDTH);
-        assert!(tag.right() <= WIDTH && tag.bottom() <= HEIGHT, "{tag:?}");
-        let (x, _, _) = list.texts().next().expect("the count");
-        assert!(x > strip_right && x < tag.right(), "the count lies in the tag: {x}");
-    }
-
-    #[test]
     fn the_words_of_a_caption_wrap_at_the_width_given() {
         assert_eq!(wrap("A card as the game deals it", 15), ["A card as the", "game deals it"]);
         assert_eq!(wrap("", 15), Vec::<String>::new());
@@ -3166,6 +3173,7 @@ mod tests {
             size: 412 * 1024,
             state,
             reason: reason.map(str::to_owned),
+            saves: false,
         }
     }
 
@@ -3231,7 +3239,7 @@ mod tests {
             "Training",
             "Classic is never changed by packs.",
             "Apply",
-            "A on/off   Y + Up/Down move (order)   X Apply",
+            "A on/off   Y + Up/Down move (order)   X Apply   Select Uninstall",
             "B Back",
         ] {
             assert!(shown.contains(&text), "{text} is shown: {shown:?}");

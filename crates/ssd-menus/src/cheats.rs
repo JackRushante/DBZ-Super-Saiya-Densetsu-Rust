@@ -44,6 +44,10 @@ pub const MONEY: usize = MARKER + 4;
 /// screen's "Zeni gained"). A pair with a zero is read as x1, so a block of an older run is neutral.
 pub const GAIN: usize = MONEY + 2;
 const _: () = assert!(GAIN + 2 <= BLOCK_LEN, "the gain pair is inside the block");
+/// Smart Auto (the Gameplay page), 0 or 1: not a cheat, but kept in the block so that the game and the replays see it.
+/// The host writes it by itself (`ssd_game::gameplay::smart_auto_event`); a write of the whole block turns it off.
+pub const SMART_AUTO: usize = GAIN + 2;
+const _: () = assert!(SMART_AUTO < BLOCK_LEN, "Smart Auto is inside the block");
 /// The version of the bytes [`Cheats::to_bytes`] writes (2: with the zeni gained, 3: with the item spawner's mark, 4: with the
 /// unlock of the chapters; versions 1 to 3 are still read).
 pub const VERSION: u32 = 4;

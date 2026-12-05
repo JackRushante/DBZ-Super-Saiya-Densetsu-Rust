@@ -1,71 +1,53 @@
 # Goku comes back and joins the party; then Trunks takes him aside, and tests him. The landing (scene 84) starts this
-# scene; a trigger starts it for a save made between the two. A won test goes on into the warning (scene 86).
+# scene; a trigger starts it for a save made between the two, on the wasteland (map 64). A won test goes on into the
+# warning (scene 86).
 #
-# The party flies twice over the map with the original's own flight (`fly.to`, docs/re/data/scenes.md): from the ship to
-# the spot where Goku is going to land, in the pass east of the landing site, and then, with Goku alone in the picture (the
-# walking figure is his), south to a quiet place of the south corridor, away from the others.
+# Its two halves are on the crater (map 90). The first takes the party there; the wait (150) and Goku's pod (151) follow,
+# and 151 comes back to this scene, which goes straight to `talk` with flag 68 set (Goku has landed). The second half is
+# the talk and the test: the party's walking figure is Goku's, who flies with Trunks to the shelf above the plain, with
+# the original's own flight (`fly.to`, docs/re/data/scenes.md).
 #
-# Goku's and Trunks's figures are stand-ins until the chapter's field art (records 12 and 11), written into the map's
-# object table (see scene 84).
+# Trunks's figure is a map object the scene writes into the map's object table (record 11, see scene 84).
 #
 # The test is the player's: Goku fights with his own cards, as he is, and turns into a Super Saiyan with the card of that
 # name (pack.toml, `super_saiyan_card`). The scene gives him back his own unit after the battle. His slot is not a fixed
 # one (the game drops the knocked-out members and moves the others up), so `unit.set` finds him by character.
 scene goku_returns:
+    flagx.if 68, talk
     gomap $00, 64, 168, 112
     text 440
     text 441
-    gomap $80, 64, 168, 112
-    wait $10
-    # The flight to the landing spot.
-    effect $09
-    zero $01db
-    sound $08
-    fly.to 744, 16
-    sound $88
-    effect $0a
-    gomap $80, 64, 744, 16
+    text 1330
+    fade $8f
+    wait $20
+    gomap $00, 90, 232, 232
+    fade $0f
     wait $20
     text 456
+    scene 150
+    end
+talk:
+    # The map is loaded again first, which closes the window and takes the figures away.
+    gomap $80, 90, 232, 256
     wait $20
-    fade $8f
-    wait $10
-    # Goku (record 12) at (888, 152): object 0 of the map's table.
-    poke $1180, $a7
-    poke $1181, $3c
-    poke $1182, $78
-    poke $1183, $03
-    poke $1184, $98
-    poke $1185, $00
-    poke $1186, $00
-    fade $0f
-    wait $30
-    text 442
-    text 443
-    text 444
-    join 0
-    # Goku walks from here on. The map is loaded again for the change to show, which also takes his figure away. `$80`
-    # shows the walking figure on the loaded map (`$00`, as at the start of the scene, leaves it out).
-    poke $01d4, $80
-    gomap $80, 64, 744, 16
     text 450
-    # The two fly away from the others. The map is loaded again first, which closes the window.
-    gomap $80, 64, 744, 16
+    # The two fly away from the others, to the shelf above the plain.
+    gomap $80, 90, 232, 256
     wait $10
     effect $09
     zero $01db
     sound $08
-    fly.to 728, 512
+    fly.to 360, 0
     sound $88
     effect $0a
-    gomap $80, 64, 728, 512
-    # Trunks (record 11) at (888, 632): object 0 of the map's table.
+    gomap $80, 90, 360, 0
+    # Trunks (record 11) at (520, 120): object 0 of the map's table.
     poke $1180, $8e
     poke $1181, $3b
-    poke $1182, $78
-    poke $1183, $03
+    poke $1182, $08
+    poke $1183, $02
     poke $1184, $78
-    poke $1185, $02
+    poke $1185, $00
     poke $1186, $00
     wait $20
     text 445
@@ -81,7 +63,15 @@ test_won:
     theme story
     unit.set 0, $00
     # The field is loaded again after a battle (see scene 84), with the walking figure.
-    gomap $80, 64, 728, 512
+    gomap $80, 90, 360, 0
+    # Trunks again, where he stood: he tells the rest (scene 86).
+    poke $1180, $8e
+    poke $1181, $3b
+    poke $1182, $08
+    poke $1183, $02
+    poke $1184, $78
+    poke $1185, $00
+    poke $1186, $00
     flagx.set 4
     text 457
     scene 86

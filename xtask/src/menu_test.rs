@@ -195,14 +195,13 @@ impl Harness {
         bail!("a choice did not end in {CHOICE_LIMIT} frames (curtain {:?})", self.driver.curtain())
     }
 
-    /// The player's part after a use: the original's screens (the fighter the use is for, its messages, its effect) are
-    /// answered with A, one press a window apart, while the curtain is lifted and the menu is open. Returns the presses.
+    /// The player's part after a use: what the original asks (the fighter the use is for, its messages, its effect) is
+    /// answered with A, one press a window apart, under the HD's screen of the use or with the curtain lifted, while the
+    /// menu is open. Returns the presses.
     pub(crate) fn answer(&mut self) -> anyhow::Result<u32> {
         for presses in 0..ANSWER_PRESSES {
-            if self.driver.curtain() != Curtain::Lifted
-                || self.driver.busy()
-                || self.byte(d::FIELD_STATE) == 0
-            {
+            let asked = self.driver.curtain() == Curtain::Lifted || self.driver.mirrors();
+            if !asked || self.driver.busy() || self.byte(d::FIELD_STATE) == 0 {
                 return Ok(presses);
             }
             self.press(a())?;
@@ -2289,8 +2288,8 @@ fn bag_kinds(_h: &mut Harness, r: &mut Report, rom: &[u8], base: &[u8]) -> anyho
         );
         if label.card {
             r.check(
-                h.driver.curtain() == Curtain::Lifted,
-                &format!("{} ({id}): the card list is the player's", label.name),
+                h.driver.mirrors(),
+                &format!("{} ({id}): the HD's screen asks which card", label.name),
             );
         } else if id == DRAGON_RADAR_ID {
             r.check(
@@ -2733,12 +2732,13 @@ fn battle_frame(rom: &[u8], path: &Path, limit: u64) -> anyhow::Result<u64> {
 type BattleScenario = fn(&mut Harness, &mut Report) -> anyhow::Result<()>;
 
 /// The battle scenarios by name, with the objects of the bag each starts with.
-const BATTLE_SCENARIOS: [(&str, &[u8], BattleScenario); 5] = [
+const BATTLE_SCENARIOS: [(&str, &[u8], BattleScenario); 6] = [
     ("self", &[6, 6, 6], battle_self),
     ("long-bag", &[2, 2, 2, 6, 6, 6, 18, 18], battle_long_bag),
     ("ally", &[2, 2], battle_ally),
     ("card", &[13, 13], battle_card),
     ("gohan", &[26], battle_gohan),
+    ("menu", &[], battle_menu),
 ];
 
 fn battle_suite(
@@ -2916,6 +2916,127 @@ fn units(h: &Harness, object: u8) -> u32 {
 }
 
 /// An object that works on the user (Guru, BP +50%), from a stack of three.
+/// The battle's Menu: Stats, Order and Text each open the HD screen over the battle (the original's is never seen), and
+/// Back or the choice leads to the battle's Menu again. The order and the text speed chosen are the original's to apply.
+fn battle_menu(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
+    use ssd_menus::Screen;
+    // The command window's rows: Atk., Item, Run, Menu. The Menu's: Stats, Order, Text.
+    to_row(h, 3)?;
+    h.press(a())?;
+    h.frames(60)?;
+    let shown = |h: &mut Harness, r: &mut Report, row: u8, screen: Screen| -> anyhow::Result<()> {
+        to_row(h, row)?;
+        h.press(a())?;
+        h.frames(120)?;
+        r.check(
+            h.driver.curtain() == Curtain::Up && h.driver.nav().screen() == screen,
+            &format!(
+                "the HD's {screen:?} screen is over the battle (curtain {:?}, screen {})",
+                h.driver.curtain(),
+                h.byte(d::MENU_SCREEN)
+            ),
+        );
+        Ok(())
+    };
+    let back = |h: &mut Harness, r: &mut Report, what: &str| -> anyhow::Result<()> {
+        h.frames(60)?;
+        r.check(
+            h.byte(d::MENU_SCREEN) == 19
+                && h.driver.curtain() != Curtain::Up
+                && matches!(h.driver.last_outcome(), Some(Outcome::Reached)),
+            &format!(
+                "{what} leaves the battle's Menu: {:?}, curtain {:?}, screen {}",
+                h.driver.last_outcome(),
+                h.driver.curtain(),
+                h.byte(d::MENU_SCREEN)
+            ),
+        );
+        Ok(())
+    };
+    shown(h, r, 0, Screen::Status)?;
+    h.key(Key::Down)?;
+    h.key(Key::Cancel)?;
+    back(h, r, "Back from Status")?;
+    // At once, while the original still draws its page.
+    to_row(h, 0)?;
+    h.press(a())?;
+    for _ in 0..30 {
+        if h.driver.curtain() == Curtain::Up {
+            break;
+        }
+        h.frames(1)?;
+    }
+    r.check(h.driver.curtain() == Curtain::Up, "the HD's Status screen comes up at once");
+    h.key(Key::Cancel)?;
+    back(h, r, "Back from Status at once")?;
+    shown(h, r, 1, Screen::Order)?;
+    h.key(Key::Cancel)?;
+    back(h, r, "Back from Order")?;
+    shown(h, r, 2, Screen::Text)?;
+    h.key(Key::Cancel)?;
+    back(h, r, "Back from Text")?;
+    let speed = (h.byte(d::TEXT_SPEED) + 1) % 5;
+    shown(h, r, 2, Screen::Text)?;
+    h.key(if speed == 0 { Key::Left } else { Key::Right })?;
+    let kept = if speed == 0 { 3 } else { speed };
+    h.key(Key::Confirm)?;
+    back(h, r, "the speed chosen")?;
+    r.check(h.byte(d::TEXT_SPEED) == kept, &format!("the game's speed is {kept}"));
+    h.press(b())?;
+    h.frames(60)?;
+    r.check(h.byte(d::MENU_SCREEN) == 17, "B on the battle's Menu gives its command window back");
+    anyhow::ensure!(
+        h.byte(d::PARTY_RECORDS + 0x20) & 0x80 != 0,
+        "the battle's party has one member"
+    );
+    let members = |h: &Harness| [h.byte(d::PARTY_RECORDS + 0x1C), h.byte(d::PARTY_RECORDS + 0x3C)];
+    let before = members(h);
+    to_row(h, 3)?;
+    h.press(a())?;
+    h.frames(60)?;
+    shown(h, r, 1, Screen::Order)?;
+    // Take the first member, move it down a row, put it there, go down to Apply: the row after the last member, so
+    // the presses depend on the size of the party.
+    let size = h.driver.order().members().len();
+    for key in [Key::Confirm, Key::Down, Key::Confirm] {
+        h.key(key)?;
+    }
+    for _ in 1..size {
+        h.key(Key::Down)?;
+    }
+    h.key(Key::Confirm)?;
+    h.frames(60)?;
+    // The original's Yes closes the battle's Menu: the command window is back.
+    r.check(
+        h.byte(d::MENU_SCREEN) == 17
+            && h.driver.curtain() == Curtain::Down
+            && h.driver.last_outcome() == Some(Outcome::Reached),
+        &format!(
+            "the order applied gives the command window back: {:?}, curtain {:?}, screen {}",
+            h.driver.last_outcome(),
+            h.driver.curtain(),
+            h.byte(d::MENU_SCREEN)
+        ),
+    );
+    r.check(
+        members(h) == [before[1], before[0]],
+        &format!("the party is swapped: {before:?} to {:?}", members(h)),
+    );
+    Ok(())
+}
+
+/// Down on the original's list until its cursor is on `row`.
+fn to_row(h: &mut Harness, row: u8) -> anyhow::Result<()> {
+    for _ in 0..8 {
+        if h.byte(d::MAP_ENTRY_VALUE) == row {
+            return Ok(());
+        }
+        h.press(Joypad { down: true, ..Joypad::default() })?;
+        h.frames(10)?;
+    }
+    bail!("no row {row} on the original's list")
+}
+
 fn battle_self(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
     let before = units(h, 6);
     battle_use(h, r, 0)?;
@@ -2941,8 +3062,8 @@ fn battle_ally(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
     // The original asks on whom with its party window (the cursor on the first member): Down to the second, and A.
     h.frames(20)?;
     r.check(
-        h.driver.curtain() == Curtain::Lifted && h.byte(d::MENU_SCREEN) == 2,
-        "the original's own screen asks on whom",
+        h.driver.mirrors() && h.byte(d::MENU_SCREEN) == 2,
+        "the HD's screen of the use asks on whom, over the original's",
     );
     h.press(Joypad { down: true, ..Joypad::default() })?;
     h.frames(20)?;

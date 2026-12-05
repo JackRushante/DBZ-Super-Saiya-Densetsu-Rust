@@ -11,7 +11,7 @@
  "tilewidth": 256,
  "tileheight": 256,
  "nextlayerid": 5,
- "nextobjectid": 109,
+ "nextobjectid": 110,
  "properties": [
   {
    "name": "music_like",
@@ -141,7 +141,7 @@
       {
        "name": "metatiles",
        "type": "string",
-       "value": "plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_f1_223_10:6, plateau_f2_251_10:7, plateau_f2_251_00:8, plateau_f2_251_00:6, plateau_f2_249_00:7, ground:8, ground:6, ground:7, boulders~22:0, boulders~22:1, boulders~22:2, boulders~22:3, plateau_t247f:6, plateau_t255:0, plateau_t255:1, plateau_t223:2, plateau_f2_249_10:0, dead_tree~10:0, dead_tree~10:1, dead_tree~10:2, ground:1, ground:2, ground:0, ground:1, boulders~22:4, boulders~22:5, boulders~22:6, boulders~22:7, plateau_f1_247_01:0, plateau_t255:3, plateau_t255:4, plateau_t253:5, ground:3, dead_tree~10:3, dead_tree~10:4, dead_tree~10:5, ground:4, ground:5, bush~01:0, bush~01:1, boulders~22:8, boulders~22:9, boulders~22:10, boulders~22:11, plateau_f2_243_01:3, plateau_t255:6, plateau_t255:7, plateau_t253:8, ground:6, dead_tree~10:6, dead_tree~10:7, dead_tree~10:8, ground:7, ground:8, bush~01:2, bush~01:3, boulders~22:12, boulders~22:13, boulders~22:14, boulders~22:15, ground:6, plateau_t255:0, plateau_t255:1, plateau_t253:2, ground:0, dead_tree~10:9, dead_tree~10:10, dead_tree~10:11, ground:1, ground:2, ground:0, ground:1, boulders~22:16, boulders~22:17, boulders~22:18, boulders~22:19, ground:0, plateau_t255:3, plateau_t255:4, plateau_t239:5, plateau_t252:3, ground:4, ground:5, ground:3, ground:4, path_246:5, path_254:3, path_254:4, path_252:5, ground:3, ground:4, ground:5, ground:3, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t253:6, ground:7, ground:8, ground:6, ground:7, path_243:8, path_251:6, path_251:7, path_175:8, path_254:6, path_254:7, path_254:8, path_254:6, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t253:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, path_243:2, path_251:0, path_251:1, path_251:2, path_251:0, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t253:3, ground:4, bush~21:0, bush~21:1, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, bush~11:0, bush~11:1, ground:3, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t239:6, plateau_t252:7, bush~21:2, bush~21:3, ground:7, ground:8, ground:6, ground:7, ground:8, ground:6, bush~11:2, bush~11:3, ground:6, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t239:1, plateau_t254:2, plateau_t254:0, plateau_t254:1, plateau_t254:2, plateau_t252:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t239:3, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255f:0, plateau_t255f:1, plateau_t255f:2, plateau_t255f:0, plateau_t255f:1, plateau_t255f:2, plateau_t255f:0, plateau_t255f:1, plateau_t255f:2, plateau_t255f:0, plateau_t255f:1, plateau_t255f:2, plateau_t255f:0, plateau_t255f:1, plateau_t255f:2, plateau_t255f:0, plateau_f1_255_00:3, plateau_f1_255_00:4, plateau_f1_255_00:5, plateau_f1_255_00:3, plateau_f1_255_00:4, plateau_f1_255_00:5, plateau_f1_255_00:3, plateau_f1_255_00:4, plateau_f1_255_00:5, plateau_f1_255_00:3, plateau_f1_255_00:4, plateau_f1_255_00:5, plateau_f1_255_00:3, plateau_f1_255_00:4, plateau_f1_255_00:5, plateau_f1_255_00:3, plateau_f2_255_00:6, plateau_f2_255_00:7, plateau_f2_255_00:8, plateau_f2_255_00:6, plateau_f2_255_00:7, plateau_f2_255_00:8, plateau_f2_255_00:6, plateau_f2_255_00:7, plateau_f2_255_00:8, plateau_f2_255_00:6, plateau_f2_255_00:7, plateau_f2_255_00:8, plateau_f2_255_00:6, plateau_f2_255_00:7, plateau_f2_255_00:8, plateau_f2_255_00:6"
+       "value": "plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_f1_223_10:6, plateau_f2_251_10:7, plateau_f2_251_00:8, plateau_f2_251_00:6, plateau_f2_249_00:7, ground:8, ground:6, ground:7, boulders~22:0, boulders~22:1, boulders~22:2, boulders~22:3, plateau_t247f:6, plateau_t255f:0, plateau_t255f:1, plateau_t223f:2, plateau_f2_249_10:0, dead_tree~10:0, dead_tree~10:1, dead_tree~10:2, ground:1, ground:2, ground:0, ground:1, boulders~22:4, boulders~22:5, boulders~22:6, boulders~22:7, plateau_f1_247_01:0, plateau_f1_255_00:3, plateau_f1_255_00:4, plateau_f1_253_00:5, ground:3, dead_tree~10:3, dead_tree~10:4, dead_tree~10:5, ground:4, ground:5, bush~01:0, bush~01:1, boulders~22:8, boulders~22:9, boulders~22:10, boulders~22:11, plateau_f2_243_01:3, plateau_f2_251_00:6, plateau_f2_251_00:7, plateau_f2_249_00:8, ground:6, dead_tree~10:6, dead_tree~10:7, dead_tree~10:8, ground:7, ground:8, bush~01:2, bush~01:3, boulders~22:12, boulders~22:13, boulders~22:14, boulders~22:15, ground:6, ground:0, ground:1, ground:2, ground:0, dead_tree~10:9, dead_tree~10:10, dead_tree~10:11, ground:1, ground:2, ground:0, ground:1, boulders~22:16, boulders~22:17, boulders~22:18, boulders~22:19, ground:0, path_254:3, path_254:4, path_254:5, path_254:3, path_254:4, path_254:5, path_254:3, path_254:4, path_254:5, path_254:3, path_254:4, path_252:5, ground:3, ground:4, ground:5, ground:3, path_251:6, path_251:7, path_251:8, path_251:6, path_251:7, path_251:8, path_251:6, path_251:7, path_251:8, path_251:6, path_251:7, path_175:8, path_254:6, path_254:7, path_254:8, path_254:6, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, path_243:2, path_251:0, path_251:1, path_251:2, path_251:0, plateau_t254:3, plateau_t254:4, plateau_t254:5, plateau_t252:3, ground:4, bush~21:0, bush~21:1, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, bush~11:0, bush~11:1, ground:3, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t239:6, plateau_t252:7, bush~21:2, bush~21:3, ground:7, ground:8, ground:6, ground:7, ground:8, ground:6, bush~11:2, bush~11:3, ground:6, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t239:1, plateau_t254:2, plateau_t254:0, plateau_t254:1, plateau_t254:2, plateau_t252:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t239:3, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255f:0, plateau_t255f:1, plateau_t255f:2, plateau_t255f:0, plateau_t255f:1, plateau_t255f:2, plateau_t255f:0, plateau_t255f:1, plateau_t255f:2, plateau_t255f:0, plateau_t255f:1, plateau_t255f:2, plateau_t255f:0, plateau_t255f:1, plateau_t255f:2, plateau_t255f:0, plateau_f1_255_00:3, plateau_f1_255_00:4, plateau_f1_255_00:5, plateau_f1_255_00:3, plateau_f1_255_00:4, plateau_f1_255_00:5, plateau_f1_255_00:3, plateau_f1_255_00:4, plateau_f1_255_00:5, plateau_f1_255_00:3, plateau_f1_255_00:4, plateau_f1_255_00:5, plateau_f1_255_00:3, plateau_f1_255_00:4, plateau_f1_255_00:5, plateau_f1_255_00:3, plateau_f2_255_00:6, plateau_f2_255_00:7, plateau_f2_255_00:8, plateau_f2_255_00:6, plateau_f2_255_00:7, plateau_f2_255_00:8, plateau_f2_255_00:6, plateau_f2_255_00:7, plateau_f2_255_00:8, plateau_f2_255_00:6, plateau_f2_255_00:7, plateau_f2_255_00:8, plateau_f2_255_00:6, plateau_f2_255_00:7, plateau_f2_255_00:8, plateau_f2_255_00:6"
       }
      ]
     },
@@ -209,7 +209,39 @@
    "name": "objects",
    "type": "objectgroup",
    "draworder": "topdown",
-   "objects": [],
+   "objects": [
+    {
+     "name": "bulma",
+     "point": true,
+     "x": 216,
+     "y": 424,
+     "width": 0,
+     "height": 0,
+     "properties": [
+      {
+       "name": "object",
+       "type": "int",
+       "value": 18
+      },
+      {
+       "name": "message",
+       "type": "int",
+       "value": 1274
+      },
+      {
+       "name": "shown_if",
+       "type": "int",
+       "value": 66
+      },
+      {
+       "name": "hidden_if",
+       "type": "int",
+       "value": 69
+      }
+     ],
+     "id": 101
+    }
+   ],
    "opacity": 1,
    "visible": true,
    "x": 0,
@@ -222,31 +254,9 @@
    "draworder": "topdown",
    "objects": [
     {
-     "id": 101,
-     "name": "",
-     "x": 0,
-     "y": 0,
-     "width": 256,
-     "height": 256,
-     "rotation": 0,
-     "visible": true,
-     "properties": [
-      {
-       "name": "level",
-       "type": "int",
-       "value": 0
-      },
-      {
-       "name": "groups",
-       "type": "string",
-       "value": "112"
-      }
-     ]
-    },
-    {
      "id": 102,
      "name": "",
-     "x": 768,
+     "x": 0,
      "y": 0,
      "width": 256,
      "height": 256,
@@ -268,6 +278,28 @@
     {
      "id": 103,
      "name": "",
+     "x": 768,
+     "y": 0,
+     "width": 256,
+     "height": 256,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "level",
+       "type": "int",
+       "value": 0
+      },
+      {
+       "name": "groups",
+       "type": "string",
+       "value": "112"
+      }
+     ]
+    },
+    {
+     "id": 104,
+     "name": "",
      "x": 0,
      "y": 512,
      "width": 256,
@@ -288,7 +320,7 @@
      ]
     },
     {
-     "id": 104,
+     "id": 105,
      "name": "",
      "x": 256,
      "y": 0,
@@ -310,7 +342,7 @@
      ]
     },
     {
-     "id": 105,
+     "id": 106,
      "name": "",
      "x": 512,
      "y": 256,
@@ -332,7 +364,7 @@
      ]
     },
     {
-     "id": 106,
+     "id": 107,
      "name": "",
      "x": 256,
      "y": 256,
@@ -354,7 +386,7 @@
      ]
     },
     {
-     "id": 107,
+     "id": 108,
      "name": "",
      "x": 480,
      "y": 448,
@@ -376,7 +408,7 @@
      ]
     },
     {
-     "id": 108,
+     "id": 109,
      "name": "",
      "x": 208,
      "y": 544,

@@ -1,0 +1,185 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.10",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "compressionlevel": -1,
+ "width": 3,
+ "height": 2,
+ "tilewidth": 256,
+ "tileheight": 256,
+ "nextlayerid": 5,
+ "nextobjectid": 101,
+ "properties": [
+  {
+   "name": "music_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "palette_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "sprites_like",
+   "type": "int",
+   "value": 9
+  },
+  {
+   "name": "field_set",
+   "type": "string",
+   "value": "wild"
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "blocks",
+   "image": "blocks.png",
+   "imagewidth": 3072,
+   "imageheight": 2560,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tilecount": 120,
+   "columns": 12,
+   "margin": 0,
+   "spacing": 0
+  },
+  {
+   "firstgid": 121,
+   "name": "new",
+   "tilecount": 6,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tiles": [
+    {
+     "id": 0,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, mesa~01:0, mesa~01:1, mesa~01:2, mesa~01:3, mesa~01:4, plateau_t255:5, plateau_t255:3, plateau_t255:6, mesa~12:0, mesa~12:1, mesa~12:2, mesa~12:3, mesa~12:4, plateau_t255:6, plateau_t255:7, plateau_t255:8, mesa~01:5, mesa~01:6, mesa~01:7, mesa~01:8, mesa~01:9, plateau_t255:8, plateau_t255:6, plateau_t255:0, mesa~12:5, mesa~12:6, mesa~12:7, mesa~12:8, mesa~12:9, plateau_t255:0, plateau_t255:1, plateau_t255:2, mesa~01:10, mesa~01:11, mesa~01:12, mesa~01:13, mesa~01:14, plateau_t255:2, plateau_t255:0, plateau_t255:3, mesa~12:10, mesa~12:11, mesa~12:12, mesa~12:13, mesa~12:14, plateau_t255:3, plateau_t255:4, plateau_t255:5, mesa~01:15, mesa~01:16, mesa~01:17, mesa~01:18, mesa~01:19, plateau_t255:5, plateau_t255:3, plateau_t255:6, mesa~12:15, mesa~12:16, mesa~12:17, mesa~12:18, mesa~12:19, plateau_t255:6, plateau_t255:7, plateau_t255:8, mesa~01:20, mesa~01:21, mesa~01:22, mesa~01:23, mesa~01:24, plateau_t255:8, mesa~02:0, plateau_t255:0, mesa~12:20, mesa~12:21, mesa~12:22, mesa~12:23, mesa~12:24, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, mesa~02:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, mesa~02:10, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, mesa~02:15, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, mesa~00:0, mesa~00:1, mesa~00:2, mesa~00:3, mesa~00:4, plateau_t255:2, mesa~02:20, plateau_t255:3, plateau_t255:4, plateau_t255:5, mesa~01:0, mesa~01:1, mesa~01:2, mesa~01:3, mesa~01:4, plateau_t255:5, mesa~00:5, mesa~00:6, mesa~00:7, mesa~00:8, mesa~00:9, plateau_t255:5, plateau_t255:3, plateau_t255:6, plateau_t255:7, plateau_t255:8, mesa~01:5, mesa~01:6, mesa~01:7, mesa~01:8, mesa~01:9, plateau_t255:8, mesa~00:10, mesa~00:11, mesa~00:12, mesa~00:13, mesa~00:14, plateau_t255f:8, plateau_t255f:6, plateau_t255:0, plateau_t255:1, plateau_t255:2, mesa~01:10, mesa~01:11, mesa~01:12, mesa~01:13, mesa~01:14, plateau_t255:2, mesa~00:15, mesa~00:16, mesa~00:17, mesa~00:18, mesa~00:19, plateau_f1_255_00:2, plateau_f1_255_00:0, plateau_t255:3, plateau_t255:4, plateau_t255:5, mesa~01:15, mesa~01:16, mesa~01:17, mesa~01:18, mesa~01:19, plateau_t255:5, mesa~00:20, mesa~00:21, mesa~00:22, mesa~00:23, mesa~00:24, plateau_f2_251_00:5, plateau_f2_251_00:3, plateau_t255:6, plateau_t255:7, plateau_t255:8, mesa~01:20, mesa~01:21, mesa~01:22, mesa~01:23, mesa~01:24, plateau_t255f:8, plateau_t255f:6, plateau_f1_223_10:7, plateau_f2_249_10:8, ground:6, ground:7, ground:8, ground:6, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255f:1, plateau_f1_255_10:2, plateau_f1_223_00:0, plateau_f2_249_10:1, ground:2, ground:0, ground:1, ground:2, ground:0"
+      }
+     ]
+    },
+    {
+     "id": 1,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255f:6, plateau_t255f:7, plateau_t255f:8, plateau_t255f:6, plateau_t255f:7, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255f:1, plateau_t255f:2, plateau_f1_255_10:0, plateau_f1_255_00:1, plateau_f1_255_00:2, plateau_f1_255_00:0, plateau_f1_255_00:1, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255f:3, plateau_f1_255_10:4, plateau_f1_223_00:5, plateau_f2_251_10:3, plateau_f2_251_00:4, plateau_f2_251_00:5, plateau_f2_251_00:3, plateau_f2_251_00:4, mesa~02:1, mesa~02:2, mesa~02:3, mesa~02:4, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_f1_223_10:6, plateau_f2_251_10:7, plateau_f2_249_00:8, ground:6, ground:7, ground:8, ground:6, ground:7, mesa~02:6, mesa~02:7, mesa~02:8, mesa~02:9, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t223:2, plateau_f2_249_10:0, bush~10:0, bush~10:1, ground:0, ground:1, ground:2, ground:0, ground:1, mesa~02:11, mesa~02:12, mesa~02:13, mesa~02:14, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t253:5, ground:3, bush~10:2, bush~10:3, ground:3, ground:4, ground:5, ground:3, ground:4, mesa~02:16, mesa~02:17, mesa~02:18, mesa~02:19, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t239:8, plateau_t252:6, ground:7, ground:8, ground:6, ground:7, ground:8, ground:6, ground:7, mesa~02:21, mesa~02:22, mesa~02:23, mesa~02:24, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t239:0, plateau_t254:1, plateau_t252:2, ground:0, ground:1, ground:2, ground:0, ground:1, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t239:5, plateau_t254:3, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t254:4, plateau_t255f:7, plateau_t255f:8, plateau_t255f:6, plateau_t255f:7, plateau_t255f:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, mesa~12:0, plateau_f1_255_00:1, plateau_f1_255_00:2, plateau_f1_255_00:0, plateau_f1_255_00:1, plateau_f1_255_01:2, plateau_t255f:0, plateau_t255f:1, plateau_t255f:2, plateau_t255f:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, mesa~12:5, plateau_f2_251_00:4, plateau_f2_251_00:5, plateau_f2_251_00:3, plateau_f2_251_00:4, plateau_f2_251_01:5, plateau_f1_191_00:3, plateau_f1_255_00:4, plateau_f1_255_00:5, plateau_f1_255_01:3, plateau_t255f:4, plateau_t255f:5, plateau_t255f:3, plateau_t255f:4, plateau_t255f:5, plateau_t255f:3, mesa~12:10, ground:7, ground:8, ground:6, ground:7, ground:8, plateau_f2_243_00:6, plateau_f2_251_00:7, plateau_f2_251_00:8, plateau_f2_251_01:6, plateau_f1_191_00:7, plateau_f1_255_00:8, plateau_f1_255_00:6, plateau_f1_255_00:7, plateau_f1_255_00:8, plateau_f1_255_01:6, mesa~12:15, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, plateau_f2_243_00:1, plateau_f2_251_00:2, plateau_f2_251_00:0, plateau_f2_251_00:1, plateau_f2_251_00:2, plateau_f2_251_01:0, mesa~12:20"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, mesa~10:0, mesa~10:1, mesa~10:2, mesa~10:3, mesa~10:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, mesa~10:5, mesa~10:6, mesa~10:7, mesa~10:8, mesa~10:9, plateau_t255f:8, plateau_t255f:6, plateau_t255f:7, plateau_t255f:8, plateau_t255f:6, plateau_t255f:7, plateau_t255f:8, plateau_t255f:6, plateau_t255f:7, plateau_t255:8, plateau_t255:6, mesa~10:10, mesa~10:11, mesa~10:12, mesa~10:13, mesa~10:14, plateau_f1_255_00:2, plateau_f1_255_00:0, plateau_f1_255_00:1, plateau_f1_255_00:2, plateau_f1_255_00:0, plateau_f1_255_00:1, plateau_f1_255_00:2, plateau_f1_255_00:0, plateau_f1_255_01:1, plateau_t255f:2, plateau_t255f:0, mesa~10:15, mesa~10:16, mesa~10:17, mesa~10:18, mesa~10:19, plateau_f2_251_00:5, plateau_f2_251_00:3, plateau_f2_251_00:4, plateau_f2_251_00:5, plateau_f2_251_00:3, plateau_f2_251_00:4, plateau_f2_251_00:5, plateau_f2_251_00:3, plateau_f2_251_01:4, plateau_f1_191_00:5, plateau_f1_255_01:3, mesa~10:20, mesa~10:21, mesa~10:22, mesa~10:23, mesa~10:24, ground:8, ground:6, ground:7, ground:8, ground:6, ground:7, ground:8, ground:6, ground:7, bush~22:0, bush~22:1, plateau_f1_191_01:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, bush~22:2, bush~22:3, plateau_f2_243_01:1, plateau_t191:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, path_246:5, path_254:3, path_254:4, path_254:5, path_254:3, path_254:4, path_254:5, path_254:3, path_252:4, ground:5, ground:3, ground:4, plateau_t247:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, path_243:8, path_251:6, path_251:7, path_251:8, path_251:6, path_251:7, path_251:8, path_191:6, path_253:7, ground:8, ground:6, ground:7, plateau_t247:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, path_247:0, path_253:1, ground:2, ground:0, ground:1, plateau_t247:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t254:5, plateau_t254:3, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t254:4, plateau_t252:5, path_247:3, path_253:4, ground:5, ground:3, plateau_t246:4, plateau_t127:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, mesa~12:1, mesa~12:2, mesa~12:3, mesa~12:4, plateau_t255:6, plateau_t255:7, plateau_t253:8, path_247:6, path_253:7, ground:8, ground:6, plateau_t247:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, mesa~12:6, mesa~12:7, mesa~12:8, mesa~12:9, plateau_t255:0, plateau_t255:1, plateau_t253:2, path_247:0, path_253:1, ground:2, ground:0, plateau_t247:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, mesa~12:11, mesa~12:12, mesa~12:13, mesa~12:14, plateau_t255:3, plateau_t255:4, plateau_t253:5, path_247:3, path_253:4, ground:5, ground:3, mesa~11:0, mesa~11:1, mesa~11:2, mesa~11:3, mesa~11:4, mesa~12:16, mesa~12:17, mesa~12:18, mesa~12:19, plateau_t255:6, plateau_t255:7, plateau_t253:8, path_247:6, path_253:7, ground:8, ground:6, mesa~11:5, mesa~11:6, mesa~11:7, mesa~11:8, mesa~11:9, mesa~12:21, mesa~12:22, mesa~12:23, mesa~12:24, plateau_t255f:0, plateau_t255f:1, plateau_t253f:2, path_247:0, path_253:1, ground:2, ground:0, mesa~11:10, mesa~11:11, mesa~11:12, mesa~11:13, mesa~11:14"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255f:3, plateau_f1_223_10:4, plateau_f2_251_10:5, plateau_f2_249_00:3, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255f:8, plateau_f1_223_10:6, plateau_f2_249_10:7, ground:8, ground:6, ground:7, ground:8, ground:6, ground:7, ground:8, ground:6, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_f1_223_10:2, plateau_f2_249_10:0, ground:1, ground:2, crater~00:0, crater~00:1, crater~00:2, ground:0, ground:1, ground:2, ground:0, plateau_t255f:3, plateau_t255f:4, plateau_t255f:5, plateau_t255f:3, plateau_t223f:4, plateau_f2_249_10:5, spire~01:0, spire~01:1, spire~01:2, crater~00:3, crater~00:4, crater~00:5, ground:3, ground:4, ground:5, ground:3, plateau_f1_255_00:6, plateau_f1_255_00:7, plateau_f1_255_00:8, plateau_f1_255_00:6, plateau_f1_253_00:7, ground:8, spire~01:3, spire~01:4, spire~01:5, crater~00:6, crater~00:7, crater~00:8, ground:6, ground:7, ground:8, ground:6, plateau_f2_251_00:0, plateau_f2_251_00:1, plateau_f2_251_00:2, plateau_f2_251_00:0, plateau_f2_249_00:1, ground:2, spire~01:6, spire~01:7, spire~01:8, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:3, ground:4, ground:5, ground:3, ground:4, ground:5, spire~01:9, spire~01:10, spire~01:11, ground:3, path_246:4, path_254:5, path_254:3, path_254:4, path_254:5, path_254:3, path_254:6, path_254:7, path_254:8, path_254:6, path_254:7, path_254:8, spire~01:12, spire~01:13, spire~01:14, path_254:6, path_95:7, path_251:8, path_251:6, path_251:7, path_251:8, path_251:6, path_251:0, path_251:1, path_251:2, path_251:0, path_251:1, path_251:2, path_251:0, path_251:1, path_251:2, path_251:0, path_249:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:3, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, bush~11:0, bush~11:1, ground:3, ground:4, ground:5, ground:3, crater~11:0, crater~11:1, crater~11:2, plateau_t254:6, plateau_t254:7, plateau_t254:8, plateau_t254:6, plateau_t254:7, plateau_t254:8, plateau_t252:6, bush~11:2, bush~11:3, ground:6, ground:7, ground:8, ground:6, crater~11:3, crater~11:4, crater~11:5, plateau_t255:0, mesa~10:0, mesa~10:1, mesa~10:2, mesa~10:3, mesa~10:4, plateau_t239:0, plateau_t254:1, plateau_t252:2, ground:0, ground:1, ground:2, ground:0, crater~11:6, crater~11:7, crater~11:8, plateau_t255:3, mesa~10:5, mesa~10:6, mesa~10:7, mesa~10:8, mesa~10:9, plateau_t255:3, plateau_t255:4, plateau_t239:5, plateau_t254:3, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t255:6, mesa~10:10, mesa~10:11, mesa~10:12, mesa~10:13, mesa~10:14, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:0, mesa~10:15, mesa~10:16, mesa~10:17, mesa~10:18, mesa~10:19, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:3, mesa~10:20, mesa~10:21, mesa~10:22, mesa~10:23, mesa~10:24, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, crater~11:0, crater~11:1, crater~11:2, plateau_f2_243_00:4, ground:7, ground:8, ground:6, ground:7, ground:8, bush~02:0, bush~02:1, bush~22:0, bush~22:1, ground:7, ground:8, ground:6, crater~11:3, crater~11:4, crater~11:5, ground:7, ground:1, ground:2, ground:0, ground:1, ground:2, bush~02:2, bush~02:3, bush~22:2, bush~22:3, ground:1, ground:2, ground:0, crater~11:6, crater~11:7, crater~11:8, ground:1, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, ground:4, ground:7, ground:8, ground:6, ground:7, ground:8, ground:6, ground:7, ground:8, ground:6, ground:7, ground:8, ground:6, ground:7, ground:8, ground:6, ground:7, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, path_254:4, path_254:5, path_254:3, path_254:4, path_254:5, path_254:3, path_254:4, path_254:5, path_254:3, path_254:4, path_254:5, path_254:3, path_254:4, path_254:5, path_254:3, path_254:4, path_251:7, path_251:8, path_251:6, path_251:7, path_251:8, path_251:6, path_251:7, path_251:8, path_251:6, path_251:7, path_251:8, path_251:6, path_251:7, path_251:8, path_251:6, path_251:7, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, ground:4, ground:5, ground:3, crater~11:0, ground:7, ground:8, ground:6, ground:7, ground:8, ground:6, ground:7, ground:8, ground:6, ground:7, ground:8, bush~02:0, bush~02:1, ground:8, ground:6, crater~11:3, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, bush~02:2, bush~02:3, ground:2, ground:0, crater~11:6, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t254:4, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "plateau_f2_251_00:5, plateau_f2_251_00:3, plateau_f2_251_01:4, plateau_f1_191_00:5, plateau_f1_255_00:3, plateau_f1_255_00:4, plateau_f1_253_00:5, path_247:3, path_253:4, ground:5, ground:3, mesa~11:15, mesa~11:16, mesa~11:17, mesa~11:18, mesa~11:19, ground:8, ground:6, ground:7, plateau_f2_243_00:8, plateau_f2_251_00:6, plateau_f2_251_00:7, plateau_f2_249_00:8, path_247:6, path_253:7, ground:8, ground:6, mesa~11:20, mesa~11:21, mesa~11:22, mesa~11:23, mesa~11:24, ground:2, ground:0, dead_tree~10:0, dead_tree~10:1, dead_tree~10:2, ground:1, ground:2, path_247:0, path_253:1, ground:2, ground:0, plateau_t247:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, ground:5, ground:3, dead_tree~10:3, dead_tree~10:4, dead_tree~10:5, ground:4, ground:5, path_247:3, path_253:4, ground:5, ground:3, plateau_t247f:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, ground:8, ground:6, dead_tree~10:6, dead_tree~10:7, dead_tree~10:8, path_246:7, path_254:8, path_127:6, path_253:7, ground:8, ground:6, plateau_f1_247_01:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, ground:2, ground:0, dead_tree~10:9, dead_tree~10:10, dead_tree~10:11, path_247:1, path_255:2, path_255:0, path_253:1, ground:2, ground:0, plateau_f2_243_01:1, plateau_t191:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, path_254:5, path_254:3, path_254:4, path_254:5, path_254:3, path_127:4, path_223:5, path_251:3, path_249:4, ground:5, ground:3, ground:4, plateau_t247:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, path_251:8, path_251:6, path_251:7, path_251:8, path_251:6, path_251:7, path_249:8, ground:6, ground:7, ground:8, ground:6, ground:7, plateau_t247:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, ground:1, ground:2, ground:0, mesa~10:0, mesa~10:1, mesa~10:2, mesa~10:3, mesa~10:4, crater~11:1, crater~11:2, ground:4, ground:5, ground:3, bush~11:0, bush~11:1, ground:3, ground:4, ground:5, ground:3, mesa~10:5, mesa~10:6, mesa~10:7, mesa~10:8, mesa~10:9, crater~11:4, crater~11:5, ground:7, ground:8, ground:6, bush~11:2, bush~11:3, ground:6, ground:7, plateau_t246:8, plateau_t254:6, mesa~10:10, mesa~10:11, mesa~10:12, mesa~10:13, mesa~10:14, crater~11:7, crater~11:8, ground:1, ground:2, ground:0, plateau_t246:1, plateau_t254:2, plateau_t254:0, plateau_t254:1, plateau_t127:2, plateau_t255:0, mesa~10:15, mesa~10:16, mesa~10:17, mesa~10:18, mesa~10:19, plateau_t254:5, plateau_t254:3, plateau_t254:4, plateau_t254:5, plateau_t254:3, plateau_t127:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, mesa~10:20, mesa~10:21, mesa~10:22, mesa~10:23, mesa~10:24, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:6, plateau_t255:7, plateau_t255:8, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:0, plateau_t255:1, plateau_t255:2, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5, plateau_t255:3, plateau_t255:4, plateau_t255:5"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "blocks",
+   "type": "tilelayer",
+   "width": 3,
+   "height": 2,
+   "data": [
+    121,
+    122,
+    123,
+    124,
+    125,
+    126
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 2,
+   "name": "objects",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 3,
+   "name": "zones",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 4,
+   "name": "start",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 1,
+     "name": "",
+     "point": true,
+     "x": 8,
+     "y": 272,
+     "width": 0,
+     "height": 0
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ]
+}

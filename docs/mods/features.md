@@ -251,7 +251,7 @@ moves the story. `docs/re/data/free-progression.md` lists every place the story 
 | Parameter | Range | Meaning |
 |---|---|---|
 | `ginyu_arrival` | 0 to 3 | Goku's arrival in the Ginyu squad's chapter: `0` is the original's rule (his level decides), `1` the first fight (Recoome and Guldo), `2` the second (Jeice and Burter), `3` the last (Captain Ginyu, with Goku's landing). |
-| `level_cap` | 48 to 999, optional | The highest level a character with a level table reaches. Absent, the game's own caps stay (47 or 48). The party's EXP, BP, HP and KI go on past the table on its own curves, Goku's Super Saiyan follows his level, and the enemies follow the party's wide level (`free-progression.md`, "The level cap"). Stored as two bytes after a prefix, so a slot of a pack that does not give it is the old one byte. |
+| `level_cap` | 48 to 999, optional | The highest level a character with a level table reaches. Absent, the game's own caps stay (47 or 48). The party's EXP, BP, HP and KI go on past the table on its own curves, Goku's Super Saiyan follows his level, and the enemies follow the party's wide level (`free-progression.md`, "The level cap"). HP and KI go up to 65,535, and every screen shows levels, HP, KI, BP and EXP whole (`free-progression.md`, "The displays"). Stored as two bytes after a prefix, so a slot of a pack that does not give it is the old one byte. |
 
 The feature is for the Enhanced mode only. The example pack `examples/free-progression` (`pack.toml`) enables it with
 `ginyu_arrival = 3` and, from the pack 0.4.0, `level_cap = 999`. It does not change the enemies, their stats or their rewards: a party that reaches a forced fight early meets it

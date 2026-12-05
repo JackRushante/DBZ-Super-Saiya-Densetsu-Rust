@@ -1,0 +1,4 @@
+# The town's west road (map 86) is not the way: the ship came down to the east.
+scene town_west_road:
+    text 1222
+    end

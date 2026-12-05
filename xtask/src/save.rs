@@ -575,6 +575,7 @@ pub fn chapter_save(args: &[&str], rom: &[u8]) -> anyhow::Result<String> {
         Some(path) => Source::Save {
             sram: std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?,
             mods: std::fs::read(path.with_extension("mods")).ok(),
+            bag: std::fs::read(path.with_extension("bag")).ok(),
             slot: number.unwrap_or(1) - 1,
         },
     };
@@ -585,6 +586,11 @@ pub fn chapter_save(args: &[&str], rom: &[u8]) -> anyhow::Result<String> {
     std::fs::write(&save, synthesized.save.as_bytes())
         .with_context(|| format!("writing {}", save.display()))?;
     let mut text = format!("wrote {} (chapter `{id}`)\n", save.display());
+    if let Some(bag) = synthesized.bag_sidecar() {
+        let path = out.join("ssd.bag");
+        std::fs::write(&path, bag).with_context(|| format!("writing {}", path.display()))?;
+        let _ = writeln!(text, "wrote {}", path.display());
+    }
     if let Some(sidecar) = synthesized.sidecar() {
         let path = out.join("ssd.mods");
         anyhow::ensure!(

@@ -84,6 +84,7 @@ fn pack_of(dir: &std::path::Path, assets: Vec<Asset>, art: ArtIndex) -> Arc<Pack
         mode7: crate::mode7art::Index::default(),
         variants: Vec::new(),
         pose_art: Vec::new(),
+        stand_ins: Vec::new(),
         props: Vec::new(),
         battle: Vec::new(),
     })
@@ -2732,6 +2733,26 @@ fn a_battle_that_is_being_left_still_names_the_enemies_on_screen() {
 }
 
 #[test]
+fn a_battle_back_from_its_menu_still_names_the_enemies_on_screen() {
+    // The battle's Menu leaves the main loop in mode 3: its windows lie over the formation, and the command screen
+    // stays in that mode after them
+    for mode in [0x03, 0x83] {
+        let mut wram = wram_in_battle(mode, 7, 8);
+        wram[0x61] = 1;
+        wram[0x0E20] = 0x40;
+        wram[0x0E21] = 105;
+        wram[0x0E60] = 0x40;
+        wram[0x0E61] = 106;
+        assert_eq!(units_of(&wram), [(2, 105)], "{mode:#04x}");
+        assert_eq!(Conditions::of_work_ram(&wram).ends, [Some(106), None], "{mode:#04x}");
+        assert!(!Conditions::of_work_ram(&wram).field_state(mode), "its fighters are a battle's");
+        wram[0x61] = 0;
+        assert_eq!(units_of(&wram), [], "{mode:#04x}: the field's menu");
+        assert!(Conditions::of_work_ram(&wram).field_state(mode), "{mode:#04x}: the field");
+    }
+}
+
+#[test]
 fn a_unit_variant_draws_only_for_that_unit() {
     use ssd_mod::pose::Condition::Unit;
     let dir = tempfile::tempdir().unwrap();
@@ -2886,4 +2907,19 @@ fn a_units_close_up_picture_replaces_the_borrowed_figure_of_the_plane() {
     renderer.set_conditions(Conditions::of_work_ram(&wram));
     let picture = renderer.render_hd(&log, options(4)).unwrap();
     assert_eq!(pixel(&picture, 4 * 19, 4 * 23), [255, 0, 0]);
+}
+
+#[test]
+fn a_picture_is_turned_by_the_mirror_and_flip_bits_of_its_index() {
+    // Two by two pixels, each numbered in its red channel
+    let image =
+        super::Image::new(2, 2, [0, 1, 2, 3].iter().flat_map(|&n| [n, 0, 0, 255]).collect());
+    let reds = |at: u32| -> Vec<u8> {
+        super::turned(image.clone(), at).rgba.chunks(4).map(|pixel| pixel[0]).collect()
+    };
+    assert_eq!(reds(0), [0, 1, 2, 3]);
+    assert_eq!(reds(super::MIRROR), [1, 0, 3, 2]);
+    assert_eq!(reds(super::FLIP), [2, 3, 0, 1]);
+    assert_eq!(reds(super::MIRROR | super::FLIP), [3, 2, 1, 0]);
+    assert_eq!(super::real(7 | super::MIRROR | super::FLIP | super::STAND_IN), 7);
 }

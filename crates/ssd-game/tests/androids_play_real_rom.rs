@@ -1248,6 +1248,8 @@ fn the_chapter_from_a_new_start_to_its_end() {
     // The countryside (the designer's plan, `tools/mods/layouts/countryside-71.json`): round the fenced glade in the south-west to the
     // Senzu bean in the grass (scene 112), then east along the south of the map, with the random battles of its zone, to the shop's
     // door under the farm buildings of the south.
+    // The loot of the battles so far can fill the bag, and a full bag leaves the bean in the grass for later (`item.room`).
+    play.sell_loot("the countryside");
     let senzu = play.item_count(40);
     play.walk_route("to the bean", &[('d', 536), ('r', 360), ('d', 600)]);
     assert!(

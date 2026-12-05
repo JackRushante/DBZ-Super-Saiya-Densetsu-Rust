@@ -222,8 +222,8 @@ Tsumuri and Maima have no levels.
 - **The EXP** is 24 bits in the record. Level 999 needs 63 million, so bits 24 to 31 are in the same state, one byte per character;
   the 24-bit add of a fight's award puts its carry there (`05:8FDD`).
 - **The BP** is the wide BP of `state.md` (24 bits in the record, 16 in the block): a party BP at level 999 is 1.9 billion.
-- **HP and KI** fit their 16 bits (the largest value would be 14 384 HP at 999), but the original's windows and the HD screens carry
-  four digits, so **the party's maximum HP and KI are cut at 9 999**. Goku's HP reaches the cut at level 697.
+- **HP and KI** are the record's 16 bits: **maximum HP and KI are cut at 65,535** (the curve's own values at 999 stay far below
+  it: 14,384 HP for Goku), see "HP and KI of 16 bits" below.
 - **Byte `$0E`** of the record (the battle's tie-break, read in the special attack's 8-bit sum) is cut at 100.
 - **The enemies'** level is made for the party's wide level; the record's byte saturates at 99 as the party's does, so the special
   attack's chance (`10 + the attacker's level + ... - the defender's level`) is the original's difference of two equal levels.
@@ -252,7 +252,7 @@ arithmetic, rounded to the nearest (halves up): `ssd_menus::levels`, shared by t
 | 48 | 275 386 | 759 | 141 | 176 601 |
 | 100 | 2 141 320 | 1 504 | 279 | 693 140 |
 | 300 | 52 482 334 | 4 370 | 809 | 5 848 465 |
-| 999 | 1 872 038 440 | 9 999 (14 384 uncut) | 2 664 | 63 373 787 |
+| 999 | 1 872 038 440 | 14 384 | 2 664 | 63 373 787 |
 
 The game's own rows are used up to its cap (so levels up to 47 or 48 are the original's, byte for byte: a test runs the level-up
 check and a floor on the original and on the pack and compares the record). For a character whose cap is 47 the row of 48 is not
@@ -287,7 +287,7 @@ level `P` is read from the wide levels. The forms of one boss and the HP thresho
 
 - **The Super Saiyan Goku** is built with the fixed BP of the row of level 48 (4 999 999), HP 800 and KI 189. At a party far above
   47 that Goku would be a fraction of the last Frieza, who has scaled with the party. With the level cap the form **follows Goku's
-  level `L`**: BP times `((L + 5) / 52)^3`, HP and KI times `(L + 5) / 52` (at most 9 999), so that the form's place on the curve is
+  level `L`**: BP times `((L + 5) / 52)^3`, HP and KI times `(L + 5) / 52` (at most 65,535), so that the form's place on the curve is
   the one it has at level 47, and the record keeps the level he had (the builder sets 48, which the hook puts back). It holds for every
   level from 48 (before 0.4.1 the form followed the level only from 100, because the builder had overwritten the byte of a level
   between 48 and 99 by then). A Goku of 47 or less is the original's Goku, exactly. At level 100 the form has 41 million BP, at 300
@@ -312,7 +312,7 @@ level. All of them act only with `level_cap`; without it every routine is the or
   the BP, HP and KI to the numbers of the row of level 48 of his table (1 900 000 BP, 710 HP, 124 KI). A Piccolo of 80 fell back to 48
   and to those numbers, and his wide level and the BP's high part kept their old values. The hook runs the builder and then keeps the
   character's **level** (at least 48) and puts the form on his curve: **BP** times `((L + 5) / 52)^3`, **HP** and **KI** times
-  `(L + 5) / 52` (at most 9 999), none of them below what he had before the builder (the original's 124 KI is below the 178 that his own
+  `(L + 5) / 52` (at most 65,535), none of them below what he had before the builder (the original's 124 KI is below the 178 that his own
   rows have given him by 47). A character of 47 or less gets the row's own numbers, level 48, as in the original. Piccolo at 80 gets
   8 298 514 BP (his own was 4 450 768). Goku's Super Saiyan is built by the same code and follows the same rule.
 - **The gifts of levels** are the scene effect `$38` (Nail's fusion `$37`: +5; Dende's `$3C`: +4 or +2, then +1; Gohan's `$04`; the
@@ -351,16 +351,48 @@ level. All of them act only with `level_cap`; without it every routine is the or
 
 ### The displays
 
-The original's screens show the record's byte as two digits: they read "99" from level 99 on, and the BP they show is the low
-24 bits of the wide BP. On the battle's screens (the HUD of an attack, the command window, the enemy list's BP and the level-up
-message) hooks draw the wide level and the whole BP (`state.md`, "Wide numbers on the battle screens"). The Enhanced screens
-read the real values:
-the HD Status screen (the level, the whole BP, the EXP with its high byte, and the EXP to the next level on the extended curve up to
-the cap) and the Save screen's leader level read them from the mod state (`mods::state::level_in`, the same rule as the game's
-reader), and the save editor reads and sets them: with a pack whose `level_cap` is set (read from the image the game runs) it takes a
-character with a level table (Goku to Vegeta) up to the cap on the curves above (`ssd_menus::levels`, through `Growth::stats_at`), with the
-BP as the curve plus the member's delta, and writes the wide level, the EXP's high byte and the BP's high part into the slot's entry of
-`ssd.mods`. Without such a pack the editor is the game's own. The Order, Cards and Items screens show no level or BP.
+Every screen that shows a number shows the whole of it, in every mode where packs run (Classic is untouched):
+
+- **Level**: up to three digits. HD Status and Save screens, the save editor, the command window of a battle and the level-up
+  message read the wide level.
+- **HP and KI**: up to five digits (65,535).
+- **BP**: the whole number with thousands separators up to 999,999,999, above that one decimal (cut, not rounded) and a suffix:
+  `1.8B`, `12.4T`, then `Q` (`ssd_menus::numbers::bp_text`). In the original's windows a BP below 10,000,000 is the original's
+  own digits unless the pack sets `level_cap`, which gives separators from 1,000 on.
+- **EXP**: all its digits (32 bits with the high byte of the state) on the HD Status screen and the original's EXP screen.
+
+Where the original's windows are drawn by hooks, and where a long number goes there, is in `state.md`, "Wide numbers in the
+original's screens". The save editor takes a character with a level table up to the cap on the curves above
+(`ssd_menus::levels`, through `Growth::stats_at`), with the BP as the curve plus the member's delta, and writes the wide level, the
+EXP's high byte and the BP's high part into the slot's entry of `ssd.mods`; without a pack with `level_cap` the editor is the game's
+own. The Order, Cards and Items screens show no level or BP.
+
+### HP and KI of 16 bits
+
+The original's records hold HP, KI and their maxima in 16 bits, and its code never took them near the top. With them going to
+65,535, `ssd_game::mods::limits` keeps the sums and tests that could wrap:
+
+- the additions of the healing objects, the stat objects and the level-ups **saturate** at 65,535;
+- the enemy's HP bar multiplies the maximum by eight in 16 bits, so from a maximum of 8,192 on its length is computed by the hook;
+- **the enemies' rule** is the one of the scaling: an enemy's HP and KI are its own times `q`, cut at 65,535 as the party's are, so
+  a fight keeps its proportions until both sides meet the cut.
+
+### The BP past 24 bits
+
+A BP is 40 bits (24 in the record, 16 in the mod state block), up to about 1.1 trillion. A party at level 999 has about 1.9
+billion, so the room left for later chapters is a factor of several hundred; sums and products in `limits` stop at the top and
+never wrap. Where the original reads the low 24 bits:
+
+- the form changes (`05:A54A` divides by ten, `05:A622` multiplies by ten) and the power-up (`05:A727`) compute in 40 bits;
+- the sums of the party's and the enemies' BP saturate at 24 bits;
+- the largest member, the Auto choice, Gohan's rage, the counter-attack's chance, the test of both sides from 10,000 on and
+  the copy of a member into an enemy's slot use the whole BP, as do the Spirit Bomb's twin of the Auto test (`03:8D75`) and
+  the escape test (`03:80CA`), which doubles the enemies' sum twice;
+- Auto's pick of the strongest member (`03:82C9`, the order of the cards) judges by the sign of a 24-bit difference, which
+  is wrong from a difference of 8,388,608 on: from that BP the comparison is made on the whole numbers.
+
+Saves, save states and replays keep their format: nothing new is stored.
+
 ## Difficulty
 
 `difficulty` is the older way to set the target (the offsets above are the newer, and the released pack uses them since its version
@@ -474,11 +506,12 @@ BP (`state.md`, "Wide numbers on the battle screens").
   are not recomputed for the party with him (the maximum HP of the form comes from the previous fight's scaling).
 - The reference levels of the scaled gifts (35, 41 and 35) are the levels the original's story reaches at those scenes, estimated from the
   floors and the gifts (`docs/re/data/free-progression.md`, section 3); they are constants of `levels.rs`.
-- A scaled BP past 24 bits meets the routines that `state.md` lists as not yet wide (the form changes `05:A54A` and `05:A622`,
-  the power-up `05:A727`): they wrap it at 24 bits. It takes a party above level 50 (a raised level cap) to reach it: 51 at
-  hard and 58 at normal for the largest BP of the original's rows. The level cap's own level-up and Super Saiyan hooks write the wide BP
-  whole; the form changes and the power-up of those lines are still the original's.
-- The party's HP and KI are cut at 9 999.
+- King Kai's and Guru's objects add their quarter and half to the whole BP; with a level cap they do not stop at the
+  original's 9,999,999. The level wish's sums carry past 24 bits.
+- The scouter reads an enemy of a data pack, or one with a wide BP, whole: it does not break on it (the original's breaks
+  past 21,999 or 299,999 BP, which stays so for the story's own enemies), a wide BP counts up in no longer than the
+  original's largest reading, and the HD writes the number as every screen does.
+- Not made wide: the EXP screen's EXP still to earn stays the original's.
 - The recompiled build must be regenerated: the keys are stops of the recompiler (`02:D37C` came with the offsets).
 - The party's level is read from the records as the game holds them: a character the game raises on building the record
   (Vegeta is raised to level 17) counts at that level.

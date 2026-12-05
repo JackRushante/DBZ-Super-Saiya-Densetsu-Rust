@@ -4,7 +4,7 @@
 [[message]]
 id = 400
 window = "narration"
-pages = [["About a year has", "passed since Namek.", "The Earth is at peace."], ["Gohan and his friends", "train in the calm."], ["Then a terrible ki", "fills the sky."]]
+pages = [["A terrible ki", "fills the sky."]]
 
 [[message]]
 id = 401

@@ -1,5 +1,10 @@
 # King Cold's soldiers hold the way to the landing site. A won battle opens it.
 scene vanguard:
+    # Still 27: the ship, its passengers and the soldiers in line.
+    still 27, up
+    text 1275
+    still.off
+    wait $30
     text 410
     text 411
     battle 115, $00, won

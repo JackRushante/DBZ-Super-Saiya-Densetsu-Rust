@@ -5,9 +5,9 @@
                                           [--textures D:/dbz-build/story-art-androids/textures] [--only 64,65,...]
 
 The outdoor maps (64 to 72, 76 to 81 and 83 to 85) are composed from their layouts (`tools/mods/layouts/`) by
-`androids-m2t9-maps.py`, `androids-villages-maps.py` and `androids-end-maps.py`, which write the map file again: the command
-refuses to go on if that changes a byte of it (the layout and the map have drifted apart). The insides (73 to 75, 82 and 120
-to 126) are a painted room each, composed from the map file's stamps by
+`androids-m2t9-maps.py`, `androids-villages-maps.py` and `androids-end-maps.py`, and 86, 89 and 90 by `trunks-maps.py`,
+which write the map file again: the command refuses to go on if that changes a byte of it (the layout and the map have drifted apart). The insides (73 to 75, 82, 87, 88
+and 120 to 126) are a painted room each, composed from the map file's stamps by
 `xtask mod-map-art --composed` (it needs `SSD_ROM_PATH`). A map's old tiles are deleted first. The stamps' pictures
 (`tiles/<set>/*.png`) must be in the pack (`docs/mods/art.md`). Check the result with `map-verify.py`.
 """
@@ -20,9 +20,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 OUTDOOR = [64, 65, 66, 67, 68, 69, 70, 71, 72, 76, 77, 78, 81]
-INSIDE = [73, 74, 75, 82, 120, 121, 122, 123, 124, 125, 126]
-# The villages, and Karin's tower, her room and the woods, have builders of their own.
-OWN = {"androids-villages-maps.py": [79, 80], "androids-end-maps.py": [83, 84, 85]}
+INSIDE = [73, 74, 75, 82, 87, 88, 120, 121, 122, 123, 124, 125, 126]
+# The villages, Karin's tower, her room and the woods, and the rework of the first chapter, have builders of their own.
+OWN = {"androids-villages-maps.py": [79, 80], "androids-end-maps.py": [83, 84, 85], "trunks-maps.py": [86, 89, 90]}
 TEXTURES = "D:/dbz-build/story-art-androids/textures"
 
 

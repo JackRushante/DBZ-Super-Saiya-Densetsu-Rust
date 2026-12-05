@@ -16,6 +16,7 @@ pub mod layout;
 pub mod levels;
 pub mod mods_state;
 pub mod nav;
+pub mod numbers;
 pub mod options;
 pub mod packs;
 pub mod saveedit;

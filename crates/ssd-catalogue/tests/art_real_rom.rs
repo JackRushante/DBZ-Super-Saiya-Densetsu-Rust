@@ -57,15 +57,20 @@ fn every_object_has_a_name_and_at_most_three_help_lines() {
     }
 }
 
-/// The picture of object 13 as the original decodes it into work RAM. `SSD_REPLAY` names a replay of
-/// the item list (`docs/re/data/menus.md`, the crafted item save): at frame 2680 the cursor is on
-/// Oolong, and the last picture decoded is his. The work RAM at `$7E:9000` holds that picture after
+/// What [`the_decoded_picture_is_the_one_the_original_writes_to_work_ram`] needs, and how to make it.
+const REPLAY_NEEDED: &str = "SSD_REPLAY is not set: this test needs the item-list replay. Make it with \
+    `tools/saves/secrets.sh BASE.sav item-list` (BASE.sav: any save with a used slot 1), then set \
+    SSD_REPLAY to the absolute path of .work/replays/secret-item-list.ssdreplay";
+
+/// The picture of object 13 as the original decodes it into work RAM. `SSD_REPLAY` names the replay
+/// `secret-item-list` (`tools/saves/secrets.sh`), a bag of Oolong alone: at frame 2680 the cursor of
+/// the item list is on Oolong, and the last picture decoded is his. The work RAM at `$7E:9000` holds that picture after
 /// the decoder's plane conversion, which is checked here byte for byte.
 #[test]
-#[ignore = "needs the ROM and a replay: SSD_ROM_PATH and SSD_REPLAY"]
+#[ignore = "needs SSD_ROM_PATH, and SSD_REPLAY: the replay secret-item-list of tools/saves/secrets.sh"]
 fn the_decoded_picture_is_the_one_the_original_writes_to_work_ram() {
     let rom = rom();
-    let replay_path = std::env::var("SSD_REPLAY").expect("SSD_REPLAY");
+    let replay_path = std::env::var("SSD_REPLAY").expect(REPLAY_NEEDED);
     let bytes = std::fs::read(replay_path).unwrap();
     let replay =
         ssd_oracle::Replay::from_bytes(&bytes, ssd_rom::CANONICAL_CRC32, ssd_oracle::CORE_VERSION)

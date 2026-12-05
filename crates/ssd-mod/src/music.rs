@@ -37,14 +37,19 @@ use std::fmt;
 /// The slot of `Family::Triggers` that holds the cues.
 pub const SLOT: u16 = 6;
 /// The themes, in the order of their codes: the code of `THEMES[i]` is `i + 1`.
-pub const THEMES: [&str; 8] =
-    ["recap", "story", "field", "battle", "boss", "tension", "sad", "victory"];
+pub const THEMES: [&str; 11] = [
+    "recap", "story", "field", "battle", "boss", "tension", "sad", "victory", "menace", "hype",
+    "title",
+];
 /// The code of no theme.
 pub const NONE: u8 = 0;
 /// The code of a cue that asks for the game's own music (`off`).
 pub const OFF: u8 = 0xFF;
 /// The code of the theme `battle`, the one of a battle no cue names.
 pub const BATTLE: u8 = 4;
+/// The code of the theme `title`: the title screen's, which only a music pack's track gives (no cue, no command and no
+/// fallback names it).
+pub const TITLE: u8 = 11;
 /// The original's songs a theme may fall back on.
 pub const SONGS: std::ops::RangeInclusive<i64> = 1..=13;
 /// The first pack map, pack scene and pack group: the cues name nothing of the original, so the main story never changes.
@@ -168,6 +173,9 @@ struct RawBattle {
 fn theme_of(what: &str, word: &str, off: bool) -> Result<u8, String> {
     if off && word == "off" {
         return Ok(OFF);
+    }
+    if code(word) == Some(TITLE) {
+        return Err(format!("{what}: the theme `title` is the title screen's, a track alone"));
     }
     code(word)
         .ok_or_else(|| format!("{what}: no theme `{word}` (the themes: {})", THEMES.join(", ")))
@@ -318,6 +326,7 @@ pub fn only_tracks(manifest: &Manifest) -> bool {
         chapters: Vec::new(),
         feature: Vec::new(),
         pose_variant: Vec::new(),
+        pose_stand_in: Vec::new(),
         map_prop: Vec::new(),
         still: Vec::new(),
         battle_background: Vec::new(),
@@ -412,16 +421,21 @@ theme = "boss"
         assert_eq!(code("recap"), Some(1));
         assert_eq!(code("battle"), Some(BATTLE));
         assert_eq!(name(5), Some("boss"));
+        assert_eq!((code("menace"), code("hype"), code("title")), (Some(9), Some(10), Some(TITLE)));
+        assert_eq!(name(12), None);
         assert_eq!((code("nope"), name(NONE), name(OFF)), (None, None, None));
     }
 
     #[test]
     fn a_cue_file_parses_and_encodes_sorted() {
         let cues = parse(CUES).unwrap();
-        assert_eq!(cues.fallback, [2, 0, 0, 0, 9, 0, 0, 0]);
+        assert_eq!(cues.fallback, [2, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0]);
         assert_eq!(
             cues.encode().unwrap(),
-            [2, 0, 0, 0, 9, 0, 0, 0, 2, 65, 3, 71, 3, 2, 90, 6, 91, OFF, 2, 112, 5, 120, 5]
+            [
+                2, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 2, 65, 3, 71, 3, 2, 90, 6, 91, OFF, 2, 112, 5,
+                120, 5
+            ]
         );
     }
 
@@ -436,6 +450,8 @@ theme = "boss"
             ("[fallback]\nboss = 14", "song 14"),
             ("[fallback]\nbos = 1", "no theme `bos`"),
             ("[[map]]\nmapz = [65]\ntheme = \"field\"", "mapz"),
+            ("[[map]]\nmaps = [65]\ntheme = \"title\"", "title screen"),
+            ("[fallback]\ntitle = 1", "title screen"),
         ] {
             let error = parse(text).unwrap_err();
             assert!(error.contains(wanted), "{text}: {error}");
@@ -470,7 +486,16 @@ theme = "boss"
 
     #[test]
     fn a_set_of_good_tracks_is_accepted_and_a_wrong_track_is_refused() {
-        let good = [tracks("music.a", &[("boss", "b.ogg"), ("field", "f.ogg")])];
+        let good = [tracks(
+            "music.a",
+            &[
+                ("boss", "b.ogg"),
+                ("field", "f.ogg"),
+                ("menace", "m.ogg"),
+                ("hype", "h.ogg"),
+                ("title", "t.ogg"),
+            ],
+        )];
         assert_eq!(check(&good), []);
         let refused = |packs: &[Pack]| {
             check(packs).iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")

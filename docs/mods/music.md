@@ -16,6 +16,13 @@ Like every pack, both work in Enhanced mode only.
 | `tension` | an enemy shows itself, a chase |
 | `sad` | a defeat, an illness |
 | `victory` | a battle won, from the game's victory song on |
+| `menace` | the villains' scenes: dark, slow, anguished |
+| `hype` | a turn for the better, a hero's power-up |
+| `title` | the title screen and the saved games reached from it |
+
+`title` is a track alone: no cue, `theme` command or fallback names it, and it needs no chapter pack. With it, the
+title's own songs are not sent and the track plays from the title through the saved games (whose own song is kept back
+until they are left); without it, and in Classic mode, the original's title music plays. A chapter's session has no title.
 
 ## A music pack
 
@@ -41,8 +48,8 @@ volume = 80                 # optional, 0 to 200 percent (default 100)
 The pack is a folder with `pack.toml` and the files, or the same as a `.ssdpack` zip with `pack.toml` at the zip's root
 (`cargo run --release -p xtask -- mod-build <folder> <id>.ssdpack` checks and writes it). It is installed, listed and
 switched on and off on the Data packs screen like any other pack (`README.md`, "Installing a pack"). For a theme with no
-track in any pack, the track that is playing goes on; with none playing, the theme keeps what it has without music
-packs. A file that does not decode is left out, with a warning in the log.
+track in any pack, the track that is playing goes on (not in a battle, see "What is heard"); with none playing, the theme
+keeps what it has without music packs. A file that does not decode is left out, with a warning in the log.
 
 A pack of tracks alone is not part of the game's data: it does not change the set's id, so saves, save states and replays
 are the same with it on or off.
@@ -101,7 +108,11 @@ A map, scene or group takes one theme in a set, and a theme one fallback: two pa
 ## What is heard
 
 - The theme has a track: the track.
-- Else, with a theme, a track is playing: it goes on without a break. Where there is no theme, the track ends.
+- Else, outside a battle and with a theme, a track is playing: it goes on without a break. Where there is no theme, the
+  track ends.
+- In a battle (`battle`, `boss`, `victory`, whatever the group's theme) a track is never carried over: for a theme with
+  no track the one that plays ends, and the rules below apply, so an ordinary battle has the original's battle song
+  instead of the map's track.
 - Else it has a fallback song that the loaded sound bank holds: that song. Without music packs this is always so.
 - Else, and where there is no theme: the game's own music.
 
@@ -123,4 +134,4 @@ battle needs a song of the right bank for each, or a track.
 ## The examples' cues
 
 `examples/story-trunks/themes.toml` gives both chapters their cues and these fallbacks: `recap` 5, `story` 4, `tension`
-12, `sad` 7, `boss` 6. `field`, `battle` and `victory` keep the game's own music.
+12, `boss` 6, `menace` 12, `hype` 5. `field`, `battle` and `victory` keep the game's own music.

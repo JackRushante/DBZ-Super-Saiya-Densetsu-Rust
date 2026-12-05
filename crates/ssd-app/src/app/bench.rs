@@ -255,7 +255,10 @@ fn run_one(
             state.video.linear(),
         );
         let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
-        let overlay = state.hd.as_ref().and_then(|hd| hd.overlay(machine.wram(), machine.sram()));
+        let overlay = state
+            .hd
+            .as_ref()
+            .and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
         let symbols = env.symbols();
         let history = &state.history;
         let panel = &mut state.panel;

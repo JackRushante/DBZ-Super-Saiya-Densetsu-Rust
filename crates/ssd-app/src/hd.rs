@@ -240,6 +240,8 @@ pub struct Hd {
     notice: CheatNotice,
     /// The app's own note over the game, while one shows.
     note: Option<HostNote>,
+    /// The scouter's readings the picture shows.
+    scouter: std::cell::Cell<ssd_game::mods::ScouterWatch>,
     /// The names and texts of the menus in English, as the catalogue has them: a translation is made from them.
     labels: ssd_menus::Labels,
     /// The cast of the chapter session, laid over the labels and over their translations.
@@ -247,6 +249,12 @@ pub struct Hd {
     /// The language the PC file held when it was last seen: a change of the Options' row is measured from it, so
     /// another row's change does not undo `--lang`.
     language_saved: Option<Language>,
+    /// An HD screen covers the original's at the last frame: the frame is not the field a menu opens over.
+    covered: bool,
+    /// The translation of the game's text in use (`None`: English), and the shops of the run's data packs: for the
+    /// words of the HD screens over the original.
+    table: Option<std::sync::Arc<ssd_catalogue::translation::Translation>>,
+    shops: Vec<ssd_game::mods::PackShop>,
     /// The menus' words in the language of the text (`None`: English).
     ui_text: Option<std::sync::Arc<ssd_menus::ui_text::UiText>>,
     /// The canonical ROM: the names a translation draws over the tile maps are read from it.
@@ -332,6 +340,8 @@ impl Hd {
         let driver = driver.with_mods(read_mods_sidecar()?);
         // The data packs the Data packs screen lists (empty outside an Enhanced run).
         let driver = driver.with_packs(crate::packs::catalog());
+        let shops = ssd_game::mods::pack_shops(&crate::hd_art::pack_commands().shops);
+        let driver = driver.with_shops(shops.clone());
         let driver =
             driver.with_options(crate::options::read_slots()?, crate::options::read_settings()?);
         let language_saved = Language::from_values(&driver.options().pc);
@@ -371,9 +381,13 @@ impl Hd {
             },
             notice: CheatNotice::default(),
             note: None,
+            scouter: std::cell::Cell::default(),
             labels,
             cast,
             language_saved,
+            covered: false,
+            table: None,
+            shops,
             ui_text: None,
             rom: std::sync::Arc::from(rom),
             editor: None,
@@ -403,6 +417,7 @@ impl Hd {
         ssd_catalogue::apply_cast(&mut labels, &self.cast, |_| None);
         self.driver.set_labels(labels);
         self.wide.set_overlay(crate::lang::overlay(language, &self.rom));
+        self.table = table;
         self.ui_text = crate::lang::ui_text(language);
     }
 
@@ -430,6 +445,11 @@ impl Hd {
     /// The machine's state was replaced (a state loaded): see [`Driver::reset`].
     pub fn reset(&mut self) {
         self.driver.reset();
+    }
+
+    /// The Enhanced bag of the run, once bound.
+    pub fn bag(&self) -> Option<&ssd_menus::bag::Bag> {
+        self.driver.bag()
     }
 
     /// A replay plays: the bag is bound by the replay's recorded events, not by the saves.
@@ -486,31 +506,53 @@ impl Hd {
         self.note = Some(HostNote::new(lines, None));
     }
 
-    /// The HD's picture over the field while no menu is on screen: the cheats' notice, while one shows, the
-    /// CHEATS badges of the save-slot list the original shows (see [`slot_list`]), for the slots saved with a cheat on,
-    /// and the count of the stack under the shop's Sell cursor (see [`Driver::sell_count`]).
+    /// The HD's picture over the game while no menu of the driver is up: its screen over one the original keeps in
+    /// charge of (the shop, the radar, the wishes, the title and Continue: [`Driver::skin`]), the cheats' notice, while
+    /// one shows, the CHEATS badges of the original's Save list (see [`slot_list`]), for the slots saved with a cheat
+    /// on, and the hints of the title.
     #[must_use]
-    pub fn overlay(&self, wram: &[u8], sram: Option<&[u8]>) -> Option<DrawList> {
+    pub fn overlay(&self, wram: &[u8], vram: &[u16], sram: Option<&[u8]>) -> Option<DrawList> {
         let mut list = DrawList::new();
+        if self.editor.is_none()
+            && self.driver.skinned(wram)
+            && let Some(skin) = self.driver.skin(wram, sram, &self.skin_text(wram))
+        {
+            list.append(skin);
+        }
         if let Some(lines) = self.note.as_ref().and_then(|note| note.shown(wram)) {
             list.append(ssd_menus::screens::note(lines));
         } else if let Some(text) = self.notice.text() {
             list.append(ssd_menus::screens::notice(text));
         }
-        // The HD Save screen has its own badges: the original's slot list runs unseen under it.
+        // The HD Save screen and the HD Continue list have their own badges: the original's lists run unseen under them.
         let hd_save = self.driver.screen() == Some(ssd_menus::view::Screen::Save);
-        if let (Some(which), Some(sram), false) = (slot_list(wram), sram, hd_save) {
+        if let (Some(which @ SlotList::Save), Some(sram), false) = (slot_list(wram), sram, hd_save)
+        {
             list.append(ssd_menus::screens::slot_badges(which, self.driver.marked_slots(sram)));
         }
-        if let Some(count) = self.driver.sell_count(wram) {
-            list.append(ssd_menus::screens::sell_count(count));
+        let mut scouter = self.scouter.get();
+        for reading in scouter.see(wram, vram) {
+            let ssd_game::mods::ScouterReading { column, row, bp } = reading;
+            list.append(ssd_menus::screens::scouter_reading(column, row, bp));
         }
+        self.scouter.set(scouter);
         if self.title_offers(wram) {
             list.append(ssd_menus::saveedit::title_strip(sram.is_some_and(holds_a_game)));
         }
         (!list.ops().is_empty()).then(|| {
             crate::options::access::restyle(&self.driver.options().pc, self.translated(list, None))
         })
+    }
+
+    /// The words an HD screen over the original takes from the cartridge: the message the original shows, in the
+    /// language of the text, and the name of a pack shop's keeper.
+    fn skin_text(&self, wram: &[u8]) -> ssd_game::menu::skin::SkinText {
+        let message = ssd_catalogue::engine::page_text(&self.rom, wram, self.table.as_deref());
+        let keeper = ssd_game::mods::open_shop(wram, &self.shops).and_then(|shop| {
+            let (length, tiles) = shop.name()?.split_first()?;
+            Some(ssd_catalogue::engine::tile_text(tiles.get(..usize::from(*length))?))
+        });
+        ssd_game::menu::skin::SkinText { message: message.unwrap_or_default(), keeper }
     }
 
     /// `list` with the menus' words in the language of the text, on the screen `context` (see [`UiText::get_in`]).
@@ -568,7 +610,9 @@ impl Hd {
                 video: None,
             };
         }
-        self.driver.frame(wram, sram, live)
+        let frame = self.driver.frame(wram, sram, live);
+        self.covered = self.driver.skinned(wram);
+        frame
     }
 
     /// Whether the save editor may open now: not while a replay plays or records.
@@ -719,8 +763,7 @@ impl Hd {
         self.driver.capture(capture);
     }
 
-    /// The setup a button of the Options' Game page asked for, once (Android restarts the game into it).
-    #[cfg(target_os = "android")]
+    /// What a button of the Options asked of the program, once: the log, or (Android) a page of the setup.
     pub fn take_setup_request(&mut self) -> Option<ssd_menus::options::Opens> {
         self.driver.take_setup_request()
     }
@@ -759,6 +802,11 @@ impl Hd {
     /// A pack installed while the run goes on joins the Data packs screen's list (see [`Driver::add_pack`]).
     pub fn add_pack(&mut self, info: ssd_menus::packs::PackInfo) {
         self.driver.add_pack(info);
+    }
+
+    /// A pack uninstalled while the run goes on leaves the Data packs screen's list (see [`Driver::remove_pack`]).
+    pub fn remove_pack(&mut self, id: &str, name: &str, off: &[String]) {
+        self.driver.remove_pack(id, name, off);
     }
 
     /// What the host is doing for the Data packs screen (see [`Driver::set_mods_busy`]).
@@ -873,7 +921,7 @@ impl Hd {
 
     /// [`Hd::note_field`] for an Enhanced picture: the backdrop is the picture as it is drawn (kept, not copied).
     pub fn note_field_picture(&mut self, picture: &SharedHd) {
-        if self.driver.curtain() == Curtain::Down && !self.driver.busy() {
+        if self.driver.curtain() == Curtain::Down && !self.driver.busy() && !self.covered {
             self.art.note_field_shared(picture);
         }
     }
@@ -881,7 +929,7 @@ impl Hd {
     /// Keeps the frame just rendered as the backdrop, while the field is free and no menu press is
     /// under way: the menu opens over it, and the field does not move while the menu is open.
     pub fn note_field(&mut self, frame: &Frame<'_>) {
-        if self.driver.curtain() == Curtain::Down && !self.driver.busy() {
+        if self.driver.curtain() == Curtain::Down && !self.driver.busy() && !self.covered {
             self.art.note_field(frame);
         }
     }
@@ -902,9 +950,13 @@ impl Hd {
             wide: WideRun::new(&rom),
             notice: CheatNotice::default(),
             note: None,
+            scouter: std::cell::Cell::default(),
             labels,
             cast: Vec::new(),
             language_saved: None,
+            covered: false,
+            table: None,
+            shops: Vec::new(),
             ui_text: None,
             rom: std::sync::Arc::from(rom),
             editor: None,
@@ -1214,7 +1266,12 @@ fn read_sidecar() -> anyhow::Result<Sidecar> {
             keep_damaged(&path, &path.with_extension("bag.bad"), &error);
             Sidecar::empty()
         })),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Sidecar::empty()),
+        // As for the mod state: a chapter that starts from a save carries the bag of its slot.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Ok(crate::chapter::fresh(SIDECAR)
+                .and_then(|bytes| Sidecar::from_bytes(&bytes).ok())
+                .unwrap_or_else(Sidecar::empty))
+        }
         Err(error) => Err(error).with_context(|| format!("reading {}", path.display())),
     }
 }
@@ -1583,7 +1640,7 @@ mod tests {
 
     /// The words the HD draws over the game.
     fn over_the_game(hd: &Hd, wram: &[u8]) -> Vec<String> {
-        let list = hd.overlay(wram, Some(&a_saved_game()));
+        let list = hd.overlay(wram, &[], Some(&a_saved_game()));
         list.map_or_else(Vec::new, |list| {
             list.texts().map(|(_, _, text)| text.to_owned()).collect()
         })
@@ -1599,7 +1656,7 @@ mod tests {
             assert!(shown.iter().any(|t| t == text), "{text}: {shown:?}");
         }
         // Without a save there is nothing to edit; the packs are there all the same.
-        let list = hd.overlay(&wram, None).expect("the hint bar");
+        let list = hd.overlay(&wram, &[], None).expect("the hint bar");
         let alone: Vec<&str> = list.texts().map(|(_, _, text)| text).collect();
         assert_eq!(alone, ["Y", "Data packs"]);
         assert!(hd.can_open_packs(&wram));
@@ -1819,11 +1876,11 @@ mod tests {
         use ssd_menus::screens::{StatusMember, StatusView, Technique};
         let member = |i: usize| StatusMember {
             name: format!("Tien Shinhan {i}"),
-            level: 99,
-            hp: 9999,
-            max_hp: 9999,
-            ki: 9999,
-            max_ki: 9999,
+            level: 999,
+            hp: 65_535,
+            max_hp: 65_535,
+            ki: 65_535,
+            max_ki: 65_535,
             bp: 16_777_215,
             pla: 99,
             exp: 16_777_215,

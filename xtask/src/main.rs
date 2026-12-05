@@ -35,6 +35,7 @@ mod menu_test;
 mod mod_map_art;
 mod mod_map_art_set;
 mod mod_object_art;
+mod mod_pose_check;
 mod mod_pose_cuts;
 mod mod_tileset;
 mod probe;
@@ -1127,6 +1128,44 @@ fn mod_art_audit_command(data: &str, hd: &str, planes: Option<&str>) -> anyhow::
     Ok(if clean { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 }
 
+/// Fails when a battle pose of a unit of a pack's chapters shows the original's sprite or another unit's picture (see
+/// [`mod_pose_check`]).
+fn mod_pose_check_command(data: &str, hd: &str) -> anyhow::Result<ExitCode> {
+    let path = std::env::var_os("SSD_ROM_PATH").map_or_else(rom_cache, std::path::PathBuf::from);
+    let rom = std::fs::read(&path)
+        .map_err(|e| anyhow::anyhow!("reading the ROM {}: {e}", path.display()))?;
+    let report = mod_pose_check::run(&rom, Path::new(data), Path::new(hd))?;
+    let list =
+        |poses: &[usize]| poses.iter().map(ToString::to_string).collect::<Vec<_>>().join(" ");
+    let mut bad = 0;
+    for (chapter, units) in &report {
+        let (mut original, mut borrowed) = (0, 0);
+        for (&(unit, side), found) in units {
+            if !found.original.is_empty() {
+                println!(
+                    "{chapter}: {side} {unit}: original art in poses {}",
+                    list(&found.original)
+                );
+            }
+            if !found.borrowed.is_empty() {
+                println!(
+                    "{chapter}: {side} {unit}: drawn as the unit it borrows from in poses {}",
+                    list(&found.borrowed)
+                );
+            }
+            original += found.original.len();
+            borrowed += found.borrowed.len();
+        }
+        let poses: usize = units.values().map(|found| found.poses).sum();
+        println!(
+            "mod-pose-check: {chapter}: {} units, {poses} poses, {original} in original art, {borrowed} borrowed",
+            units.len()
+        );
+        bad += original + borrowed;
+    }
+    Ok(if bad == 0 && !report.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+}
+
 /// Writes placeholder pictures for the objects of a pack that have none (see [`mod_object_art`]).
 fn mod_object_art_command(pack: &str) -> anyhow::Result<ExitCode> {
     let written = mod_object_art::run(Path::new(pack))?;
@@ -1525,6 +1564,9 @@ fn usage() -> ExitCode {
         "       cargo run --release -p xtask -- mod-pose-cuts <art folder> --pack <installed HD pack>          [--likes <file>]"
     );
     eprintln!(
+        "       cargo run --release -p xtask -- mod-pose-check <pack folder> --pack <installed HD pack>"
+    );
+    eprintln!(
         "       cargo run --release -p xtask -- mod-art-audit <pack folder> --pack <installed HD pack>          [--planes <dir>]"
     );
     eprintln!(
@@ -1717,6 +1759,7 @@ fn main() -> anyhow::Result<ExitCode> {
         ["mod-map-art", rest @ ..] => mod_map_art_command(rest),
         ["mod-object-art", pack] => mod_object_art_command(pack),
         ["mod-pose-cuts", rest @ ..] => mod_pose_cuts_command(rest),
+        ["mod-pose-check", data, "--pack", hd] => mod_pose_check_command(data, hd),
         ["mod-art-audit", data, "--pack", hd] => mod_art_audit_command(data, hd, None),
         ["mod-art-audit", data, "--pack", hd, "--planes", planes] => {
             mod_art_audit_command(data, hd, Some(planes))

@@ -6,7 +6,8 @@
 # trigger starts when the party walks into them. The vanguard's spans the pass from wall to wall, so the party cannot
 # walk past it. West of the landing site the path only ends.
 
-# The start: the party feels the ki.
+# The way in from the town, by the south-west passage: the party feels the ki. The leader arrives inside it (136, 616),
+# where the chapter once started.
 [[trigger]]
 map = 64
 rect = [112, 592, 48, 48]

@@ -397,9 +397,11 @@ mod tests {
         let map = pack.map(&pack.manifest.map[0]).unwrap().unwrap();
         // The map is on a field set: its walk table is the set's.
         let walks = crate::field_set_walks(&rom, &pack).unwrap();
-        let ground =
-            Ground::walked_from(&Attributes::of(&rom, &map, &walks).unwrap(), &map, chapter.leader)
-                .expect("an open start");
+        // The wasteland is entered from the town, where the chapter starts: by its south-west way, onto its old start.
+        assert_eq!((map.id, chapter.map), (64, 86));
+        let from = Position { x: 136, y: 616 };
+        let ground = Ground::walked_from(&Attributes::of(&rom, &map, &walks).unwrap(), &map, from)
+            .expect("an open start");
         let mut places = 0;
         for trigger in pack.compiled_triggers().unwrap() {
             if trigger.map != map.id {
@@ -1046,7 +1048,9 @@ mod tests {
             ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah
         };
         // (map, its arrival scene, the leader's arrival)
-        for (map, scene, (x, y)) in [(77, 108, (40, 264)), (81, 115, (384, 392))] {
+        for (map, scene, (x, y)) in
+            [(77, 108, (40, 264)), (81, 115, (384, 392)), (86, 148, (384, 392))]
+        {
             let arrival = triggers.iter().find(|t| t.scene == scene).expect("the arrival scene");
             assert!(overlap(arrival.rect, [x, y, 1, 1]), "scene {scene}: the arrival is outside");
             for other in triggers.iter().filter(|t| t.map == map && t.scene != scene) {
@@ -1207,6 +1211,61 @@ mod tests {
                         ground.holds(Position { x: x as u16, y: y as u16 })
                     });
                 assert!(talk, "map {id}: nobody can stand by ({}, {})", object.x, object.y);
+            }
+        }
+    }
+
+    /// The rework of "The Boy from the Future": from where each of its maps is entered, every way out of it is walked, no
+    /// arrival is inside a way, and the map's `start` is a place the walk can be judged from ([`bring_home`]).
+    ///
+    /// Needs `SSD_ROM_PATH` (canonical ROM); run with `cargo test -p ssd-mod -- --ignored`.
+    #[test]
+    #[ignore = "needs SSD_ROM_PATH"]
+    fn the_trunks_reworks_ways_are_walked_from_every_arrival() {
+        let rom = std::fs::read(std::env::var("SSD_ROM_PATH").expect("SSD_ROM_PATH")).unwrap();
+        let rom = ssd_rom::normalize(&rom, None).unwrap().bytes;
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
+        let pack = crate::Pack::open(std::path::Path::new(dir)).unwrap();
+        let walks = crate::field_set_walks(&rom, &pack).unwrap();
+        let doors = pack.compiled_doors().unwrap();
+        let chapter = pack.chapters(&pack.manifest.chapters[0]).unwrap().unwrap().remove(0);
+        let map = |id: u8| {
+            let entry = pack.manifest.map.iter().find(|entry| entry.id == id).unwrap();
+            pack.map(entry).unwrap().unwrap()
+        };
+        let inside = |[left, top, width, height]: [u16; 4], x: u16, y: u16| {
+            (left..left + width).contains(&x) && (top..top + height).contains(&y)
+        };
+        // Every place the party is set down at on these maps: the chapter's start and each door's destination.
+        let mut arrivals = vec![(chapter.map, chapter.leader.x, chapter.leader.y)];
+        arrivals.extend(
+            doors
+                .iter()
+                .filter_map(|door| door.dest.map(|to| (to.map, to.x, to.y)))
+                .filter(|&(to, ..)| to == 64 || (86..=90).contains(&to)),
+        );
+        // The crater is reached by a scene alone.
+        arrivals.push((90, 136, 392));
+        for (id, x, y) in arrivals {
+            let map = map(id);
+            let attributes = Attributes::of(&rom, &map, &walks).unwrap();
+            let ground = Ground::walked_from(&attributes, &map, Position { x, y })
+                .unwrap_or_else(|| panic!("map {id}: ({x}, {y}) is not open ground"));
+            for door in doors.iter().filter(|door| door.map == id) {
+                assert!(!inside(door.rect, x, y), "map {id}: ({x}, {y}) is in a door");
+                let [left, top, width, height] = door.rect;
+                let walked = (top..top + height).step_by(8).any(|y| {
+                    (left..left + width).step_by(8).any(|x| ground.holds(Position { x, y }))
+                });
+                assert!(walked, "map {id}: no walk from ({x}, {y}) to the door at {left}, {top}");
+            }
+            if (86..=90).contains(&id) {
+                let (left, top) = map.start;
+                let home = Position { x: left + LEADER_RIGHT, y: top + LEADER_BELOW };
+                assert!(
+                    Ground::walked_from(&attributes, &map, home).is_some(),
+                    "map {id}: its start"
+                );
             }
         }
     }

@@ -382,8 +382,8 @@ For every unit that the pack's variants give art, the command lists the poses it
 picture's art, and a missing close-up, and fails when there is one. The poses it asks for are those of every group of
 battle and gallery poses (a name without its number, such as `gallery-enemy-vegeta-u15`) that the unit has a variant for
 at least half of; a variant that always holds covers a pose too, and a variant whose picture is missing does not count.
-Run it after `mod-pose-cuts`. A pose the HD art does not have at all is drawn as the game draws it, and is not seen by
-the command.
+Run it after `mod-pose-cuts`. A pose the HD art does not have at all is not seen by the command: `mod-pose-check`
+finds those ("Poses without art").
 
 It also fails on a variant that is drawn in **another pose** than the one it replaces. It compares the silhouettes at
 the game's pixels: what the two share over what either covers. A variant of a pose of the HD pack shares at least half
@@ -399,6 +399,40 @@ at each new picture.
 
 A close-up's face matters as much as its outline: the last frames of the attack zoom into the middle of the plane's
 figure, so a picture's face sits where the original's does.
+
+### Poses without art: `[[pose_stand_in]]` and `xtask mod-pose-check`
+
+The HD art has no picture for a few poses the battle's scripts use (for most bodies the two-handed strike and the
+dive), and a pack's unit may lack a variant for some it has. A stand-in draws such a pose with the art of another:
+
+```toml
+[[pose_stand_in]]
+key = "64b812f844f15dbf"          # the pose
+as = "cac1ba30b7a1f7b6"           # the pose drawn instead
+as_mirrored = "08412b7ed408223f"  # that pose mirrored left to right
+when = "unit 75"                  # optional
+chapters = ["trunks", "androids"] # optional
+```
+
+The three keys are those of the poses' pixels, 16 hexadecimal digits, as `xtask hd-catalogue extract` lists them
+(`key` and `mirror_key`). Without `when` the entry holds only where the HD art has no picture for the pose. With
+`when` (a condition of a pose variant) it holds under that condition whatever art the pose has: for a unit that has no
+picture of its own for it. The pose seen mirrored is drawn with the stand-in mirrored. The picture is that of the pose
+named by `as`, with its variants, drawn whole with its bottom edge and middle on those of the sprites. Only the
+Enhanced picture reads the entries.
+
+In a session with stand-ins, a fighter drawn upside down (thrown about) with no art for the pose seen so, whole or
+leaving the screen, is drawn from the art of the pose the right way up, turned.
+
+```
+cargo run --release -p xtask -- mod-pose-check <pack folder> --pack <installed HD pack>
+```
+
+The command decodes from the ROM every pose the battle can use of every unit of the pack's chapters (groups, unit
+tables, party and cast) and looks each up as the renderer does. It fails when a pose would show the original's sprite,
+or when a unit with pose variants of its own would be drawn as the unit it borrows its picture from. Run it after a
+change of a chapter's units or art. It does not ask for the parts of a pose that crosses the screen's edge ("A fighter
+cut by an edge of the screen") nor for poses seen upside down, which the renderer turns itself.
 
 ## Figure size and cuts: `tools/mods/figure-check.py`
 
@@ -472,7 +506,8 @@ map; the HD names are those of the shared HD pack.
 Records 16, 17 and 18 start a scene of the original's story when the party walks into them; on a pack map they do not
 (`maps.md`, "Objects"), so they can be a pack's people. `examples/story-trunks` redraws them for "The Androids", which has
 no Zarbon, Dodoria or Frieza: 16 is a townsman, 17 a townswoman and 18 Chi-Chi (its pose variants of the set
-`civilians`). There record 11 is Bulma alone, and 12 and 13 are Kami and Mr. Popo.
+`civilians`). There record 11 is Bulma alone, and 12 and 13 are Kami and Mr. Popo. "The Boy from the Future" has the
+same townspeople on 16 and 17 (its Mecha Frieza and King Cold are map props, not records).
 
 ## A chapter's own art: `examples/story-trunks`
 
@@ -487,8 +522,9 @@ HD art of the maps is made from the maps themselves,
 python tools/mods/androids-map-art.py [--pack examples/story-trunks] [--quality 38] [--textures <textures folder>] [--only <maps>]
 ```
 
-which composes the outdoor maps from their layouts (`androids-m2t9-maps.py`, and `androids-villages-maps.py` and
-`androids-end-maps.py` for maps 79, 80 and 83 to 85; the map files must come out byte for byte as they are) and the insides from their stamps (`xtask mod-map-art --composed`), after deleting each map's old tiles. A tile kept
+which composes the outdoor maps from their layouts (`androids-m2t9-maps.py`; `androids-villages-maps.py` and
+`androids-end-maps.py` for maps 79, 80 and 83 to 85; `trunks-maps.py` for the first chapter's town, cave and crater, 86, 89
+and 90, whose layouts also hold their people and zones; the map files must come out byte for byte as they are) and the insides from their stamps (`xtask mod-map-art --composed`), after deleting each map's old tiles. A tile kept
 from an older design would draw roofs where the collision is a street. The pack is refused until the faces, the object pictures
 and the tiles are there; a pose variant whose picture is missing is not drawn.
 
@@ -498,6 +534,14 @@ The Androids chapter's art (`faces/160.png` to `185.png`, `objects/medicine.png`
 from their close-up variants while the folder has no painted picture of them, and the faces 175, of the shops' clerk, and
 176 to 180, of the people of the towns (a farm woman, a city woman, the nurse, a city man, Mr. Popo), from
 the townsman's and townswoman's figures (placeholders, Pillow).
+
+The first chapter's stills (26 to 33) that are not drawn yet are written as labelled placeholders by
+`python tools/mods/trunks-placeholders.py`.
+
+On the first chapter's wasteland (map 64) record 11 is Trunks, so Bulma, who waits there by her plane, is record 18 with a
+pose variant of its own (`field-frieza-force-003`, scoped to `trunks`). `story-art.py` makes the picture from the art
+store's `field-bulma-000` (`SSD_DATA_DIR`), and places the camp's tents and crates and the plane larger than the art
+folder has them (`PROP_SCALE`).
 
 The whole pack is built in this order, the check last:
 
@@ -810,7 +854,8 @@ is a branch of `shape`; `python tools/mods/road-kit.py --self-test` checks that 
 
 - The HD art of a pack given as a `.ssdpack` zip (map tiles, face pictures, pose variants) is unpacked once into
   `cache\mods\` of the data folder, one folder per pack id, version and zip size, and the Enhanced picture reads it from
-  there. The SNES art (faces and everything else) is read from the zip.
+  there. The SNES art (faces and everything else) is read from the zip. The files are written to a `.part` folder that is
+  renamed once complete and marked, so an unpack cut short is done again at the next start.
 - A face is derived when the image is built. A picture that is not a PNG, or not 128 x 128 pixels, is refused with the
   pack and file named.
 - Two packs cannot give the same face index (the same rule as every other slot).

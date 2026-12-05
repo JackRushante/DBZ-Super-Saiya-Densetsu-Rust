@@ -16,8 +16,8 @@
 /// The highest level a record's own level byte holds when a level above it is kept in the mod state: the original's screens show
 /// two digits, so the byte saturates at 99 and they read "99".
 pub const RECORD_LEVEL_MAX: u8 = 99;
-/// The most a party member's maximum HP or KI is given: four digits, what the original's windows and the HD screens carry.
-pub const HP_KI_MAX: u64 = 9_999;
+/// The most a party member's maximum HP or KI is given: the 16 bits of the record, five digits on the screens.
+pub const HP_KI_MAX: u64 = 65_535;
 /// The most byte `$0E` is given.
 pub const BYTE_0E_MAX: u64 = 100;
 /// The highest level the pack's `level_cap` can be.
@@ -136,8 +136,10 @@ mod tests {
         assert!((1_860_000_000..1_880_000_000).contains(&top.bp), "{}", top.bp);
         // The EXP is (1004 / 52)^2 = 372.8 times 170 000.
         assert!((63_000_000..63_700_000).contains(&top.exp), "{}", top.exp);
-        // HP 745 * 1004 / 52 = 14 384 is cut at four digits.
-        assert_eq!(top.max_hp, 9_999);
+        // HP 745 * 1004 / 52 = 14 384: five digits, under the record's 16 bits.
+        assert_eq!(top.max_hp, 14_384);
+        let huge = Anchor { max_hp: 9_000, ..a }.at(999);
+        assert_eq!(huge.max_hp, 65_535, "cut at 16 bits, never wrapped");
         assert_eq!(a.at(100).max_hp, 1_504, "745 * 105 / 52 = 1504.3: linear in u below the cut");
     }
 

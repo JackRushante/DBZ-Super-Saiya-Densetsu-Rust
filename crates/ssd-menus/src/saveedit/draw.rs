@@ -11,6 +11,7 @@ use crate::layout::{
     CURSOR_HEIGHT, FRAME, HEIGHT, ITEM_PORTRAIT, LARGE_TEXT, LINE, MARGIN, PORTRAIT_FRAME,
     SMALL_TEXT, WIDTH, fit, palette, text_width,
 };
+use crate::numbers::{bp_text, grouped};
 use crate::view::Picture;
 
 /// The ground the editor draws on: the navy of the design, as no field was frozen under it.
@@ -256,7 +257,7 @@ fn party(list: &mut DrawList, editor: &Editor, session: &Session) {
         list.text(
             LEFT_WINDOW.right() - 30.0,
             mid,
-            &format!("BP {}", member.bp()),
+            &format!("BP {}", bp_text(member.bp())),
             18.0,
             if changed { CHANGED } else { palette::DARK_RED },
             Align::Right,
@@ -337,10 +338,10 @@ fn member_panel(list: &mut DrawList, editor: &Editor, session: &Session, member:
     // The BP row.
     list.text(x + 20.0, 333.0, "BP", LARGE_TEXT, palette::BLACK, Align::Left);
     let bp_changed = member.bp() != member.opened_bp();
-    stepper(list, 975.0, 333.0, &member.bp().to_string(), LARGE_TEXT, changed_color(bp_changed));
+    stepper(list, 975.0, 333.0, &grouped(member.bp()), LARGE_TEXT, changed_color(bp_changed));
     let mut parts = Vec::new();
     if bp_changed {
-        parts.push(format!("was {}", member.opened_bp()));
+        parts.push(format!("was {}", bp_text(member.opened_bp())));
     }
     let extended = editor.extended(member.id);
     if growth.stats_at(member.level(), extended).is_some() {
@@ -837,7 +838,12 @@ fn write_sheet(list: &mut DrawList, editor: &Editor, session: &Session, choice: 
                 let _ = write!(line, " LV {} > {}", member.opened_level(), member.level());
             }
             if member.bp() != member.opened_bp() {
-                let _ = write!(line, " (BP {} > {})", member.opened_bp(), member.bp());
+                let _ = write!(
+                    line,
+                    " (BP {} > {})",
+                    bp_text(member.opened_bp()),
+                    bp_text(member.bp())
+                );
             }
             format!("Party: {line}")
         })

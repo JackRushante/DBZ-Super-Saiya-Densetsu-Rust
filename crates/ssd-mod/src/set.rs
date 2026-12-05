@@ -44,6 +44,12 @@ pub fn text(ids: &[String]) -> String {
     toml::to_string(&Enabled { enabled: ids.to_vec() }).unwrap_or_default()
 }
 
+/// Whether `id` can name a file of the mods folder: no separator and no `..`.
+#[must_use]
+pub fn valid_name(id: &str) -> bool {
+    !id.is_empty() && !id.contains(['/', '\\', ':']) && !id.contains("..")
+}
+
 /// The packs installed in `folder`: each folder with a `pack.toml` and each `.ssdpack` file, by path, in file-name order.
 /// A folder that cannot be read has none.
 #[must_use]

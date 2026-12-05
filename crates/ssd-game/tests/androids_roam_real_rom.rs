@@ -213,12 +213,13 @@ fn a_door_opens_where_it_is_drawn() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// The themes the private music pack has a track for (bit `code - 1`): recap, field, battle, boss, tension and sad. It has
-/// none for `story` and `victory`.
-const TRACKS: u8 = 0b0111_1101;
+/// The themes the private music pack has a track for (bit `code - 1`): every one but `battle` and `victory`.
+const TRACKS: u16 = 0b11_0111_0111;
 const FIELD: u8 = 3;
 const BOSS: u8 = 5;
-const SAD: u8 = 7;
+const HYPE: u8 = 10;
+const MENACE: u8 = 9;
+const STORY: u8 = 2;
 
 /// One frame as the app of a player with a music pack runs it: the theme whose track the host is to play.
 fn listen(machine: &mut Machine, pad: Joypad) -> Option<u8> {
@@ -258,7 +259,7 @@ fn vegetas_arrival_has_a_track_from_its_first_line_to_the_fight() {
             heard.push((scene, theme));
         }
     }
-    assert_eq!(heard, [(91, Some(SAD)), (92, Some(SAD))], "one track, no song of the original");
+    assert_eq!(heard, [(91, Some(HYPE)), (92, Some(HYPE))], "one track, no song of the original");
 }
 
 #[test]
@@ -297,9 +298,14 @@ fn set_flags(machine: &mut Machine, set: impl IntoIterator<Item = usize>) {
 }
 
 /// Plays on, A pressed now and then, until `done`: the themes of the host's track, each with the scene it began in. After
-/// the first frames never a frame without a track, so no song of the original and no restart in between.
-fn unbroken(machine: &mut Machine, frames: u32, done: impl Fn(&[u8]) -> bool) -> Vec<(u8, u8)> {
-    let mut heard: Vec<(u8, u8)> = Vec::new();
+/// the first frames a frame without a track is only one of a battle, so no song of the original and no restart between
+/// the scenes' lines.
+fn heard_until(
+    machine: &mut Machine,
+    frames: u32,
+    done: impl Fn(&[u8]) -> bool,
+) -> Vec<(u8, Option<u8>)> {
+    let mut heard: Vec<(u8, Option<u8>)> = Vec::new();
     let mut last = None;
     for frame in 0..frames {
         let theme = listen(machine, Joypad { a: frame % 32 < 4, ..Joypad::default() });
@@ -313,7 +319,8 @@ fn unbroken(machine: &mut Machine, frames: u32, done: impl Fn(&[u8]) -> bool) ->
         }
         // The first frames after the party is put on a map have what played before.
         if frame >= 60 {
-            let theme = theme.unwrap_or_else(|| panic!("no track at frame {frame}: {now:?}"));
+            let battle = matches!(w[0x24] & 0x7F, 2 | 4 | 0x0C);
+            assert!(theme.is_some() || battle, "no track at frame {frame}: {now:?}");
             if heard.last().is_none_or(|&(_, t)| t != theme) {
                 heard.push((scene, theme));
             }
@@ -327,21 +334,24 @@ fn unbroken(machine: &mut Machine, frames: u32, done: impl Fn(&[u8]) -> bool) ->
 
 #[test]
 #[ignore = "needs the ROM (SSD_ROM_PATH)"]
-fn a_track_goes_on_through_vegetas_victory() {
+fn vegetas_victory_has_the_games_jingle_and_the_scene_its_track_again() {
     let mut machine = finished();
     set_flags(&mut machine, 20..=22);
     go(&mut machine, 66, (696, 336));
-    // Scene 93 follows the won fight. The boss's track goes on through the victory (no track for it); back on the field the
-    // scene's cue (`sad`) is asked before its `theme story`, which then lets that track go on.
-    let heard = unbroken(&mut machine, 60_000, |w| {
+    // Scene 93 follows the won fight. The victory has no track: the boss's ends there; back on the field the scene's
+    // `theme hype` is heard.
+    let heard = heard_until(&mut machine, 60_000, |w| {
         w[0x1648] != 0 && w[0x01D8] == 93 && w[0x24] & 0x7F == 0
     });
-    assert_eq!(heard, [(91, SAD), (92, BOSS), (92, SAD)]);
+    assert_eq!(
+        heard,
+        [(91, Some(HYPE)), (92, Some(BOSS)), (92, None), (92, Some(HYPE)), (93, Some(MENACE))]
+    );
 }
 
 #[test]
 #[ignore = "needs the ROM (SSD_ROM_PATH)"]
-fn the_maps_track_goes_on_under_a_story_dialogue_in_a_house() {
+fn a_story_dialogue_in_a_house_has_the_story_track() {
     let mut machine = finished();
     // The party brings the medicine to Goku's house (scene 114).
     set_flags(&mut machine, 20..=32);
@@ -352,13 +362,13 @@ fn the_maps_track_goes_on_under_a_story_dialogue_in_a_house() {
     for _ in 0..60 {
         listen(&mut machine, Joypad { up: true, ..Joypad::default() });
     }
-    let heard = unbroken(&mut machine, 8_000, |w| w[MAP_ID] == 81 && w[0x1648] == 0);
-    assert_eq!(heard, [(0, FIELD)], "`story` has no track");
+    let heard = heard_until(&mut machine, 8_000, |w| w[MAP_ID] == 81 && w[0x1648] == 0);
+    assert_eq!(heard, [(0, Some(FIELD)), (114, Some(STORY)), (0, Some(FIELD))]);
 }
 
 #[test]
 #[ignore = "needs the ROM (SSD_ROM_PATH)"]
-fn a_track_goes_on_through_the_lookout() {
+fn the_lookouts_talk_and_fusion_have_their_tracks() {
     let mut machine = finished();
     // The old town's track plays; then Karin's room, his gift not yet given.
     for _ in 0..30 {
@@ -366,6 +376,35 @@ fn a_track_goes_on_through_the_lookout() {
     }
     set_flags(&mut machine, (20..=34).chain(40..=54));
     go(&mut machine, 84, (256, 256));
-    let heard = unbroken(&mut machine, 20_000, |w| w[MAP_ID] == 72 && w[0x1648] == 0);
-    assert_eq!(heard, [(106, FIELD)], "neither `story` nor `victory` has a track");
+    let heard = heard_until(&mut machine, 20_000, |w| w[MAP_ID] == 72 && w[0x1648] == 0);
+    assert_eq!(heard, [(106, Some(STORY)), (106, Some(HYPE)), (0, Some(FIELD))]);
+}
+
+/// `join_below = 3`: with the party at level 70, Vegeta arrives at 67 (scene 91).
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn vegeta_joins_three_levels_under_the_partys_highest() {
+    const PARTY: usize = 0x0B00;
+    let mut machine = finished();
+    set_flags(&mut machine, 20..=22);
+    for slot in 0..9_usize {
+        let at = PARTY + 32 * slot;
+        if machine.wram()[at] >= 0xC0 {
+            machine.write_wram(0x7E_0000 + at as u32 + 2, &[70]).unwrap();
+        }
+    }
+    go(&mut machine, 66, (696, 336));
+    let vegeta = |machine: &Machine| {
+        (0..9)
+            .map(|slot| PARTY + 32 * slot)
+            .find(|&at| machine.wram()[at] >= 0xC0 && machine.wram()[at + 0x1C] == 7)
+    };
+    for frame in 0..8_000_u32 {
+        listen(&mut machine, Joypad { a: frame % 32 < 4, ..Joypad::default() });
+        if let Some(at) = vegeta(&machine) {
+            assert_eq!(machine.wram()[at + 2], 67);
+            return;
+        }
+    }
+    panic!("Vegeta does not join");
 }

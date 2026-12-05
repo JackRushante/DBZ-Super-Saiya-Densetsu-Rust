@@ -8,8 +8,8 @@
 //! itself, and a Yes or No asks for the order (the cursor starts on Yes). Yes writes the order back and closes the menu,
 //! No empties the slots. B takes back the last pick, or leaves the screen when there is none.
 
-use super::MenuProbe;
 use super::presses::{Button, Step, Until};
+use super::{MenuProbe, SCREEN_BATTLE_MENU};
 use crate::data as d;
 use ssd_menus::Labels;
 use ssd_menus::nav::ORIGINAL_MENU_ROWS;
@@ -115,6 +115,26 @@ pub fn apply_steps(order: &[u8]) -> Vec<Step> {
     steps.push(Step::Row { row: 0, rows: ANSWERS });
     steps.push(Step::Press { button: Button::A, until: Until::Closed });
     steps
+}
+
+/// [`apply_steps`] over a battle, where the original's Order screen is open already (the battle's Menu opened it), and
+/// Yes leaves that Menu for the battle's command window (through the Menu's own screen, which the last step waits for).
+#[must_use]
+pub(super) fn battle_apply_steps(order: &[u8]) -> Vec<Step> {
+    let mut steps = apply_steps(order).split_off(2);
+    let last = steps.len() - 1;
+    steps[last] = Step::Press { button: Button::A, until: Until::BattleScreen(SCREEN_BATTLE_MENU) };
+    steps
+}
+
+/// The steps of leaving the original's Order screen over a battle with nothing picked: B, back to the battle's Menu.
+pub(super) fn battle_back_steps() -> Vec<Step> {
+    vec![
+        Step::Wait { until: Until::OrderStep(PICKING) },
+        Step::Wait { until: Until::Ready },
+        Step::Pause { frames: SETTLE },
+        Step::Press { button: Button::B, until: Until::BattleScreen(SCREEN_BATTLE_MENU) },
+    ]
 }
 
 #[cfg(test)]

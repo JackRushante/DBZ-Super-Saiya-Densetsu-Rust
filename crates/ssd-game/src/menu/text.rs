@@ -4,6 +4,7 @@
 //! left, moves its cursor to the speed with the d-pad and presses A, which is what the original's screen does with
 //! its choice (it stores the cursor in `$01D0` and closes the menu). B writes nothing, so the old speed stays.
 
+use super::SCREEN_BATTLE_MENU;
 use super::presses::{Button, Step, Until};
 use ssd_menus::nav::ORIGINAL_MENU_ROWS;
 
@@ -27,6 +28,26 @@ pub(super) fn keep_steps(speed: u8) -> Vec<Step> {
         Step::Pause { frames: SETTLE },
         Step::Column { column: speed.min(SPEEDS - 1), columns: SPEEDS },
         Step::Press { button: Button::A, until: Until::Closed },
+    ]
+}
+
+/// [`keep_steps`] over a battle, where the original's Text screen is open already (the battle's Menu opened it), and A
+/// goes back to that Menu.
+pub(super) fn battle_keep_steps(speed: u8) -> Vec<Step> {
+    vec![
+        Step::Wait { until: Until::Ready },
+        Step::Pause { frames: SETTLE },
+        Step::Column { column: speed.min(SPEEDS - 1), columns: SPEEDS },
+        Step::Press { button: Button::A, until: Until::BattleScreen(SCREEN_BATTLE_MENU) },
+    ]
+}
+
+/// The steps of leaving the original's Text screen over a battle, the speed as it was: B, back to the battle's Menu.
+pub(super) fn battle_back_steps() -> Vec<Step> {
+    vec![
+        Step::Wait { until: Until::Ready },
+        Step::Pause { frames: SETTLE },
+        Step::Press { button: Button::B, until: Until::BattleScreen(SCREEN_BATTLE_MENU) },
     ]
 }
 

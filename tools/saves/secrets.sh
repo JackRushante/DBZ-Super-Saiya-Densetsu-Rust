@@ -31,6 +31,9 @@ make() {
         ".work/replays/secret-$name.ssdreplay"
 }
 
+# The item list with Oolong alone, for the catalogue's picture test (SSD_REPLAY).
+make item-list item-list items=oolong
+
 # Chapter 1 (Earth): Goku and Piccolo from the first-chapter save, level up, flag 3 set.
 make raditz mash-3000 goku.level=12 piccolo.level=12 flags=+3
 

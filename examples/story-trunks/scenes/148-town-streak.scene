@@ -1,0 +1,16 @@
+# The chapter's start, in the town (map 86): a ship's fiery streak over the roofs (still 26), and Gohan and Piccolo know the
+# ki. A trigger at the start's place starts it once (flag 65), never for a party past the huge ki (flag 1: a save that walks
+# back to the town). Messages 1200, 1211 and 1212.
+# Still 26: dusk over the town, the streak across the sky, people at a bus, Gohan looking up.
+const town_streak = 26
+
+scene town_streak_seen:
+    still town_streak, right
+    wait $30
+    text 1200
+    text 1211
+    text 1212
+    still.off
+    wait $30
+    flagx.set 65
+    end

@@ -128,6 +128,10 @@ pub enum Request {
     /// Install a pack: the host opens the file picker, copies the pack chosen into the mods folder and gives the screen its
     /// line (the run goes on).
     Install,
+    /// Uninstall a pack: the host removes its file and installed files and gives the screen the list without it (the run
+    /// goes on). `id` is empty for a pack whose manifest cannot be read, and `name` is then its file's name. `used`: the
+    /// run has the pack loaded.
+    Uninstall { id: String, name: String, used: bool },
 }
 
 #[cfg(test)]

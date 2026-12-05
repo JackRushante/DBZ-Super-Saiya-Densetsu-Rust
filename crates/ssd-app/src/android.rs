@@ -41,11 +41,9 @@ fn extra_args(dir: &Path) -> Vec<OsString> {
 /// The entry point SDL's activity looks up in `libmain.so`.
 #[unsafe(no_mangle)]
 pub extern "C" fn SDL_main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
-    android_logger::init_once(
-        android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("ssd"),
-    );
+    // The log and its panic hook, before anything else.
+    logger::install();
     forward_stderr();
-    std::panic::set_hook(Box::new(|info| log::error!("panic: {info}")));
     let mut base = vec![OsString::from("ssd-recompiled")];
     if let Some(dir) = data_dir() {
         log::info!("data folder {}", dir.display());
@@ -64,6 +62,8 @@ pub extern "C" fn SDL_main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
             base.push(dir.join("bench-report.txt").into_os_string());
         }
     }
+    // The setup screens are logged too.
+    logger::open();
     // One SDL context for the whole life of the activity: the setup screens and the game each open their window
     // from it, and the setup comes back when the game asks for it (Options, or Select + Start in Classic).
     let _sdl = sdl3::init();
@@ -73,6 +73,8 @@ pub extern "C" fn SDL_main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
         let mut args = packs::android_run_args(&base);
         if let Some(dir) = data_dir() {
             if !android_setup::run(&mut args, &dir, forced.take()) {
+                logger::mark("ended");
+                logger::flush();
                 return 0;
             }
             let (mode, pack) = android_setup::game_info(&dir);
@@ -80,7 +82,15 @@ pub extern "C" fn SDL_main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
             ssd_menus::options::show_game_page(true);
         }
         log::info!("arguments {args:?}");
-        let code = run(args);
+        // A panic is said on screen too, not only in the log.
+        let code = match std::panic::catch_unwind(|| run(args)) {
+            Ok(code) => code,
+            Err(panic) => {
+                let why = loading::panic_text(&*panic);
+                loading::failed(true, &format!("The game stopped on an error: {why}"));
+                return 0;
+            }
+        };
         log::info!("the game ended with {code:?}");
         match android_setup::take_request() {
             Some(request) => forced = Some(request),

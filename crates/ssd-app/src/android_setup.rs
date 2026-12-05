@@ -176,7 +176,7 @@ pub fn run(args: &mut Vec<OsString>, dir: &Path, forced: Option<Forced>) -> bool
         }
         Ok(false) => false,
         Err(error) => {
-            log::error!("the setup screens failed: {error:#}");
+            crate::loading::failed(true, &format!("The setup screens failed: {error:#}"));
             false
         }
     }
@@ -507,15 +507,16 @@ fn install_pack_from(uri: &str, dir: &Path, sender: &Sender<Msg>) -> Result<Opti
         if let Ok(pack) = ssd_mod::Pack::from_zip(&zip) {
             let mods = crate::packs::mods_dir();
             let dest = mods.join(format!("{}.ssdpack", pack.manifest.pack.id));
+            // Renamed, not copied (the same internal storage): a run cut short leaves no half pack there.
             std::fs::create_dir_all(&mods)
-                .and_then(|()| std::fs::copy(&zip, &dest))
+                .and_then(|()| std::fs::rename(&zip, &dest))
                 .map_err(|e| format!("the mod cannot be put in the mods folder: {e}"))?;
             return Ok(Some(pack.manifest.pack.name));
         }
         let source = install::find_source(Some(&zip), None).ok_or("this is not an HD pack")?;
         let cache = paths::data_dir().join("cache");
         let mut say = |line: &str| {
-            eprintln!("{line}");
+            log::info!("HD pack: {line}");
             let percent = line
                 .rsplit_once(", ")
                 .and_then(|(_, tail)| tail.strip_suffix('%'))

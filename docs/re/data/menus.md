@@ -75,6 +75,7 @@ Screens (`$0D5F`), seen unless marked:
 | 10 | `01:96CD` | Save: the question (step 0), the slot list (step 1, the slot in `$0D62`), `03:E556` (the battery save of `save-format.md`) on the A that chooses the slot, then "Completed!" (step 2). The Enhanced mode's HD Save screen asks neither question: it answers step 0 with the original's own A (Yes is where the cursor starts), moves the slot list's cursor with Down and presses A (`menu-test diff menu-save`: the same work RAM and battery save as the original's own presses) |
 | 13 | `01:970F` | the town command menu (Talk, Look, Item, Menu: no Fly); the shop runs on top of it |
 | 17, 21 | | battle command and the battle's item effect (seen: 17 with the battle command window, `$15` while a battle item works) |
+| 19 | | the battle's Menu (Stats, Order, Text); its choices open screens 7, 8 and 9 over the battle (`$61` non-zero, `$25` = 2 once a screen takes presses, 3 while it fades in) |
 
 The other numbers of the table (11, 12, 14 to 16, 18 to 20, 22 to 29) are the battle's and the story's small screens; not
 decoded. The command menu's choice goes through `01:BE70`: the table at `01:89B6` turns the cursor (Talk, Look, Fly, Item,
@@ -316,8 +317,8 @@ attribute; the stock list of the shop or, when selling, a copy of `item_list`) a
   lists; the places repeat them). Seen: the Baba's house of the first town sells Kami, Roshi, Bulma, MrPopo, Puar and
   Shenron on the first page.
 - **Flow.** BUY or SELL, then the list (six rows a page with the portrait and price box of the chosen object, the buyer's
-  money under Baba's face), "What do you want?", "That'll be 10 Zeni." (the figure from `item_prices`), Yes/No, "Thank
-  you!" and "Anything else?". Refusals: "You can't carry any more" (24 entries), "You don't have enough money", and "You
+  money under Baba's face) under "What do you want?". The A on an entry is the trade itself, with no question before it:
+  "That'll be 10 Zeni." (the figure from `item_prices`), "Thank you!" and "Anything else?" (Yes/No). Refusals: "You can't carry any more" (24 entries), "You don't have enough money", and "You
   have nothing to sell" when the list is empty.
 - **Buy** (`03:A914`): refuses at 24; subtracts the price from `zeni` (the money cannot go below 0: a carry refuses), appends
   the stock entry (`$7E:2220`) to `item_list`. **Sell** (`03:A790`): adds the price to `zeni` (capped at 999 = `$03E7`), removes
@@ -338,6 +339,17 @@ attribute; the stock list of the shop or, when selling, a copy of `item_list`) a
   the screen at the first sale (the second one sold another object). The names fill the window's two columns (nine tiles
   each), so the list has no room for a count: the HD draws it on the price box (the purple strip at pixels 64..96 by
   118..135, under the object's portrait), joined to its right.
+
+### What a screen drawn over the shop, the title and the wishes reads
+
+- **A question of two answers** keeps its cursor in `$7E:0734` (0 the first), set one under the other: the shop's
+  (`message_state` `$90`/`$91`, or `message_state` 0 with string `$4F` at step 4 or 9, after a trade), the Continue list
+  (three rows) and "Load game?" (`game_mode` 3, `field_state` `$0E`, `menu_step` 2).
+- **The title's menu** waits while the word of the stack at `$7E:0FFC` returns into its loop; its cursor is `$7E:0082`
+  (0 the new game). It is confirmed with Start. Continue is `game_mode` `$0E`.
+- **Porunga's wishes** run as the item's effect (`effect_pending` bit 7): `effect_step` 5 and 6 the list, 7 the fighter of
+  the level wish. The state word of the entry has a flag per wish made (`$80`, `$40`, `$20`) and 50 points a wish left.
+- **The Dragon Radar** is the effect of object `$17`; A zooms and B leaves.
 
 ## The Cards screen (`$0D5F` = 6)
 
@@ -371,6 +383,10 @@ class from `unit_stats` byte 0 of the fighter's unit (record `+01`) at the start
 same table through the character's unit id (`party_unit_ids`; `ssd_catalogue::menu_labels`): Goku, Krillin, Tien, Yamcha and
 Chiaotzu are class 1 (Kami), Gohan and Piccolo class 2 (Ma), and Vegeta, Nail, Tsumuri, Maima and Dende class 3 (Waku). The
 test is skipped for a fighter whose id category (`id_category_table`, `0D:8200`) has bit 7 set; no party member has it.
+
+Over a battle (the battle's Menu, screen 19) the HD's Status, Order and Text screens go over the original's screens 7, 8
+and 9 as soon as they open; Back and the choice are the original's own presses, and lead to the battle's Menu (the Order's
+Yes goes on to the command window).
 
 B goes back to the Menu list. The original's screen takes only A, which closes the menu, so the HD plan presses A, waits for the
 field, opens the menu again and chooses Menu: the Menu list comes back with its cursor on Cards. Start presses A and leaves the
@@ -453,8 +469,25 @@ bit 0 from `01:C535` and answers "can't use", so the list is not filtered. A (Us
 effect runs on screen 21 (the battle's action screen), idle and waiting for one A; that A runs the effect, removes the
 entry (`01:C639`; Yajirobe's count went from 3 to 2) and the battle is back on screen 17. B on the list goes back to
 screen 17. The HD's battle use (`Driver`, the Items screen over a battle) follows the field's Use steps and reads the
-effect's screen as taken; from the Use on, the original's screens are the player's (the HD covers the battle's list only on
-its step 1, not on the use-on list of step 5).
+effect's screen as taken.
+
+**The use of an item, step by step (M17, watched with a temporary trace on the map and in battle).** What the Item screen
+shows after the Use, by `menu_step`; `ssd_game::menu::item_use` reads it and the HD draws it over the original:
+
+| `$0D68` | What |
+|---|---|
+| 2 | back on Use or Drop after a refusal; with `$073B` bit 7, an effect running on the choice step (Scouter, Bubbles: "... used" until A). Escape walks other step values with `field_state` 5 |
+| 4 | the party list with the member panel: the player's pick while `$073B` is 0, the effect once it is set |
+| 5 | the hand, for an object that changes a card (attribute bit 4) |
+| 6 | Drop? |
+| 8 | "Item is not usable!" |
+| 10 | "Can't use. You are at max!"; A leads back to the member list |
+
+In a battle an object that works on an enemy (7, Krillin's grandpa, and 18, Yajirobe) waits on screen 21 at step 2 with
+`$073B` bit 7, the use's windows still drawn, and its effect (step `$073C` at most 1) lists the enemies with their HP bars
+(window set `$18`). The cursor `$0D62` holds a place of the list, left to right as on the screen; the word table at
+`01:9CF2` gives each place its enemy slot (3, 1, 0, 2, 4). The d-pad moves it over the enemies that fight, A uses the
+object on that one and B goes back to Use or Drop.
 
 **Presses in quick succession (measured on the battle's Item list).** The list ignores a press that comes within three frames of
 the one before: a Down held for two frames and released, and then an Up on the next frame, leaves the cursor where the Down put it,

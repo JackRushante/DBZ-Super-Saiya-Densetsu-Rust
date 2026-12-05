@@ -155,7 +155,11 @@ pub(super) struct Row {
 /// The game's row of `id` at `level` (1 to 48), read from the ROM.
 fn game_row(ctx: &Ctx<'_>, id: u8, level: u16) -> Row {
     let pointer = ctx.peek16(LEVEL_POINTERS + 2 * u32::from(id));
-    let at = 0x02_0000 | u32::from(pointer);
+    table_row(ctx, 0x02_0000 | u32::from(pointer), level)
+}
+
+/// The row of `level` of the table of 11-byte rows at `at` (the game's, or a pack's level rows).
+fn table_row(ctx: &Ctx<'_>, at: u32, level: u16) -> Row {
     let row = at + ROW_LEN * (u32::from(level) - 1);
     let u24 = |at: u32| u64::from(ctx.peek16(at)) | u64::from(ctx.peek8(at + 2)) << 16;
     Row {
@@ -308,7 +312,7 @@ fn block_live_ctx(ctx: &Ctx<'_>) -> bool {
 }
 
 /// Makes the block live when it is not: the used bytes and the scratch zeroed, then the marker, as the enemy scaling does.
-fn make_block_live(ctx: &mut Ctx<'_>) {
+pub(super) fn make_block_live(ctx: &mut Ctx<'_>) {
     if !block_live_ctx(ctx) {
         for offset in 0..SCRATCH_END as u32 {
             ctx.write8(BLOCK + offset, 0);
@@ -425,8 +429,19 @@ fn raised_level(byte: u8, wide: u16, delta: u8, cap: u16) -> u16 {
 /// every level reached add their BP and KI, the EXP is set to the start of the level reached, and the maximum HP and byte `$0E`
 /// are the last row's (the maximum HP [`kept_max_hp`]). HP and KI are filled.
 fn raise_levels(ctx: &mut Ctx<'_>, record: u32, id: u8, before: u16, after: u16) {
+    raise_on(ctx, record, id, (before, after), |ctx, level| row_at(ctx, id, level));
+}
+
+/// [`raise_levels`] on the rows `row_of` gives, from the first level of `span` to the second.
+fn raise_on(
+    ctx: &mut Ctx<'_>,
+    record: u32,
+    id: u8,
+    (before, after): (u16, u16),
+    row_of: impl Fn(&Ctx<'_>, u16) -> Row,
+) {
     for level in before + 1..=after {
-        let row = row_at(ctx, id, level);
+        let row = row_of(ctx, level);
         let bp = bp_of(ctx, record) + row.bp_gain;
         set_bp(ctx, record, bp);
         let max_ki =
@@ -435,12 +450,56 @@ fn raise_levels(ctx: &mut Ctx<'_>, record: u32, id: u8, before: u16, after: u16)
         ctx.write16(record + KI, max_ki as u16);
     }
     set_level(ctx, record, id, after);
-    let last = row_at(ctx, id, after);
+    let last = row_of(ctx, after);
     set_exp(ctx, record, id, last.exp_start);
     let max_hp = kept_max_hp(ctx, record, last.max_hp);
     ctx.write16(record + MAX_HP, max_hp);
     ctx.write16(record + HP, max_hp);
     ctx.write8(record + BYTE_0E, last.byte_0e);
+}
+
+/// The level a `join` brings a fighter of level `own` to: the party's `highest` minus `below`, never under `own` or the
+/// chapter's `floor`, and not past its `cap`.
+#[must_use]
+fn joining_level(own: u16, highest: u16, below: u16, floor: u16, cap: u16) -> u16 {
+    highest.saturating_sub(below).max(floor).min(cap).max(own)
+}
+
+/// A `join` has put its record in party slot `slot` of a chapter with `join_below` (`docs/mods/chapters.md`, "The level a
+/// fighter joins at"): the fighter is raised to [`joining_level`] on its own rows (a pack's, a cast's among them, else
+/// the game's and the level cap's), HP and KI full. A fighter without rows (a unit's stats) stays as it is.
+pub(super) fn join_raise(ctx: &mut Ctx<'_>, slot: u32) {
+    let Some(item) = overlay(ctx, Family::ChapterStart, 0) else { return };
+    let (rule, floor) = (u16::from(ctx.peek8(item + 1)), u16::from(ctx.peek8(item + 2)));
+    if rule == 0 || slot >= PARTY_SLOTS {
+        return;
+    }
+    let record = party_record(slot);
+    let id = ctx.peek8(record + CHARACTER);
+    let highest = (0..PARTY_SLOTS)
+        .filter(|&other| other != slot)
+        .map(party_record)
+        .filter(|&other| ctx.peek8(other + FLAGS) >= 0xC0)
+        .map(|other| effective_level(ctx, other))
+        .max();
+    let Some(highest) = highest else { return };
+    let own = effective_level(ctx, record);
+    let rows = overlay(ctx, Family::LevelRows, u16::from(id));
+    let cap = if rows.is_some() {
+        overlay(ctx, Family::LevelCap, u16::from(id)).map(|at| u16::from(ctx.peek8(at)))
+    } else if id < WITH_TABLE {
+        level_cap(ctx).or_else(|| Some(u16::from(ctx.peek8(GAME_CAPS + u32::from(id)))))
+    } else {
+        None
+    };
+    let Some(cap) = cap else { return };
+    let target = joining_level(own, highest, rule - 1, floor, cap);
+    if target > own {
+        raise_on(ctx, record, id, (own, target), |ctx, level| match rows {
+            Some(at) => table_row(ctx, at, level),
+            None => row_at(ctx, id, level),
+        });
+    }
 }
 
 /// `03:851B`: the raise of a party member by `$10` levels (`X` its record's offset). Replaced with the cap, for a character that
@@ -960,6 +1019,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_join_brings_the_fighter_near_the_partys_highest_level_never_down() {
+        assert_eq!(joining_level(48, 60, 3, 48, 100), 57);
+        assert_eq!(joining_level(60, 62, 3, 60, 100), 60, "its own level and the floor");
+        assert_eq!(joining_level(70, 62, 3, 60, 100), 70, "never down");
+        assert_eq!(joining_level(48, 50, 3, 60, 999), 60, "the floor");
+        assert_eq!(joining_level(60, 300, 3, 60, 100), 100, "the cap");
+        assert_eq!(joining_level(48, 2, 3, 1, 100), 48);
+    }
+
+    #[test]
     fn a_raise_follows_the_originals_rule_and_the_wide_level_keeps_it() {
         // The measured floors: target 8 on levels 1, 4, 7, 8, 9, 12 and 30 gives 9, 9, 9, 9, 10, 13 and 31 (the delta is the
         // target minus the level, in 8 bits; the raise is to the target plus one and at least one level).
@@ -1005,10 +1074,11 @@ mod tests {
         // A character above the form (Guru boosts, a KI the row does not have) is not lowered: Piccolo's own KI is 178 at 47.
         assert_eq!(form_stats(row, 47, (0, 0, 178)).2, 178);
         assert_eq!(form_stats(row, 80, (9_000_000, 2000, 300)), (9_000_000, 2000, 300));
-        // The maxima stay at four digits.
+        // The maxima are cut at 16 bits, past four digits.
         let (_, hp, ki) = form_stats((1, 800, 189), 999, nothing);
-        assert_eq!((hp, ki), (9_999, 3_649));
-        assert_eq!(form_stats(row, 999, (0, 20_000, 20_000)).1, 9_999);
+        assert_eq!((hp, ki), (15_446, 3_649));
+        assert_eq!(form_stats(row, 999, (0, 20_000, 20_000)).1, 20_000);
+        assert_eq!(form_stats((1, 9_000, 189), 999, nothing).1, 65_535);
     }
 
     #[test]

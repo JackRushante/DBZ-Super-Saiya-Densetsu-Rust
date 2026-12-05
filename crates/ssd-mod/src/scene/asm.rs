@@ -179,7 +179,7 @@ fn value(kind: Kind, operand: &Operand, names: &Names, line: usize) -> Result<u3
                 let theme = match name.as_str() {
                     "off" => Some(crate::music::OFF),
                     "auto" => Some(crate::music::NONE),
-                    word => crate::music::code(word),
+                    word => crate::music::code(word).filter(|&code| code != crate::music::TITLE),
                 };
                 if let Some(theme) = theme {
                     return Ok(u32::from(theme));

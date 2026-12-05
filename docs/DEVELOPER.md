@@ -225,17 +225,22 @@ sides. The HD menus are drawn over that frame. The view is read from the PPU's r
 and it never changes what the game does.
 
 The Item screen is a bag of 60 slots with up to 99 units in a stack (both options later), two columns with `x NN`
-counts, the tabs All, Allies and Tools, the picture, the Pt price and the help of the object under the cursor. A use
+counts, the tabs All, Allies and Tools, the picture, the price in zeni and the help of the object under the cursor. A use
 takes one unit, as the original takes it, with no quantity: the HD stages the stack on the original's list and presses
-the original's own Use, and that is all it presses. From then the curtain lifts and whatever the use asks next is the
-player's, on the original's own screens: the fighter it is for, a card to change, a wish, the lines of a message, the
-effect; the Dragon Radar's screen stays up until B leaves it. The HD's Item screen comes back when the original is on
-its item list again, and goes when the menu closes. An object the original
+the original's own Use, and that is all it presses. Whatever the use asks next is the player's, with the game's own
+buttons (and the touch controls), on an HD screen over the original's own: the party with LV, HP and KI, the member
+under the cursor with its maximums and BP, the hand for a card to change, the original's refusals ("Can't use. You are
+at max!", "Item is not usable!"), "... used.", and the Use or Drop and Drop? questions a refusal leads back to. The
+original runs under it: its cursors, effects and refusals are the ones shown. Porunga's wishes (the list, and the
+fighter of the level wish) and the Dragon Radar are not part of it: there the curtain lifts and they have HD screens of
+their own over the original's; the Radar's own picture stays inside an HD frame and stays up until B leaves it. The HD's
+Item screen comes back when the original is on its item list again, and goes when the menu closes. An object the original
 refuses (Saiba) is greyed out; one refused at the moment of use (Mr. Popo or Puar at full KI) keeps its unit and the
 menu stays open for the player. Drop asks Yes or No and drops one unit. A tab with no stack says so when A is pressed
 on it. The Dragon Balls and the story's objects are pinned at the top and cannot be dropped, and a full bag refuses
-what it is offered, with a notice. In a shop's Sell list the original draws a stack as one row with no count: the HD adds a
-tag beside the price box of the object under the cursor with its units, as the Item screen writes them (`×03`). A sale takes
+what it is offered, with a notice. A shop is an HD screen too: the keeper, the money, the Buy or Sell list with each price
+and, in the Sell list, the units of each stack (`×03`; the original draws a stack as one row with no count), and the
+keeper's own messages and questions. As in the original, A on a list entry is the trade itself. A sale takes
 one unit of the stack the cursor is on (the bag waits for the shop to take the entry out of the list), and the row stays in
 the list until the last unit is sold. The bag lives in `saves/ssd.bag` beside the battery save (one bag per save slot,
 keyed by the slot's checksum: a save changed by Classic play rebuilds its bag from the game's list; a file that cannot
@@ -245,8 +250,9 @@ the bag from the game's list when the field is free.
 In a battle the Item command opens the same Item screen over the battle: the bag with its counts and pages, the
 stacks a battle can use in full colour and the others greyed out (the original answers "can't use" for those). A use
 stages the chosen stack first on the original's list, which takes it through its own battle item code, and the steps
-after the Use (the fighter, the messages, the effect's A) are the player's, as on the map; the battle's command window
-coming back ends it. Back goes to the battle's command window. A battle offers no Drop.
+after the Use (the fighter, the enemy for Paralyze and Yajirobe, the messages, the effect's A) are the player's, on the
+same HD screen as on the map; the battle's command window coming back ends it. Back goes to the battle's command window.
+A battle offers no Drop. Over a battle both screens stand on an opaque ground, so none of the original's windows shows.
 
 The pictures: a picture box shows its object's picture (the HD art when the pack holds it, the original's pixels
 otherwise), and stays empty, never with a placeholder text, when nothing is under the cursor. The corner portraits are
@@ -258,6 +264,9 @@ original fills from a message: the menu shows an ellipsis there. `menu-test item
 check names each gap).
 
 ### Save editor
+
+The title's menu (New game, Continue), the Continue list with what each slot holds and its "Load game?" question with
+the slot's party are HD screens over the original's own; A chooses on the title menu, as Start does.
 
 On the title screen (Enhanced mode, not while a replay plays or records, and not in a chapter session) a small strip at the
 foot says "Select  Edit saves" (only when a slot holds a game) and "Y  Data packs" (see "Data packs (M10)"). Select
@@ -333,7 +342,7 @@ the group verdicts.
 
 Each save slot keeps its cheats in `saves/ssd.cheats` beside the bag (keyed by the slot's checksum word: Continue restores
 them, a new game or a slot changed by Classic play starts with all off; a file that cannot be read is kept as
-`ssd.cheats.bad`). A save made with a cheat on is marked with a CHEATS badge over the original's slot lists (the title's
+`ssd.cheats.bad`). A save made with a cheat on is marked with a CHEATS badge on the slot lists (the title's
 Continue and the Menu's Save). Every Save writes the entry of the slot it chose, also when the save's data is the same as
 before (the Save's completion is the event; the checksum word only keys the entry). A recorded session carries the settings
 as application event 2 (`CHEATS_TAG`): a replay sets the run's cheats on playback, and never writes `saves/ssd.cheats`.
@@ -363,16 +372,20 @@ screen's rows Random battles and How often); Video is applied at once, no restar
 Difficulty has the preset (Easy, Normal, Hard), the three values it sets and a button that opens the Cheats screen. The pages of the later tasks show a note until their rows land.
 
 The Gameplay page (saved with the game, per slot in `saves/ssd.options`; keys `gameplay.auto_run`, `gameplay.auto_wait`,
-`gameplay.anim_speed`): Messages has the Text speed (the Menu's Text entry, the byte `$01D0`: 0 writes the most characters a
+`gameplay.anim_speed`, `gameplay.smart_auto`): Messages has the Text speed (the Menu's Text entry, the byte `$01D0`: 0 writes the most characters a
 frame and 4 the fewest, so the row reads Slowest, Slow, Normal, Fast, Fastest; five steps as the original), Auto-run messages
-(Off, On) and its wait (Short 0.75 s, Normal 1.5 s, Long 3 s); Battle has the animation speed (Normal, x2, x3, x4); Exploring
+(Off, On) and its wait (Short 0.75 s, Normal 1.5 s, Long 3 s); Battle has the animation speed (Normal, x2, x3, x4) and Smart Auto (On, Off; On until switched off); Exploring
 has the encounter rate. Auto-run: when a message has written its last page, or a page that waits, and shows the arrow for A
 (`$071B` = `$82` or `$83`), the driver puts A into the joypad of the frame once the wait is up, for three frames (a press of the
 player's own starts the wait again); it is a joypad bit of the frame like any other, so a recording carries it and a replay plays
 it. The animation speed runs 2 to 4 machine frames for one frame on the screen during the battle's attack animation only (the
 sound of the first is played), so the machine, the turn order, the numbers and the random draws are the original's; shortening
-the waits inside the game would shift the free-running random generators (`docs/re/data/gameplay.md`). Neither installs a hook:
-Classic is untouched. `menu-test cheats screen-gameplay` plays the page through its keys (the text speed byte, the three values, Save and Continue, the auto-run on a
+the waits inside the game would shift the free-running random generators (`docs/re/data/gameplay.md`). Neither installs a hook.
+Smart Auto: the original's Auto already lets the strongest fighter choose a card first, and takes a technique card, else the
+fighter's own symbol, else the strongest card; the technique a technique card plays is a rotation of the unit's own, though.
+With the option on, Auto takes the damaging technique with the largest attack factor that the fighter's KI pays
+(`mods::smart_auto`, at `03:8E7B`; Goku's own choice of the Kaioken and the Spirit Bomb stays; the order of the blows is by
+the cards, as ever). The host writes the choice into the options block, so a replay carries it. Classic is untouched. `menu-test cheats screen-gameplay` plays the page through its keys (the text speed byte, the three values, Save and Continue, the auto-run on a
 waiting message); `cargo test -p ssd-game --release --test gameplay_real_rom -- --ignored` (with `SSD_ROM_PATH`) plays the auto-run on the
 story replay and checks that the animation frames ignore the pad on the reference battle.
 
@@ -452,7 +465,11 @@ file picker and copies the pack chosen into the mods folder (`packs::pick_instal
 and the pack joins the list, switched on unless the checks refuse it; the cursor goes to its first open chapter, else to its
 line); Y held with Up or Down moves the pack in the order (the packs load in
 that order); X asks to apply the set, and Apply writes it to `mods\mods.toml` and restarts the game to the title: save first,
-unsaved progress is lost. The set is checked and written on a thread of its own ("Applying..." shows meanwhile;
+unsaved progress is lost. Select on a pack asks "Uninstall this pack?" (the cursor on No; the question says when its
+chapters' saves need it) and Yes removes the pack's file, its installed files and its place in `mods.toml`, with the places
+of the packs that need it, on a thread of its own (`packs::uninstall`); the list changes at once. The installed files of a
+pack the run has loaded go at the next start. Saves are kept, and a folder pack is not removed from here. The set is
+checked and written on a thread of its own ("Applying..." shows meanwhile;
 `packs::start_apply`). A set the checks refuse is not applied, and the screen says why. B goes back to where the screen was
 opened from.
 
@@ -467,8 +484,9 @@ lies over a choice (`Touch::clear_area`).
     enabled = ["super.kaioken", "free.progression"]
 
 `mods\mods.toml` names the enabled packs by id, in their load order; a missing file enables none. An Enhanced run that persists
-(a windowed run) loads that set at its start; a set the file names that the checks refuse, or a pack it names that is not in
-the folder, is not loaded: the game starts without packs, and the screen says why. The command line overrides the file:
+(a windowed run) loads that set at its start. A pack it names that is not in the folder, does not open or is refused by
+itself is left out and the others load; a set that is still refused is not loaded. The start says which and why, and so does
+the Data packs screen. A start that takes more than a moment shows what it is doing. The command line overrides the file:
 `--mods <folder-or-.ssdpack>` (repeatable) runs the given packs and `--no-mods` none. A run that does not persist (a headless
 run, a UI snapshot, a benchmark or a `--replay` run) reads no set file.
 
@@ -483,7 +501,8 @@ once. A chapter whose pack asks for it waits for the game to be finished, or for
 "locked", until that is done or the cheat Unlock chapters is on. From a fresh install the way is: Y on the title, "Install a
 pack...", A on the chapter, A on New start. The players' steps, for Windows and Android, are in `tools/public/README.md`,
 "Story chapters". A completed chapter has a tick. An open chapter without a save asks "Start this chapter?": New start, or
-From a saved game (then a slot of the main save, which is only read, for the party's levels), or Cancel; one with a save
+From a saved game (then a slot of the main save, which is only read, for the party's levels, its money and its items
+but the story's own), or Cancel; one with a save
 asks "Continue this chapter?" ("Chapter completed" for a completed one): Continue, Start again (which replaces the
 chapter's save, after a confirmation) or Cancel. The button under the cursor is the one drawn as selected. A chapter's
 questions start on their first choice; "Start again?", "Apply the packs?" and "Back to the main game?" lose data, and start
@@ -691,11 +710,29 @@ Saves, save states and the ROM cache live in `%LOCALAPPDATA%\dbz-ssd-recompiled\
 
 - `saves\` — battery saves (and `saves\chapters\<id>\`, the saves of a chapter of a data pack)
 - `states\slotN.ssdstate` — save states, one file per slot (N = 1–4); a chapter has its own, `saves\chapters\<id>\states\`
+- `logs\` — the game's log, one file per session (see "Reporting bugs")
 - `cache\rom\canonical.sfc` — the identified, normalised ROM
 - `mods\` — the data packs, each a folder with `pack.toml` or a `.ssdpack` zip, and `mods\mods.toml`, which names the enabled
   packs (see "Data packs (M10)")
 
 The environment variable `SSD_DATA_DIR` overrides that directory (the tests use it).
+
+## Reporting bugs
+
+Open an issue with the bug report form and attach the log. Never attach the ROM or anything extracted from it.
+
+The game always writes a log: versions, how long each start-up step took, the data packs, option changes, maps, scenes
+and battles (start and end), saves and loads, warnings and errors, and for a crash its message and backtrace. It holds
+nothing of the ROM; your user folder is written as `~`.
+
+- **Where:** `logs\ssd-<date>-<time>.log` in the data folder (above). The last five sessions are kept, each up to 3 MB.
+- **Windows:** Options > Gameplay > Open log folder. The console window shows the same lines.
+- **Android:** Options > Gameplay > Share log opens the share sheet with the logs of this session and the one before. The
+  lines also go to logcat, tag `ssd`.
+- **After a crash, or a start that never reached the title screen:** the next start says so first, with a button to the log.
+  This is the way to the log when the game never gets as far as the Options.
+
+`RUST_LOG` sets the levels (`debug`, `ssd_mod=debug`); `SSD_LOG=off` turns the log off.
 
 ## Screenshots
 
@@ -890,12 +927,15 @@ never tracked: inside a repository they are written only where git ignores them.
 
     cargo run --release -p xtask -- mod-pose-cuts <art folder> --pack <installed HD pack> [--likes <file>]
     cargo run --release -p xtask -- mod-art-audit <pack folder> --pack <installed HD pack> [--planes <dir>]
+    cargo run --release -p xtask -- mod-pose-check <pack folder> --pack <installed HD pack>
 
 adds to a chapter's art folder (`variants/index.json` and its pictures, as `tools/mods/story-art.py` reads them) the pose
 variants of the poses that are a cut of a covered one, as the game shows a fighter crossing the screen's edge, and of
 the poses a `--likes` file draws as a covered one. See
 `docs/mods/art.md`, "Cut poses". `mod-art-audit` then fails on a unit's missing pose or close-up and on a picture drawn in
-another pose than the one it replaces (`docs/mods/art.md`, "Every pose has its art").
+another pose than the one it replaces (`docs/mods/art.md`, "Every pose has its art"). `mod-pose-check` reads the ROM
+and fails on a pose of a chapter's unit that would show the original's sprite or another unit's picture
+(`docs/mods/art.md`, "Poses without art").
 
     cargo run --release -p xtask -- mod-object-art <pack>
 
@@ -1396,24 +1436,25 @@ field) or from a replay's frame N (the town: the shop replay at frame 4340, befo
 every entry of the field's command window and of the Menu list, the flying window, the cancels, and an abort (a plan
 that cannot reach its state closes the menu, and the party walks again); each check is printed, and the exit code is 1
 when one fails. `town` runs the town's command window (four rows, no Fly), its Item and Menu, and its Talk. `town town-sell --frames 65340` (the shop replay in front of the shopkeeper, with the bag bound) sells a stack of three
-from the Sell list, one unit at a time: the tag shows x03, x02, x01, the shop's list keeps the row, and the last unit takes it off. `diff` plays
+from the Sell list, one unit at a time: the count reads x03, x02, x01, the shop's list keeps the row, and the last unit takes it off. `diff` plays
 each choice with the HD driver and checks that its joypad words (its presses), replayed as a plain Classic run, end in
 the same work RAM, every byte, and that the hand-written Classic presses of the same choice reach the same game state
 (items, money, party, travel, map and position). `items` plays the bag on saves it crafts from `<file.sav>` (any save with a party, with the window's hooks installed):
 the original's own Bubbles, Escape and Dragon Radar; a use of Bulma from a stack of 5 (one unit, the first fighter
-healed: the scenarios answer the original's screens with A, as a player does); the Radar on its own (its screen is left to the player with B, and it stays in the bag); a healing item
+healed: the scenarios answer the use with A, as a player does); the Radar on its own (its screen is left to the player with B, and it stays in the bag); a healing item
 (Roshi) on the first fighter with the second left alone; Vegeta on the Allies tab, greyed on the map (A says why);
 `kinds`, every object the HD offers for use from its own bag with the party hurt (each use is taken and its stack is
-consumed, a card's list and the Radar's screen are left to the player, and no use is refused); `dead-input`, the Item
+consumed, a card's list stays on the HD screen of the use and the Radar's screen is left to the player, and no use is refused); `dead-input`, the Item
 screen's keys on an empty tab and the way back; a pickup, a purchase, a drop (one unit), a save then Continue, a save
 changed by Classic play, a full bag, and the recording of an Enhanced session (format 2) played back to the same final
 state. `battle` plays the HD Items screen in a battle: it plays the replay (any replay with a battle; `--frames` is the most
 frames it scans) up to the first frame where the battle's command window is idle, binds a bag of crafted stacks and uses one
-object from the HD screen, then answers the original's screens as a player does. The scenarios: `self` (a stack of three of an
+object from the HD screen, then answers what the use asks as a player does. The scenarios: `self` (a stack of three of an
 object that works on the user), `long-bag` (the third of three stacks: the plan's presses may not come so close that the
 original ignores them, so the use takes at most 120 frames, not 327), `ally` (Bulma on the second member, whose HP is low),
-`card` (a card object) and `gohan` (the story's Gohan, on a replay of the first Raditz battle, encounter group 5; skipped in
-another battle).
+`card` (a card object), `gohan` (the story's Gohan, on a replay of the first Raditz battle, encounter group 5; skipped in
+another battle) and `menu` (the battle's Menu: Stats, Order and Text each under the HD screen, Back from each, a text speed
+and a party order applied).
 Nothing is written but the report (the crafted saves of `items` go to a temporary directory it removes).
 
 ### Recompiler (M3)

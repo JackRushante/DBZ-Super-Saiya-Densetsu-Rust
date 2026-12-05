@@ -42,6 +42,8 @@ pub(crate) struct FakeMenu {
     pub flying: bool,
     /// `effect_pending` bit 7: an item effect runs.
     pub effect: bool,
+    /// `menu_item_id`: the object of the use.
+    pub item: u8,
     /// While the menu opens, `menu_screen` still holds a screen of the menu before (2).
     pub stale: bool,
     /// A message waits for A (after Talk or Look).
@@ -115,6 +117,7 @@ impl FakeMenu {
         }
         put(d::TRAVEL_MODE, if self.flying { 2 } else { 1 });
         put(d::EFFECT_PENDING, if self.effect { 0x80 } else { 0 });
+        put(d::MENU_ITEM_ID, self.item);
         put(d::ITEM_COUNT, if self.list.is_empty() { 3 } else { self.list.len() as u8 });
         if self.battle {
             put(d::CONTEXT_61, 1);
@@ -236,12 +239,14 @@ impl FakeMenu {
             (2, 2) if a && self.cursor == 0 => {
                 self.screen = 21;
                 self.busy = false;
+                self.effect = true;
                 if !self.list.is_empty() {
-                    self.list.remove(0);
+                    self.item = self.list.remove(0).0;
                 }
             }
             // One A on the action screen ends its message: the battle's command window is back.
             (21, _) if a => {
+                self.effect = false;
                 self.screen = 17;
                 self.step = 0;
                 self.cursor = 1;

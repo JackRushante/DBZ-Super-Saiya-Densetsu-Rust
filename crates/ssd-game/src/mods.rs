@@ -36,6 +36,7 @@ mod field_set;
 mod gravity;
 mod heart_virus;
 mod levels;
+mod limits;
 mod maps;
 pub mod music;
 pub(crate) mod objects;
@@ -45,6 +46,8 @@ mod redirect;
 mod scaling;
 mod scene_ext;
 mod shops;
+mod smart_auto;
+pub use shops::{PackShop, open_shop, pack_shops};
 pub mod state;
 mod stills;
 mod story_battle;
@@ -55,6 +58,7 @@ mod triggers;
 mod wide_numbers;
 mod wrap;
 
+pub use limits::{ScouterReading, ScouterWatch, scouter_reading};
 pub use progression::level_cap_in;
 use ssd_oracle::{HookAction, HookEntry, HookMode, HookTable, ReturnKind};
 
@@ -188,10 +192,13 @@ pub fn hook_entries() -> Vec<HookEntry> {
     entries.extend(features::hook_entries());
     // The androids' battle rules (`androids`): units that absorb ki, units with endless ki.
     entries.extend(androids::hook_entries());
+    entries.extend(smart_auto::hook_entries());
     // Battle drops and the weighted object (`drops`): each declines for a run without a pack unit's drop or weighted object.
     entries.extend(drops::hook_entries());
     // The wide levels and BP on the battle screens (`wide_numbers`): each writes only a number the original cannot show.
     entries.extend(wide_numbers::hook_entries());
+    // The 16-bit HP and KI and the wide BP kept from wrapping and truncation (`limits`): each acts only past the widths.
+    entries.extend(limits::hook_entries());
     // The field sets of the pack maps (`field_set`): new tiles, colours and collision. Each declines for a map without a set.
     entries.extend(field_set::hook_entries());
     // The shops of the pack maps (`shops`): the stock and the sell list of the original's shop. Each declines for a place that
@@ -209,6 +216,13 @@ pub fn hook_entries() -> Vec<HookEntry> {
     });
     // Themed music (`music`): the sender of the sound commands. Without cues in the image it does nothing.
     entries.push(entry("mod_music", music::SEND_KEY, music::send_wrapper));
+    // The title's own songs, which give way to the track of the theme `title`.
+    entries.push(entry("mod_music_title", music::TITLE_SONG_KEYS[0], |ctx| {
+        music::title_song_wrapper(ctx, music::TITLE_SONG_KEYS[0]);
+    }));
+    entries.push(entry("mod_music_title_demo", music::TITLE_SONG_KEYS[1], |ctx| {
+        music::title_song_wrapper(ctx, music::TITLE_SONG_KEYS[1]);
+    }));
     entries
 }
 
@@ -459,6 +473,7 @@ mod tests {
                 "mod_endless_ki_pay",
                 "mod_endless_ki_party_move",
                 "mod_endless_ki_enemy_move",
+                "mod_smart_auto",
                 "mod_unit_drops",
                 "mod_weighted_exp",
                 "mod_weighted_tie_best",
@@ -467,9 +482,54 @@ mod tests {
                 "mod_wide_hud_b",
                 "mod_wide_party_bp",
                 "mod_wide_enemy_bp",
+                "mod_wide_member_block",
                 "mod_wide_level",
                 "mod_wide_message",
                 "mod_wide_trial_message",
+                "mod_wide_number",
+                "mod_wide_command",
+                "mod_wide_hp_ki",
+                "mod_wide_item_hp",
+                "mod_wide_list_ki",
+                "mod_wide_effect_ki",
+                "mod_wide_item_bp",
+                "mod_wide_effect_bp",
+                "mod_wide_exp",
+                "mod_wide_panel_ki",
+                "mod_wide_panel_start",
+                "mod_wide_panel_card",
+                "mod_add_saturates_01dd3d",
+                "mod_add_saturates_01de32",
+                "mod_add_saturates_01de68",
+                "mod_add_saturates_01deb9",
+                "mod_add_saturates_01deef",
+                "mod_add_saturates_01e4e7",
+                "mod_add_saturates_01e502",
+                "mod_add_saturates_01e46d",
+                "mod_add_saturates_0089f4",
+                "mod_add_saturates_03857c",
+                "mod_add_saturates_max_ki",
+                "mod_wide_hp_bar",
+                "mod_wide_form_tenth",
+                "mod_wide_form_tenfold",
+                "mod_wide_power_up",
+                "mod_wide_party_sum",
+                "mod_wide_enemy_sum",
+                "mod_wide_largest",
+                "mod_wide_auto",
+                "mod_wide_auto_bomb",
+                "mod_wide_escape",
+                "mod_wide_rage",
+                "mod_wide_rage_enemy",
+                "mod_wide_counter",
+                "mod_wide_both_sides",
+                "mod_wide_copy",
+                "mod_wide_boost",
+                "mod_wide_wish_snapshot",
+                "mod_wide_wish_bp",
+                "mod_wide_count_up",
+                "mod_wide_scouter",
+                "mod_scouter_reads_whole",
                 "mod_field_set_tiles",
                 "mod_field_set_walk",
                 "mod_field_set_ground",
@@ -482,6 +542,8 @@ mod tests {
                 "mod_gravity_select",
                 "mod_scene_fade",
                 "mod_music",
+                "mod_music_title",
+                "mod_music_title_demo",
             ]
         );
         for entry in &entries {
@@ -703,6 +765,7 @@ mod tests {
                 androids::PAY_KEY,
                 androids::AFFORD_KEYS[0].0,
                 androids::AFFORD_KEYS[1].0,
+                smart_auto::KEY,
                 drops::DROP_KEY,
                 drops::EXP_KEY,
                 drops::TIE_KEYS[0],
@@ -711,9 +774,54 @@ mod tests {
                 wide_numbers::HUD_KEYS[1],
                 wide_numbers::PARTY_BP_KEY,
                 wide_numbers::ENEMY_BP_KEY,
+                wide_numbers::MEMBER_BLOCK_KEY,
                 wide_numbers::LEVEL_KEY,
                 wide_numbers::MESSAGE_KEY,
                 wide_numbers::TRIAL_MESSAGE_KEY,
+                wide_numbers::NUMBER_KEY,
+                wide_numbers::COMMAND_KEY,
+                wide_numbers::FOUR_DIGIT_KEYS[0].0,
+                wide_numbers::FOUR_DIGIT_KEYS[1].0,
+                wide_numbers::PARTY_KI_KEY,
+                wide_numbers::FOUR_DIGIT_KEYS[2].0,
+                wide_numbers::OTHER_BP_KEYS[0].0,
+                wide_numbers::OTHER_BP_KEYS[1].0,
+                wide_numbers::EXP_KEY,
+                wide_numbers::PANEL_KI_KEY,
+                wide_numbers::PANEL_START_KEY,
+                wide_numbers::PANEL_CARD_KEY,
+                0x01_DD3D,
+                0x01_DE32,
+                0x01_DE68,
+                0x01_DEB9,
+                0x01_DEEF,
+                0x01_E4E7,
+                0x01_E502,
+                0x01_E46D,
+                0x00_89F4,
+                0x03_857C,
+                0x05_9345,
+                0x01_AFE4,
+                0x05_A548,
+                0x05_A620,
+                0x05_A725,
+                0x03_807F,
+                0x03_80B4,
+                0x03_82C9,
+                0x03_8D01,
+                0x03_8D75,
+                0x03_80CA,
+                0x05_AC4D,
+                0x05_AC7B,
+                0x05_BCF2,
+                0x05_DDD1,
+                0x05_D389,
+                0x01_DF87,
+                0x01_E4AB,
+                0x01_E4BE,
+                0x01_E568,
+                0x01_E6BD,
+                0x01_E709,
                 field_set::TILES_KEY,
                 field_set::WALK_KEY,
                 field_set::GROUND_KEY,
@@ -726,6 +834,8 @@ mod tests {
                 gravity::SELECT_KEY,
                 scene_ext::FADE_UPLOAD_KEY,
                 music::SEND_KEY,
+                music::TITLE_SONG_KEYS[0],
+                music::TITLE_SONG_KEYS[1],
             ]
         );
     }

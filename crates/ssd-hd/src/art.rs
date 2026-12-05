@@ -80,9 +80,16 @@ pub(crate) const SHADOW: u32 = u32::MAX;
 /// right: the pose is the art's pose facing the other way.
 pub(crate) const MIRROR: u32 = 1 << 30;
 
-/// The index of the object `at` names, without the mirror bit (never [`SHADOW`]).
+/// Set in the index of an object drawn in place of a pose that has no art (`[[pose_stand_in]]`): its picture is
+/// drawn whole, past the pixels of the original sprite.
+pub(crate) const STAND_IN: u32 = 1 << 29;
+
+/// Set in the index of an object drawn upside down: for a pose the game shows flipped top to bottom.
+pub(crate) const FLIP: u32 = 1 << 28;
+
+/// The index of the object `at` names, without the mirror, flip and stand-in bits (never [`SHADOW`]).
 pub(crate) fn real(at: u32) -> usize {
-    (at & !MIRROR) as usize
+    (at & !(MIRROR | STAND_IN | FLIP)) as usize
 }
 
 /// Where the art of a pose came from.
@@ -148,6 +155,20 @@ fn mirror(image: &Image) -> Image {
     let mut mirrored = Image::new(image.width, image.height, rgba);
     mirrored.luma_ref = image.luma_ref;
     mirrored
+}
+
+/// `image` upside down.
+fn upside_down(image: &Image) -> Image {
+    let rgba = image.rgba.chunks(image.width * 4).rev().flatten().copied().collect();
+    let mut flipped = Image::new(image.width, image.height, rgba);
+    flipped.luma_ref = image.luma_ref;
+    flipped
+}
+
+/// `image` turned as the bits of `at` say.
+fn turned(image: Image, at: u32) -> Image {
+    let image = if at & MIRROR == 0 { image } else { mirror(&image) };
+    if at & FLIP == 0 { image } else { upside_down(&image) }
 }
 
 /// What a four-bit character shows of the pictures.
@@ -424,6 +445,8 @@ const MAIN_LOOP_STATE: usize = 0x0024;
 const FORMATION_VIEW: u8 = 2;
 /// The mode a battle that was fled is left in: the formation stays on screen while it fades out.
 const LEAVING_VIEW: u8 = 0;
+/// The mode of a window over the battle's formation, once its menu has been opened.
+const MENU_VIEW: u8 = 3;
 /// `$7E:0061`: 1 while the game is in a battle.
 const GAME_MODE: usize = 0x0061;
 const IN_A_BATTLE: u8 = 1;
@@ -470,8 +493,8 @@ pub struct Conditions {
     /// The units of the enemies drawn as BG tiles at the two ends of the formation, left and right.
     ends: [Option<u8>; 2],
     closeup: Option<u8>,
-    /// A battle that is being left (see [`leaving_battle`]).
-    leaving: bool,
+    /// A battle in a mode of the field's: being left, or under its menu (see [`formation_on_screen`]).
+    off_view: bool,
     /// The scene still on screen ([`ssd_mod::still`]).
     still: Option<ssd_mod::still::State>,
     /// The map the party is on (`$01A0`): the battle backgrounds of a data pack's maps are drawn by it.
@@ -514,7 +537,7 @@ impl Conditions {
             units: palette_units(wram),
             ends: end_units(wram),
             closeup: attacking_unit(wram),
-            leaving: leaving_battle(wram),
+            off_view: leaving_battle(wram) || in_battle_menu(wram),
             still: {
                 let at = (ssd_mod::still::STATE - 0x7E_0000) as usize;
                 wram.get(at..at + ssd_mod::still::STATE_LEN)
@@ -523,10 +546,10 @@ impl Conditions {
         }
     }
 
-    /// Whether the frame, in the main loop state `state` (`$0024`), is one of the field's. A battle that is being left
-    /// is in a field's state but still shows its fighters.
+    /// Whether the frame, in the main loop state `state` (`$0024`), is one of the field's. A battle being left or under
+    /// its menu is in a field's state but still shows its fighters.
     pub(crate) fn field_state(&self, state: u8) -> bool {
-        !self.leaving && matches!(state & 0x7F, 0x00 | 0x01 | 0x03 | 0x05 | 0x06)
+        !self.off_view && matches!(state & 0x7F, 0x00 | 0x01 | 0x03 | 0x05 | 0x06)
     }
 
     /// The scene still on screen, if one is.
@@ -613,11 +636,25 @@ fn leaving_battle(wram: &[u8]) -> bool {
         && wram.get(GAME_MODE) == Some(&IN_A_BATTLE)
 }
 
+/// Whether the battle's menu has been opened: its windows, and the command screen after them, are in mode 3 of the main
+/// loop, with the game still in a battle.
+fn in_battle_menu(wram: &[u8]) -> bool {
+    wram.get(MAIN_LOOP_STATE).is_some_and(|state| state & 0x7F == MENU_VIEW)
+        && wram.get(GAME_MODE) == Some(&IN_A_BATTLE)
+}
+
+/// Whether the screen shows the enemies as the formation view does: that view, a battle being left, or a battle whose
+/// menu has been opened.
+fn formation_on_screen(wram: &[u8]) -> bool {
+    wram.get(MAIN_LOOP_STATE).is_some_and(|state| state & 0x7F == FORMATION_VIEW)
+        || leaving_battle(wram)
+        || in_battle_menu(wram)
+}
+
 /// The units of the enemies of the slots 3 and 4, which the formation view draws as BG tiles at the left and the right
 /// end of the row (`docs/re/data/battle.md`, "Which fighter a palette shows"): those that are in the battle.
 fn end_units(wram: &[u8]) -> [Option<u8>; 2] {
-    let state = wram.get(MAIN_LOOP_STATE).map(|state| state & 0x7F);
-    if state != Some(FORMATION_VIEW) && !leaving_battle(wram) {
+    if !formation_on_screen(wram) {
         return [None; 2];
     }
     std::array::from_fn(|end| {
@@ -630,14 +667,14 @@ fn end_units(wram: &[u8]) -> [Option<u8>; 2] {
 /// The unit of the fighter each OBJ palette shows, by the main loop's state (`docs/re/data/battle.md`, "Which fighter a
 /// palette shows"). In the formation view the palettes 1 to 3 are the enemies of the first three slots that are in the
 /// battle. In an action palette 1 is the party side (nobody while the refusal scene's byte is set) and palette 2 the enemy
-/// side. A battle being left (mode 0, the game still in a battle) shows the formation as it fades out. No other state and
-/// no other palette names a fighter.
+/// side. A battle being left (mode 0, the game still in a battle) shows the formation as it fades out, and one whose menu
+/// has been opened (mode 3) shows it under and after the menu's windows. No other state and no other palette names a
+/// fighter.
 fn palette_units(wram: &[u8]) -> [Option<u8>; 8] {
     let byte = |at: usize| wram.get(at).copied();
     let mut units = [None; 8];
-    let leaving = leaving_battle(wram);
     match byte(MAIN_LOOP_STATE).map(|state| state & 0x7F) {
-        Some(state) if state == FORMATION_VIEW || leaving => {
+        _ if formation_on_screen(wram) => {
             for slot in 0..SPRITE_ENEMIES {
                 let record = ENEMY_SLOTS + RECORD_STRIDE * slot;
                 if byte(record).is_some_and(|flags| flags & IN_BATTLE != 0) {
@@ -677,7 +714,7 @@ pub(crate) struct ArtState {
     variant_bytes: usize,
     /// The pictures of the pack's pose variants at the scale, by the index of the variant and whether it is mirrored (see
     /// [`ArtState::pose_variant`]); `None` for a picture that cannot be read.
-    pose_images: FxHashMap<(usize, bool), Option<Arc<Image>>>,
+    pose_images: FxHashMap<(usize, u32), Option<Arc<Image>>>,
     /// The conditions the pose variants are drawn under: those of the frame (see [`Conditions::of_work_ram`]).
     pub(crate) conditions: Conditions,
     /// The art of the background layers, by the index of the entry.
@@ -1251,7 +1288,10 @@ impl ArtState {
         // index has art for them, before the effects the same sprites make
         // (only in a frame of fighters: a field group of such a palette is the field's)
         let battle = self.field_frame != Some(true)
-            && found.iter().any(|pose| pose.fighter && !self.candidates(pose).is_empty());
+            && found.iter().any(|pose| {
+                pose.fighter
+                    && (!self.candidates(pose).is_empty() || self.stand_in(pose, false).is_some())
+            });
         // Outside a battle, a field group with no art is read again (see `poses::refine_field`)
         if !battle {
             found = poses::refine_field(found, &sprites, log, view, &mut |pose| {
@@ -1264,7 +1304,9 @@ impl ArtState {
         let extra: Vec<Pose> = if battle {
             poses::fighter_candidates(&sprites)
                 .into_iter()
-                .filter(|pose| !self.candidates(pose).is_empty())
+                .filter(|pose| {
+                    !self.candidates(pose).is_empty() || self.stand_in(pose, false).is_some()
+                })
                 .collect()
         } else {
             Vec::new()
@@ -1399,6 +1441,13 @@ impl ArtState {
             if pose.shadow || !free(pose, taken) {
                 continue;
             }
+            // The pack draws this unit's pose as another one, whatever art the pose has
+            if let Some((whole, at)) = self.stand_in_for(pose, &rows[n], true) {
+                taken |= pose.sprites & !pose.excluded;
+                placed[n] = Some((whole, at));
+                sources[n] = ArtSource::Held;
+                continue;
+            }
             let unit = self.unit_for(pose, &rows[n]);
             let (best, mirrored) = self.exact_art(pose, &rows[n], unit.as_ref());
             // A cut of the borrowed unit's picture can have art of its own, for which no variant holds: the unit's
@@ -1417,6 +1466,11 @@ impl ArtState {
                 let placed_at = if mirrored { at | MIRROR } else { at };
                 placed[n] = Some((self.placed(pose, at, &rows[n], false), placed_at));
                 sources[n] = if mirrored { ArtSource::Mirror } else { ArtSource::Exact };
+            } else if let Some((whole, at)) = self.stand_in_for(pose, &rows[n], false) {
+                // Before the poses found by their shape or as a part: the pack names this one
+                taken |= pose.sprites & !pose.excluded;
+                placed[n] = Some((whole, at));
+                sources[n] = ArtSource::Held;
             }
         }
         for (n, pose) in found.iter().enumerate() {
@@ -1464,6 +1518,20 @@ impl ArtState {
             taken |= pose.sprites;
             placed[n] = Some((self.placed(&found_pose, at, &rows[n], shaped), at));
             sources[n] = if shaped { ArtSource::Shaped } else { ArtSource::Held };
+        }
+        // A fighter thrown about is drawn upside down, whole or leaving the screen, and the HD art has few poses
+        // seen so: in a session with stand-ins it is drawn from the art of the pose the right way up, turned
+        if !self.pack.stand_ins.is_empty() {
+            for (n, pose) in found.iter().enumerate() {
+                if placed[n].is_some() || !pose.fighter || !free(pose, taken) || is_picture(pose) {
+                    continue;
+                }
+                if let Some((whole, at)) = self.upside_down_art(pose, &rows[n]) {
+                    taken |= pose.sprites;
+                    placed[n] = Some((whole, at));
+                    sources[n] = ArtSource::Held;
+                }
+            }
         }
         // Art that cannot be loaded (a missing or unreadable file) draws nothing, and its sprites
         // are not hidden: they stay as the game draws them
@@ -1652,6 +1720,13 @@ impl ArtState {
         for (pose, at) in found.iter().filter(|(_, at)| *at != SHADOW) {
             if let Some((image, margin)) = self.pose_variant(*at, pose) {
                 replaced.push((pose, image, margin));
+                continue;
+            }
+            // A stand-in is another pose than the sprites': drawn whole, as a variant is
+            if at & STAND_IN != 0 {
+                if let Some(image) = self.object(*at) {
+                    replaced.push((pose, image, 0));
+                }
                 continue;
             }
             let luma = self.pack.art.objects()[real(*at)].luma;
@@ -1973,10 +2048,10 @@ impl ArtState {
         let (w, h) =
             (usize::from(object.width) * self.scale, usize::from(object.height) * self.scale);
         let image = self.load(&object.art, w, h)?;
-        if at & MIRROR == 0 {
+        if at & (MIRROR | FLIP) == 0 {
             return Some(image);
         }
-        Some(Arc::new(mirror(&image)))
+        Some(Arc::new(turned((*image).clone(), at)))
     }
 
     /// The picture of a pose variant of `object` at the scale, mirrored when the pose faces the other way (as the object's own
@@ -1986,7 +2061,7 @@ impl ArtState {
         &self,
         variant: &PoseVariant,
         object: &crate::art_index::Object,
-        mirrored: bool,
+        at: u32,
     ) -> Option<Arc<Image>> {
         let margin = variant.margin as usize;
         let (w, h) =
@@ -2014,7 +2089,80 @@ impl ArtState {
         }
         let picture = Image::new(pw as usize, ph as usize, rgba);
         let image = resample::resize(&picture, w * self.scale, h * self.scale);
-        Some(Arc::new(if mirrored { mirror(&image) } else { image }))
+        Some(Arc::new(turned(image, at)))
+    }
+
+    /// The pose the packs draw `pose` as, when they name it (`[[pose_stand_in]]`), facing the way `pose` faces:
+    /// of the entries with a condition that holds (`conditional`), or of those without one.
+    fn stand_in(&self, pose: &Pose, conditional: bool) -> Option<resolve::PoseRef> {
+        if self.pack.stand_ins.is_empty() || pose.field {
+            return None;
+        }
+        let mirror = pose.mirror_key();
+        let middle = self.width as i32 / 2;
+        self.pack.stand_ins.iter().find_map(|entry| {
+            let wanted = match entry.when {
+                Some(when) => conditional && self.conditions.holds(when, pose, middle),
+                None => !conditional,
+            };
+            if !wanted {
+                return None;
+            }
+            let (key, other) = if pose.key == entry.key {
+                (entry.draw, entry.as_mirrored)
+            } else if mirror == Some(entry.key) {
+                (entry.as_mirrored, entry.draw)
+            } else {
+                return None;
+            };
+            Some(resolve::PoseRef { key, mirror: Some(other), field: false })
+        })
+    }
+
+    /// The art of the stand-in of `pose` and the pose to draw it as: the whole object, its bottom edge on the bottom
+    /// edge of `pose` and its middle on the middle of `pose`.
+    fn stand_in_for(
+        &self,
+        pose: &Pose,
+        row: &[[u8; 3]; 16],
+        conditional: bool,
+    ) -> Option<(Pose, u32)> {
+        let wanted = self.stand_in(pose, conditional)?;
+        let resolver = self.resolver();
+        let unit = resolver.unit_for(&wanted, row);
+        let (at, mirrored) = resolver.exact_art(&wanted, row, unit.as_ref());
+        let at = at?;
+        let object = &self.pack.art.objects()[at as usize];
+        let offset = (
+            (i32::from(object.width) - pose.w as i32) / 2,
+            i32::from(object.height) - pose.h as i32,
+        );
+        let whole = self.placed(&self.whole_pose(pose, at, offset), at, row, false);
+        Some((whole, at | STAND_IN | if mirrored { MIRROR } else { 0 }))
+    }
+
+    /// The art of `pose` seen upside down: of the pose it is when turned the right way up, or of the one it is a
+    /// part of, drawn turned.
+    fn upside_down_art(&mut self, pose: &Pose, row: &[[u8; 3]; 16]) -> Option<(Pose, u32)> {
+        // (the menus' sprites below the battle's picture are no part of the fighter)
+        let bottom = pose.org.1 + pose.h as i32 >= BATTLE_BOTTOM_CUT;
+        let pose = &if bottom { above(pose, BATTLE_BOTTOM_CUT)? } else { pose.clone() };
+        let arr: Vec<u8> = pose.arr.chunks(pose.w).rev().flatten().copied().collect();
+        let key = resolve::pose_key(&arr, pose.w, pose.h);
+        let turned = Pose { key, arr, ..pose.clone() };
+        let unit = self.unit_for(&turned, row);
+        let (at, mirrored, whole) = match self.exact_art(&turned, row, unit.as_ref()) {
+            (Some(at), mirrored) => (at, mirrored, self.placed(pose, at, row, false)),
+            (None, _) => {
+                let (held, at) = self.holding(&turned, row)?;
+                // Where the whole pose lies once turned back: as many lines below `pose` as it had above it
+                let above = turned.org.1 - held.org.1;
+                let org = (held.org.0, pose.org.1 + pose.h as i32 - held.h as i32 + above);
+                (at, false, self.placed(&Pose { org, ..held }, at, row, false))
+            }
+        };
+        let mirrored = if mirrored { MIRROR } else { 0 };
+        Some((whole, at | STAND_IN | FLIP | mirrored))
     }
 
     /// The picture of the pose variant the pack gives the object `at` while the conditions of the frame hold for the pose
@@ -2027,7 +2175,7 @@ impl ArtState {
     fn pose_variant(&mut self, at: u32, pose: &Pose) -> Option<(Arc<Image>, i32)> {
         let pack = Arc::clone(&self.pack);
         let object = &pack.art.objects()[real(at)];
-        let mirrored = at & MIRROR != 0;
+        let turn = at & (MIRROR | FLIP);
         // The variants are numbered: the data packs' first, then the pack's own
         let own = pack.variants.len();
         for (variants, first) in [(&pack.variants, 0), (&pack.pose_art, own)] {
@@ -2036,11 +2184,11 @@ impl ArtState {
             };
             let variant = &variants[index];
             let margin = variant.margin as i32;
-            let loaded = match self.pose_images.get(&(first + index, mirrored)) {
+            let loaded = match self.pose_images.get(&(first + index, turn)) {
                 Some(loaded) => loaded.clone(),
                 None => {
-                    let loaded = self.load_variant(variant, object, mirrored);
-                    self.pose_images.insert((first + index, mirrored), loaded.clone());
+                    let loaded = self.load_variant(variant, object, turn);
+                    self.pose_images.insert((first + index, turn), loaded.clone());
                     loaded
                 }
             };

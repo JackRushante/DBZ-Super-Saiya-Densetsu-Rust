@@ -3,7 +3,7 @@
 [pack]
 id = "story.trunks"
 name = "Story Chapters"
-version = "0.9.1"
+version = "0.11.0"
 game = "A8CF4F2A"
 author = "The project"
 
@@ -672,7 +672,8 @@ tiles = "art/hd/maps/76/t{x}_{y}.webp"
 
 
 # Props: the story's places, seen on the map before the party gets there (drawn on the map's HD art). King Cold's ship
-# stays; his soldiers hold the pass until the vanguard is beaten; Mecha Frieza and King Cold stand by the ship until each
+# stays; a vanguard of his soldiers holds the pass until it is beaten (the camp round the ship is in "M11 wasteland");
+# Mecha Frieza and King Cold stand by the ship until each
 # is beaten (flags of triggers.toml and of scene 84). The soldiers are poses of the units they borrow, from the HD battle
 # art; the pictures are part of the chapter's art (below, `tools/mods/story-art.py`).
 [[map_prop]]
@@ -694,32 +695,20 @@ when = ["not flagx 3"]
 
 [[map_prop]]
 map = 64
-at = [728, 318]
+at = [742, 306]
 file = "art/hd/props/trooper.png"
 when = ["not flagx 2"]
 
 [[map_prop]]
 map = 64
-at = [744, 318]
-file = "art/hd/props/elite.png"
-when = ["not flagx 2"]
-
-[[map_prop]]
-map = 64
-at = [760, 318]
+at = [754, 338]
 file = "art/hd/props/captain.png"
 when = ["not flagx 2"]
 
 [[map_prop]]
 map = 64
-at = [776, 318]
+at = [766, 312]
 file = "art/hd/props/elite.png"
-when = ["not flagx 2"]
-
-[[map_prop]]
-map = 64
-at = [760, 334]
-file = "art/hd/props/soldier.png"
 when = ["not flagx 2"]
 
 # Android 19 stands in the arena of map 66 until he is beaten (flag 24, scenes/088-city-wait.scene); the picture is a
@@ -922,7 +911,7 @@ chapters = ["androids"]
 [[face]]
 id = 175
 hd = "art/hd/faces/175.png"
-chapters = ["androids"]
+chapters = ["trunks", "androids"]
 
 # The fused Piccolo in a battle (unit 121 borrows its sprite, and would borrow that unit's face): the face of his lines.
 [[face]]
@@ -935,12 +924,12 @@ chapters = ["androids"]
 [[face]]
 id = 176
 hd = "art/hd/faces/176.png"
-chapters = ["androids"]
+chapters = ["trunks", "androids"]
 
 [[face]]
 id = 177
 hd = "art/hd/faces/177.png"
-chapters = ["androids"]
+chapters = ["trunks", "androids"]
 
 [[face]]
 id = 178
@@ -950,7 +939,7 @@ chapters = ["androids"]
 [[face]]
 id = 179
 hd = "art/hd/faces/179.png"
-chapters = ["androids"]
+chapters = ["trunks", "androids"]
 
 [[face]]
 id = 180
@@ -1032,6 +1021,709 @@ chapters = ["trunks"]
 id = 59
 hd = "art/hd/faces/159.png"
 chapters = ["trunks"]
+
+# Poses without HD art, and poses a unit has no picture of its own for, drawn as the nearest pose that has one
+# (docs/mods/art.md, "Poses without art"; checked by `xtask mod-pose-check`).
+
+# unit 0: pose 21 as pose 23
+[[pose_stand_in]]
+key = "a63a4fae8e6ebaa1"
+as = "dec2081ab06e4f58"
+as_mirrored = "2fcc88ca8f627a02"
+chapters = ["trunks", "androids"]
+
+# unit 0: pose 35 as pose 12
+[[pose_stand_in]]
+key = "e49a8b840f0d9b3e"
+as = "4a056a975c287457"
+as_mirrored = "69823983ac2a2ac8"
+chapters = ["trunks", "androids"]
+
+# unit 0: pose 36 as pose 16
+[[pose_stand_in]]
+key = "b0404530513e81f0"
+as = "415b53fcbfb3d6ab"
+as_mirrored = "436a9c1da06ab4a8"
+chapters = ["trunks", "androids"]
+
+# unit 0: pose 38 as pose 0
+[[pose_stand_in]]
+key = "98caf975a3d8e76f"
+as = "3326f5a65ecce1eb"
+as_mirrored = "6fb1a1bab4f00294"
+chapters = ["trunks", "androids"]
+
+# unit 1: pose 1 as pose 4
+[[pose_stand_in]]
+key = "aeeac20d5538ea8d"
+as = "df54ec2e0e92996b"
+as_mirrored = "4cd92a7d5617e4c9"
+chapters = ["trunks", "androids"]
+
+# unit 1: pose 19 as pose 23
+[[pose_stand_in]]
+key = "a79e0e67d56c8bf7"
+as = "8a846aa3f449b1bf"
+as_mirrored = "6585ac044b9f0895"
+chapters = ["trunks", "androids"]
+
+# unit 1: pose 20 as pose 23
+[[pose_stand_in]]
+key = "d203007f07c8a979"
+as = "8a846aa3f449b1bf"
+as_mirrored = "6585ac044b9f0895"
+chapters = ["trunks", "androids"]
+
+# unit 1: pose 21 as pose 23
+[[pose_stand_in]]
+key = "507a4322c9b79dc8"
+as = "8a846aa3f449b1bf"
+as_mirrored = "6585ac044b9f0895"
+chapters = ["trunks", "androids"]
+
+# unit 9: pose 1 as pose 4
+[[pose_stand_in]]
+key = "dab5bc03d159b69b"
+as = "bbaef1057a3210eb"
+as_mirrored = "3ff534daa7421562"
+chapters = ["trunks", "androids"]
+
+# unit 9: pose 14 as pose 6
+[[pose_stand_in]]
+key = "8636ea310e30781e"
+as = "b8dc84d9ba5e88ce"
+as_mirrored = "868202abc0df39fe"
+chapters = ["trunks", "androids"]
+
+# unit 9: pose 19 as pose 23
+[[pose_stand_in]]
+key = "6da8259864c70a73"
+as = "35e76ed13b8a4830"
+as_mirrored = "28733130dbca42aa"
+chapters = ["trunks", "androids"]
+
+# unit 9: pose 20 as pose 23
+[[pose_stand_in]]
+key = "ca31b419d44e9372"
+as = "35e76ed13b8a4830"
+as_mirrored = "28733130dbca42aa"
+chapters = ["trunks", "androids"]
+
+# unit 9: pose 21 as pose 23
+[[pose_stand_in]]
+key = "e4a08099f9afdfb6"
+as = "35e76ed13b8a4830"
+as_mirrored = "28733130dbca42aa"
+chapters = ["trunks", "androids"]
+
+# unit 9: pose 27 as pose 23
+[[pose_stand_in]]
+key = "c4ee68238d9402b8"
+as = "35e76ed13b8a4830"
+as_mirrored = "28733130dbca42aa"
+chapters = ["trunks", "androids"]
+
+# unit 9: pose 28 as pose 23
+[[pose_stand_in]]
+key = "d4e60c99b181690b"
+as = "35e76ed13b8a4830"
+as_mirrored = "28733130dbca42aa"
+chapters = ["trunks", "androids"]
+
+# unit 9: pose 29 as pose 23
+[[pose_stand_in]]
+key = "f251229358c90591"
+as = "35e76ed13b8a4830"
+as_mirrored = "28733130dbca42aa"
+chapters = ["trunks", "androids"]
+
+# unit 9: pose 30 as pose 23
+[[pose_stand_in]]
+key = "9b28ceeefd13aae1"
+as = "35e76ed13b8a4830"
+as_mirrored = "28733130dbca42aa"
+chapters = ["trunks", "androids"]
+
+# unit 10: pose 14 as pose 6
+[[pose_stand_in]]
+key = "fbbb393fb929ec3d"
+as = "defcd4e73536d965"
+as_mirrored = "f124849bbc36e373"
+chapters = ["trunks", "androids"]
+
+# unit 10: pose 19 as pose 5
+[[pose_stand_in]]
+key = "052c593aec3e6800"
+as = "94e65830fd3b0e18"
+as_mirrored = "a5d22f6f95579dfe"
+chapters = ["trunks", "androids"]
+
+# unit 10: pose 23 as pose 5
+[[pose_stand_in]]
+key = "2f358afe4e74a013"
+as = "94e65830fd3b0e18"
+as_mirrored = "a5d22f6f95579dfe"
+chapters = ["trunks", "androids"]
+
+# unit 10: pose 24 as pose 5
+[[pose_stand_in]]
+key = "94511df9f0d61174"
+as = "94e65830fd3b0e18"
+as_mirrored = "a5d22f6f95579dfe"
+chapters = ["trunks", "androids"]
+
+# unit 10: pose 26 as pose 5
+[[pose_stand_in]]
+key = "dc2f5f6c96374fdf"
+as = "94e65830fd3b0e18"
+as_mirrored = "a5d22f6f95579dfe"
+chapters = ["trunks", "androids"]
+
+# unit 11: pose 14 as pose 6
+[[pose_stand_in]]
+key = "17fd6e35f47903bd"
+as = "667615044e271945"
+as_mirrored = "4306dd9744dcdcde"
+chapters = ["trunks", "androids"]
+
+# unit 11: pose 19 as pose 23
+[[pose_stand_in]]
+key = "97e9818056afb38e"
+as = "462275b3c53c14f2"
+as_mirrored = "0d74a6525c5ae07a"
+chapters = ["trunks", "androids"]
+
+# unit 11: pose 26 as pose 23
+[[pose_stand_in]]
+key = "2884d61ca1cf3c02"
+as = "462275b3c53c14f2"
+as_mirrored = "0d74a6525c5ae07a"
+chapters = ["trunks", "androids"]
+
+# unit 11: pose 27 as pose 23
+[[pose_stand_in]]
+key = "6fd2753aa179071a"
+as = "462275b3c53c14f2"
+as_mirrored = "0d74a6525c5ae07a"
+chapters = ["trunks", "androids"]
+
+# unit 11: pose 28 as pose 23
+[[pose_stand_in]]
+key = "8dd47f7c548c92d7"
+as = "462275b3c53c14f2"
+as_mirrored = "0d74a6525c5ae07a"
+chapters = ["trunks", "androids"]
+
+# unit 11: pose 29 as pose 23
+[[pose_stand_in]]
+key = "674541751e32b1c0"
+as = "462275b3c53c14f2"
+as_mirrored = "0d74a6525c5ae07a"
+chapters = ["trunks", "androids"]
+
+# unit 11: pose 30 as pose 23
+[[pose_stand_in]]
+key = "df23fe18dc150be3"
+as = "462275b3c53c14f2"
+as_mirrored = "0d74a6525c5ae07a"
+chapters = ["trunks", "androids"]
+
+# unit 12: pose 14 as pose 6
+[[pose_stand_in]]
+key = "30a2f66936c82dd6"
+as = "7f9cec6d2b56341b"
+as_mirrored = "bde921813a7a153d"
+chapters = ["trunks", "androids"]
+
+# unit 12: pose 19 as pose 5
+[[pose_stand_in]]
+key = "364a17ecd817f6ad"
+as = "77879696485aca8c"
+as_mirrored = "00ae35e6834b32d6"
+chapters = ["trunks", "androids"]
+
+# unit 12: pose 23 as pose 5
+[[pose_stand_in]]
+key = "d54064405c136d1a"
+as = "77879696485aca8c"
+as_mirrored = "00ae35e6834b32d6"
+chapters = ["trunks", "androids"]
+
+# unit 12: pose 24 as pose 5
+[[pose_stand_in]]
+key = "3f59ec9b9f3a1cf8"
+as = "77879696485aca8c"
+as_mirrored = "00ae35e6834b32d6"
+chapters = ["trunks", "androids"]
+
+# unit 12: pose 26 as pose 5
+[[pose_stand_in]]
+key = "e61fd28d40d18243"
+as = "77879696485aca8c"
+as_mirrored = "00ae35e6834b32d6"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 1 as pose 4
+[[pose_stand_in]]
+key = "ae69fddf396f19cd"
+as = "cac1ba30b7a1f7b6"
+as_mirrored = "08412b7ed408223f"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 14 as pose 6
+[[pose_stand_in]]
+key = "65f9f21f7e64c1e8"
+as = "00ac61ec78eb2125"
+as_mirrored = "7896bf490526d4dc"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 19 as pose 5
+[[pose_stand_in]]
+key = "c9c2ee965ad1c0dc"
+as = "4e319ccca9ad8ec1"
+as_mirrored = "5c64e2d83a8feb36"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 20 as pose 5
+[[pose_stand_in]]
+key = "5caf0799cddf9cc4"
+as = "4e319ccca9ad8ec1"
+as_mirrored = "5c64e2d83a8feb36"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 21 as pose 5
+[[pose_stand_in]]
+key = "dbaea5d97358ae56"
+as = "4e319ccca9ad8ec1"
+as_mirrored = "5c64e2d83a8feb36"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 26 as pose 5
+[[pose_stand_in]]
+key = "0bb46e676ac56916"
+as = "4e319ccca9ad8ec1"
+as_mirrored = "5c64e2d83a8feb36"
+chapters = ["trunks", "androids"]
+
+# unit 27: pose 14 as pose 6
+[[pose_stand_in]]
+key = "6d1e8ee1ffe061a8"
+as = "0395416cf89a44dc"
+as_mirrored = "e517b0aec45fe088"
+chapters = ["trunks", "androids"]
+
+# unit 27: pose 15 as pose 4
+[[pose_stand_in]]
+key = "d95c73d2e7cfa849"
+as = "f18f1a596a2b2cf7"
+as_mirrored = "681283e41390d35d"
+chapters = ["trunks", "androids"]
+
+# unit 27: pose 19 as pose 23
+[[pose_stand_in]]
+key = "31400055f1db3b13"
+as = "4efd772765a36cf2"
+as_mirrored = "b5157fae9fc53998"
+chapters = ["trunks", "androids"]
+
+# unit 27: pose 26 as pose 23
+[[pose_stand_in]]
+key = "47c6664a1cc8526d"
+as = "4efd772765a36cf2"
+as_mirrored = "b5157fae9fc53998"
+chapters = ["trunks", "androids"]
+
+# unit 14: pose 14 as pose 6
+[[pose_stand_in]]
+key = "10dd069d1c0838be"
+as = "f92da798a90d8d60"
+as_mirrored = "3c40d389545c81f2"
+chapters = ["trunks", "androids"]
+
+# unit 14: pose 15 as pose 4
+[[pose_stand_in]]
+key = "c3afc6156796b38d"
+as = "044cf01c1c228949"
+as_mirrored = "e65e45fbd971d480"
+chapters = ["trunks", "androids"]
+
+# unit 14: pose 19 as pose 23
+[[pose_stand_in]]
+key = "fba2b595d10cf3f2"
+as = "6cfcc68c9ed025ec"
+as_mirrored = "f95d0dd2ef52feb0"
+chapters = ["trunks", "androids"]
+
+# unit 14: pose 27 as pose 23
+[[pose_stand_in]]
+key = "21a74affa9a57151"
+as = "6cfcc68c9ed025ec"
+as_mirrored = "f95d0dd2ef52feb0"
+chapters = ["trunks", "androids"]
+
+# unit 25: pose 14 as pose 6
+[[pose_stand_in]]
+key = "a2bcc01591852610"
+as = "6d458c01639049c9"
+as_mirrored = "61e3f9ca1c1208e6"
+chapters = ["trunks", "androids"]
+
+# unit 25: pose 15 as pose 4
+[[pose_stand_in]]
+key = "f141dd782873132a"
+as = "a003932243e6a5af"
+as_mirrored = "c982d701df1b627d"
+chapters = ["trunks", "androids"]
+
+# unit 25: pose 19 as pose 23
+[[pose_stand_in]]
+key = "07a4bef4aed473a8"
+as = "72ec8027792aa66c"
+as_mirrored = "47dbaec481ad9466"
+chapters = ["trunks", "androids"]
+
+# unit 45: pose 14 as pose 6
+[[pose_stand_in]]
+key = "578e63f4edc316f0"
+as = "417c07196cd8853c"
+as_mirrored = "0500d646da65583f"
+chapters = ["trunks", "androids"]
+
+# unit 45: pose 15 as pose 4
+[[pose_stand_in]]
+key = "bb20cd1fb9fa97a0"
+as = "50017015b8b9eef6"
+as_mirrored = "2016a87b4f22c331"
+chapters = ["trunks", "androids"]
+
+# unit 45: pose 19 as pose 23
+[[pose_stand_in]]
+key = "3c3915a36a6c327e"
+as = "39412b3037710b53"
+as_mirrored = "614f6400f10e06b1"
+chapters = ["trunks", "androids"]
+
+# unit 45: pose 20 as pose 23
+[[pose_stand_in]]
+key = "a62787b996b1d56d"
+as = "39412b3037710b53"
+as_mirrored = "614f6400f10e06b1"
+chapters = ["trunks", "androids"]
+
+# unit 48: pose 14 as pose 6
+[[pose_stand_in]]
+key = "91694f4db57abf8b"
+as = "9af6de5b3727443e"
+as_mirrored = "d37a8463df0eabee"
+chapters = ["trunks", "androids"]
+
+# unit 48: pose 19 as pose 23
+[[pose_stand_in]]
+key = "cba2f2032e16976d"
+as = "3f48423b0c3f42d9"
+as_mirrored = "b0ea055d36275226"
+chapters = ["trunks", "androids"]
+
+# unit 13: pose 1 as pose 4
+[[pose_stand_in]]
+key = "bd9ca973c742cfcd"
+as = "9441d72b539ba46d"
+as_mirrored = "a757a7569e95d748"
+chapters = ["trunks", "androids"]
+
+# unit 13: pose 14 as pose 6
+[[pose_stand_in]]
+key = "9a0c097cf4279bc7"
+as = "c83ed804220425d9"
+as_mirrored = "cbc111a7acd1d14c"
+chapters = ["trunks", "androids"]
+
+# unit 13: pose 19 as pose 23
+[[pose_stand_in]]
+key = "8d646b01ae400ab0"
+as = "f3b93661a76fc03e"
+as_mirrored = "e57d9ac6765217b2"
+chapters = ["trunks", "androids"]
+
+# unit 13: pose 20 as pose 23
+[[pose_stand_in]]
+key = "e4d9359e5c23d143"
+as = "f3b93661a76fc03e"
+as_mirrored = "e57d9ac6765217b2"
+chapters = ["trunks", "androids"]
+
+# unit 13: pose 24 as pose 23
+[[pose_stand_in]]
+key = "73d660ad629dc19d"
+as = "f3b93661a76fc03e"
+as_mirrored = "e57d9ac6765217b2"
+chapters = ["trunks", "androids"]
+
+# unit 13: pose 29 as pose 23
+[[pose_stand_in]]
+key = "1b42ab2ba3c6d7df"
+as = "f3b93661a76fc03e"
+as_mirrored = "e57d9ac6765217b2"
+chapters = ["trunks", "androids"]
+
+# unit 56: pose 1 as pose 4
+[[pose_stand_in]]
+key = "3f86ca9684bd8656"
+as = "6c8e42e34e42166a"
+as_mirrored = "a6544626b0bbbcc1"
+chapters = ["trunks", "androids"]
+
+# unit 56: pose 14 as pose 6
+[[pose_stand_in]]
+key = "14ae27853c5bbe64"
+as = "8f846ca87ae3b02d"
+as_mirrored = "d03e8ec835dfb7dc"
+chapters = ["trunks", "androids"]
+
+# unit 56: pose 15 as pose 4
+[[pose_stand_in]]
+key = "e21f690d65580231"
+as = "6c8e42e34e42166a"
+as_mirrored = "a6544626b0bbbcc1"
+chapters = ["trunks", "androids"]
+
+# unit 56: pose 19 as pose 23
+[[pose_stand_in]]
+key = "6a4ac8dd6894ca3e"
+as = "c13212c8d1f72f01"
+as_mirrored = "40a19780926d49fb"
+chapters = ["trunks", "androids"]
+
+# unit 56: pose 20 as pose 23
+[[pose_stand_in]]
+key = "53945680e0509ee3"
+as = "c13212c8d1f72f01"
+as_mirrored = "40a19780926d49fb"
+chapters = ["trunks", "androids"]
+
+# unit 56: pose 21 as pose 23
+[[pose_stand_in]]
+key = "77e8c8dbbf2de97e"
+as = "c13212c8d1f72f01"
+as_mirrored = "40a19780926d49fb"
+chapters = ["trunks", "androids"]
+
+# unit 56: pose 24 as pose 23
+[[pose_stand_in]]
+key = "411e01a94db541c7"
+as = "c13212c8d1f72f01"
+as_mirrored = "40a19780926d49fb"
+chapters = ["trunks", "androids"]
+
+# unit 56: pose 26 as pose 23
+[[pose_stand_in]]
+key = "736458eacddc4aac"
+as = "c13212c8d1f72f01"
+as_mirrored = "40a19780926d49fb"
+chapters = ["trunks", "androids"]
+
+# unit 56: pose 30 as pose 23
+[[pose_stand_in]]
+key = "01f389930802c46c"
+as = "c13212c8d1f72f01"
+as_mirrored = "40a19780926d49fb"
+chapters = ["trunks", "androids"]
+
+# unit 54: pose 6 as pose 10
+[[pose_stand_in]]
+key = "0cf959ae3d622295"
+as = "8fe4537486ec1c05"
+as_mirrored = "79e79f5d12bd6ec2"
+chapters = ["trunks", "androids"]
+
+# unit 54: pose 7 as pose 8
+[[pose_stand_in]]
+key = "07e828f2978a4f20"
+as = "4d8cfc33c458c1c6"
+as_mirrored = "84824d8ce9551eb5"
+chapters = ["trunks", "androids"]
+
+# unit 54: pose 11 as pose 13
+[[pose_stand_in]]
+key = "3461b56bf150c6c5"
+as = "642b6a48636c63c4"
+as_mirrored = "0d382bfe2f0afbcf"
+chapters = ["trunks", "androids"]
+
+# unit 54: pose 14 as pose 8
+[[pose_stand_in]]
+key = "7352c90797d01566"
+as = "4d8cfc33c458c1c6"
+as_mirrored = "84824d8ce9551eb5"
+chapters = ["trunks", "androids"]
+
+# unit 54: pose 19 as pose 23
+[[pose_stand_in]]
+key = "d324867297788a03"
+as = "727e3b66d5a0f446"
+as_mirrored = "c3c59517eb665fd7"
+chapters = ["trunks", "androids"]
+
+# unit 54: pose 20 as pose 23
+[[pose_stand_in]]
+key = "2d5d521a9c6fad29"
+as = "727e3b66d5a0f446"
+as_mirrored = "c3c59517eb665fd7"
+chapters = ["trunks", "androids"]
+
+# unit 54: pose 21 as pose 23
+[[pose_stand_in]]
+key = "d338e4ab1f25518f"
+as = "727e3b66d5a0f446"
+as_mirrored = "c3c59517eb665fd7"
+chapters = ["trunks", "androids"]
+
+# unit 50: pose 1 as pose 4
+[[pose_stand_in]]
+key = "daed7221937b4712"
+as = "1656f7a46f9b4d00"
+as_mirrored = "06aaf5e9c00574ce"
+chapters = ["trunks", "androids"]
+
+# unit 50: pose 14 as pose 6
+[[pose_stand_in]]
+key = "a4a0d6d99d81a3dd"
+as = "37cc272255e73d7d"
+as_mirrored = "a40ce19975c9fd68"
+chapters = ["trunks", "androids"]
+
+# unit 50: pose 15 as pose 4
+[[pose_stand_in]]
+key = "d1aae1125c5a16be"
+as = "1656f7a46f9b4d00"
+as_mirrored = "06aaf5e9c00574ce"
+chapters = ["trunks", "androids"]
+
+# unit 18: pose 2 as pose 3
+[[pose_stand_in]]
+key = "35f498305726c5b4"
+as = "1a1f44fdcd494612"
+as_mirrored = "0c679fa2a1fc3ef4"
+chapters = ["trunks", "androids"]
+
+# unit 18: pose 14 as pose 6
+[[pose_stand_in]]
+key = "63f26de7a61a2afb"
+as = "32ddfd996f65a51d"
+as_mirrored = "a59ec48c64261b27"
+chapters = ["trunks", "androids"]
+
+# unit 18: pose 15 as pose 4
+[[pose_stand_in]]
+key = "4c5416fffb22da35"
+as = "8b543dac9ce306e7"
+as_mirrored = "64b89a35c91a4e31"
+chapters = ["trunks", "androids"]
+
+# unit 18: pose 19 as pose 23
+[[pose_stand_in]]
+key = "f49bfbc647a20bc7"
+as = "fcb4002efe68ab4c"
+as_mirrored = "07f9b061dfda1021"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 15 as pose 4
+[[pose_stand_in]]
+key = "64b812f844f15dbf"
+as = "cac1ba30b7a1f7b6"
+as_mirrored = "08412b7ed408223f"
+when = "unit 75"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 23 as pose 5
+[[pose_stand_in]]
+key = "6e92fab53d3e2354"
+as = "4e319ccca9ad8ec1"
+as_mirrored = "5c64e2d83a8feb36"
+when = "unit 75"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 28 as pose 5
+[[pose_stand_in]]
+key = "f35dcc2c31b7c3f7"
+as = "4e319ccca9ad8ec1"
+as_mirrored = "5c64e2d83a8feb36"
+when = "unit 75"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 30 as pose 5
+[[pose_stand_in]]
+key = "9dcfda806ca4968f"
+as = "4e319ccca9ad8ec1"
+as_mirrored = "5c64e2d83a8feb36"
+when = "unit 75"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 31 as pose 5
+[[pose_stand_in]]
+key = "3e6c8d444b6365ff"
+as = "4e319ccca9ad8ec1"
+as_mirrored = "5c64e2d83a8feb36"
+when = "unit 75"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 32 as pose 5
+[[pose_stand_in]]
+key = "a1640117258506c7"
+as = "4e319ccca9ad8ec1"
+as_mirrored = "5c64e2d83a8feb36"
+when = "unit 75"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 33 as pose 5
+[[pose_stand_in]]
+key = "858f9703d15b129a"
+as = "4e319ccca9ad8ec1"
+as_mirrored = "5c64e2d83a8feb36"
+when = "unit 75"
+chapters = ["trunks", "androids"]
+
+# unit 75: pose 34 as pose 5
+[[pose_stand_in]]
+key = "1ce03c0c659a0dbe"
+as = "4e319ccca9ad8ec1"
+as_mirrored = "5c64e2d83a8feb36"
+when = "unit 75"
+chapters = ["trunks", "androids"]
+
+# unit 80: pose 15 as pose 4
+[[pose_stand_in]]
+key = "64b812f844f15dbf"
+as = "cac1ba30b7a1f7b6"
+as_mirrored = "08412b7ed408223f"
+when = "unit 80"
+chapters = ["trunks", "androids"]
+
+# unit 80: pose 23 as pose 5
+[[pose_stand_in]]
+key = "6e92fab53d3e2354"
+as = "4e319ccca9ad8ec1"
+as_mirrored = "5c64e2d83a8feb36"
+when = "unit 80"
+chapters = ["trunks", "androids"]
+
+# unit 15: pose 15 as pose 4
+[[pose_stand_in]]
+key = "64b812f844f15dbf"
+as = "cac1ba30b7a1f7b6"
+as_mirrored = "08412b7ed408223f"
+when = "unit 118"
+chapters = ["trunks", "androids"]
+
+# unit 15: pose 23 as pose 5
+[[pose_stand_in]]
+key = "6e92fab53d3e2354"
+as = "4e319ccca9ad8ec1"
+as_mirrored = "5c64e2d83a8feb36"
+when = "unit 118"
+chapters = ["trunks", "androids"]
+
+# END pose stand-ins
 
 # BEGIN pose variants (tools/mods/story-art.py)
 # android16
@@ -6432,16 +7124,16 @@ chapters = ["androids"]
 [[pose_variant]]
 art = "field-frieza-force-001"
 when = "always"
-file = "art/hd/variants/field-frieza-force-001-civilians.png"
+file = "art/hd/variants/field-frieza-force-001.png"
 margin = 0
-chapters = ["androids"]
+chapters = ["trunks", "androids"]
 
 [[pose_variant]]
 art = "field-frieza-force-002"
 when = "always"
-file = "art/hd/variants/field-frieza-force-002-civilians.png"
+file = "art/hd/variants/field-frieza-force-002.png"
 margin = 0
-chapters = ["androids"]
+chapters = ["trunks", "androids"]
 
 [[pose_variant]]
 art = "field-frieza-force-003"
@@ -6453,16 +7145,16 @@ chapters = ["androids"]
 [[pose_variant]]
 art = "field-frieza-force-010"
 when = "always"
-file = "art/hd/variants/field-frieza-force-010-civilians.png"
+file = "art/hd/variants/field-frieza-force-010.png"
 margin = 0
-chapters = ["androids"]
+chapters = ["trunks", "androids"]
 
 [[pose_variant]]
 art = "field-frieza-force-011"
 when = "always"
-file = "art/hd/variants/field-frieza-force-011-civilians.png"
+file = "art/hd/variants/field-frieza-force-011.png"
 margin = 0
-chapters = ["androids"]
+chapters = ["trunks", "androids"]
 
 # closeups
 
@@ -6730,6 +7422,27 @@ margin = 0
 chapters = ["trunks"]
 
 [[pose_variant]]
+art = "field-goku-004"
+when = "always"
+file = "art/hd/variants/field-goku-004.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-005"
+when = "always"
+file = "art/hd/variants/field-goku-005.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-005m0"
+when = "always"
+file = "art/hd/variants/field-goku-005m0.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
 art = "field-goku-006"
 when = "always"
 file = "art/hd/variants/field-goku-006.png"
@@ -6744,9 +7457,44 @@ margin = 0
 chapters = ["trunks"]
 
 [[pose_variant]]
+art = "field-goku-007"
+when = "always"
+file = "art/hd/variants/field-goku-007.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-008"
+when = "always"
+file = "art/hd/variants/field-goku-008.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
 art = "field-goku-009"
 when = "always"
 file = "art/hd/variants/field-goku-009.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-010"
+when = "always"
+file = "art/hd/variants/field-goku-010.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-011"
+when = "always"
+file = "art/hd/variants/field-goku-011.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-011m0"
+when = "always"
+file = "art/hd/variants/field-goku-011m0.png"
 margin = 0
 chapters = ["trunks"]
 
@@ -6765,6 +7513,20 @@ margin = 0
 chapters = ["trunks"]
 
 [[pose_variant]]
+art = "field-goku-014"
+when = "always"
+file = "art/hd/variants/field-goku-014.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-015"
+when = "always"
+file = "art/hd/variants/field-goku-015.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
 art = "field-goku-016"
 when = "always"
 file = "art/hd/variants/field-goku-016.png"
@@ -6772,9 +7534,352 @@ margin = 0
 chapters = ["trunks"]
 
 [[pose_variant]]
+art = "field-goku-017"
+when = "always"
+file = "art/hd/variants/field-goku-017.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
 art = "field-goku-018"
 when = "always"
 file = "art/hd/variants/field-goku-018.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-019"
+when = "always"
+file = "art/hd/variants/field-goku-019.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-020"
+when = "always"
+file = "art/hd/variants/field-goku-020.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-021"
+when = "always"
+file = "art/hd/variants/field-goku-021.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-022"
+when = "always"
+file = "art/hd/variants/field-goku-022.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-023"
+when = "always"
+file = "art/hd/variants/field-goku-023.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-024"
+when = "always"
+file = "art/hd/variants/field-goku-024.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-025"
+when = "always"
+file = "art/hd/variants/field-goku-025.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-026"
+when = "always"
+file = "art/hd/variants/field-goku-026.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-027"
+when = "always"
+file = "art/hd/variants/field-goku-027.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-028"
+when = "always"
+file = "art/hd/variants/field-goku-028.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-029"
+when = "always"
+file = "art/hd/variants/field-goku-029.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-030"
+when = "always"
+file = "art/hd/variants/field-goku-030.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-031"
+when = "always"
+file = "art/hd/variants/field-goku-031.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-032"
+when = "always"
+file = "art/hd/variants/field-goku-032.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-033"
+when = "always"
+file = "art/hd/variants/field-goku-033.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-034"
+when = "always"
+file = "art/hd/variants/field-goku-034.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-035"
+when = "always"
+file = "art/hd/variants/field-goku-035.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-036"
+when = "always"
+file = "art/hd/variants/field-goku-036.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-037"
+when = "always"
+file = "art/hd/variants/field-goku-037.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-038"
+when = "always"
+file = "art/hd/variants/field-goku-038.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-039"
+when = "always"
+file = "art/hd/variants/field-goku-039.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-040"
+when = "always"
+file = "art/hd/variants/field-goku-040.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-041"
+when = "always"
+file = "art/hd/variants/field-goku-041.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-042"
+when = "always"
+file = "art/hd/variants/field-goku-042.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-043"
+when = "always"
+file = "art/hd/variants/field-goku-043.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-044"
+when = "always"
+file = "art/hd/variants/field-goku-044.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-045"
+when = "always"
+file = "art/hd/variants/field-goku-045.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-046"
+when = "always"
+file = "art/hd/variants/field-goku-046.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-047"
+when = "always"
+file = "art/hd/variants/field-goku-047.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-048"
+when = "always"
+file = "art/hd/variants/field-goku-048.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-049"
+when = "always"
+file = "art/hd/variants/field-goku-049.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-050"
+when = "always"
+file = "art/hd/variants/field-goku-050.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-051"
+when = "always"
+file = "art/hd/variants/field-goku-051.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-052"
+when = "always"
+file = "art/hd/variants/field-goku-052.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-053"
+when = "always"
+file = "art/hd/variants/field-goku-053.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-054"
+when = "always"
+file = "art/hd/variants/field-goku-054.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-055"
+when = "always"
+file = "art/hd/variants/field-goku-055.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-056"
+when = "always"
+file = "art/hd/variants/field-goku-056.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-057"
+when = "always"
+file = "art/hd/variants/field-goku-057.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-058"
+when = "always"
+file = "art/hd/variants/field-goku-058.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-059"
+when = "always"
+file = "art/hd/variants/field-goku-059.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-060"
+when = "always"
+file = "art/hd/variants/field-goku-060.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-061"
+when = "always"
+file = "art/hd/variants/field-goku-061.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-062"
+when = "always"
+file = "art/hd/variants/field-goku-062.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-063"
+when = "always"
+file = "art/hd/variants/field-goku-063.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-064"
+when = "always"
+file = "art/hd/variants/field-goku-064.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-ki-000"
+when = "always"
+file = "art/hd/variants/field-goku-ki-000.png"
+margin = 0
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-goku-ki-001"
+when = "always"
+file = "art/hd/variants/field-goku-ki-001.png"
 margin = 0
 chapters = ["trunks"]
 
@@ -6789,38 +7894,6 @@ chapters = ["trunks"]
 art = "field-namekians-004"
 when = "always"
 file = "art/hd/variants/field-namekians-004.png"
-margin = 0
-chapters = ["trunks"]
-
-# field-king-cold
-
-[[pose_variant]]
-art = "field-frieza-force-010"
-when = "always"
-file = "art/hd/variants/field-frieza-force-010.png"
-margin = 0
-chapters = ["trunks"]
-
-[[pose_variant]]
-art = "field-frieza-force-011"
-when = "always"
-file = "art/hd/variants/field-frieza-force-011.png"
-margin = 0
-chapters = ["trunks"]
-
-# field-mecha-frieza
-
-[[pose_variant]]
-art = "field-frieza-force-001"
-when = "always"
-file = "art/hd/variants/field-frieza-force-001.png"
-margin = 0
-chapters = ["trunks"]
-
-[[pose_variant]]
-art = "field-frieza-force-002"
-when = "always"
-file = "art/hd/variants/field-frieza-force-002.png"
 margin = 0
 chapters = ["trunks"]
 
@@ -22509,17 +23582,17 @@ chapters = ["androids"]
 [[battle_background]]
 file = "art/hd/battle/wasteland-far.webp"
 replaces = "far-earth-plain"
-maps = [64]
+maps = [64, 90]
 
 [[battle_background]]
 file = "art/hd/battle/wasteland-cmd.webp"
 replaces = "cmd-earth-shore"
-maps = [64]
+maps = [64, 90]
 
 [[battle_background]]
 file = "art/hd/battle/wasteland-cmd.webp"
 replaces = "cmd-earth-bay"
-maps = [64]
+maps = [64, 90]
 
 # The ruined city (66), the old town (72) and the market town (80).
 [[battle_background]]
@@ -22590,7 +23663,7 @@ maps = [121]
 # Gero's cave (68): the original's cave (map 2).
 [[battle_background]]
 like = 2
-maps = [68]
+maps = [68, 89]
 
 # Kami's Lookout (76): the sky of King Kai's planet, with its white road and domed house (map 7).
 [[battle_background]]
@@ -22601,12 +23674,12 @@ maps = [76]
 # and the insides).
 [[battle_background]]
 like = 5
-maps = [65, 73, 74, 75, 81, 82, 84, 120, 122, 123, 124, 125, 126]
+maps = [65, 73, 74, 75, 81, 82, 84, 86, 87, 88, 120, 122, 123, 124, 125, 126]
 
 [[battle_background]]
 replaces = "near-namek-grass"
 hide = true
-maps = [64, 66, 67, 69, 70, 71, 72, 77, 78, 79, 80, 83, 85, 121]
+maps = [64, 66, 67, 69, 70, 71, 72, 77, 78, 79, 80, 83, 85, 90, 121]
 
 # "The Androids", the extension: faces 181 Proto Android, 182 Heavy Robot, 183 Looter (the battle faces of units 123, 122 and
 # 124 too), 184 Roshi and 185 Karin.
@@ -22988,3 +24061,314 @@ chapters = ["androids"]
 
 [[triggers]]
 file = "triggers-ext-bag.toml"
+
+# M11: the rework of "The Boy from the Future": 86 the town
+# the chapter starts in, 87 its shop, 88 a house, 89 the cave of map 64, 90 the crater where Goku lands. Scenes 148 to 159,
+# messages 1200 to 1399, extended flags 65 to 74, stills 26 to 33. The outdoor maps are built by `tools/mods/trunks-maps.py`.
+
+[[map]]
+id = 86
+file = "maps/trunks-town.tmj"
+
+[[map]]
+id = 87
+file = "maps/trunks-shop.tmj"
+
+[[map]]
+id = 88
+file = "maps/trunks-house.tmj"
+
+[[map]]
+id = 89
+file = "maps/trunks-cave.tmj"
+
+[[map]]
+id = 90
+file = "maps/trunks-crater.tmj"
+
+[[map_art]]
+map = 86
+tiles = "art/hd/maps/86/t{x}_{y}.webp"
+
+[[map_art]]
+map = 87
+tiles = "art/hd/maps/87/t{x}_{y}.webp"
+
+[[map_art]]
+map = 88
+tiles = "art/hd/maps/88/t{x}_{y}.webp"
+
+[[map_art]]
+map = 89
+tiles = "art/hd/maps/89/t{x}_{y}.webp"
+
+[[map_art]]
+map = 90
+tiles = "art/hd/maps/90/t{x}_{y}.webp"
+
+# The stills: 26 the ship's streak over the town, 27 the ship's passengers stepping out, 28 Bulma's plane, 29 Trunks'
+# cut, 30 King Cold, 31 the drinks while they wait, 32 Goku's pod, 33 the time machine leaving. Until they are drawn,
+# `python tools/mods/trunks-placeholders.py` writes labelled ones.
+
+[[still]]
+id = 26
+file = "art/hd/stills/town-streak.png"
+chapters = ["trunks"]
+
+[[still]]
+id = 27
+file = "art/hd/stills/ship-landing.png"
+chapters = ["trunks"]
+
+[[still]]
+id = 28
+file = "art/hd/stills/bulma-plane.png"
+chapters = ["trunks"]
+
+[[still]]
+id = 29
+file = "art/hd/stills/trunks-cut.png"
+chapters = ["trunks"]
+
+[[still]]
+id = 30
+file = "art/hd/stills/king-cold.png"
+chapters = ["trunks"]
+
+[[still]]
+id = 31
+file = "art/hd/stills/capsule-drinks.png"
+chapters = ["trunks"]
+
+[[still]]
+id = 32
+file = "art/hd/stills/goku-pod.png"
+chapters = ["trunks"]
+
+[[still]]
+id = 33
+file = "art/hd/stills/time-machine-leaves.png"
+chapters = ["trunks"]
+
+# M11 town
+# The town, its shop and house (86 to 88): scenes 148, 156, 157, 159. The townspeople are the records 16 and 17 and the
+# clerk's portrait is face 175, as in "The Androids".
+
+[[scene]]
+id = 148
+file = "scenes/148-town-streak.scene"
+
+[[scene]]
+id = 156
+file = "scenes/156-capsule-town.scene"
+
+[[scene]]
+id = 157
+file = "scenes/157-town-rest.scene"
+
+[[scene]]
+id = 159
+file = "scenes/159-town-west-road.scene"
+
+# The bus that takes the last people away, and back (the pavement under it is the stamp `bus_bay` of the set `city`).
+[[map_prop]]
+map = 86
+at = [592, 496]
+file = "art/hd/props/town-bus.png"
+chapters = ["trunks"]
+
+# The capsule at the end of the back alley, until it is picked up.
+[[map_prop]]
+map = 86
+at = [304, 584]
+file = "art/hd/props/capsule.png"
+when = ["not flagx 73"]
+chapters = ["trunks"]
+
+[[triggers]]
+file = "triggers-trunks-town.toml"
+
+[[messages]]
+file = "text/trunks-town.toml"
+chapters = ["trunks"]
+
+# M11 wasteland
+# The wasteland and the cave (64, 89): scenes 149, 153 to 155.
+
+[[triggers]]
+file = "triggers-trunks-wasteland.toml"
+
+[[messages]]
+file = "text/trunks-wasteland.toml"
+chapters = ["trunks"]
+
+[[scene]]
+id = 149
+file = "scenes/149-bulma-lands.scene"
+
+[[scene]]
+id = 153
+file = "scenes/153-capsule-north.scene"
+
+[[scene]]
+id = 154
+file = "scenes/154-capsule-pocket.scene"
+
+[[scene]]
+id = 155
+file = "scenes/155-capsule-cave.scene"
+
+# The camp round the ship, gone once King Cold is beaten: tents, crates and five of the soldiers (pictures of the
+# chapter's art; the tents and crates are walked through, as the ship is).
+
+[[map_prop]]
+map = 64
+at = [96, 152]
+file = "art/hd/props/frieza-tent.png"
+when = ["not flagx 3"]
+chapters = ["trunks"]
+
+[[map_prop]]
+map = 64
+at = [296, 136]
+file = "art/hd/props/frieza-tent.png"
+when = ["not flagx 3"]
+chapters = ["trunks"]
+
+[[map_prop]]
+map = 64
+at = [184, 296]
+file = "art/hd/props/frieza-tent.png"
+when = ["not flagx 3"]
+chapters = ["trunks"]
+
+[[map_prop]]
+map = 64
+at = [136, 176]
+file = "art/hd/props/frieza-crates.png"
+when = ["not flagx 3"]
+chapters = ["trunks"]
+
+[[map_prop]]
+map = 64
+at = [296, 280]
+file = "art/hd/props/frieza-crates.png"
+when = ["not flagx 3"]
+chapters = ["trunks"]
+
+[[map_prop]]
+map = 64
+at = [88, 232]
+file = "art/hd/props/soldier.png"
+when = ["not flagx 3"]
+chapters = ["trunks"]
+
+[[map_prop]]
+map = 64
+at = [152, 296]
+file = "art/hd/props/trooper.png"
+when = ["not flagx 3"]
+chapters = ["trunks"]
+
+[[map_prop]]
+map = 64
+at = [240, 280]
+file = "art/hd/props/captain.png"
+when = ["not flagx 3"]
+chapters = ["trunks"]
+
+[[map_prop]]
+map = 64
+at = [288, 176]
+file = "art/hd/props/elite.png"
+when = ["not flagx 3"]
+chapters = ["trunks"]
+
+[[map_prop]]
+map = 64
+at = [328, 200]
+file = "art/hd/props/elite.png"
+when = ["not flagx 3"]
+chapters = ["trunks"]
+
+# Bulma's plane among the rocks above the start, from her landing to the chapter's end. Bulma herself is an object of
+# the map (record 18, shown by the same flags): record 11, the original's Bulma, is Trunks in this chapter, so her figure
+# is record 18's, Frieza in his hover chair, redrawn with the original's picture of her (tools/mods/story-art.py).
+
+[[map_prop]]
+map = 64
+at = [168, 432]
+file = "art/hd/props/bulma-plane.png"
+when = ["flagx 66", "not flagx 69"]
+chapters = ["trunks"]
+
+[[pose_variant]]
+art = "field-frieza-force-003"
+when = "always"
+file = "art/hd/variants/field-bulma-wasteland.png"
+margin = 0
+chapters = ["trunks"]
+
+# The capsules, until they are taken (flags 70 to 72).
+
+[[map_prop]]
+map = 64
+at = [936, 264]
+file = "art/hd/props/capsule.png"
+when = ["not flagx 70"]
+chapters = ["trunks"]
+
+[[map_prop]]
+map = 64
+at = [808, 680]
+file = "art/hd/props/capsule.png"
+when = ["not flagx 71"]
+chapters = ["trunks"]
+
+[[map_prop]]
+map = 89
+at = [568, 104]
+file = "art/hd/props/capsule.png"
+when = ["not flagx 72"]
+chapters = ["trunks"]
+
+# M11 crater
+# The crater and the end (90): scenes 150 to 152, 158.
+
+[[triggers]]
+file = "triggers-trunks-crater.toml"
+
+[[messages]]
+file = "text/trunks-crater.toml"
+chapters = ["trunks"]
+
+[[scene]]
+id = 150
+file = "scenes/150-wait.scene"
+
+[[scene]]
+id = 151
+file = "scenes/151-pod.scene"
+
+[[scene]]
+id = 152
+file = "scenes/152-time-machine.scene"
+
+[[scene]]
+id = 158
+file = "scenes/158-crater-not-yet.scene"
+
+# Goku's pod in its crater, once he has landed (flag 68); Trunks' time machine, from the won test until he has left.
+[[map_prop]]
+map = 90
+at = [360, 320]
+file = "art/hd/props/goku-pod-crater.png"
+when = ["flagx 68"]
+chapters = ["trunks"]
+
+[[map_prop]]
+map = 90
+at = [264, 352]
+file = "art/hd/props/trunks-time-machine.png"
+when = ["flagx 4", "not flagx 69"]
+chapters = ["trunks"]

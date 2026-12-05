@@ -588,6 +588,9 @@ pub(super) fn join_wrapper(ctx: &mut Ctx<'_>) {
     // `Y` is the record's offset: the copy keeps it.
     let slot = u32::from(ctx.y()) / RECORD as u32;
     after_join(&mut Cpu(&mut *ctx), scene, slot);
+    if scene >= FIRST_PACK_SCENE {
+        super::levels::join_raise(ctx, slot);
+    }
     ctx.resume_at(JOIN_KEY);
 }
 

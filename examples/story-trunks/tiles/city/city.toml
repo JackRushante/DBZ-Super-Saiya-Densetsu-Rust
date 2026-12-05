@@ -711,3 +711,12 @@ hd = "tiles/city/sand_s.hd.png"
 row = 2
 walk = ["free free", "free free"]
 ground = "plain"
+
+# The pavement under a vehicle parked on a map as a [[map_prop]] (the town's bus): paved ground nobody walks on.
+[[stamp]]
+name = "bus_bay"
+picture = "tiles/city/pave0.png"
+hd = "tiles/city/pave0.hd.png"
+row = 4
+walk = ["wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"

@@ -34,10 +34,8 @@ pollster = { workspace = true }
 anyhow = { workspace = true }
 clap = { workspace = true }
 log = { workspace = true }
-env_logger = { workspace = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
-android_logger = "0.15"
 libc = "0.2"
 rayon = { workspace = true }   # the Performance Hint session takes the ids of the picture pool's threads (ssd-app perf_hint)
 

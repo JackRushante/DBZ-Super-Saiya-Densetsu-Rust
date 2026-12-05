@@ -1,0 +1,36 @@
+# Trunks leaves (map 90): his time machine (a prop of the map, shown from flag 4 until flag 69) stands on the crater's plain.
+# Still 33, his farewell, and the machine is gone: flag 69 ends the chapter's story, and `chapter.complete` records the end
+# while the party stays on the field. From here the way west of the crater is open (triggers-trunks-crater.toml).
+const leaves = 33
+
+scene farewell:
+    fade $8f
+    wait $20
+    gomap $80, 90, 196, 232
+    # Trunks (record 11) at (292, 352), between his machine and the party: object 0 of the map's table.
+    poke $1180, $8e
+    poke $1181, $3b
+    poke $1182, $24
+    poke $1183, $01
+    poke $1184, $60
+    poke $1185, $01
+    poke $1186, $00
+    fade $0f
+    wait $20
+    text 1339
+    still leaves, up
+    wait $30
+    text 1338
+    text 1340
+    still.off
+    wait $30
+    rmobj $0e
+    fade $8f
+    wait $20
+    flagx.set 69
+    fade $0f
+    wait $20
+    theme story
+    text 455
+    chapter.complete
+    end

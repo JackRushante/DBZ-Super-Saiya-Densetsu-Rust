@@ -200,6 +200,8 @@ pub enum Action {
     PacksApply,
     /// On the Data packs screen, "Install a pack..." was chosen: the host opens the file picker.
     PacksInstall,
+    /// On the Data packs screen, "Uninstall" of the pack at place `at` of the list was confirmed.
+    PackUninstall(usize),
     /// On the Data packs screen, the chapter on the line `line` of the list is started (the question was confirmed): a new
     /// start, or on with its own save.
     ChapterStart(usize),
@@ -230,6 +232,8 @@ pub enum ModsAsk {
     Again(usize),
     /// "Back to the main game?"
     Main,
+    /// "Uninstall?" for the pack at this place of the list (0 Yes, 1 No).
+    Uninstall(usize),
 }
 
 impl ModsAsk {
@@ -240,7 +244,7 @@ impl ModsAsk {
         match self {
             Self::Chapter(_) | Self::Continue(_) | Self::Completed(_) => 3,
             Self::Slot(_) => 4,
-            Self::Apply | Self::Again(_) | Self::Main => 2,
+            Self::Apply | Self::Again(_) | Self::Main | Self::Uninstall(_) => 2,
         }
     }
 }
@@ -416,8 +420,9 @@ impl Nav {
             Screen::Status => self.status,
             Screen::Text => usize::from(self.text.speed()),
             Screen::Save => usize::from(self.save.cursor()),
-            // The Order screen's cursor is its own (`OrderNav`, kept by the driver).
-            Screen::Order => 0,
+            // The Order screen's cursor is its own (`OrderNav`, kept by the driver), and the cursors of a use are the
+            // original's.
+            Screen::Order | Screen::Use => 0,
         };
         u8::try_from(row).unwrap_or(0)
     }
@@ -520,7 +525,8 @@ impl Nav {
             | Screen::Text
             | Screen::Order
             | Screen::Status
-            | Screen::Save => 0,
+            | Screen::Save
+            | Screen::Use => 0,
         }
     }
 
@@ -759,7 +765,7 @@ impl Nav {
         self.screen = screen;
         match screen {
             // The Order screen's cursor is its own (`OrderNav`, kept by the driver).
-            Screen::Command | Screen::Order => {}
+            Screen::Command | Screen::Order | Screen::Use => {}
             Screen::Menu => self.menu = 0,
             Screen::Items => {
                 self.bag.cursor = 0;
@@ -862,7 +868,8 @@ impl Nav {
             // The Data packs screen's keys are given by `key_mods`, with the list of its lines. The Status screen's by
             // `key_status`, which knows the party, and the Order screen's by its own cursor (`OrderNav`), which the
             // driver keeps.
-            Screen::Mods | Screen::Status | Screen::Order => {}
+            // A use is the original's: its buttons go to the game.
+            Screen::Mods | Screen::Status | Screen::Order | Screen::Use => {}
             // The hand: Left and Right move over it (wrapping), B goes back. The original's A only closes its screen,
             // so the HD's A and the rest do nothing; Start closes (`Driver::close_menu`).
             Screen::Cards => match key {
@@ -882,7 +889,7 @@ impl Nav {
     /// order. Left and Right do nothing. A switches a pack on or off (a refused pack says why it stays off), asks for the file
     /// picker on "Install a pack...", asks to start a
     /// chapter or to go back to the main game (a locked chapter says why it cannot start), and X asks to apply the set.
-    /// B goes back. A question takes the keys: Left, Right, Up and Down change its choice, A chooses (choice 0 does the
+    /// Select on a pack asks to uninstall it. B goes back. A question takes the keys: Left, Right, Up and Down change its choice, A chooses (choice 0 does the
     /// question; its last choice, Cancel, only closes it), and B closes it. A chapter's questions start on their first
     /// choice; the questions that lose data (Apply, Main game: what was not saved; Start again: the chapter's save) start
     /// on Cancel.
@@ -927,6 +934,7 @@ impl Nav {
                             Action::ChapterStartFrom { line, slot }
                         }
                         (0, ModsAsk::Main) => Action::ChapterMain,
+                        (0, ModsAsk::Uninstall(at)) => Action::PackUninstall(at),
                         _ => Action::None,
                     }
                 }
@@ -987,6 +995,13 @@ impl Nav {
                 self.mods.ask = Some((ModsAsk::Apply, 1));
                 Action::None
             }
+            Key::ResetAll => {
+                // Select: the pack under the cursor, refused or not. It loses files: the cursor starts on No.
+                if matches!(lines.get(at), Some(ModsLine::Pack { .. })) {
+                    self.mods.ask = Some((ModsAsk::Uninstall(at), 1));
+                }
+                Action::None
+            }
             Key::Cancel => Action::Back,
             Key::Up
             | Key::Down
@@ -994,8 +1009,7 @@ impl Nav {
             | Key::Right
             | Key::Tab
             | Key::TabBack
-            | Key::ResetPage
-            | Key::ResetAll => Action::None,
+            | Key::ResetPage => Action::None,
         }
     }
 
@@ -1386,7 +1400,7 @@ mod tests {
         assert_eq!(key(&mut nav, Key::Up), Action::None);
         assert_eq!(nav.options_row(), 0);
         assert_eq!(key(&mut nav, Key::Up), Action::None);
-        assert_eq!(nav.options_row(), 5, "Up wraps to the last of the six rows");
+        assert_eq!(nav.options_row(), 7, "Up wraps to the last of the eight rows");
         assert_eq!(key(&mut nav, Key::Down), Action::None);
         assert_eq!(nav.options_row(), 0, "the rows wrap");
         assert_eq!(key(&mut nav, Key::Down), Action::None);
@@ -1989,6 +2003,14 @@ mod tests {
         assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::PackToggle(0));
         nav.key_mods(Key::Down, &lines);
         assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::Notice(REFUSED_PACK), "stays off");
+        // Select uninstalls a pack, a refused one too, and nothing else.
+        nav.key_mods(Key::ResetAll, &lines);
+        assert_eq!(nav.mods_ask(), Some((ModsAsk::Uninstall(1), 1)), "the cursor on No");
+        nav.key_mods(Key::Cancel, &lines);
+        nav.key_mods(Key::Down, &lines);
+        nav.key_mods(Key::ResetAll, &lines);
+        assert_eq!(nav.mods_ask(), None, "not on Install a pack...");
+        nav.key_mods(Key::Up, &lines);
         nav.key_mods(Key::Down, &lines);
         assert_eq!(nav.key_mods(Key::Confirm, &lines), Action::PacksInstall, "the file picker");
         nav.key_mods(Key::Down, &lines);
@@ -2136,16 +2158,16 @@ mod tests {
         nav.enter(Screen::Options);
         nav.key(Key::Tab, false, false, 0);
         assert_eq!(nav.options_category(), Category::Gameplay);
-        for _ in 0..5 {
+        for _ in 0..6 {
             nav.key(Key::Down, false, false, 0);
         }
-        assert_eq!(nav.options_row(), 5, "the Data packs button is the last row");
+        assert_eq!(nav.options_row(), 6, "the Data packs button is the last row");
         assert_eq!(nav.key(Key::Confirm, false, false, 0), Action::OptionsOpen(Opens::Packs));
         nav.enter(Screen::Mods);
         assert_eq!(nav.mods_cursor(), 0, "the screen opens on its first line");
         assert_eq!(nav.key_mods(Key::Cancel, &[]), Action::Back);
         nav.resume(Screen::Options);
-        assert_eq!(nav.options_row(), 5, "back on the Options, on the button");
+        assert_eq!(nav.options_row(), 6, "back on the Options, on the button");
     }
 
     #[test]

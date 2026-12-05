@@ -63,7 +63,8 @@ With `mode` = `$0024` without bit 7 (the fade bit), all read from that work RAM:
 | Action (`mode` 4) | 2 | the enemy, `$1441` (also after the knock-out, when the flags at `$1440` have lost bit 6) |
 | Action (`mode` 4), `$1422` = `$42` | 1 | **not named**: see below |
 | Leaving (`mode` 0 with `$0061` = 1: after "You ran!", while the screen fades out) | as in the formation view | the enemies of the formation, which is still on screen |
-| Formation or leaving, a fighter drawn as BG tiles | any | the enemy of slot 3 (left of the screen) or 4 (right) |
+| Menu (`mode` 3 with `$0061` = 1: the battle's Menu, and the command screen after it until the round starts) | as in the formation view | the enemies of the formation |
+| Formation, leaving or menu, a fighter drawn as BG tiles | any | the enemy of slot 3 (left of the screen) or 4 (right) |
 | Any other mode | any | **not named** |
 
 - **The formation view shows only enemies**, and the side records do not describe it: they are zero in the first

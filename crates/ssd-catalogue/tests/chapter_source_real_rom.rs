@@ -58,7 +58,11 @@ fn a_chapters_save_gives_the_next_chapter_its_levels() {
         };
     }
     let before = synthesize(&game, &ended, &Source::Fresh).unwrap();
-    let source = Source::Chapter { sram: before.save.as_bytes().to_vec(), mods: before.sidecar() };
+    let source = Source::Chapter {
+        sram: before.save.as_bytes().to_vec(),
+        mods: before.sidecar(),
+        bag: None,
+    };
 
     let mut next = chapter();
     next.level_floor = 60;

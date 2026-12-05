@@ -1,0 +1,99 @@
+# "The Boy from the Future", the rework (pack.toml, "M11 town"): the town (86), its shop (87) and house (88).
+# Flags: 65 the town's start has been seen (148), 69 the chapter is over (scene 152), 73 the back alley's capsule (156),
+# 74 the party has rested in the house (157). Messages 1200 to 1269.
+
+# The start, where the chapter puts the leader (384, 392), once; not for a party that has already felt the huge ki. A
+# small place: a trigger holds every other of its map while the party stands in it.
+[[trigger]]
+map = 86
+rect = [368, 376, 32, 32]
+when = ["not flagx 65", "not flagx 1"]
+scene = 148
+
+# The capsule at the end of the back alley.
+[[trigger]]
+map = 86
+rect = [288, 560, 32, 32]
+when = ["not flagx 73"]
+scene = 156
+
+# The west road, closed: the wasteland is east.
+[[trigger]]
+map = 86
+rect = [0, 352, 32, 80]
+scene = 159
+
+# The east road, to the wasteland.
+[[door]]
+map = 86
+rect = [736, 352, 32, 80]
+to = 64
+x = 136
+y = 616
+facing = "right"
+
+# The shop and the house, and their mats (a way out goes back where the party went in; `to` is for a save without
+# that point).
+[[door]]
+map = 86
+rect = [176, 256, 32, 48]
+to = 87
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 86
+rect = [560, 272, 16, 48]
+to = 88
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 87
+rect = [240, 352, 32, 32]
+back = true
+to = 86
+x = 192
+y = 312
+facing = "down"
+
+[[door]]
+map = 88
+rect = [240, 352, 32, 32]
+back = true
+to = 86
+x = 568
+y = 328
+facing = "down"
+
+# The shop sells what the countryside's store sells (map 74) and buys the parts of broken robots.
+[[shop]]
+map = 87
+object = 0
+portrait = 175
+name = "Clerk"
+sells = [
+    { object = 41, price = 30 },
+    { object = 42, price = 50 },
+    { object = 2, price = 3 },
+    { object = 1, price = 6 },
+    { object = 0, price = 10 },
+    { object = 4, price = 4 },
+    { object = 3, price = 10 },
+    { object = 8, price = 20 },
+    { object = 13, price = 4 },
+    { object = 22, price = 15 },
+    { object = 21, price = 10 },
+    { object = 25, price = 6 },
+]
+buys = [
+    { object = 45, price = 20 },
+]
+
+# The mother, the first object of the house: talking to her rests the party (scene 157).
+[[machine]]
+map = 88
+object = 0
+scene = 157

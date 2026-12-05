@@ -1287,16 +1287,15 @@ impl Editor {
 
 /// Whether the record of character `id` in a slot's roster is a character who joined the story, and not what the memory held when
 /// the game started (the roster's records of characters who never joined are noise, which no save clears). A real record has its
-/// own character id, a level of 1 to 99 (a wide level keeps the byte at 99), and HP and KI that are sane: the maxima fit four
-/// digits, the current values do not pass them, and a character who fights has at least 1 maximum HP. The flags are not read:
+/// own character id, a level of 1 to 99 (a wide level keeps the byte at 99), and HP and KI that are sane: the current values do not
+/// pass the maxima, and a character who fights has at least 1 maximum HP. The flags are not read:
 /// the game clears them for a character who waits outside the party (Krillin and the others while Piccolo is back), and the
 /// save of a character who was in the party at some save has them at `$C0`.
 #[must_use]
 pub fn joined(record: &Record, id: u8) -> bool {
     record.character_id() == id
         && (1..=RECORD_LEVEL_MAX).contains(&record.level())
-        && (1..=9_999).contains(&record.max_hp())
-        && record.max_ki() <= 9_999
+        && record.max_hp() >= 1
         && record.hp() <= record.max_hp()
         && record.ki() <= record.max_ki()
 }

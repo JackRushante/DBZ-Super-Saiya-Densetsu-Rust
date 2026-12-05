@@ -1,0 +1,4 @@
+# The way west out of the crater before the chapter is over (a locked door, triggers-trunks-crater.toml).
+scene crater_not_yet:
+    text 1337
+    end

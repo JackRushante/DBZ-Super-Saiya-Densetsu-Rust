@@ -9,7 +9,7 @@
 //! [`Player::next`] is asked once per frame, after the frame before has run, and says which joypad
 //! the next frame runs with, so the same plan runs in the window, in a UI snapshot and in a test.
 
-use super::{MenuProbe, SAVE_DONE_STEP, SAVE_LIST_STEP, SAVE_SCREEN, order};
+use super::{MenuProbe, SAVE_DONE_STEP, SAVE_LIST_STEP, SAVE_SCREEN, order, status};
 use ssd_oracle::Joypad;
 
 /// The rows of a page of the original's item list (`map_entry_value` 0 to 7; `map_entry_0d63` is the page).
@@ -79,6 +79,10 @@ pub enum Until {
     /// The command window of a battle is up and idle (screen 17 in a battle), where B from the battle's Item list
     /// goes.
     BattleCommand,
+    /// A battle runs and the menu shows this screen (the battle's Menu, which is not an open menu of the field's).
+    BattleScreen(u8),
+    /// The original's Status screen shows its page 1 (screen 7, step 2).
+    StatusPage,
     /// The original's Order screen is on this step (screen 8): 1 takes the picks, 2 asks Yes or No.
     OrderStep(u8),
     /// The original's Order screen has filled this many slots (`$0D6B`), or more.
@@ -549,7 +553,7 @@ fn satisfied(probe: &MenuProbe<'_>, until: Until) -> bool {
                 || probe.battle_effect()
                 || (probe.menu_open()
                     && probe.screen() == Some(2)
-                    && matches!(probe.step(), Some(3 | 5 | 9)))
+                    && matches!(probe.step(), Some(3 | 4 | 5 | 8 | 9 | 10)))
                 || satisfied(probe, Until::Settled)
         }
         Until::ItemMembers => {
@@ -588,6 +592,13 @@ fn satisfied(probe: &MenuProbe<'_>, until: Until) -> bool {
                 && probe.step() == Some(SAVE_DONE_STEP)
         }
         Until::BattleCommand => probe.battle_command(),
+        Until::BattleScreen(screen) => probe.in_battle() && probe.screen() == Some(screen),
+        Until::StatusPage => {
+            // The page is at its step long before it takes a press: the battle holds (`$25` at 3) while it fades in.
+            probe.screen() == Some(status::SCREEN)
+                && probe.step() == Some(status::PAGE_STEP)
+                && probe.battle_holds() == Some(false)
+        }
         Until::OrderStep(step) => {
             probe.menu_open() && probe.screen() == Some(order::SCREEN) && probe.step() == Some(step)
         }

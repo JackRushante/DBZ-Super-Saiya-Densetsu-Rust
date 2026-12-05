@@ -15,7 +15,7 @@ scene seventeen_sixteen:
     battle.with.lose 1 2 3 4 9, 126, upset, beaten
     end
 beaten:
-    theme sad
+    theme menace
     flagx.set 31
     gomap $00, 70, 440, 48
     jump fallen
@@ -46,7 +46,7 @@ spared:
     text 595
     text 596
     text 597
-    theme sad
+    theme menace
     still krillin_spared, none
     wait $30
     text 598

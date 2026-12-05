@@ -638,7 +638,8 @@ and Android are built and tested; Linux, macOS and the Steam Deck are [on the ro
 
 **Why GPL-3.0?** The emulator core it is built on is GPL-3.0, so the whole program is.
 
-**Where do I report a bug or a takedown request?** In this repository's issues.
+**Where do I report a bug or a takedown request?** In this repository's issues. For a bug, attach the game's log:
+Options > Gameplay > Share log (Android) or Open log folder (Windows); after a crash the next start offers it too.
 
 ## Credits
 

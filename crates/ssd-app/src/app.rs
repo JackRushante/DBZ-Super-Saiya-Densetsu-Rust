@@ -222,6 +222,8 @@ struct WindowState {
     controls: Controls,
     panel: PanelState,
     watch: DivergenceWatch,
+    /// What the game did, for the log.
+    journal: crate::journal::Journal,
     /// One frame to run although paused ("next frame").
     step_once: bool,
     /// The frames the header and the Routines tab show figures of.
@@ -312,6 +314,7 @@ impl WindowState {
             controls,
             panel: PanelState::default(),
             watch: DivergenceWatch::default(),
+            journal: crate::journal::Journal::default(),
             step_once: false,
             history: FrameHistory::default(),
             means: BTreeMap::new(),
@@ -422,6 +425,9 @@ fn hd_frame(
     }
     let frame = hd.frame(machine.wram(), machine.sram(), live);
     let (write_bags, write_cheats, write_mods) = sidecar_writes(&frame, playing);
+    if let Some((slot, _)) = frame.saved_mods.filter(|_| !playing) {
+        log::info!("game saved in slot {}", u32::from(slot) + 1);
+    }
     let settings = frame.settings.clone().filter(|_| !playing);
     let (pad, events) = match session.playback_at(machine.frame_count()) {
         Some((pad, events)) => {
@@ -445,6 +451,14 @@ fn hd_frame(
     // of a chapter (`chapter.end`): the chapter's own.
     for event in &events {
         let HostEvent::App { tag, .. } = event else { continue };
+        if matches!(
+            *tag,
+            ssd_game::mods::chapter::COMPLETED_TAG
+                | ssd_game::mods::chapter::CHAPTER_END_TAG
+                | ssd_game::mods::chapter::CHAPTER_ROAM_TAG
+        ) {
+            log::info!("the game or the chapter is completed (event {tag:#x})");
+        }
         match *tag {
             ssd_game::mods::chapter::COMPLETED_TAG => {
                 if let Err(error) = crate::chapter::write_completed() {
@@ -454,7 +468,7 @@ fn hd_frame(
             tag @ (ssd_game::mods::chapter::CHAPTER_END_TAG
             | ssd_game::mods::chapter::CHAPTER_ROAM_TAG) => {
                 // The end save first: a completed chapter is read from it.
-                if let Err(error) = crate::chapter::write_end_save(machine.wram()) {
+                if let Err(error) = crate::chapter::write_end_save(machine.wram(), hd.bag()) {
                     log::warn!("the end save of the chapter is not written: {error:#}");
                 }
                 match crate::chapter::write_chapter_completed() {
@@ -1125,8 +1139,8 @@ fn breakpoint_stop(
     state.step_once = false;
 }
 
-/// Masks physical A/B held while in an HD menu (`Curtain::Up`) or while its press plan runs
-/// (`hd.busy()`), before `turbo` sees the joypad and until physically released. Without this
+/// Masks physical A/B held while in an HD menu (`Curtain::Up`, except one the game takes the buttons under, see
+/// `Driver::mirrors`) or while its press plan runs (`hd.busy()`), before `turbo` sees the joypad and until physically released. Without this
 /// pre-turbo layer, Turbo A/B would pulse the held button off and on, bypassing `Driver`'s own
 /// post-turbo swallow latch (which still remains for direct `Driver::frame` callers).
 fn swallow_hd_buttons(state: &mut WindowState, raw: Joypad) -> Joypad {
@@ -1136,7 +1150,7 @@ fn swallow_hd_buttons(state: &mut WindowState, raw: Joypad) -> Joypad {
         state.hd_swallow_b = false;
         return out;
     };
-    if hd.driver().curtain() == Curtain::Up || hd.busy() {
+    if (hd.driver().curtain() == Curtain::Up && !hd.driver().mirrors()) || hd.busy() {
         state.hd_swallow_a = raw.a;
         state.hd_swallow_b = raw.b;
     }
@@ -1230,6 +1244,7 @@ fn run_frames(
             break;
         }
         ran += 1;
+        state.journal.frame(machine.wram(), machine.sram().unwrap_or_default());
         if shown {
             note_pixels(state, machine, compose);
         }
@@ -2382,6 +2397,17 @@ fn windowed_loop(
                 Err(message) => hd.set_mods_alert(message),
             }
         }
+        if let Some(answer) = packs::poll_uninstall()
+            && let Some(hd) = state.hd.as_mut()
+        {
+            match answer {
+                Ok(gone) => {
+                    hd.remove_pack(&gone.id, &gone.name, &gone.off);
+                    hd.set_mods_alert(gone.line());
+                }
+                Err(message) => hd.set_mods_alert(message),
+            }
+        }
         // While the host works on one request (a copy, a set being checked) the screen takes no other.
         if let Some(request) = state.hd.as_mut().and_then(hd::Hd::take_mods_request)
             && packs::busy().is_none()
@@ -2409,12 +2435,17 @@ fn windowed_loop(
         if let Some(hd) = state.hd.as_mut() {
             hd.set_mods_busy(packs::busy());
         }
+        // What the Options ask of the program: the log (every platform) and, on Android, the setup of the Game page.
+        let asked = state.hd.as_mut().and_then(Hd::take_setup_request);
+        if asked == Some(ssd_menus::options::Opens::Log) && paths::persists() {
+            crate::logger::show();
+        }
         // Android: the Options' Game page asks for the setup (Enhanced); in Classic, Select + Start held for two seconds
         // does (Classic has no Options). The game ends and the launch loop shows the page.
         #[cfg(target_os = "android")]
         {
             use crate::android_setup::{Forced, request};
-            let asked = match state.hd.as_mut().and_then(Hd::take_setup_request) {
+            let asked = match asked {
                 Some(ssd_menus::options::Opens::Mode) => Some(Forced::Mode),
                 Some(ssd_menus::options::Opens::Pack) => Some(Forced::Pack),
                 _ => None,
@@ -2512,7 +2543,10 @@ fn windowed_loop(
         let views = shape_views(views, state.video.shape(), &mut shape_buffer);
         // The HD menu on screen, from this frame's state: nothing on the field, nothing in Classic.
         let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
-        let overlay = state.hd.as_ref().and_then(|hd| hd.overlay(machine.wram(), machine.sram()));
+        let overlay = state
+            .hd
+            .as_ref()
+            .and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
         let history = &state.history;
         let touch_view = state.touch.enabled.then_some(&state.touch);
         let on_packs = state.hd.as_ref().is_some_and(Hd::on_data_packs);
@@ -2746,7 +2780,8 @@ fn draw_snapshot(
     let mut actions = Vec::new();
     state.touch.packs = state.hd.as_ref().is_some_and(|hd| hd.can_open_packs(machine.wram()));
     let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
-    let overlay = state.hd.as_ref().and_then(|hd| hd.overlay(machine.wram(), machine.sram()));
+    let overlay =
+        state.hd.as_ref().and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
     let on_packs = state.hd.as_ref().is_some_and(Hd::on_data_packs);
     let mut hd_art = state.hd.as_mut().map(Hd::art);
     let view = View {
@@ -3837,6 +3872,7 @@ mod tests {
             dir: dir.clone(),
             sram: None,
             mods: None,
+            bag: None,
             replace: false,
             returned: None,
         }));

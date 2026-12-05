@@ -15,11 +15,15 @@ use super::cards;
 use super::keeper::{BIND_TAG, Keeper, SPAWN_TAG, good_checksum, label_now};
 use super::order;
 use super::presses::{Button, Next, Outcome, Player, Step, Until};
-use super::{MenuProbe, PORUNGA, SAVE_DONE_STEP, SAVE_LIST_STEP, SAVE_SCREEN, status};
-use super::{save, text};
+use super::skin::{self, SkinText, Skins};
+use super::{
+    MenuProbe, PORUNGA, SAVE_DONE_STEP, SAVE_LIST_STEP, SAVE_SCREEN, SCREEN_BATTLE_MENU, status,
+};
+use super::{item_use, save, text};
 use crate::cheats::{CHEATS_TAG, block_events, frame_events, hand_events, settings_events};
 use crate::data as d;
 use crate::gameplay::{self, AutoRun};
+use crate::mods::PackShop;
 use crate::mods::state::{MODS_TAG, apply_events, capture, clear_events};
 use ssd_menus::bag::{Bag, Rules, SavedBag, Sidecar};
 use ssd_menus::cheats::{CHARACTERS, CheatSidecar, Cheats, SavedCheats};
@@ -162,6 +166,12 @@ struct State {
     /// The Item list of a battle is open and the HD's Items screen is over it: Back goes to the battle's command
     /// window, and the rows are the stacks a battle can use ([`usable_in_battle`]).
     battle_items: bool,
+    /// A choice of the battle's Menu (Stats, Order, Text) is open in the original and the HD's screen is over it: Back
+    /// and the choice go back to the battle's Menu.
+    battle_menu: bool,
+    /// The battle's Menu has been seen, and the screen is still it or a choice of it: the screen byte alone may hold the
+    /// last screen of a menu closed on the field.
+    in_battle_menu: bool,
     /// How far the answers to the original's fighter choice have gone in the use that runs (see [`pick_steps`]): 0 none, 1 the
     /// message answered, 2 the fighter chosen. Back to 0 once the original is on its item list again.
     pick_stage: u8,
@@ -195,8 +205,12 @@ struct State {
     /// The ids of the packs installed in this run that the player has not switched off: they are on in the list until a
     /// set is applied.
     installed_on: Vec<String>,
+    /// A pack of the set the run uses was uninstalled: the list is not that set any more, whatever it holds.
+    set_gone: bool,
     /// The request the Data packs screen made, once: the host applies the set, or starts a chapter.
     mods_request: Option<Request>,
+    /// The frames the original's command window has stayed up under the screen of a use.
+    use_idle: u8,
     /// The Order screen's cursor and the order it holds, until "Apply order" has the original take it.
     order: OrderNav,
     /// Fallback confirm/cancel swallow mask inside the driver (for direct `Driver::frame` callers
@@ -205,6 +219,9 @@ struct State {
     /// input here after already masking physical A/B before `turbo`.
     swallow_a: bool,
     swallow_b: bool,
+    /// The screens drawn over the original's own ([`super::skin`]), and the shops of the run's data packs.
+    skins: Skins,
+    pack_shops: Vec<PackShop>,
 }
 
 /// The frames a second the video question counts its ten seconds in (the console's rate, which the host paces to).
@@ -261,6 +278,8 @@ impl Driver {
                 save_marks: [false; 3],
                 battle_cheats: false,
                 battle_items: false,
+                battle_menu: false,
+                in_battle_menu: false,
                 pick_stage: 0,
                 options: Options::default(),
                 option_slots: SlotOptions::empty(),
@@ -276,12 +295,61 @@ impl Driver {
                 mods_busy: None,
                 packs_over: None,
                 installed_on: Vec::new(),
+                set_gone: false,
                 mods_request: None,
                 order: OrderNav::default(),
+                use_idle: 0,
                 swallow_a: false,
                 swallow_b: false,
+                skins: Skins::default(),
+                pack_shops: Vec::new(),
             },
         }
+    }
+
+    /// The run's data packs have these shops ([`crate::mods::pack_shops`]).
+    #[must_use]
+    pub fn with_shops(mut self, shops: Vec<PackShop>) -> Self {
+        self.state.pack_shops = shops;
+        self
+    }
+
+    /// Whether the HD draws over a screen of the original on work RAM `wram` now: the field behind it is not to be
+    /// copied, and its words are to be read for [`Driver::skin`].
+    #[must_use]
+    pub fn skinned(&self, wram: &[u8]) -> bool {
+        self.skin_kind(&MenuProbe::new(wram, &self.labels), wram).is_some()
+    }
+
+    fn skin_kind(&self, probe: &MenuProbe<'_>, wram: &[u8]) -> Option<skin::Kind> {
+        let curtain = self.state.curtain;
+        (curtain != Curtain::Up)
+            .then(|| self.state.skins.kind(probe, wram, curtain == Curtain::Lifted))
+            .flatten()
+    }
+
+    /// The HD screen over the original's own: the shop, the Dragon Radar, Porunga's wishes, the title's menu, the
+    /// Continue list or its question. `text` holds the words the host reads from the cartridge. `None` anywhere else.
+    #[must_use]
+    pub fn skin(&self, wram: &[u8], sram: Option<&[u8]>, text: &SkinText) -> Option<DrawList> {
+        let probe = MenuProbe::new(wram, &self.labels);
+        let kind = self.skin_kind(&probe, wram)?;
+        let state = &self.state;
+        let listing = kind == skin::Kind::Continue;
+        let context = skin::Context {
+            labels: &self.labels,
+            keeper: &state.keeper,
+            pack_shops: &state.pack_shops,
+            text,
+            slots: save::slots(
+                sram.filter(|_| listing),
+                &self.labels,
+                &state.sidecar,
+                &state.mods_sidecar,
+            ),
+            marks: sram.filter(|_| listing).map_or([false; 3], |sram| state.marked_slots(sram)),
+        };
+        Some(Skins::draw(kind, &probe, wram, context))
     }
 
     /// The run installs the cheats (its wrappers are in the machine): the cheat block's frame events are
@@ -439,6 +507,12 @@ impl Driver {
         self.state.add_pack(info);
     }
 
+    /// The host uninstalled the pack `id` (a pack whose manifest cannot be read: the file `name`): it leaves the list,
+    /// with its chapters; the packs `off` (they needed it) are switched off.
+    pub fn remove_pack(&mut self, id: &str, name: &str, off: &[String]) {
+        self.state.remove_pack(id, name, off);
+    }
+
     /// Opens the Data packs screen over the game, with no menu of the original under it: on the title (`title`) or on the
     /// field. The cursor is on the first chapter that can start, if there is one. The game gets no buttons until B closes
     /// the screen. Refused while a menu or a plan has the curtain; the host keeps it out of battles.
@@ -517,6 +591,8 @@ impl Driver {
             save_marks: [false; 3],
             battle_cheats: false,
             battle_items: false,
+            battle_menu: false,
+            in_battle_menu: false,
             pick_stage: 0,
             options: Options { game: Values::new(), pc },
             option_slots: self.state.option_slots.clone(),
@@ -532,10 +608,14 @@ impl Driver {
             mods_busy: None,
             packs_over: None,
             installed_on: self.state.installed_on.clone(),
+            set_gone: self.state.set_gone,
             mods_request: None,
             order: OrderNav::default(),
+            use_idle: 0,
             swallow_a: false,
             swallow_b: false,
+            skins: Skins::default(),
+            pack_shops: self.state.pack_shops.clone(),
         };
     }
 
@@ -777,6 +857,13 @@ impl Driver {
         let probe = MenuProbe::new(wram, &self.labels);
         self.state.scene(&probe, &self.labels)
     }
+
+    /// Whether the HD's screen is up over the original's own, which takes the player's buttons: the use of an item.
+    /// The host does not hold them back as it does for the other screens.
+    #[must_use]
+    pub fn mirrors(&self) -> bool {
+        self.screen() == Some(Screen::Use)
+    }
 }
 
 impl State {
@@ -802,6 +889,9 @@ impl State {
         }
         match self.nav.screen() {
             Screen::Cards => self.start(cards::close_steps(), Arrival::Closed),
+            Screen::Status if self.battle_menu => {
+                self.start(status::battle_back_steps(), Arrival::Closed);
+            }
             Screen::Status => self.start(status::close_steps(), Arrival::Closed),
             // The Save list with nothing asked and nothing saved: the original's own B back to its command window and B
             // again close the menu, and nothing is saved.
@@ -863,6 +953,10 @@ impl State {
         self.notice = None;
         self.mods_alert = None;
         let screen = self.nav.screen();
+        // The use of an item is the original's: its buttons are the joypad's.
+        if screen == Screen::Use {
+            return;
+        }
         let Context { flying, town } = context(probe);
         let action = match screen {
             Screen::Items => {
@@ -890,6 +984,9 @@ impl State {
             Action::Choose(Entry::Options) => self.nav.enter(Screen::Options),
             // The Text screen is the HD's own too: it holds the speed until A, then the original's Text screen takes it.
             Action::Choose(Entry::Text) => self.nav.open_text(probe.text_speed()),
+            Action::TextKeep(speed) if self.battle_menu => {
+                self.start(text::battle_keep_steps(speed), Arrival::Closed);
+            }
             Action::TextKeep(speed) => self.start(text::keep_steps(speed), Arrival::Closed),
             // The Save screen is the HD's own: the original keeps its Menu list until a slot is chosen, and then its own
             // Save takes the presses (it writes the slot).
@@ -900,15 +997,21 @@ impl State {
             }
             Action::SaveClose => self.start(save::close_steps(), Arrival::Closed),
             // The Order screen is the HD's own as well: it holds the order until Apply, then the original's own Order
-            // screen takes it pick by pick. A party the original's records do not describe keeps the original's screen.
-            Action::Choose(Entry::Order) if probe.order_rows().is_some() => {
+            // screen takes it pick by pick. A party the original's records do not describe has no order to make: the HD
+            // Menu stays, and the original's screen is never opened.
+            Action::Choose(Entry::Order) => {
                 if let Some(rows) = probe.order_rows() {
                     self.nav.enter(Screen::Order);
                     self.order.open(rows);
                 }
             }
             Action::OrderApply => {
-                self.start(order::apply_steps(self.order.order()), Arrival::Closed);
+                let steps = if self.battle_menu {
+                    order::battle_apply_steps(self.order.order())
+                } else {
+                    order::apply_steps(self.order.order())
+                };
+                self.start(steps, Arrival::Closed);
             }
             Action::Choose(entry) => {
                 if let Some((steps, arrival)) = choice(screen, entry, flying, town) {
@@ -941,7 +1044,7 @@ impl State {
                 controls::reset_touch_layout(&mut self.options.pc);
                 self.settings_changed = true;
             }
-            Action::OptionsOpen(opens @ (Opens::Mode | Opens::Pack)) => {
+            Action::OptionsOpen(opens @ (Opens::Mode | Opens::Pack | Opens::Log)) => {
                 self.setup_request = Some(opens);
             }
             Action::OptionsVideo { keep } => self.video_answer(keep),
@@ -962,6 +1065,16 @@ impl State {
             }
             Action::PacksApply => self.apply_packs(),
             Action::PacksInstall => self.mods_request = Some(Request::Install),
+            Action::PackUninstall(at) => {
+                if let Some(listed) = self.packs_edit.get(at) {
+                    let info = &self.packs.packs[listed.pack];
+                    self.mods_request = Some(Request::Uninstall {
+                        id: info.id.clone(),
+                        name: info.name.clone(),
+                        used: info.on,
+                    });
+                }
+            }
             Action::ChapterStart(line) => self.start_chapter(line, None),
             Action::ChapterStartFrom { line, slot } => {
                 if let Some(from) = self.levels_from(slot) {
@@ -991,13 +1104,20 @@ impl State {
                     }
                 }
             }
-            // What the use asks after its Use is the player's, on the original's screens.
-            Action::Use { stack } => self.start(use_steps(stack), Arrival::Lifted),
+            // What the use asks after its Use is the player's: the HD draws it over the original's screens, except the
+            // uses it does not follow, which lift the curtain.
+            Action::Use { stack } => {
+                let object = self.keeper.bag().and_then(|bag| bag.stack(stack)).map(|s| s.object);
+                let mirrored = object.is_some_and(item_use::mirrored);
+                let arrival = if mirrored { Arrival::Show(Screen::Use) } else { Arrival::Lifted };
+                self.start(use_steps(stack, mirrored), arrival);
+            }
             Action::Drop { stack } => {
                 let steps = drop_steps(stack);
                 self.start(steps, Arrival::Show(Screen::Items));
             }
             Action::Back => match screen {
+                Screen::Use => {}
                 Screen::Command => self.start(
                     vec![Step::Press { button: Button::B, until: Until::Closed }],
                     Arrival::Closed,
@@ -1011,6 +1131,16 @@ impl State {
                     vec![Step::Press { button: Button::B, until: Until::Command }],
                     Arrival::Show(Screen::Command),
                 ),
+                // Over a battle these screens are the choices of the battle's Menu, and Back is the original's own.
+                Screen::Status if self.battle_menu => {
+                    self.start(status::battle_back_steps(), Arrival::Closed);
+                }
+                Screen::Order if self.battle_menu => {
+                    self.start(order::battle_back_steps(), Arrival::Closed);
+                }
+                Screen::Text if self.battle_menu => {
+                    self.start(text::battle_back_steps(), Arrival::Closed);
+                }
                 // Status is the HD's two pages in one: the original sits on its page 1, and B takes it back to its Menu list.
                 Screen::Status => self.start(status::back_steps(), Arrival::Resume(Screen::Menu)),
                 // Over a battle there is no menu under it: Back gives the battle its keys again.
@@ -1216,6 +1346,7 @@ impl State {
         events.append(&mut self.cheat_events);
         if self.cheats_installed {
             events.extend(frame_events(wram));
+            events.extend(crate::gameplay::smart_auto_event(wram, &self.options.game));
         }
         // The ending of the game (`mods::chapter`): the marker its wrapper set is reported once.
         events.extend(crate::mods::chapter::completion_events(wram));
@@ -1394,7 +1525,9 @@ impl State {
         if self.running.is_none()
             && let Some(steps) = self.pick_steps(probe)
         {
-            self.start(steps, Arrival::Lifted);
+            let on_use = self.curtain == Curtain::Up && self.nav.screen() == Screen::Use;
+            let arrival = if on_use { Arrival::Show(Screen::Use) } else { Arrival::Lifted };
+            self.start(steps, arrival);
         }
         if let Some(running) = self.running.as_mut() {
             let arrival = running.arrival;
@@ -1410,7 +1543,7 @@ impl State {
                         self.running = None;
                         self.last = Some(outcome);
                         self.arrive(arrival, outcome);
-                        if self.curtain != Curtain::Up {
+                        if self.curtain != Curtain::Up || self.nav.screen() == Screen::Use {
                             self.swallow_a = live.a;
                             self.swallow_b = live.b;
                         }
@@ -1420,13 +1553,14 @@ impl State {
             }
         }
         match self.curtain {
-            Curtain::Up => {
+            Curtain::Up if self.nav.screen() != Screen::Use => {
                 self.swallow_a = false;
                 self.swallow_b = false;
                 self.auto_run = AutoRun::default();
+                self.skins = Skins::default();
                 Joypad::default()
             }
-            Curtain::Down | Curtain::Lifted => {
+            Curtain::Up | Curtain::Down | Curtain::Lifted => {
                 // A finished message that waits for A: the host presses it after the Gameplay page's wait.
                 let mut pad = live;
                 if self.swallow_a {
@@ -1444,6 +1578,9 @@ impl State {
                     }
                 }
                 self.auto_run.apply(wram, &self.options.game, &mut pad);
+                let lifted = self.curtain == Curtain::Lifted;
+                let kind = self.skins.kind(probe, wram, lifted);
+                self.skins.input(kind, wram, &mut pad);
                 pad
             }
         }
@@ -1452,7 +1589,12 @@ impl State {
     /// What the HD draws: see [`Driver::scene`], in the style of this PC's Accessibility page.
     fn scene(&self, probe: &MenuProbe<'_>, labels: &Labels) -> Option<DrawList> {
         let style = ssd_menus::options::accessibility::style(&self.options.pc);
-        self.scene_plain(probe, labels).map(|list| style.apply(list))
+        self.scene_plain(probe, labels).map(|mut list| {
+            if probe.in_battle() && matches!(self.nav.screen(), Screen::Items | Screen::Use) {
+                screens::over_battle(&mut list);
+            }
+            style.apply(list)
+        })
     }
 
     /// The screen in the design as drawn.
@@ -1495,6 +1637,9 @@ impl State {
                 ask: save.ask(),
                 phase: save.phase(),
             }));
+        }
+        if self.nav.screen() == Screen::Use {
+            return Some(screens::use_screen(&probe.use_view()));
         }
         let Context { flying, town } = context(probe);
         let mut view: MenuView = probe.view_as(
@@ -1708,6 +1853,34 @@ impl State {
         self.nav.enter(Screen::Mods);
     }
 
+    /// See [`Driver::remove_pack`].
+    fn remove_pack(&mut self, id: &str, name: &str, off: &[String]) {
+        let gone = |info: &PackInfo| {
+            if id.is_empty() { info.id.is_empty() && info.name == name } else { info.id == id }
+        };
+        // The list names the packs by their places in the catalog, which move when one leaves.
+        let kept: Vec<(String, String, bool)> = self
+            .packs_edit
+            .iter()
+            .map(|listed| (&self.packs.packs[listed.pack], listed.on))
+            .filter(|(info, _)| !gone(info))
+            .map(|(info, on)| (info.id.clone(), info.name.clone(), on && !off.contains(&info.id)))
+            .collect();
+        self.set_gone |= self.packs.packs.iter().any(|info| gone(info) && info.on);
+        self.packs.packs.retain(|info| !gone(info));
+        self.installed_on.retain(|known| known != id && !off.contains(known));
+        self.packs_edit = kept
+            .into_iter()
+            .filter_map(|(id, name, on)| {
+                let pack =
+                    self.packs.packs.iter().position(|info| info.id == id && info.name == name)?;
+                Some(Listed { pack, on })
+            })
+            .collect();
+        let lines = self.mods_lines().len();
+        self.nav.set_mods_cursor(self.nav.mods_cursor().min(lines.saturating_sub(1)));
+    }
+
     /// See [`Driver::add_pack`].
     fn add_pack(&mut self, info: PackInfo) {
         let on = info.refusal.is_none();
@@ -1835,7 +2008,7 @@ impl State {
             .filter(|(_, info)| info.on)
             .map(|(pack, _)| pack)
             .collect();
-        pending != applied
+        self.set_gone || pending != applied
     }
 
     /// Apply: the set the list gives, in its order, is asked of the host (when it is not the set the run uses already).
@@ -1915,6 +2088,9 @@ impl State {
                     size: info.size,
                     state,
                     reason: info.refusal.clone(),
+                    saves: info.chapters.iter().any(|chapter| {
+                        chapter.started || chapter.completed || chapter.save.is_some()
+                    }),
                 }
             })
             .collect();
@@ -1988,6 +2164,20 @@ impl State {
         if self.packs_over.is_some() {
             return;
         }
+        // A use of an item is the HD's screen, from its first step to its end.
+        if self.curtain == Curtain::Up && self.nav.screen() == Screen::Use {
+            self.follow_use(probe);
+            return;
+        }
+        // Whatever the HD showed: a replay plays the original's presses with none of the HD's plans, and a state loaded
+        // during a use has the original on it already.
+        if probe.item_use(false).is_some() {
+            self.nav = Nav::default();
+            self.nav.enter(Screen::Use);
+            self.curtain = Curtain::Up;
+            self.use_idle = 0;
+            return;
+        }
         // The Item list of a battle is the HD's Items screen: the screen goes over the battle, and the game gets no
         // buttons until Back or a use. Only the list itself (step 1): the steps of a use (the fighter it is for, its
         // message) are the original's, and the player answers them there.
@@ -2000,6 +2190,35 @@ impl State {
             self.nav.enter(Screen::Items);
             self.curtain = Curtain::Up;
             self.battle_items = true;
+            return;
+        }
+        // The choices of the battle's Menu (Stats, Order, Text): the HD's screens go over the battle as soon as the
+        // original opens its own, so that none of them is seen.
+        let choice = probe.battle_menu_choice();
+        self.in_battle_menu = probe.in_battle()
+            && (probe.screen() == Some(SCREEN_BATTLE_MENU)
+                || (self.in_battle_menu && choice.is_some()));
+        if self.curtain != Curtain::Up
+            && self.in_battle_menu
+            && let Some(screen) = choice
+        {
+            self.nav = Nav::default();
+            match screen {
+                status::SCREEN => self.nav.enter(Screen::Status),
+                text::SCREEN => self.nav.open_text(probe.text_speed()),
+                _ => {
+                    // Records that do not describe a party: back out of the original's screen at once.
+                    let Some(rows) = probe.order_rows() else {
+                        self.battle_menu = true;
+                        self.start(order::battle_back_steps(), Arrival::Closed);
+                        return;
+                    };
+                    self.nav.enter(Screen::Order);
+                    self.order.open(rows);
+                }
+            }
+            self.curtain = Curtain::Up;
+            self.battle_menu = true;
             return;
         }
         // After a use the player answered on the original's screens: its item list on the map is the HD's again.
@@ -2021,6 +2240,7 @@ impl State {
             self.curtain = Curtain::Down;
             self.battle_cheats = false;
             self.battle_items = false;
+            self.battle_menu = false;
             return;
         }
         self.curtain = match self.curtain {
@@ -2048,6 +2268,35 @@ impl State {
         if self.curtain == Curtain::Down {
             self.battle_cheats = false;
             self.battle_items = false;
+            self.battle_menu = false;
+        }
+    }
+
+    /// Where the HD's screen of a use goes once the original is no longer on one: back to the bag with the original's
+    /// list, away with its menu or when the battle goes on, or to the command window the use left up.
+    fn follow_use(&mut self, probe: &MenuProbe<'_>) {
+        if probe.item_use(true).is_some() {
+            self.use_idle = 0;
+            return;
+        }
+        let screen = probe.screen();
+        if probe.field_free() || (probe.in_battle() && screen != Some(2)) {
+            self.curtain = Curtain::Down;
+            self.nav = Nav::default();
+            self.battle_cheats = false;
+            self.battle_items = false;
+            self.battle_menu = false;
+        } else if screen == Some(2) && probe.step() == Some(1) && self.keeper.bound() {
+            self.nav.enter(Screen::Items);
+            self.battle_items = probe.in_battle();
+        } else if matches!(screen, Some(0 | 13)) && probe.menu_open() {
+            // The command window shows for a frame while the menu closes: the HD's comes up only if it stays.
+            self.use_idle = self.use_idle.saturating_add(1);
+            if self.use_idle > USE_IDLE {
+                self.nav.open();
+            }
+        } else {
+            self.curtain = Curtain::Lifted;
         }
     }
 
@@ -2076,6 +2325,7 @@ impl State {
             self.nav = Nav::default();
             self.battle_cheats = false;
             self.battle_items = false;
+            self.battle_menu = false;
         }
     }
 }
@@ -2162,7 +2412,8 @@ fn choice(screen: Screen, entry: Entry, flying: bool, town: bool) -> Option<(Vec
         | Screen::Text
         | Screen::Order
         | Screen::Status
-        | Screen::Save => {
+        | Screen::Save
+        | Screen::Use => {
             return None;
         }
     };
@@ -2190,6 +2441,9 @@ const SETTLE_WINDOW: u32 = 120;
 /// that chooses Use or Drop.
 const SETTLE_CHOICE: u32 = 8;
 
+/// Frames the original's command window stays up under the screen of a use before the HD shows its own.
+const USE_IDLE: u8 = 4;
+
 /// Porunga's level wish: the object, and the step of its effect that shows the party window for the fighter.
 const PORUNGA_LEVEL_ITEM: u8 = 15;
 const WISH_MEMBER_STEP: u8 = 7;
@@ -2197,21 +2451,25 @@ const WISH_MEMBER_STEP: u8 = 7;
 const PARTY_ROWS: u8 = 9;
 
 /// The steps of using one unit of the stack `stack`, from the Item list the HD shows: the unit is staged first on the
-/// original's list and the original's own Use is pressed. From there the original is the player's: the curtain lifts on
-/// its use window, and whatever the use asks next (the fighter it is for, a card to change, a wish, the lines of a
-/// message, the battle's target) the player answers on the original's own screens. The HD comes back when the original
-/// is on its item list again (see `State::observe`), or goes when its menu closes or the battle takes its command back.
-fn use_steps(stack: u32) -> Vec<Step> {
-    vec![
+/// original's list and the original's own Use is pressed. Whatever the use asks next (the fighter it is for, a card to
+/// change, the lines of a message, the battle's target) the player answers with the game's own buttons: under the HD's
+/// screen of the use when `mirrored` (see [`item_use`]), on the original's screens, with the curtain lifted from its use
+/// window on, otherwise. The HD's list comes back when the original is on its item list again, or goes when its menu
+/// closes or the battle takes its command back.
+fn use_steps(stack: u32, mirrored: bool) -> Vec<Step> {
+    let mut steps = vec![
         Step::Stage { id: stack },
         Step::ListTop,
         Step::Press { button: Button::A, until: Until::ItemChoice },
-        Step::Lift,
         Step::Wait { until: Until::Ready },
         Step::Pause { frames: SETTLE_CHOICE },
         Step::Row { row: 0, rows: 2 },
         Step::Press { button: Button::A, until: Until::UseTaken },
-    ]
+    ];
+    if !mirrored {
+        steps.insert(3, Step::Lift);
+    }
+    steps
 }
 
 /// The steps of dropping one unit of the stack `stack`: the unit is staged on the list, its Drop is chosen and
@@ -2453,10 +2711,19 @@ mod tests {
         battle_settle(&mut driver, &mut menu);
         assert_eq!(driver.last_outcome(), Some(Outcome::Reached));
         assert_eq!(
-            (driver.curtain(), menu.screen),
-            (Curtain::Lifted, 21),
-            "the effect waits for the player's A on the original's screen"
+            (driver.curtain(), driver.screen(), menu.screen),
+            (Curtain::Up, Some(Screen::Use), 21),
+            "the HD's screen of the use is over the original's, which waits for the player's A"
         );
+        let scene = driver.scene(&menu.wram()).expect("the HD's screen");
+        assert!(scene.texts().any(|(_, _, text)| text == "Which enemy?"), "{scene:?}");
+        assert!(driver.mirrors(), "the host gives the game the buttons");
+        let ground = &scene.ops()[1];
+        assert!(
+            matches!(ground, ssd_menus::Op::Fill { rect, .. } if rect.w >= 1280.0),
+            "over the battle: {ground:?}"
+        );
+        // The A that chose the use is not held over; a new A reaches the game.
         frame(&mut driver, &mut menu, Joypad { a: true, ..Joypad::default() });
         frame(&mut driver, &mut menu, Joypad { a: true, ..Joypad::default() });
         for _ in 0..30 {
@@ -2571,8 +2838,8 @@ mod tests {
         battle_settle(&mut driver, &mut menu);
         assert_eq!(driver.last_outcome(), Some(Outcome::Reached));
         assert_eq!(
-            (driver.curtain(), menu.screen),
-            (Curtain::Lifted, 21),
+            (driver.curtain(), driver.screen(), menu.screen),
+            (Curtain::Up, Some(Screen::Use), 21),
             "the original's own Use took him: its effect waits on the battle's action screen"
         );
     }
@@ -2855,12 +3122,18 @@ mod tests {
 
     #[test]
     fn the_use_plan_stages_one_unit_presses_use_and_leaves_the_rest_to_the_player() {
-        let steps = use_steps(7);
+        let steps = use_steps(7, true);
         let stages = steps.iter().filter(|s| matches!(s, Step::Stage { id: 7 })).count();
         assert_eq!(stages, 1, "one unit is staged: the use takes one unit, no quantity");
+        assert!(
+            !steps.iter().any(|s| matches!(s, Step::Lift)),
+            "none of the original's windows shows: the HD stays up over them"
+        );
+        // A use the HD does not follow (Porunga's wishes, the Dragon Radar) is the original's from its Use or Drop on.
+        let lifted = use_steps(7, false);
         let choice =
-            steps.iter().position(|s| matches!(s, Step::Press { until: Until::ItemChoice, .. }));
-        let lift = steps.iter().position(|s| matches!(s, Step::Lift));
+            lifted.iter().position(|s| matches!(s, Step::Press { until: Until::ItemChoice, .. }));
+        let lift = lifted.iter().position(|s| matches!(s, Step::Lift));
         assert!(
             choice.is_some() && lift.is_some() && choice < lift,
             "the curtain lifts on the Use or Drop window"
@@ -3350,7 +3623,8 @@ mod tests {
     fn the_encounter_row_is_the_cheats_row_and_the_same_cheat_block_is_written() {
         let (mut driver, menu) = driver_on_options(&saved_slots(&[0]));
         driver.key(Key::Tab, &menu.wram());
-        driver.key(Key::Up, &menu.wram()); // wraps to the last row of the page: the Data packs button
+        driver.key(Key::Up, &menu.wram()); // wraps to the last row of the page: the log button
+        driver.key(Key::Up, &menu.wram()); // the row above it: the Data packs button
         driver.key(Key::Up, &menu.wram()); // the row above it: the encounters
         driver.key(Key::Left, &menu.wram());
         assert_eq!(driver.cheats().index(ssd_menus::cheats::Setting::Encounters), 1, "x1 to x1/2");
@@ -3717,7 +3991,7 @@ mod tests {
         let (mut driver, menu) = driver_on_options(&saved_slots(&[0]));
         driver.state.packs = catalog;
         driver.key(Key::Tab, &menu.wram());
-        for _ in 0..5 {
+        for _ in 0..6 {
             driver.key(Key::Down, &menu.wram());
         }
         driver.key(Key::Confirm, &menu.wram());
@@ -3751,6 +4025,42 @@ mod tests {
         driver.key(Key::Confirm, &menu.wram());
         assert_eq!(driver.take_mods_request(), Some(Request::Apply(vec!["beta.pack".to_owned()])));
         assert_eq!(driver.take_mods_request(), None, "taken once");
+    }
+
+    #[test]
+    fn select_asks_to_uninstall_and_the_pack_leaves_the_list_with_its_chapters() {
+        let mut catalog = two_packs();
+        catalog.packs[0].chapters[0].started = true;
+        let (mut driver, menu) = driver_on_packs(catalog);
+        driver.key(Key::ResetAll, &menu.wram());
+        let asked = mods_texts(&driver, &menu);
+        assert!(asked.iter().any(|text| text == "Uninstall this pack?"), "{asked:?}");
+        assert!(asked.iter().any(|text| text.contains("saves need it")), "{asked:?}");
+        // The cursor starts on No.
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.take_mods_request(), None);
+        driver.key(Key::ResetAll, &menu.wram());
+        driver.key(Key::Up, &menu.wram());
+        driver.key(Key::Confirm, &menu.wram());
+        let wanted = Request::Uninstall {
+            id: "alpha.pack".to_owned(),
+            name: "alpha".to_owned(),
+            used: true,
+        };
+        assert_eq!(driver.take_mods_request(), Some(wanted));
+        driver.remove_pack("alpha.pack", "alpha", &[]);
+        let after = mods_texts(&driver, &menu);
+        assert!(!after.iter().any(|text| text == "alpha" || text == "Open"), "{after:?}");
+        assert!(after.iter().any(|text| text == "beta"), "{after:?}");
+        // The run still has the pack: the list, though nothing in it is on, is a change to apply.
+        driver.key(Key::Apply, &menu.wram());
+        driver.key(Key::Up, &menu.wram());
+        driver.key(Key::Confirm, &menu.wram());
+        assert_eq!(driver.take_mods_request(), Some(Request::Apply(Vec::new())));
+        // A pack with no saved chapter says nothing of saves.
+        driver.key(Key::ResetAll, &menu.wram());
+        let asked = mods_texts(&driver, &menu);
+        assert!(!asked.iter().any(|text| text.contains("saves need it")), "{asked:?}");
     }
 
     #[test]
@@ -4012,7 +4322,7 @@ mod tests {
         // B goes back to the Options, on the button.
         driver.key(Key::Cancel, &menu.wram());
         assert_eq!(driver.nav().screen(), Screen::Options);
-        assert_eq!(driver.nav().options_row(), 5);
+        assert_eq!(driver.nav().options_row(), 6);
     }
 
     #[test]

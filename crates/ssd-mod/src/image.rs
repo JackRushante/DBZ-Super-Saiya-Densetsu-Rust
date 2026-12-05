@@ -4,7 +4,7 @@
 //! The image is built in memory and never written to disk. A set without data is the ROM padded
 //! with zeros to 2 MiB (the empty set), and it has no directory.
 
-use crate::chapter::CastSlot;
+use crate::chapter::{CastSlot, Chapter};
 use crate::check::MAX_FILE_LEN;
 use crate::derive;
 use crate::family::{DIRECTORY_MAGIC, DIRECTORY_VERSION};
@@ -83,6 +83,8 @@ pub struct Image {
     pub battle_art: Vec<BattleArt>,
     /// The pose variants of the packs (`[[pose_variant]]`), in the order of the packs; for the Enhanced picture only.
     pub pose_variants: Vec<PoseArt>,
+    /// The poses without art the packs draw as another pose (`[[pose_stand_in]]`); for the Enhanced picture only.
+    pub pose_stand_ins: Vec<PoseStandIn>,
     /// The cast of the session's chapter, in the order its file gives it; empty without one.
     pub cast: Vec<ImageCast>,
     /// The pictures of the packs' new objects (`[[object]]`), in the order of the packs: the SNES art the image holds.
@@ -97,13 +99,17 @@ pub struct PackCommands {
     pub attacks: Vec<(u16, Vec<u8>)>,
     /// A unit's command list ([`Family::CommandList`]).
     pub lists: Vec<(u16, Vec<u8>)>,
+    /// The shops' data item (`docs/mods/shops.md`), empty without a shop: the HD shop reads their prices from it.
+    pub shops: Vec<u8>,
+    /// A unit's name ([`Family::UnitName`]): its length in tiles, then the tiles.
+    pub units: Vec<(u16, Vec<u8>)>,
 }
 
 impl Image {
     /// The attacks and command lists of the packs in this image.
     #[must_use]
     pub fn commands(&self) -> PackCommands {
-        let slots = |family: Family| {
+        let slots = |family: Family| -> Vec<(u16, Vec<u8>)> {
             let given = self.placements.iter().filter(|placement| placement.family == family);
             given
                 .map(|placement| {
@@ -112,7 +118,13 @@ impl Image {
                 })
                 .collect()
         };
-        PackCommands { attacks: slots(Family::Attack), lists: slots(Family::CommandList) }
+        let shops = slots(Family::Triggers).into_iter().find(|(id, _)| *id == SHOPS_SLOT);
+        PackCommands {
+            attacks: slots(Family::Attack),
+            lists: slots(Family::CommandList),
+            shops: shops.map_or_else(Vec::new, |(_, item)| item),
+            units: slots(Family::UnitName),
+        }
     }
 }
 
@@ -279,6 +291,20 @@ pub struct PoseArt {
     pub file: String,
 }
 
+/// A `[[pose_stand_in]]` entry of a pack, its keys read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PoseStandIn {
+    /// The pack the entry is in.
+    pub pack: String,
+    /// The key of the pose without art.
+    pub key: u64,
+    /// The key of the pose drawn in its place, and of that pose mirrored.
+    pub draw: u64,
+    pub as_mirrored: u64,
+    /// The condition under which the entry holds; none: where the pose has no art.
+    pub when: Option<crate::pose::Condition>,
+}
+
 /// The HD tiles of a pack map (its `[[map_art]]` entry), with the layout the image gives the map: its size in blocks and the
 /// bus address of its grid. The Enhanced picture finds its art by that layout.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -428,36 +454,29 @@ pub fn build(rom: &[u8], packs: &[Pack], chapter: Option<&str>) -> Result<Image,
         battle_art: battle_art(packs, chapter),
         faces,
         pose_variants: pose_variants(packs, chapter),
+        pose_stand_ins: pose_stand_ins(packs, chapter),
         cast,
         objects,
     })
 }
 
-/// Whether `packs` give the chapter `chapter` (never the main story, `None`).
-fn has_chapter(packs: &[Pack], chapter: Option<&str>) -> Result<bool, PackError> {
-    let Some(session) = chapter else { return Ok(false) };
-    for pack in packs {
-        for entry in &pack.manifest.chapters {
-            if pack.chapters(entry)?.unwrap_or_default().iter().any(|one| one.id == session) {
-                return Ok(true);
-            }
-        }
-    }
-    Ok(false)
-}
-
-/// The cast of the chapter `chapter` of `packs`: none for the main story (`None`) and for a chapter without a cast.
-fn cast(packs: &[Pack], chapter: Option<&str>) -> Result<Vec<CastSlot>, PackError> {
-    let Some(session) = chapter else { return Ok(Vec::new()) };
+/// The chapter `chapter` of `packs`: none for the main story (`None`) and for a name no pack has.
+fn session_chapter(packs: &[Pack], chapter: Option<&str>) -> Result<Option<Chapter>, PackError> {
+    let Some(session) = chapter else { return Ok(None) };
     for pack in packs {
         for entry in &pack.manifest.chapters {
             let chapters = pack.chapters(entry)?.unwrap_or_default();
             if let Some(found) = chapters.into_iter().find(|one| one.id == session) {
-                return Ok(found.cast);
+                return Ok(Some(found));
             }
         }
     }
-    Ok(Vec::new())
+    Ok(None)
+}
+
+/// The cast of the chapter `chapter` of `packs`: none for the main story (`None`) and for a chapter without a cast.
+fn cast(packs: &[Pack], chapter: Option<&str>) -> Result<Vec<CastSlot>, PackError> {
+    Ok(session_chapter(packs, chapter)?.map(|found| found.cast).unwrap_or_default())
 }
 
 /// The pose variants of `packs`, in the order of the packs: each `[[pose_variant]]` entry with its condition. An entry whose
@@ -475,6 +494,25 @@ fn pose_variants(packs: &[Pack], chapter: Option<&str>) -> Vec<PoseArt> {
                     margin: entry.margin,
                     file: entry.file.clone(),
                 })
+            })
+        })
+        .collect()
+}
+
+/// The stand-ins of `packs`, in the order of the packs.
+fn pose_stand_ins(packs: &[Pack], chapter: Option<&str>) -> Vec<PoseStandIn> {
+    packs
+        .iter()
+        .flat_map(|pack| {
+            let entries = pack.manifest.pose_stand_in.iter();
+            entries.filter(move |entry| applies(&entry.chapters, chapter)).filter_map(|entry| {
+                let [key, draw, as_mirrored] = crate::pose::stand_in_keys(entry)?;
+                let when = match &entry.when {
+                    Some(name) => Some(crate::pose::Condition::from_name(name)?),
+                    None => None,
+                };
+                let pack = pack.manifest.pack.id.clone();
+                Some(PoseStandIn { pack, key, draw, as_mirrored, when })
             })
         })
         .collect()
@@ -806,12 +844,17 @@ fn items<'a>(
             });
         }
     }
-    // A chapter's session says so, with the level its party starts at.
-    if has_chapter(packs, chapter)? {
+    // A chapter's session says so, with the level its party starts at, then the rule of its `join`s: `join_below + 1`
+    // (0 without one) and the level floor.
+    if let Some(session) = session_chapter(packs, chapter)? {
         items.push(Item {
             family: Family::ChapterStart,
             id: 0,
-            data: Cow::Owned(vec![crate::chapter::START_LEVEL as u8]),
+            data: Cow::Owned(vec![
+                crate::chapter::START_LEVEL as u8,
+                session.join_below.map_or(0, |below| below + 1),
+                session.level_floor as u8,
+            ]),
             relocs: Vec::new(),
             align: 1,
         });
@@ -921,6 +964,9 @@ fn door_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
     }))
 }
 
+/// The slot of the shops' item in `Family::Triggers`.
+const SHOPS_SLOT: u16 = 2;
+
 /// The item of the shops of `packs`, slot 2 of `Family::Triggers`: the shops of every pack in the order of the packs' ids,
 /// compiled by [`crate::shop::encode`] (sorted by map id). A set without shops has no item.
 ///
@@ -941,7 +987,7 @@ fn shop_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
         .map_err(|error| PackError::DoesNotFit { detail: error.to_string() })?;
     Ok(Some(Item {
         family: Family::Triggers,
-        id: 2,
+        id: SHOPS_SLOT,
         data: Cow::Owned(data),
         relocs: Vec::new(),
         align: 1,

@@ -18,7 +18,7 @@ scene city_attack:
     wait $30
     text 477
     text 478
-    theme sad
+    theme menace
     still yamcha_struck, none
     wait $30
     text 479

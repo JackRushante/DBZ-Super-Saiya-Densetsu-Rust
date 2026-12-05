@@ -573,6 +573,7 @@ mod tests {
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            pose_stand_in: Vec::new(),
             map_prop: Vec::new(),
             still: Vec::new(),
             battle_background: Vec::new(),

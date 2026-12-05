@@ -22,4 +22,4 @@ for arg in "$@"; do
 done
 
 cargo build --release -p ssd-app
-tools/windows/assemble.sh target/release/ssd-recompiled.exe "$out" "" $zip_flag
+tools/windows/assemble.sh "${CARGO_TARGET_DIR:-target}/release/ssd-recompiled.exe" "$out" "" $zip_flag

@@ -168,6 +168,73 @@ fn current_entry(ctx: &Ctx<'_>) -> Option<(Shop, Option<u32>)> {
         .filter(|(shop, _)| shop.map == map)
 }
 
+/// A shop of a pack as the HD shop reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackShop(Shop);
+
+impl PackShop {
+    /// The face of the shop's window, when the shop gives one.
+    #[must_use]
+    pub fn portrait(&self) -> Option<u8> {
+        self.0.portrait
+    }
+
+    /// The shopkeeper's name as the game reads it (a length byte, then tiles), when the shop gives one.
+    #[must_use]
+    pub fn name(&self) -> Option<&[u8]> {
+        self.0.name.as_deref()
+    }
+
+    /// The price of object `id`: what the shop asks for it, or with `selling` what it pays.
+    #[must_use]
+    pub fn price(&self, selling: bool, id: u8) -> Option<u8> {
+        let list = if selling { &self.0.buys } else { &self.0.sells };
+        list.iter().find(|entry| entry.object == id).map(|entry| entry.price)
+    }
+}
+
+/// The shops of the data item of an image (empty for an empty item).
+#[must_use]
+pub fn pack_shops(item: &[u8]) -> Vec<PackShop> {
+    if item.is_empty() {
+        return Vec::new();
+    }
+    read_set(&Item(item), 0).into_iter().map(|(shop, _)| PackShop(shop)).collect()
+}
+
+/// The pack shop the party of work RAM `wram` is in the shop of: remembered, on its own pack map.
+#[must_use]
+pub fn open_shop<'a>(wram: &[u8], shops: &'a [PackShop]) -> Option<&'a PackShop> {
+    let ram = Ram(wram);
+    let number = usize::from(remembered(&ram));
+    let map = ram.read(d::MAP_ID);
+    let shop = shops.get(number.checked_sub(1)?)?;
+    (maps::is_pack(map) && shop.0.map == map).then_some(shop)
+}
+
+/// A data item as a bus from address 0.
+struct Item<'a>(&'a [u8]);
+
+impl Bus for Item<'_> {
+    fn read(&self, address: u32) -> u8 {
+        self.0.get(address as usize).copied().unwrap_or(0)
+    }
+
+    fn write(&mut self, _: u32, _: u8) {}
+}
+
+/// A snapshot of work RAM as a bus of its addresses (banks `$7E` and `$7F`).
+struct Ram<'a>(&'a [u8]);
+
+impl Bus for Ram<'_> {
+    fn read(&self, address: u32) -> u8 {
+        let index = address.checked_sub(0x7E_0000).map(|index| index as usize);
+        index.and_then(|index| self.0.get(index)).copied().unwrap_or(0)
+    }
+
+    fn write(&mut self, _: u32, _: u8) {}
+}
+
 /// A read-only bus over a context.
 struct Peek<'c, 'a>(&'c Ctx<'a>);
 

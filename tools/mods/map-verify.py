@@ -78,8 +78,9 @@ WALKABLE_PROPS = re.compile(r"^(flowers|meadow|crater(_\w+)?|puddle|plates|bridg
                             r"fire\d|burnt|field_trampled|shells|tuft|hanging_lamp|vault_door|cave_mouth(_w)?|lab_exit_w|alarm|dust|rubble|shore|dirt)$")
 # Stamps a door may stand on besides a building's doorway: ways into rock and steel.
 DOOR_FEATURES = re.compile(r"^(cave_mouth(_w)?|vault_door|lab_exit_w)$")
-# Props of `pack.toml` that are part of a piece of furniture, not a figure standing on the ground.
-FURNITURE = {"goku-bed.png", "goku-bed-kame.png"}
+# Props of `pack.toml` that are part of a piece of furniture or a parked vehicle, over walls of their own, not a figure
+# standing on the ground.
+FURNITURE = {"goku-bed.png", "goku-bed-kame.png", "town-bus.png"}
 # Props that are the scenery figures stand before: they may be overlapped.
 SCENERY = FURNITURE | {"ship.png"}
 # C4: two figures overlap when their pictures share more than this share of the smaller one's opaque pixels.

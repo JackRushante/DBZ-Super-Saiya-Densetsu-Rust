@@ -45,13 +45,13 @@ pub use family::{Family, find};
 pub use image::field_set_walks;
 pub use image::{
     BattleArt, FaceArt, GAME_METATILES, Image, ImageCast, MapArt, MapProp, ObjectArt, PackCommands,
-    PackObject, Placement, PoseArt, ROM_LEN, StillArt, build, pack_objects, padded,
+    PackObject, Placement, PoseArt, PoseStandIn, ROM_LEN, StillArt, build, pack_objects, padded,
 };
 pub use manifest::{
     BattleBackgroundEntry, ChaptersEntry, DataEntry, Dependency, FaceEntry, FeatureEntry,
     FieldSetEntry, Manifest, MapArtEntry, MapEntry, MapPropEntry, MessagesEntry, PackInfo,
-    ParamValue, PoseVariantEntry, SceneEntry, StillEntry, TablesEntry, TriggersEntry, Version,
-    valid_id,
+    ParamValue, PoseStandInEntry, PoseVariantEntry, SceneEntry, StillEntry, TablesEntry,
+    TriggersEntry, Version, valid_id,
 };
 pub use pack::{LeftArt, PICTURE_HEAD, Pack};
 
@@ -336,6 +336,7 @@ pub(crate) mod testing {
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            pose_stand_in: Vec::new(),
             map_prop: Vec::new(),
             still: Vec::new(),
             battle_background: Vec::new(),
@@ -378,6 +379,7 @@ pub(crate) mod testing {
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            pose_stand_in: Vec::new(),
             map_prop: Vec::new(),
             still: Vec::new(),
             battle_background: Vec::new(),
@@ -413,6 +415,7 @@ pub(crate) mod testing {
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            pose_stand_in: Vec::new(),
             map_prop: Vec::new(),
             still: Vec::new(),
             battle_background: Vec::new(),
@@ -449,6 +452,7 @@ pub(crate) mod testing {
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            pose_stand_in: Vec::new(),
             map_prop: Vec::new(),
             still: Vec::new(),
             battle_background: Vec::new(),
@@ -485,6 +489,7 @@ pub(crate) mod testing {
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            pose_stand_in: Vec::new(),
             map_prop: Vec::new(),
             still: Vec::new(),
             battle_background: Vec::new(),

@@ -42,7 +42,7 @@ pub fn ensure(rom: &[u8], need: Need, explicit: Option<&Path>, force: bool) -> R
         };
     };
     let cache = crate::paths::data_dir().join("cache");
-    let mut say = |line: &str| eprintln!("{line}");
+    let mut say = |line: &str| log::info!("HD pack: {line}");
     match install::install(rom, &source, &cache, &mut say, force) {
         Ok(Outcome::Current(pack)) => {
             log::info!("HD pack: {} is made from {}", pack.display(), source.display());
@@ -62,7 +62,7 @@ pub fn ensure(rom: &[u8], need: Need, explicit: Option<&Path>, force: bool) -> R
         Err(error) if need == Need::Asked => Err(Failed(format!("{error:#}"))),
         Err(error) => {
             log::warn!("HD pack {}: {error:#}", source.display());
-            eprintln!("HD pack: not installed ({error:#}); the game starts without the HD art.");
+            log::warn!("HD pack: not installed; the game starts without the HD art.");
             Ok(())
         }
     }

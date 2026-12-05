@@ -98,6 +98,18 @@ pub fn refusal(entry: &PoseVariantEntry) -> Option<String> {
     None
 }
 
+/// The keys of a `[[pose_stand_in]]` entry (the pose, the one drawn and that one mirrored); `None` when one of them
+/// is not 16 hexadecimal digits.
+#[must_use]
+pub fn stand_in_keys(entry: &crate::PoseStandInEntry) -> Option<[u64; 3]> {
+    let key = |text: &str| {
+        (text.len() == 16 && text.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| u64::from_str_radix(text, 16).ok())
+            .flatten()
+    };
+    Some([key(&entry.key)?, key(&entry.draw)?, key(&entry.as_mirrored)?])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,5 +193,21 @@ mod tests {
         let mut no_file = entry("kaioken", 24);
         no_file.file.clear();
         assert!(refusal(&no_file).is_some());
+    }
+
+    #[test]
+    fn a_stand_in_gives_its_three_keys_of_sixteen_digits_or_none() {
+        let entry = |key: &str| crate::PoseStandInEntry {
+            key: key.to_owned(),
+            draw: "00000000000000ff".to_owned(),
+            as_mirrored: "ff00000000000000".to_owned(),
+            when: None,
+            chapters: Vec::new(),
+        };
+        let keys = super::stand_in_keys(&entry("0123456789abcdef"));
+        assert_eq!(keys, Some([0x0123_4567_89ab_cdef, 0xff, 0xff00_0000_0000_0000]));
+        for bad in ["", "123", "0123456789abcdeg", "+123456789abcdef"] {
+            assert_eq!(super::stand_in_keys(&entry(bad)), None, "{bad:?}");
+        }
     }
 }

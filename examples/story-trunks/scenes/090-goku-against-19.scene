@@ -12,12 +12,12 @@ scene goku_against_19:
     battle.with.lose 0, 123, upset, held
     end
 held:
-    theme sad
+    theme menace
     flagx.set 22
     gomap $00, 66, 696, 336
     jump collapse
 upset:
-    theme sad
+    theme menace
     flagx.set 22
     gomap $00, 66, 696, 336
     text 495

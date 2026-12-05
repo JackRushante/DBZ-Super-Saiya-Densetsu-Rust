@@ -52,6 +52,10 @@ pub struct Manifest {
     /// [`crate::pose`]; drawn by Enhanced only).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pose_variant: Vec<PoseVariantEntry>,
+    /// The `[[pose_stand_in]]` entries: a pose without art drawn as another pose (see [`PoseStandInEntry`]; drawn by
+    /// Enhanced only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pose_stand_in: Vec<PoseStandInEntry>,
     /// The `[[map_prop]]` entries: a picture drawn on a pack map's HD art while its conditions hold (see [`MapPropEntry`];
     /// drawn by Enhanced only).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -130,6 +134,28 @@ pub struct PoseVariantEntry {
     pub file: String,
     /// The margin, in art pixels on each side of the object's picture: a multiple of 4 (a whole game pixel), at most 96.
     pub margin: u32,
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
+}
+
+/// A `[[pose_stand_in]]` entry: a battle pose is drawn with the art of another pose, in its place, feet on the same
+/// line. Without `when`, for a pose that has no HD art; with `when = "unit N"`, for that unit even where the HD art has
+/// the pose (the pack gives the unit no picture of its own for it). The poses are named by the keys of their pixels
+/// (16 hexadecimal digits).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PoseStandInEntry {
+    /// The key of the pose without art.
+    pub key: String,
+    /// The key of the pose drawn in its place, facing the same way.
+    #[serde(rename = "as")]
+    pub draw: String,
+    /// The key of that pose mirrored left to right.
+    pub as_mirrored: String,
+    /// The condition under which the entry holds, as a `[[pose_variant]]` names it; none: where the pose has no art.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
     /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chapters: Vec<String>,

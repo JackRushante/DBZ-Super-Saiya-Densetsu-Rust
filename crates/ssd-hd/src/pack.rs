@@ -258,6 +258,8 @@ pub struct Pack {
     /// `art/variants/variants.toml`). The renderer draws one only while no data pack's variant of the same art holds
     /// (`ArtState::pose_variant`).
     pub pose_art: Vec<PoseVariant>,
+    /// The poses without art the data packs draw as another pose (empty without them).
+    pub stand_ins: Vec<ssd_mod::PoseStandIn>,
     /// The props of the data packs' maps, added by their overlays.
     pub props: Vec<Prop>,
     /// The battle backgrounds of the data packs, added by their overlays ([`Pack::battle_art`]).
@@ -423,6 +425,7 @@ impl Pack {
             bg,
             mode7,
             variants: Vec::new(),
+            stand_ins: Vec::new(),
             pose_art: read_pose_art(dir)?,
             props: Vec::new(),
             battle: Vec::new(),
@@ -444,6 +447,8 @@ pub struct Overlay {
     pub pictures: Vec<Picture>,
     /// The pose variants of the pack (`[[pose_variant]]`), in the order of the pack.
     pub variants: Vec<PoseVariant>,
+    /// The stand-ins of the pack (`[[pose_stand_in]]`).
+    pub stand_ins: Vec<ssd_mod::PoseStandIn>,
     /// The props of the pack's maps (`[[map_prop]]`), in the order of the pack.
     pub props: Vec<Prop>,
     /// The pictures of the pack's scene stills (`[[still]]`), by their ids. They are not part of the art pack (they
@@ -555,6 +560,8 @@ impl Overlay {
                 file: variant.file.clone(),
             })
             .collect();
+        let stand_ins =
+            image.pose_stand_ins.iter().filter(|entry| entry.pack == pack).cloned().collect();
         let props = image
             .map_props
             .iter()
@@ -584,7 +591,17 @@ impl Overlay {
                 file: art.file.clone(),
             })
             .collect();
-        Self { dir: dir.to_path_buf(), maps, assets, pictures, variants, props, stills, battle }
+        Self {
+            dir: dir.to_path_buf(),
+            maps,
+            assets,
+            pictures,
+            variants,
+            stand_ins,
+            props,
+            stills,
+            battle,
+        }
     }
 }
 
@@ -624,7 +641,9 @@ impl Pack {
     #[must_use]
     pub fn with_overlay(mut self, overlay: Overlay) -> Self {
         // The stills are not the art pack's (see [`Overlay::stills`]).
-        let Overlay { dir, maps, assets, pictures, variants, props, battle, .. } = overlay;
+        let Overlay { dir, maps, assets, pictures, variants, stand_ins, props, battle, .. } =
+            overlay;
+        self.stand_ins.extend(stand_ins);
         // Absolute: the renderer joins the names below the installed pack's folder, which an absolute name replaces
         let dir = std::path::absolute(&dir).unwrap_or(dir);
         let file = |relative: &str| dir.join(relative).to_string_lossy().into_owned();
@@ -761,6 +780,7 @@ mod tests {
             mode7: crate::mode7art::Index::default(),
             variants: Vec::new(),
             pose_art: Vec::new(),
+            stand_ins: Vec::new(),
             props: Vec::new(),
             battle: Vec::new(),
         }
@@ -808,6 +828,7 @@ mod tests {
             props: Vec::new(),
             battle: Vec::new(),
             stills: Vec::new(),
+            stand_ins: Vec::new(),
             variants: vec![PoseVariant {
                 art: "battle-goku-ssj-000".to_owned(),
                 when: ssd_mod::pose::Condition::Kaioken,
@@ -888,6 +909,7 @@ mod tests {
             chapters: Vec::new(),
             feature: Vec::new(),
             pose_variant: Vec::new(),
+            pose_stand_in: Vec::new(),
             map_prop: Vec::new(),
             still: Vec::new(),
             battle_background: Vec::new(),

@@ -5,7 +5,8 @@ Usage: `python tools/mods/story-art.py <art folder> [<androids folder>]`.
 
 The art folder holds `variants/` (the pictures and `index.json`: a list of {art, file, set, when}), `faces/150.png` to
 `155.png`, `159.png` and `objects/40.png` to `42.png` (all 128 x 128, with the black frame) and `props/*.png` (the pictures
-of the map's props). The pictures are derived from the game's art: they are copied into the pack's `art/` folder, which git
+of the map's props; some are placed larger, `PROP_SCALE`). Bulma's figure on the wasteland is made from the art store's
+own (`SSD_DATA_DIR`, `BULMA`). The pictures are derived from the game's art: they are copied into the pack's `art/` folder, which git
 ignores. The `[[pose_variant]]` entries at the end of `pack.toml` are written again from the index.
 
 The optional second folder holds the Androids chapter's art, laid out as the pack's own `art/` folder
@@ -21,6 +22,7 @@ No map tile is copied, whatever an art folder holds: the HD art of a map is made
 """
 
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -36,16 +38,54 @@ CUT_FACES = {
     172: ("closeup-u115.png", (97, 0, 247, 150)),
     173: ("closeup-u116.png", (105, 0, 255, 150)),
     174: ("closeup-u117.png", (100, 0, 245, 145)),
-    175: ("field-frieza-force-001-civilians.png", (8, 2, 52, 46)),
+    175: ("field-frieza-force-001.png", (8, 2, 52, 46)),
     # The people of the towns: a farm woman, a city woman, the nurse, a city man, Mr. Popo.
-    176: ("field-frieza-force-010-civilians.png", (8, 0, 52, 44)),
-    177: ("field-frieza-force-010-civilians.png", (9, 1, 51, 43)),
-    178: ("field-frieza-force-010-civilians.png", (10, 2, 50, 42)),
-    179: ("field-frieza-force-001-civilians.png", (9, 3, 51, 45)),
-    180: ("field-frieza-force-001-civilians.png", (10, 4, 50, 44)),
+    176: ("field-frieza-force-010.png", (8, 0, 52, 44)),
+    177: ("field-frieza-force-010.png", (9, 1, 51, 43)),
+    178: ("field-frieza-force-010.png", (10, 2, 50, 42)),
+    179: ("field-frieza-force-001.png", (9, 3, 51, 45)),
+    180: ("field-frieza-force-001.png", (10, 4, 50, 44)),
 }
 CUT_BACKGROUND = (232, 24, 16, 255)
 ANDROID_OBJECTS = ["medicine", "remote", "parts", "cape"]
+
+
+# Props of the Trunks folder that would read too small beside the figures: how much larger each is placed.
+PROP_SCALE = {"frieza-tent.png": 2.5, "frieza-crates.png": 2.0, "bulma-plane.png": 2.0, "town-bus.png": 2.5,
+    "goku-pod-crater.png": 2.0, "trunks-time-machine.png": 2.0}
+# Bulma's figure on the first chapter's wasteland: the original's picture of her (the shared HD pack) in the frame of the
+# figure it is drawn over there, record 18's (pack.toml, "M11 wasteland"), her feet on its bottom edge.
+BULMA_FRAME = "field-frieza-force-003"
+BULMA = ("field-bulma-000.png", BULMA_FRAME + ".png", "art/hd/variants/field-bulma-wasteland.png")
+
+
+def scale_props() -> None:
+    for name, factor in PROP_SCALE.items():
+        path = PACK / "art" / "hd" / "props" / name
+        if not path.is_file():
+            continue
+        from PIL import Image
+
+        image = Image.open(path).convert("RGBA")
+        # Each side a multiple of 4 (a whole game pixel).
+        size = tuple(max(4, round(side * factor / 4) * 4) for side in image.size)
+        image.resize(size, Image.LANCZOS).save(path)
+
+
+def bulma_figure(originals: Path) -> None:
+    """Writes `BULMA`'s picture from the art store's field figures; nothing when the store has none."""
+    figure_name, frame_name, target = BULMA
+    if not (originals / figure_name).is_file() or not (originals / frame_name).is_file():
+        print(f"note: no {figure_name} in {originals}: Bulma is not drawn on the wasteland", file=sys.stderr)
+        return
+    from PIL import Image
+
+    figure = Image.open(originals / figure_name).convert("RGBA")
+    frame = Image.new("RGBA", Image.open(originals / frame_name).size, (0, 0, 0, 0))
+    frame.paste(figure, ((frame.width - figure.width) // 2, frame.height - figure.height))
+    destination = PACK / target
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    frame.save(destination)
 
 
 def copy(source: Path, target: str) -> None:
@@ -123,6 +163,21 @@ def targets(index: list[dict]) -> None:
         entry["target"] = target
 
 
+def townsfolk(index: list[dict]) -> list[dict]:
+    """The civilians' pictures (records 16 and 17 of map 9's sprites) are for both chapters: the Trunks chapter has a town too, and
+    its Mecha Frieza and King Cold are props of the map, so their field pictures of those records are left out."""
+    civilians = {entry["art"] for entry in index if entry["set"] == "civilians"}
+    out = []
+    for entry in index:
+        if entry["set"] == "civilians":
+            # Record 18 is Bulma's on the Trunks wasteland (`BULMA`): her picture is the manifest's own entry.
+            entry["chapters"] = ["androids"] if entry["art"] == BULMA_FRAME else ["trunks", "androids"]
+        elif entry["art"] in civilians and "trunks" in entry["chapters"]:
+            continue
+        out.append(entry)
+    return out
+
+
 def main(art: Path, android_art: Path | None = None) -> None:
     index = variants(art, ["trunks"])
     for entry in index:
@@ -130,6 +185,7 @@ def main(art: Path, android_art: Path | None = None) -> None:
             entry["chapters"] = ["trunks", "androids"]
     if android_art is not None:
         index += variants(android_art, ["androids"])
+    index = townsfolk(index)
     targets(index)
     blocks = []
     shown = None
@@ -150,6 +206,9 @@ def main(art: Path, android_art: Path | None = None) -> None:
     props = sorted((art / "props").glob("*.png"))
     for prop in props:
         copy(prop, f"art/hd/props/{prop.name}")
+    scale_props()
+    data = os.environ.get("SSD_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA", ".")) / "dbz-ssd-recompiled"
+    bulma_figure(Path(data) / "hd" / "class3")
 
     manifest = PACK / "pack.toml"
     text = manifest.read_text(encoding="utf-8")

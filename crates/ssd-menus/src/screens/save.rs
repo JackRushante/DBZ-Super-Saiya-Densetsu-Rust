@@ -14,6 +14,8 @@ use crate::layout::{CURSOR_HEIGHT, LARGE_TEXT, LINE, SMALL_TEXT, palette, text_w
 use crate::nav::{Action, Key};
 use crate::view::Picture;
 
+use super::parts::money;
+
 /// The save slots of the cartridge.
 pub const SLOTS: usize = 3;
 /// The most portraits a row shows.
@@ -36,11 +38,12 @@ pub struct Summary {
 }
 
 impl Summary {
-    /// The line of the money and the items: "LV 44  ·  120P  ·  9 items".
+    /// The line of the money and the items: "LV 44  ·  120 Zeni  ·  9 items".
     #[must_use]
     pub fn stats(&self) -> String {
         let items = if self.items == 1 { "item" } else { "items" };
-        format!("LV {}  \u{b7}  {}P  \u{b7}  {} {items}", self.level, self.zeni, self.items)
+        let money = money(self.zeni);
+        format!("LV {}  \u{b7}  {money}  \u{b7}  {} {items}", self.level, self.items)
     }
 
     /// The place and the level, for the question: "First island, LV 10" (the level alone without a place).
@@ -268,6 +271,78 @@ pub fn save_screen(view: &SaveView) -> DrawList {
     list
 }
 
+/// The title's Continue list: the three slots with what each one holds, and the cursor of the original's list.
+#[must_use]
+pub fn continue_screen(view: &ContinueView) -> DrawList {
+    let mut list = DrawList::new();
+    list.fill(Rect::new(0.0, 0.0, crate::layout::WIDTH, crate::layout::HEIGHT), palette::BLACK);
+    list.push(Op::Window { rect: WINDOW });
+    list.text(LEFT, 69.0, "Continue", LARGE_TEXT, palette::BLACK, Align::Left);
+    list.text(RIGHT, 69.0, "Which slot?", SMALL_TEXT, palette::DARK_RED, Align::Right);
+    list.fill(Rect::new(LEFT, 96.0, RULE_WIDTH, LINE), palette::DARK_RED);
+    for (index, slot) in view.slots.iter().enumerate() {
+        let top = 96.0 + CONTINUE_ROW * index as f32;
+        let mid = top + CONTINUE_ROW / 2.0;
+        let on = index == usize::from(view.cursor);
+        if index > 0 {
+            list.fill(Rect::new(LEFT, top, RULE_WIDTH, LINE), palette::DARK_RED);
+        }
+        if on {
+            list.fill(Rect::new(190.0, top + 2.0, 900.0, CONTINUE_ROW - 2.0), ROW_TINT);
+            list.push(Op::Cursor { x: 194.0, y: mid - CURSOR_HEIGHT / 2.0 });
+        }
+        row(&mut list, index as u8, slot, mid);
+        if view.badges[index] {
+            badge(&mut list, mid);
+        }
+    }
+    list.push(Op::Window { rect: HELP_WINDOW });
+    list.text(
+        LEFT,
+        655.0,
+        "Go on from the game saved in a slot.",
+        HELP_TEXT,
+        palette::BLACK,
+        Align::Left,
+    );
+    list.text(LEFT, 688.0, "A  Load", SMALL_TEXT, palette::DARK_RED, Align::Left);
+    list
+}
+
+/// What the Continue list shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContinueView {
+    pub slots: [SlotState; SLOTS],
+    /// The slots saved with a cheat on.
+    pub badges: [bool; SLOTS],
+    /// The slot under the original's cursor.
+    pub cursor: u8,
+}
+
+/// The height of one slot of the Continue list.
+const CONTINUE_ROW: f32 = 164.0;
+
+/// A slot's row around its middle: its number and what it holds. Returns the faces drawn.
+fn row(list: &mut DrawList, slot_number: u8, slot: &SlotState, mid: f32) -> usize {
+    list.text(230.0, mid, &number(slot_number), LARGE_TEXT, palette::BLACK, Align::Left);
+    match slot {
+        SlotState::Empty => {
+            list.text(FACES_X, mid, "Empty", PLACE_TEXT, palette::GREY, Align::Left);
+            0
+        }
+        SlotState::Used(Some(summary)) => {
+            let first = Rect::new(FACES_X, mid - 32.0, 64.0, 64.0);
+            let shown = faces(list, &summary.faces, first, 74.0);
+            summary_text(list, summary, mid - 12.0, 28.0);
+            shown
+        }
+        SlotState::Used(None) => {
+            list.text(FACES_X, mid, "Saved game", PLACE_TEXT, palette::BLACK, Align::Left);
+            0
+        }
+    }
+}
+
 /// The list: the title, the strip of the game the player is in, the three slots and the help window.
 fn slots(list: &mut DrawList, view: &SaveView) {
     list.push(Op::Window { rect: WINDOW });
@@ -291,25 +366,9 @@ fn slots(list: &mut DrawList, view: &SaveView) {
             list.fill(Rect::new(190.0, top, 900.0, bottom - top), ROW_TINT);
             list.push(Op::Cursor { x: 194.0, y: mid - CURSOR_HEIGHT / 2.0 });
         }
-        list.text(230.0, mid, &number(slot_number), LARGE_TEXT, palette::BLACK, Align::Left);
-        match slot {
-            SlotState::Empty => {
-                list.text(FACES_X, mid, "Empty", PLACE_TEXT, palette::GREY, Align::Left);
-            }
-            SlotState::Used(Some(summary)) => {
-                let shown =
-                    faces(list, &summary.faces, Rect::new(FACES_X, mid - 32.0, 64.0, 64.0), 74.0);
-                summary_text(list, summary, mid - 12.0, 28.0);
-                if on {
-                    replaced(list, shown, mid);
-                }
-            }
-            SlotState::Used(None) => {
-                list.text(FACES_X, mid, "Saved game", PLACE_TEXT, palette::BLACK, Align::Left);
-                if on {
-                    replaced(list, 0, mid);
-                }
-            }
+        let shown = row(list, slot_number, slot, mid);
+        if on && slot.used() {
+            replaced(list, shown, mid);
         }
         if view.badges[index] {
             badge(list, mid);
@@ -472,7 +531,7 @@ mod tests {
 
     #[test]
     fn a_summary_reads_as_the_design_the_level_the_money_and_the_items() {
-        assert_eq!(summary(None, 2).stats(), "LV 44  \u{b7}  120P  \u{b7}  9 items");
+        assert_eq!(summary(None, 2).stats(), "LV 44  \u{b7}  120 Zeni  \u{b7}  9 items");
         let one = Summary { items: 1, ..summary(None, 1) };
         assert!(one.stats().ends_with("1 item"), "{}", one.stats());
         assert_eq!(summary(Some("Namek"), 1).headline(), "Namek, LV 44");

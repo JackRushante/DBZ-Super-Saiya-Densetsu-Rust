@@ -1,11 +1,10 @@
-# Trunks warns Goku about the Androids, where the two went for the test, and the chapter ends.
+# Trunks warns Goku about the Androids, on the shelf of the crater (map 90) where the two went for the test; the music turns
+# sad when he tells of them. He leaves in the next scene (152), which ends the chapter.
 scene warning:
+    theme tension
     text 451
     text 452
     text 453
     text 454
-    theme recap
-    text 455
-    fade $8f
-    wait $20
-    chapter.end
+    scene 152
+    end

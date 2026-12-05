@@ -1,0 +1,26 @@
+# The mother of the town's house (map 88, object 0; triggers-trunks-town.toml): a talk heals the party, with the sound of the
+# game's own healing (as the city's clinic, scene 113). Her line is for the first rest, a later one (flag 74) or the time
+# after Trunks has left (flag 69).
+scene town_rest:
+    flagx.if 69, quiet
+    flagx.if 74, again
+    text 1217
+    jump heal
+again:
+    text 1218
+    jump heal
+quiet:
+    text 1219
+heal:
+    sound $09
+    wait $08
+    sound $09
+    wait $08
+    sound $09
+    wait $08
+    sound $09
+    wait $10
+    party.restore
+    text 1220
+    flagx.set 74
+    end

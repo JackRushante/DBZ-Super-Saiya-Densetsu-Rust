@@ -1,12 +1,13 @@
-//! The Gameplay page's two host-side additions (M7): the message auto-run and the battle animation speed. Neither
-//! installs a hook or writes the machine: the first is a press of A that goes into the joypad of a frame (so a
-//! recording carries it like any other input, and a replay plays it), the second is a number of machine frames to run
-//! for one frame on the screen, decided by the host from the work RAM. The machine, the RNG and every outcome are
-//! exactly the original's. Research: `docs/re/data/gameplay.md`.
+//! The Gameplay page's host side. The message auto-run and the battle animation speed (M7) install no hook and do not
+//! write the machine: the first is a press of A that goes into the joypad of a frame (so a recording carries it like any
+//! other input, and a replay plays it), the second is a number of machine frames to run for one frame on the screen,
+//! decided by the host from the work RAM. With them the machine, the RNG and every outcome are exactly the original's.
+//! Smart Auto is a byte the host writes for its hook ([`smart_auto_event`]). Research: `docs/re/data/gameplay.md`.
 
 use crate::data as d;
+use ssd_menus::cheats::{MARKER, MARKER_BYTES, SMART_AUTO};
 use ssd_menus::options::{Values, gameplay as page};
-use ssd_oracle::Joypad;
+use ssd_oracle::{HostEvent, Joypad};
 
 /// The bus address of the first byte of work RAM.
 const WRAM_BASE: u32 = 0x7E_0000;
@@ -72,6 +73,20 @@ impl AutoRun {
             self.pressing = PRESS_FRAMES - 1;
         }
     }
+}
+
+/// The write that makes Smart Auto's byte of the options block say what the page says, if it says otherwise: none
+/// before the block is written, or when `wram` agrees. The hook reads the byte (`mods::smart_auto`), and the write is
+/// an event of the frame, so a replay carries it.
+#[must_use]
+pub fn smart_auto_event(wram: &[u8], values: &Values) -> Option<HostEvent> {
+    let at = |offset: usize| byte(wram, crate::cheats::BLOCK + offset as u32);
+    let written = MARKER_BYTES.iter().enumerate().all(|(k, &marker)| at(MARKER + k) == marker);
+    let wanted = u8::from(page::smart_auto_on(values));
+    (written && at(SMART_AUTO) != wanted).then(|| HostEvent::Wram {
+        address: crate::cheats::BLOCK + SMART_AUTO as u32,
+        bytes: vec![wanted],
+    })
 }
 
 /// Whether a battle is on: `in_battle` is set and the game mode is one of a battle's, 2 (its start and the command

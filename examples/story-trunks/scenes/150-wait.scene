@@ -1,0 +1,16 @@
+# The three hours' wait at the crater (map 90), under still 31: Trunks' capsule of cold drinks, Vegeta apart, Bulma asks his
+# name. Goku's return (85) goes on into it from the crater, and it goes on into Goku's pod (151). Flag 67: the wait seen.
+const drinks = 31
+
+scene wait:
+    still drinks, left
+    wait $30
+    text 1331
+    text 1332
+    text 1333
+    text 1334
+    still.off
+    wait $30
+    flagx.set 67
+    scene 151
+    end

@@ -93,6 +93,7 @@ pub fn read_settings() -> anyhow::Result<Values> {
 ///
 /// The file cannot be written.
 pub fn write_slots(slots: &SlotOptions) -> anyhow::Result<()> {
+    log::info!("options: those of the save slots are written");
     crate::hd::write_beside(&slots_path(), slots.to_text().as_bytes())
 }
 
@@ -102,7 +103,13 @@ pub fn write_slots(slots: &SlotOptions) -> anyhow::Result<()> {
 ///
 /// The file cannot be written.
 pub fn write_settings(values: &Values) -> anyhow::Result<()> {
-    crate::hd::write_beside(&settings_path(), values.to_text().as_bytes())
+    let text = values.to_text();
+    // The lines that differ from the file are the options that changed.
+    let before = std::fs::read_to_string(settings_path()).unwrap_or_default();
+    for line in text.lines().filter(|line| !before.lines().any(|old| old == *line)) {
+        log::info!("option: {line}");
+    }
+    crate::hd::write_beside(&settings_path(), text.as_bytes())
 }
 
 #[cfg(test)]

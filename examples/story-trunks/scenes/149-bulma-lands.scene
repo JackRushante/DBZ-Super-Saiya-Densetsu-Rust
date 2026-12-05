@@ -1,0 +1,15 @@
+# Bulma's plane lands among the rocks above the start of the wasteland (map 64), with baby Trunks. She stays hidden there:
+# from here (flagx 66) to the chapter's end (69) her plane stands there (pack.toml, "M11 wasteland") and she can be talked
+# to. A save of an earlier version past the vanguard (flagx 2) never sees it (triggers-trunks-wasteland.toml).
+scene bulma_lands:
+    still 28, left
+    text 1270
+    text 1271
+    still.off
+    wait $20
+    text 1272
+    text 1273
+    flagx.set 66
+    # The map again: Bulma stands by her plane now. The leader is put at (176, 488), in the mouth of the way up.
+    gomap $80, 64, 48, 368
+    end

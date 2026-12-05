@@ -189,6 +189,30 @@ impl Pack {
         Ok(pack)
     }
 
+    /// The manifest alone of the pack at `path`, a folder or a zip: enough to know which pack it is, without reading
+    /// its files.
+    ///
+    /// # Errors
+    ///
+    /// [`PackError::Read`] or [`PackError::Manifest`], as [`Pack::open`].
+    pub fn read_manifest(path: &Path) -> Result<Manifest, PackError> {
+        let shown = path.display().to_string();
+        let read_error = |message: String| PackError::Read { path: shown.clone(), message };
+        let mut text = String::new();
+        if path.is_dir() {
+            text = std::fs::read_to_string(path.join(MANIFEST))
+                .map_err(|e| read_error(e.to_string()))?;
+        } else {
+            let file = std::fs::File::open(path).map_err(|e| read_error(e.to_string()))?;
+            zip::ZipArchive::new(file)
+                .map_err(|e| read_error(e.to_string()))?
+                .by_name(MANIFEST)
+                .and_then(|mut entry| Ok(entry.read_to_string(&mut text)?))
+                .map_err(|e| read_error(format!("{MANIFEST}: {e}")))?;
+        }
+        parse_manifest(&shown, &text)
+    }
+
     /// The pack at `path`: a folder with `pack.toml`, or a `.ssdpack` zip.
     ///
     /// # Errors
@@ -402,22 +426,21 @@ impl Pack {
         };
         let text = std::str::from_utf8(bytes)
             .map_err(|_| refused(MapError::Tiled("the file is not UTF-8 text".into())))?;
-        // The pack's field sets are read when a map first names a stamp.
-        let sets = std::cell::OnceCell::new();
+        // A field set is read when the map first names a stamp of it: a pack has many sets and a map names one or two,
+        // and reading every set for every map was most of the time a large pack took to open.
+        let sets: Vec<std::cell::OnceCell<Result<FieldSet, FieldSetError>>> =
+            self.manifest.field_set.iter().map(|_| std::cell::OnceCell::new()).collect();
         let stamps = |set: &str, stamp: &str, cell: u16| {
-            let sets: &BTreeMap<String, Result<FieldSet, FieldSetError>> = sets.get_or_init(|| {
-                self.manifest
-                    .field_set
-                    .iter()
-                    .map(|entry| (entry.id.clone(), self.field_set(entry)))
-                    .collect()
-            });
-            match sets.get(set) {
-                None => Err(FieldSetError::Invalid(format!(
+            // (the last entry of a name, as a table of them by name would give)
+            let at = self.manifest.field_set.iter().rposition(|entry| entry.id == set);
+            let Some(at) = at else {
+                return Err(FieldSetError::Invalid(format!(
                     "the map names the field set `{set}`, which the pack does not have"
-                ))),
-                Some(Err(error)) => Err(error.clone()),
-                Some(Ok(found)) => found.number(stamp, cell),
+                )));
+            };
+            match sets[at].get_or_init(|| self.field_set(&self.manifest.field_set[at])) {
+                Err(error) => Err(error.clone()),
+                Ok(found) => found.number(stamp, cell),
             }
         };
         crate::tiled::parse_with(text, entry.id, &stamps).map(Some).map_err(refused)
@@ -732,6 +755,26 @@ impl Pack {
                     entry.art, entry.when
                 );
                 return Err(refused(&entry.file, detail));
+            }
+        }
+        for (at, entry) in self.manifest.pose_stand_in.iter().enumerate() {
+            if pose::stand_in_keys(entry).is_none() {
+                let detail = "a [[pose_stand_in]] key is 16 hexadecimal digits".to_owned();
+                return Err(refused(&entry.key, detail));
+            }
+            if entry.when.as_deref().is_some_and(|when| pose::Condition::from_name(when).is_none())
+            {
+                return Err(refused(
+                    &entry.key,
+                    "a [[pose_stand_in]] names no condition".to_owned(),
+                ));
+            }
+            let given = self.manifest.pose_stand_in[..at].iter().any(|earlier| {
+                (&earlier.key, &earlier.when) == (&entry.key, &entry.when)
+                    && overlaps(&earlier.chapters, &entry.chapters)
+            });
+            if given {
+                return Err(refused(&entry.key, "the pose has a stand-in already".to_owned()));
             }
         }
         Ok(())

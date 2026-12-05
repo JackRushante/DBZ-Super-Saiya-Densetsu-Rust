@@ -11,13 +11,13 @@
 //! Everything written is derived from the game and goes to `.work/` (default `<out>` is
 //! `.work/catalogue`); nothing here is tracked.
 
-mod decode;
+pub(crate) mod decode;
 mod extract;
 mod gate;
 mod identity;
 mod redo;
 mod score;
-mod scripts;
+pub(crate) mod scripts;
 mod sheet;
 mod verify;
 

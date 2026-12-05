@@ -36,6 +36,7 @@
 //! - `+0xE0`: the shop block (`shops`): the marker `SSDs` (4 bytes), then the number of the shop the party last talked to (from 1,
 //!   0 for none) and the list it is on (1 Buy, 2 Sell, 0 before the choice). Its own marker, valid whether or not this block is
 //!   live; not saved (a shop is a modal screen).
+//! - `+0xF0`: the high byte of the scouter's count while it reads a wide enemy (`limits`); not saved.
 //! - the rest to `+0xFF`: free, zero. The users do not overlap (a const assertion below says so).
 //!
 //! **Decision: the extended flags are not copied into the block.** The 256 flag bytes do not fit beside the high parts in
@@ -167,16 +168,20 @@ pub const DOOR_ACTIVE_AT: u32 = DOOR_MARKER_AT + 4;
 pub const DOOR_RETURN_AT: u32 = DOOR_ACTIVE_AT + 1;
 pub const DOOR_STAY_AT: u32 = DOOR_RETURN_AT + DOOR_BYTES as u32;
 
+/// The scouter's count past 24 bits (`limits`), one byte; not saved.
+pub const SCOUTER_HIGH: usize = 0xF0;
+
 /// The mod state block's users above the high parts, as block offsets and lengths: the Super Saiyans' units (`+0x90`, 16), the
-/// hold of `chapter.end` (`+0xA0`, 4), the transformation of a Super Saiyan (`+0xA4`, 2), the door (`+0xB0`, 13), the gravity trial (`+0xC0`, 12) and the shop block (`+0xE0`, 6).
+/// hold of `chapter.end` (`+0xA0`, 4), the transformation of a Super Saiyan (`+0xA4`, 2), the door (`+0xB0`, 13), the gravity trial (`+0xC0`, 12) the shop block (`+0xE0`, 6) and the scouter's high byte (`+0xF0`, 1).
 /// No two overlap, and the last ends inside the block.
-const USERS: [(usize, usize); 6] = [
+const USERS: [(usize, usize); 7] = [
     (0x90, 16),
     (0xA0, 4),
     (SSJ_TURNING, 2),
     (DOOR, DOOR_STAY_AT as usize + 1 - DOOR_MARKER_AT as usize),
     ((super::gravity::TRIAL - BLOCK) as usize, 12),
     (super::shops::BLOCK_OFFSET as usize, 6),
+    (SCOUTER_HIGH, 1),
 ];
 const _: () = {
     let mut i = 0;

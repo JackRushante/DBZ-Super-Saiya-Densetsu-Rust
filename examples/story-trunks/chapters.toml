@@ -4,11 +4,13 @@
 id = "trunks"
 name = "The Boy from the Future"
 description = "A year after Namek, a huge ki falls toward Earth."
-map = 64
+map = 86
 # The follower is the camera's spot, 128 left of and 120 above the leader; it is the map's start.
-leader = [136, 616]
-follower = [8, 496]
+leader = [384, 392]
+follower = [256, 272]
 # Gohan leads. A fresh start gives everyone level 48; "From a saved game" copies the save's levels (48 at least).
+# Whoever joins on the way (Goku, Trunks) comes at least 3 levels under the party's highest.
+join_below = 3
 party = [
   { character = 1 },
   { character = 2 },
@@ -48,6 +50,8 @@ description = "Three years later, May 12: the Androids are due."
 map = 65
 # From a saved game too, nobody starts below level 60.
 level_floor = 60
+# Whoever joins on the way (Vegeta, Trunks, Goku after his illness) comes at least 3 levels under the party's highest.
+join_below = 3
 # Vegeta's Super Saiyan BP is past 24 bits.
 wide_bp = true
 leader = [536, 312]
@@ -68,7 +72,7 @@ items = [{ object = 40, count = 2 }, { object = 41, count = 2 }, { object = 42, 
 zeni = 200
 
 # Slot 9 is Trunks here too, the same character with the same levels as in "The Boy from the Future" (his unit row is
-# androids-tables.toml's). He joins in the mountains and, on a new start, begins at the party's highest level.
+# androids-tables.toml's). He joins in the mountains (join_below, above).
 [[chapter.cast]]
 slot = 9
 name = "Trunks"

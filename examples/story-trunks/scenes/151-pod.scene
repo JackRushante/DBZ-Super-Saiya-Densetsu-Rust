@@ -1,0 +1,49 @@
+# Goku's pod comes down on the crater (map 90): the ground is empty, the light falls, and the pod is there when the screen
+# comes back (a prop of the map, shown from flag 68, pack.toml). Still 32: Goku climbs out. He joins, and the story goes
+# back to scene 85 for the talk and the test, which that scene starts at once with flag 68 set.
+#
+# Goku's and Trunks's figures are objects the scene writes into the map's object table (records 12 and 11, see scene 84).
+# The camera's spot is (232, 232), so that the figures stand above the dialogue box; with the walking figure hidden
+# (`$00`) the leader is out of sight.
+const pod = 32
+
+scene goku_pod:
+    gomap $00, 90, 232, 232
+    wait $20
+    sound $08
+    fade $8f
+    wait $20
+    flagx.set 68
+    sound $88
+    fade $0f
+    wait $20
+    still pod, up
+    wait $30
+    text 1335
+    text 1336
+    still.off
+    wait $30
+    # Goku (record 12) at (360, 344), below the pod: object 0 of the map's table. Trunks (record 11) at (312, 352).
+    poke $1180, $a7
+    poke $1181, $3c
+    poke $1182, $68
+    poke $1183, $01
+    poke $1184, $58
+    poke $1185, $01
+    poke $1186, $00
+    poke $1187, $8e
+    poke $1188, $3b
+    poke $1189, $38
+    poke $118a, $01
+    poke $118b, $60
+    poke $118c, $01
+    poke $118d, $00
+    wait $30
+    text 442
+    text 443
+    text 444
+    join 0
+    # Goku walks from here on: the map's next load shows him, and takes his figure away.
+    poke $01d4, $80
+    scene 85
+    end

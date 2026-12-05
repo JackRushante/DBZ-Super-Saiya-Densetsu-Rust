@@ -1,0 +1,9 @@
+# A capsule at the end of the town's back alley (map 86; flag 73, the prop in pack.toml): a Medkit, once.
+scene capsule_town:
+    text 1213
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 41
+    flagx.set 73
+    end
+full:
+    end

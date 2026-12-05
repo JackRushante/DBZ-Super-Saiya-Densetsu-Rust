@@ -6,6 +6,7 @@
 //! the original labels "PLA.", `+0F` to `+11` the EXP, `+1B` the class (the kanji under the portrait; the same number as a
 //! card's symbol).
 
+use super::SCREEN_BATTLE_MENU;
 use super::presses::{Button, Step, Until};
 use super::{MenuProbe, RECORD_CHARACTER, RECORD_FLAGS, RECORD_IN_USE, RECORD_LENGTH, RECORDS};
 use crate::data as d;
@@ -115,6 +116,22 @@ pub(super) fn close_steps() -> Vec<Step> {
         Step::Press { button: Button::B, until: Until::Closed },
     ]
 }
+
+/// The steps of Back from the HD Status screen over a battle (the battle's Menu, Stats): the original draws its page 1,
+/// and B takes it back to the battle's Menu.
+pub(super) fn battle_back_steps() -> Vec<Step> {
+    vec![
+        Step::Wait { until: Until::StatusPage },
+        Step::Pause { frames: BATTLE_SETTLE },
+        Step::Press { button: Button::B, until: Until::BattleScreen(SCREEN_BATTLE_MENU) },
+    ]
+}
+
+/// Frames the original's Status page runs once it is drawn, before it takes the press.
+const BATTLE_SETTLE: u32 = 30;
+/// The original's Status screen (`menu_screen`), and the step of its page 1.
+pub(super) const SCREEN: u8 = 7;
+pub(super) const PAGE_STEP: u8 = 2;
 
 /// The original's Menu list screen.
 const MENU_SCREEN: u8 = 4;

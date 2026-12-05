@@ -6,7 +6,7 @@
 use crate::names::table_name;
 use crate::rom::RomView;
 use crate::text::decode_tile;
-use crate::translation::{page_key, render, string_key};
+use crate::translation::{Slot, Translation, page_key, render, string_key};
 use ssd_game::data as d;
 use std::collections::HashMap;
 
@@ -137,6 +137,68 @@ pub fn on_screen(rom: &[u8], wram: &[u8], hint: Option<usize>) -> Option<OnScree
         names,
         numbers,
     })
+}
+
+/// A name as the game spells it in tiles.
+#[must_use]
+pub fn tile_text(tiles: &[u8]) -> String {
+    tiles.iter().filter_map(|&tile| decode_tile(tile)).collect()
+}
+
+/// The page of the string in `message_table` and `message_string` as one sentence, for a screen of the HD that shows
+/// the original's message in its own window: the lines joined, the name and number slots filled, in the words of
+/// `translation` when it has the page. The page is the one on screen while a message is up, else the first.
+#[must_use]
+pub fn page_text(rom: &[u8], wram: &[u8], translation: Option<&Translation>) -> Option<String> {
+    let view = RomView::new(rom).ok()?;
+    let table = byte(wram, d::MESSAGE_TABLE)?;
+    let string = word(wram, d::MESSAGE_STRING)?;
+    let shown = on_screen(rom, wram, None);
+    let page = shown.map_or(0, |shown| shown.page);
+    let name = |n: usize| {
+        word(wram, d::MESSAGE_NAME_SLOTS + 2 * n as u32).and_then(|slot| name_slot(view, slot))
+    };
+    let figure = |n: usize| {
+        let at = (d::MESSAGE_NUMBER_SLOTS - 0x7E_0000) as usize + 16 * n;
+        wram.get(at..at + 16).map(number).unwrap_or_default()
+    };
+    let key = page_key(&string_key(table, u32::from(string)), page);
+    if let Some((translation, text)) =
+        translation.and_then(|table| Some((table, table.text(&key)?)))
+    {
+        let filled = render(text, |slot| match slot {
+            Slot::Name(n) => name(usize::from(n).saturating_sub(1))
+                .map_or_else(String::new, |name| {
+                    translation.text(&name.key).map_or(name.english, str::to_owned)
+                }),
+            Slot::Number(n) => figure(usize::from(n).saturating_sub(1)),
+            Slot::Phrase(_) => String::new(),
+        });
+        return Some(filled.split_whitespace().collect::<Vec<_>>().join(" "));
+    }
+    let start = string_address(view, table, string)?;
+    let operands = if table == 1 { 2 } else { 1 };
+    let mut at = pages(view, start, operands, &|_| SLOT_CELLS)?.get(page)?.start;
+    let mut out = String::new();
+    while at < MAX_STRING {
+        let code = view.u8(start + at as u32).ok()?;
+        at += 1;
+        match code {
+            0xFF if view.u8(start + at as u32).ok()? == 0xFF => break,
+            0xFF => out.push(' '),
+            0xFE | 0xFD => break,
+            0xF4 => at += operands,
+            0xF9..=0xFB => {
+                if let Some(name) = name(usize::from(0xFB - code)) {
+                    out.push_str(&name.english);
+                }
+            }
+            0xF6..=0xF8 => out.push_str(&figure(usize::from(0xF8 - code))),
+            0xE0..=0xE7 => {}
+            _ => out.extend(decode_tile(code)),
+        }
+    }
+    Some(out.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
 /// A table of bank `$02` names: its pointers, their size in bytes, and the translation key of an index.

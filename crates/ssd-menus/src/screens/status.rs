@@ -149,7 +149,7 @@ fn member_panel(list: &mut DrawList, member: &StatusMember) {
     let rows: [(&str, String); 6] = [
         ("HP", format!("{} / {}", member.hp, member.max_hp)),
         ("KI", format!("{} / {}", member.ki, member.max_ki)),
-        ("BP", member.bp.to_string()),
+        ("BP", crate::numbers::bp_text(member.bp)),
         ("PLA.", format!("{:02}", member.pla)),
         ("EXP", member.exp.to_string()),
         ("To next LV", member.to_next.to_string()),
@@ -159,8 +159,8 @@ fn member_panel(list: &mut DrawList, member: &StatusMember) {
         list.text(724.0, y, label, 20.0, palette::BLACK, Align::Left);
         list.text(FIGURES_RIGHT, y, figure, 24.0, palette::BLACK, Align::Right);
     }
-    bar(list, Rect::new(772.0, 237.0, 140.0, 14.0), member.hp, member.max_hp, palette::HP);
-    bar(list, Rect::new(772.0, 275.0, 140.0, 14.0), member.ki, member.max_ki, palette::KI);
+    bar(list, Rect::new(772.0, 237.0, 128.0, 14.0), member.hp, member.max_hp, palette::HP);
+    bar(list, Rect::new(772.0, 275.0, 128.0, 14.0), member.ki, member.max_ki, palette::KI);
     list.fill(Rect::new(724.0, 464.0, 354.0, 2.0), palette::DARK_RED);
     list.text(724.0, 488.0, "Techniques", 16.0, palette::DARK_RED, Align::Left);
     list.text(FIGURES_RIGHT, 488.0, "KI-USE", 16.0, palette::DARK_RED, Align::Right);
@@ -261,7 +261,7 @@ mod tests {
             |text: &str| texts.iter().rposition(|t| t == text).unwrap_or_else(|| panic!("{text}"));
         let order = ["HP", "KI", "BP", "PLA.", "EXP", "To next LV"].map(at);
         assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{order:?}");
-        for figure in ["560 / 560", "142 / 142", "42673", "06", "65400", "7750", "Ma", "Demon"] {
+        for figure in ["560 / 560", "142 / 142", "42,673", "06", "65400", "7750", "Ma", "Demon"] {
             assert!(texts.contains(&figure.to_owned()), "{figure}");
         }
         let both = ["Technique 0", "Technique 1"];

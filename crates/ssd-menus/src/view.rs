@@ -19,6 +19,8 @@ pub struct Labels {
     pub status: StatusLabels,
     /// One entry per character id: what a level gives (the save editor's rows).
     pub growth: Vec<Growth>,
+    /// One name per unit id: the fighters of both sides, the enemies among them.
+    pub units: Vec<String>,
 }
 
 /// What the game gives a character at each level, as its level rows say (the values `ssd_catalogue::game::set_level` puts in a
@@ -174,7 +176,7 @@ pub enum Picture {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ObjectLabel {
     pub name: String,
-    /// The price in Pt; `None` for an object that is not sold (its box shows no figure).
+    /// The price in zeni; `None` for an object that is not sold (its box shows no figure).
     pub price: Option<u8>,
     /// The first page of the help text, one string per line.
     pub help: Vec<String>,
@@ -222,6 +224,8 @@ pub enum Screen {
     Order,
     /// Status: the party at the left, the member under the cursor at the right.
     Status,
+    /// The use of an item, while the original asks or says something (see `screens::use_screen`).
+    Use,
 }
 
 /// A chapter's save as "Which saved game?" lists it.
@@ -286,6 +290,8 @@ pub struct PackLine {
     pub state: PackState,
     /// Why the pack is refused (the reason shown in its details).
     pub reason: Option<String>,
+    /// A chapter of the pack has a save: the question of "Uninstall" says it needs the pack.
+    pub saves: bool,
 }
 
 /// Whether a pack of the list is on, off, or refused by its checks.

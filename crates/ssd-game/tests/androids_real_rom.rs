@@ -6,6 +6,8 @@
 //! Needs the game's ROM:
 //! `SSD_ROM_PATH=... cargo test -p ssd-game --release --test androids_real_rom -- --ignored --nocapture`.
 
+use ssd_game::cheats::BLOCK;
+use ssd_menus::cheats::{BLOCK_LEN, MARKER, MARKER_BYTES, SMART_AUTO};
 use ssd_oracle::{
     DEFAULT_WRAM_SEED, HookTable, Joypad, Machine, MemorySaveStore, NullAudio, StatusRegister,
     Stopped, Stops,
@@ -76,7 +78,9 @@ fn tables() -> String {
 
 /// An image of the pack of [`tables`].
 fn image(rom: &[u8]) -> Vec<u8> {
-    let dir = std::env::temp_dir().join(format!("ssd-androids-{}", std::process::id()));
+    // Each test builds its own image: the folder is the thread's.
+    let unique = format!("ssd-androids-{}-{:?}", std::process::id(), std::thread::current().id());
+    let dir = std::env::temp_dir().join(unique);
     std::fs::create_dir_all(&dir).unwrap();
     let manifest = format!(
         "[pack]\nid = \"test.androids\"\nname = \"Androids\"\nversion = \"1.0.0\"\ngame = \"{:08X}\"\n\
@@ -345,4 +349,32 @@ fn the_choice_of_a_move(rig: &mut Rig) {
         assert_ne!(rich, poor, "enemy {enemy}: without KI the plain unit takes another move");
         assert_eq!(choose(rig, enemy, ANDROID, 0), rich, "enemy {enemy}: endless KI pays");
     }
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn smart_auto_takes_the_strongest_technique_the_ki_pays() {
+    let rom = rom();
+    let mut rig = Rig::new(&rom);
+    // Goku (unit 0): the list's slots 1, 2 and 5 are his damaging techniques, the last by far the strongest.
+    let mut pick = |on: u8, ki: u16, turn: u8| {
+        rig.reset();
+        rig.write(BLOCK, &[0; BLOCK_LEN]);
+        rig.write(BLOCK + MARKER as u32, &MARKER_BYTES);
+        rig.write(BLOCK + SMART_AUTO as u32, &[on]);
+        rig.record(PARTY, 0, 500, 500, ki, BLOW);
+        rig.write(PARTY + 0x13, &[turn]);
+        rig.call(0x03_8752, 0, 0);
+        rig.call(0x03_8E7B, 0, 0);
+        assert_eq!(rig.byte(PARTY + 0x12), rig.byte(MOVE_SLOT), "the record has the slot");
+        rig.byte(MOVE_SLOT)
+    };
+    let off: Vec<u8> = (0..4).map(|turn| pick(0, 999, turn)).collect();
+    assert!(off.iter().any(|&slot| slot != off[0]), "off, the original's rotation: {off:?}");
+    for turn in 0..4 {
+        assert_eq!(pick(1, 999, turn), 5, "on, always the strongest");
+    }
+    // The techniques cost 2, 4 and 8.
+    assert_eq!((pick(1, 8, 0), pick(1, 7, 0), pick(1, 3, 0)), (5, 2, 1));
+    assert_eq!(pick(1, 0, 0), 0, "no KI, the plain attack");
 }

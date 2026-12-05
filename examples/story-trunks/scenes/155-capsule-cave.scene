@@ -1,0 +1,9 @@
+# A capsule in the far chamber of the cave (map 89): a Senzu, once (flagx 72; its picture is a prop, pack.toml, "M11 wasteland").
+scene capsule_cave:
+    text 1278
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 40
+    flagx.set 72
+    end
+full:
+    end

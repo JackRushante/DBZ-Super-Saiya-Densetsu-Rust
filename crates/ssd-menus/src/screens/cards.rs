@@ -163,14 +163,14 @@ const FACE: f32 = 60.0;
 const FACE_PITCH: f32 = 72.0;
 
 /// The card cursor: the card's frame, a ring of orange and dark red outside it.
-fn selection(list: &mut DrawList, card: Rect) {
+pub(super) fn selection(list: &mut DrawList, card: Rect) {
     list.push(Op::Outline { rect: card.grow(6.0), width: 2.0, color: palette::DARK_RED });
     list.push(Op::Outline { rect: card.grow(4.0), width: 4.0, color: palette::ORANGE });
 }
 
 /// The back of a card the original has not dealt yet: the pink and yellow card of the game with a Z, since the dragon the
 /// game draws there is not part of the card art.
-fn back(list: &mut DrawList, card: Rect) {
+pub(super) fn back(list: &mut DrawList, card: Rect) {
     list.fill(card, Color::rgb(0xF9, 0xF6, 0xE7));
     list.fill(card.grow(-6.0), Color::rgb(0xFF, 0x63, 0xBD));
     list.fill(card.grow(-18.0), Color::rgb(0xFF, 0xFF, 0x63));

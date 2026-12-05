@@ -96,7 +96,7 @@ pub(super) fn has_rule(ctx: &Ctx<'_>, unit: u8, bit: u8) -> bool {
 }
 
 /// The KI cost of `command`, 0 for a command without one.
-fn ki_cost(ctx: &Ctx<'_>, command: u8) -> u8 {
+pub(super) fn ki_cost(ctx: &Ctx<'_>, command: u8) -> u8 {
     match overlay(ctx, Family::Attack, u16::from(command)) {
         Some(item) => ctx.peek8(item),
         None if command < ORIGINAL_ATTACKS => ctx.peek8(KI_COSTS + u32::from(command)),

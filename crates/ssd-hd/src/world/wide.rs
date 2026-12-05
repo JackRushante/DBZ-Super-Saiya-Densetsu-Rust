@@ -2571,6 +2571,7 @@ mod tests {
             mode7: crate::mode7art::Index::default(),
             variants: Vec::new(),
             pose_art: Vec::new(),
+            stand_ins: Vec::new(),
             props: Vec::new(),
             battle: Vec::new(),
         })
@@ -2603,6 +2604,7 @@ mod tests {
             mode7: crate::mode7art::Index::default(),
             variants: Vec::new(),
             pose_art: Vec::new(),
+            stand_ins: Vec::new(),
             props: Vec::new(),
             battle: Vec::new(),
         })

@@ -3,12 +3,12 @@
 //! and what the screen's requests do. A change of the set, and a chapter's start, restart the game: the new run reads the
 //! set it asks for, and its image is built at its start.
 
-use crate::{hd, paths};
+use crate::{hd, loading, paths};
 use ssd_menus::packs::{Catalog, ChapterInfo, LevelsFrom, PackInfo, Request};
 use std::ffi::OsString;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError, mpsc};
+use std::sync::{Mutex, OnceLock, PoisonError, mpsc};
 
 /// The catalog of this run, the list of the Data packs screen (set by `main` in an Enhanced run), and its ROM, which the
 /// checks of a set the screen applies read. Android runs the game more than once in a process: each run sets its own.
@@ -53,8 +53,13 @@ pub fn mods_dir() -> PathBuf {
     paths::data_dir().join(ssd_mod::set::FOLDER)
 }
 
+/// The marker of an unpacked folder that is complete.
+const UNPACKED: &str = ".unpacked";
+
 /// The files of the zipped pack at `path` unpacked into a folder of the cache, once per pack version and zip size, for the
-/// HD art its entries name (the Enhanced picture reads pictures from a folder).
+/// HD art its entries name (the Enhanced picture reads pictures from a folder). The files are written to a `.part` folder
+/// beside it, which gets its name only once they are all there and marked complete: a run cut short leaves nothing a later
+/// run would trust, and a folder without the marker is unpacked again.
 ///
 /// # Errors
 ///
@@ -62,31 +67,209 @@ pub fn mods_dir() -> PathBuf {
 pub fn unpacked(path: &Path, pack: &ssd_mod::Pack) -> anyhow::Result<PathBuf> {
     let info = &pack.manifest.pack;
     let size = std::fs::metadata(path)?.len();
-    let dir = paths::data_dir()
-        .join("cache")
-        .join("mods")
-        .join(format!("{}-{}-{size}", info.id, info.version));
-    let done = dir.join(".unpacked");
-    if done.is_file() {
+    let cache = installed_cache();
+    let name = installed_name(info, size);
+    let dir = cache.join(&name);
+    if dir.join(UNPACKED).is_file() {
         return Ok(dir);
     }
-    let mut archive = zip::ZipArchive::new(std::fs::File::open(path)?)?;
-    for index in 0..archive.len() {
-        let mut entry = archive.by_index(index)?;
-        let Some(name) = entry.enclosed_name() else { continue };
-        let out = dir.join(name);
-        if entry.is_dir() {
-            std::fs::create_dir_all(&out)?;
+    let part = cache.join(format!("{name}.part"));
+    for stale in [&part, &dir] {
+        if stale.exists() {
+            std::fs::remove_dir_all(stale)?;
+        }
+    }
+    let unpack = || -> anyhow::Result<()> {
+        std::fs::create_dir_all(&part)?;
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(path)?)?;
+        let files = archive.len();
+        let step = format!("Unpacking {} (first time only)...", info.name);
+        for index in 0..files {
+            loading::step(&step, u8::try_from(index * 100 / files).ok());
+            let mut entry = archive.by_index(index)?;
+            let Some(name) = entry.enclosed_name() else { continue };
+            let out = part.join(name);
+            if entry.is_dir() {
+                std::fs::create_dir_all(&out)?;
+                continue;
+            }
+            if let Some(parent) = out.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::io::copy(&mut entry, &mut std::fs::File::create(&out)?)?;
+        }
+        std::fs::write(part.join(UNPACKED), b"")?;
+        std::fs::rename(&part, &dir)?;
+        Ok(())
+    };
+    if let Err(error) = unpack() {
+        let _ = std::fs::remove_dir_all(&part);
+        return Err(error);
+    }
+    Ok(dir)
+}
+
+/// The folder under the data folder's cache that holds the installed (unpacked) files of the packs.
+fn installed_cache() -> PathBuf {
+    paths::data_dir().join("cache").join("mods")
+}
+
+/// The name of the folder of a pack's installed files: its id, version and zip size, so a new one installs once.
+fn installed_name(info: &ssd_mod::PackInfo, size: u64) -> String {
+    format!("{}-{}-{size}", info.id, info.version)
+}
+
+/// Installs every zipped pack of the mods folder that is not installed yet, on or off: its files are unpacked (with the
+/// percent on the loading screen) and it is checked by itself, once. An installed pack costs one read of its manifest, so
+/// switching it on or off later installs nothing. What fails here is said when the pack is loaded or listed.
+pub fn install_all(rom: &[u8]) {
+    for path in ssd_mod::set::installed(&mods_dir()) {
+        if path.is_dir() {
             continue;
         }
-        if let Some(parent) = out.parent() {
-            std::fs::create_dir_all(parent)?;
+        let Ok(manifest) = ssd_mod::Pack::read_manifest(&path) else { continue };
+        let Ok(size) = std::fs::metadata(&path).map(|file| file.len()) else { continue };
+        if installed_cache().join(installed_name(&manifest.pack, size)).join(UNPACKED).is_file() {
+            continue;
         }
-        std::io::copy(&mut entry, &mut std::fs::File::create(&out)?)?;
+        let name = manifest.pack.name;
+        let started = std::time::Instant::now();
+        loading::step(&format!("Installing {name}..."), None);
+        log::info!("pack install: {name} {} ({size} bytes)", manifest.pack.version);
+        let outcome =
+            ssd_mod::Pack::open(&path).map_err(|error| error.to_string()).and_then(|pack| {
+                unpacked(&path, &pack).map_err(|error| format!("{error:#}"))?;
+                loading::step(&format!("Checking {name} (first time only)..."), None);
+                own_refusal(rom, &path, &pack).map_or(Ok(()), Err)
+            });
+        match outcome {
+            Ok(()) => log::info!("pack install: {name} done in {:?}", started.elapsed()),
+            Err(why) => log::warn!("pack install: {name} failed: {why}"),
+        }
     }
-    std::fs::create_dir_all(&dir)?;
-    std::fs::write(&done, b"")?;
-    Ok(dir)
+}
+
+/// Removes what the cache holds for no pack of the mods folder (nor of `also`, the packs a run was given): the files of a
+/// pack that was removed or updated, an unpack cut short, and the checks remembered of files that are gone or changed.
+/// Called at a start, before anything of the cache is in use. When a pack's manifest does not read, no installed folder
+/// is removed: its folder cannot be told.
+pub fn clean_cache(also: &[PathBuf]) {
+    let mut wanted = Vec::new();
+    let mut stamps = Vec::new();
+    let mut known = true;
+    for path in ssd_mod::set::installed(&mods_dir()).into_iter().chain(also.iter().cloned()) {
+        if path.is_dir() {
+            continue;
+        }
+        stamps.extend(stamp(&path));
+        let size = std::fs::metadata(&path).map_or(0, |file| file.len());
+        match ssd_mod::Pack::read_manifest(&path) {
+            Ok(manifest) => wanted.push(installed_name(&manifest.pack, size)),
+            Err(_) => known = false,
+        }
+    }
+    let entries = |dir: PathBuf| std::fs::read_dir(dir).into_iter().flatten().flatten();
+    if known {
+        for entry in entries(installed_cache()) {
+            if !wanted.iter().any(|name| entry.file_name() == name.as_str()) {
+                log::info!("pack cache: removing {}", entry.path().display());
+                if let Err(error) = std::fs::remove_dir_all(entry.path()) {
+                    log::warn!("pack cache: {} stays: {error}", entry.path().display());
+                }
+            }
+        }
+    }
+    let game = program().and_then(|path| stamp(&path)).map(|stamp| format!("game {stamp}"));
+    for entry in entries(paths::data_dir().join("cache").join("checked")) {
+        let current = std::fs::read_to_string(entry.path()).is_ok_and(|key| {
+            let mut lines = key.lines();
+            lines.next() == game.as_deref()
+                && lines.skip(2).all(|line| stamps.iter().any(|stamp| stamp == line))
+        });
+        if !current {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// A file's name, size and time of writing.
+fn stamp(path: &Path) -> Option<String> {
+    let file = std::fs::metadata(path).ok().filter(std::fs::Metadata::is_file)?;
+    let time = file.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    let name = path.file_name()?.to_string_lossy();
+    Some(format!("{name} {} {}", file.len(), time.as_nanos()))
+}
+
+/// [`ssd_mod::check_set`] of the packs at `paths`, skipped when this build of the game has accepted the same files for the
+/// same ROM and chapter already: the check of a large pack takes longer than the rest of the start. A set with a folder
+/// pack (development) is always checked, and only a run that persists remembers an answer.
+///
+/// # Errors
+///
+/// As [`ssd_mod::check_set`].
+pub fn check_set(
+    rom: &[u8],
+    paths: &[PathBuf],
+    packs: &[ssd_mod::Pack],
+    chapter: Option<&str>,
+) -> Result<(), Vec<ssd_mod::PackError>> {
+    let known = check_key(rom, paths, chapter).map(|key| {
+        let name = format!("{:08x}", ssd_rom::crc32(key.as_bytes()));
+        (paths::data_dir().join("cache").join("checked").join(name), key)
+    });
+    if let Some((file, key)) = &known
+        && std::fs::read_to_string(file).is_ok_and(|kept| kept == *key)
+    {
+        return Ok(());
+    }
+    let options =
+        ssd_mod::CheckOptions { chapter: chapter.map(str::to_owned), ..Default::default() };
+    ssd_mod::check_set(rom, packs, options)?;
+    if let Some((file, key)) = &known
+        && let Err(error) = hd::write_beside(file, key.as_bytes())
+    {
+        log::warn!("the check of the data packs is not remembered: {error:#}");
+    }
+    Ok(())
+}
+
+/// What a check's answer depends on: this build of the game, the ROM, the chapter and each zip (name, size, time of
+/// writing). `None` when something of it cannot be known.
+fn check_key(rom: &[u8], paths: &[PathBuf], chapter: Option<&str>) -> Option<String> {
+    let mut key = format!(
+        "game {}\nrom {:08X}\nchapter {}\n",
+        stamp(&program()?)?,
+        ssd_rom::crc32(rom),
+        chapter.unwrap_or("-")
+    );
+    for path in paths {
+        key.push_str(&stamp(path)?);
+        key.push('\n');
+    }
+    Some(key)
+}
+
+/// The file this code runs from: the program, or on Android the library (or the APK that holds it), which an update of
+/// the app writes again.
+#[cfg(not(target_os = "android"))]
+fn program() -> Option<PathBuf> {
+    std::env::current_exe().ok()
+}
+
+#[cfg(target_os = "android")]
+fn program() -> Option<PathBuf> {
+    let here = program as *const () as usize;
+    std::fs::read_to_string("/proc/self/maps").ok()?.lines().find_map(|line| {
+        let (start, end) = line.split_whitespace().next()?.split_once('-')?;
+        let range = usize::from_str_radix(start, 16).ok()?..usize::from_str_radix(end, 16).ok()?;
+        let at = line.find('/')?;
+        range.contains(&here).then(|| PathBuf::from(&line[at..]))
+    })
+}
+
+/// The start's step while the pack file `file` is read.
+pub fn say_reading(file: &str) {
+    loading::step(&format!("Reading {file}..."), None);
 }
 
 /// The path of the file that names the enabled packs.
@@ -119,13 +302,13 @@ pub fn write_set(ids: &[String]) -> anyhow::Result<()> {
     hd::write_beside(&set_path(), ssd_mod::set::text(ids).as_bytes())
 }
 
-/// The installed packs by id: each folder or zip of the mods folder whose pack opens, with its path.
-fn installed() -> Vec<(String, PathBuf, ssd_mod::Pack)> {
+/// The installed packs by id, with their paths, from their manifests alone (opening a large pack takes seconds).
+fn installed() -> Vec<(String, PathBuf)> {
     ssd_mod::set::installed(&mods_dir())
         .into_iter()
         .filter_map(|path| {
-            let pack = ssd_mod::Pack::open(&path).ok()?;
-            Some((pack.manifest.pack.id.clone(), path, pack))
+            let manifest = ssd_mod::Pack::read_manifest(&path).ok()?;
+            Some((manifest.pack.id, path))
         })
         .collect()
 }
@@ -134,27 +317,44 @@ fn installed() -> Vec<(String, PathBuf, ssd_mod::Pack)> {
 ///
 /// # Errors
 ///
-/// An id the mods folder does not hold (or whose pack does not open).
+/// An id the mods folder does not hold.
 pub fn resolve(ids: &[String]) -> Result<Vec<PathBuf>, String> {
     let installed = installed();
-    ids.iter()
-        .map(|id| {
-            installed
-                .iter()
-                .find(|(pack, _, _)| pack == id)
-                .map(|(_, path, _)| path.clone())
-                .ok_or_else(|| format!("mods.toml enables `{id}`, which is not in the mods folder"))
-        })
-        .collect()
+    ids.iter().map(|id| find(&installed, id)).collect()
 }
 
-/// The paths of the packs the set file enables, in their order (none when it enables none).
+/// The path of the pack `id`. A zip under the id's name whose manifest does not read (a copy cut short) counts, so that
+/// opening it says what is wrong with it.
+fn find(installed: &[(String, PathBuf)], id: &str) -> Result<PathBuf, String> {
+    let named = || {
+        let file = mods_dir().join(format!("{id}.{}", ssd_mod::set::ZIP_EXTENSION));
+        (ssd_mod::set::valid_name(id) && file.is_file()).then_some(file)
+    };
+    installed
+        .iter()
+        .find(|(pack, _)| pack == id)
+        .map(|(_, path)| path.clone())
+        .or_else(named)
+        .ok_or_else(|| format!("mods.toml enables `{id}`, which is not in the mods folder"))
+}
+
+/// The packs the set file enables that the mods folder holds, in their order, and why each other one is left out.
 ///
 /// # Errors
 ///
-/// The file cannot be read, or names a pack the folder does not hold.
-pub fn set_paths() -> Result<Vec<PathBuf>, String> {
-    resolve(&read_set()?)
+/// The set file cannot be read.
+pub fn set_found() -> Result<(Vec<PathBuf>, Vec<String>), String> {
+    let ids = read_set()?;
+    let installed = installed();
+    let mut found = Vec::new();
+    let mut missing = Vec::new();
+    for id in &ids {
+        match find(&installed, id) {
+            Ok(path) => found.push(path),
+            Err(why) => missing.push(why),
+        }
+    }
+    Ok((found, missing))
 }
 
 /// Whether the packs at `paths` are a set the checks accept on `rom`.
@@ -172,7 +372,7 @@ pub fn check(paths: &[PathBuf], rom: &[u8]) -> Result<(), String> {
         }
     }
     if errors.is_empty()
-        && let Err(refused) = ssd_mod::check_set(rom, &packs, ssd_mod::CheckOptions::default())
+        && let Err(refused) = check_set(rom, paths, &packs, None)
     {
         errors = refused;
     }
@@ -250,22 +450,28 @@ pub fn build(
     let mut found: Vec<(PathBuf, ssd_mod::Pack)> = Vec::new();
     let mut unreadable: Vec<(PathBuf, ssd_mod::PackError)> = Vec::new();
     for path in ssd_mod::set::installed(&mods_dir()) {
+        // The run's own packs are open already, and its check has accepted them.
+        if applied.iter().any(|(own, _)| *own == path) {
+            continue;
+        }
+        loading::step("Listing the data packs...", None);
         match ssd_mod::Pack::open(&path) {
             Ok(pack) => found.push((path, pack)),
             Err(error) => unreadable.push((path, error)),
         }
     }
-    for (path, pack) in applied {
-        if !found.iter().any(|(known, _)| known == path) {
-            found.push((path.clone(), pack.clone()));
-        }
-    }
+    found.extend(applied.iter().cloned());
+    found.sort_by(|a, b| a.0.cmp(&b.0));
     let applied_ids: Vec<&str> =
         applied.iter().map(|(_, pack)| pack.manifest.pack.id.as_str()).collect();
     let rank = |id: &str| applied_ids.iter().position(|applied| *applied == id);
     let mut packs: Vec<(Option<usize>, PackInfo)> = Vec::new();
     for (path, pack) in &found {
-        let mut info = pack_info(rom, path, pack);
+        let mut info = if applied.iter().any(|(own, _)| own == path) {
+            line_of(path, pack, None)
+        } else {
+            pack_info(rom, path, pack)
+        };
         let place = rank(&info.id);
         info.on = place.is_some();
         packs.push((place, info));
@@ -291,31 +497,36 @@ pub fn build(
     }
 }
 
-/// The list line of one pack: its manifest, its size, whether the run's set holds it, and why the checks refuse it, if they do.
-/// The set-level refusals (a dependency missing, a collision) are the set's, not the pack's, and are left out here.
+/// The list line of one pack: its manifest, its size, and why the checks refuse it, if they do.
 fn pack_info(rom: &[u8], path: &Path, pack: &ssd_mod::Pack) -> PackInfo {
+    line_of(path, pack, own_refusal(rom, path, pack))
+}
+
+/// Why the checks refuse `pack` (at `path`) by itself, if they do. The set-level refusals (a dependency missing, a
+/// collision) are the set's, not the pack's, and are left out.
+#[must_use]
+pub fn own_refusal(rom: &[u8], path: &Path, pack: &ssd_mod::Pack) -> Option<String> {
+    let paths = [path.to_path_buf()];
+    let errors = check_set(rom, &paths, std::slice::from_ref(pack), None).err()?;
+    let own: Vec<ssd_mod::PackError> = errors
+        .into_iter()
+        .filter(|error| {
+            !matches!(
+                error,
+                ssd_mod::PackError::Dependency { .. }
+                    | ssd_mod::PackError::Cycle { .. }
+                    | ssd_mod::PackError::Collision { .. }
+                    | ssd_mod::PackError::DuplicateId { .. }
+                    | ssd_mod::PackError::Scope { .. }
+            )
+        })
+        .collect();
+    (!own.is_empty()).then(|| refusal_text(&own))
+}
+
+/// The list line of a pack whose refusal is known.
+fn line_of(path: &Path, pack: &ssd_mod::Pack, refusal: Option<String>) -> PackInfo {
     let info = &pack.manifest.pack;
-    let refusal =
-        match ssd_mod::check_set(rom, std::slice::from_ref(pack), ssd_mod::CheckOptions::default())
-        {
-            Ok(()) => None,
-            Err(errors) => {
-                let own: Vec<ssd_mod::PackError> = errors
-                    .into_iter()
-                    .filter(|error| {
-                        !matches!(
-                            error,
-                            ssd_mod::PackError::Dependency { .. }
-                                | ssd_mod::PackError::Cycle { .. }
-                                | ssd_mod::PackError::Collision { .. }
-                                | ssd_mod::PackError::DuplicateId { .. }
-                                | ssd_mod::PackError::Scope { .. }
-                        )
-                    })
-                    .collect();
-                (!own.is_empty()).then(|| refusal_text(&own))
-            }
-        };
     PackInfo {
         id: info.id.clone(),
         name: info.name.clone(),
@@ -502,6 +713,7 @@ static APPLYING: Mutex<Option<Applying>> = Mutex::new(None);
 pub fn take_up(request: Request) -> Option<Result<(), String>> {
     match request {
         Request::Install => pick_install(),
+        Request::Uninstall { id, name, used } => start_uninstall(id, name, used),
         Request::Apply(ids) => start_apply(ids, Request::Main),
         Request::Chapter { id, from, again, apply: Some(ids) } => {
             // One restart for both: the new run has the set, and goes straight into the chapter.
@@ -539,6 +751,160 @@ pub fn poll_apply() -> Option<Result<(), String>> {
     Some(answer.and_then(|()| carry_out(then)))
 }
 
+/// A pack that was uninstalled, for the Data packs screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Uninstalled {
+    /// As the request named it (see [`Request::Uninstall`]).
+    pub id: String,
+    pub name: String,
+    /// The packs the set file enabled that needed it: they are switched off.
+    pub off: Vec<String>,
+    /// The run has the pack loaded: it goes on with it until a restart.
+    pub used: bool,
+}
+
+impl Uninstalled {
+    /// The line the Data packs screen shows.
+    #[must_use]
+    pub fn line(&self) -> String {
+        let mut line = format!("{} is uninstalled.", self.name);
+        if !self.off.is_empty() {
+            let others = self.off.join(", ");
+            line = format!("{line} Switched off, as they need it: {others}.");
+        }
+        if self.used {
+            line.push_str(" The game keeps using it until X applies the change.");
+        }
+        line
+    }
+}
+
+/// The uninstall under way: its answer to come.
+static UNINSTALLING: Mutex<Option<mpsc::Receiver<Result<Uninstalled, String>>>> = Mutex::new(None);
+
+/// Uninstalls a pack on a thread of its own (removing the files of a large one takes seconds on a phone).
+fn start_uninstall(id: String, name: String, used: bool) {
+    let (sender, answer) = mpsc::channel();
+    *UNINSTALLING.lock().unwrap_or_else(PoisonError::into_inner) = Some(answer);
+    std::thread::spawn(move || {
+        let _ = sender.send(uninstall(&id, &name, used));
+    });
+}
+
+/// The outcome of "Uninstall", once. The run's own list ([`catalog`]) no longer holds the pack.
+///
+/// # Errors
+///
+/// Why the pack was not uninstalled, in words for the screen.
+pub fn poll_uninstall() -> Option<Result<Uninstalled, String>> {
+    let mut uninstalling = UNINSTALLING.lock().unwrap_or_else(PoisonError::into_inner);
+    let answer = match uninstalling.as_ref()?.try_recv() {
+        Ok(answer) => answer,
+        Err(mpsc::TryRecvError::Disconnected) => Err("The pack was not uninstalled.".to_owned()),
+        Err(mpsc::TryRecvError::Empty) => return None,
+    };
+    *uninstalling = None;
+    if let Ok(gone) = &answer
+        && let Some((catalog, _)) = RUN.lock().unwrap_or_else(PoisonError::into_inner).as_mut()
+    {
+        catalog.packs.retain(|info| {
+            if gone.id.is_empty() {
+                !info.id.is_empty() || info.name != gone.name
+            } else {
+                info.id != gone.id
+            }
+        });
+    }
+    Some(answer)
+}
+
+/// Removes the pack `id` (a pack whose manifest cannot be read: the file `name`) from the mods folder: its zip files,
+/// then its place in the set file and the places of the packs that need it, then its installed files. A run cut short in
+/// between leaves nothing the next start does not clean up. The installed files of a pack the run has loaded (`used`)
+/// are read as the game goes: the next start removes them. A folder pack is someone's work in progress and is not
+/// removed. Saves are never touched. A run that does not persist removes nothing.
+///
+/// # Errors
+///
+/// A folder pack, a pack that is not in the mods folder, or a file that cannot be removed.
+fn uninstall(id: &str, name: &str, used: bool) -> Result<Uninstalled, String> {
+    let mut gone = Uninstalled { id: id.to_owned(), name: name.to_owned(), off: Vec::new(), used };
+    if !paths::persists() {
+        return Ok(gone);
+    }
+    let failed = |why: &dyn std::fmt::Display| format!("{name} was not uninstalled: {why}");
+    let installed = ssd_mod::set::installed(&mods_dir());
+    let found: Vec<(PathBuf, Option<ssd_mod::Manifest>)> = installed
+        .iter()
+        .map(|path| (path.clone(), ssd_mod::Pack::read_manifest(path).ok()))
+        .filter(|(path, manifest)| match manifest {
+            _ if id.is_empty() => path.file_name().is_some_and(|file| file == name),
+            Some(manifest) => manifest.pack.id == id,
+            // A zip cut short, under the name the install gave it.
+            None => path.file_name().is_some_and(|file| {
+                file == format!("{id}.{}", ssd_mod::set::ZIP_EXTENSION).as_str()
+            }),
+        })
+        .collect();
+    if found.is_empty() {
+        return Err(failed(&"it is not in the mods folder"));
+    }
+    if found.iter().any(|(path, _)| path.is_dir()) {
+        return Err(failed(&"it is a folder; delete it yourself"));
+    }
+    let mut cached = Vec::new();
+    for (path, manifest) in &found {
+        let size = std::fs::metadata(path).map_or(0, |file| file.len());
+        std::fs::remove_file(path).map_err(|error| failed(&error))?;
+        log::info!("pack uninstall: removed {}", path.display());
+        cached.extend(manifest.as_ref().map(|manifest| installed_name(&manifest.pack, size)));
+    }
+    if !id.is_empty() {
+        gone.off = leave_set(id).map_err(|error| failed(&error))?;
+    }
+    if !used {
+        for folder in cached {
+            for folder in
+                [installed_cache().join(&folder), installed_cache().join(folder + ".part")]
+            {
+                if folder.is_dir()
+                    && let Err(error) = std::fs::remove_dir_all(&folder)
+                {
+                    log::warn!("pack uninstall: {} stays: {error}", folder.display());
+                }
+            }
+        }
+    }
+    log::info!("pack uninstall: {name} done");
+    Ok(gone)
+}
+
+/// Takes `id`, and every pack that needs it, out of the set file; the ids of those others. A set file that cannot be
+/// read is left as it is.
+fn leave_set(id: &str) -> anyhow::Result<Vec<String>> {
+    let Ok(mut ids) = read_set() else { return Ok(Vec::new()) };
+    let before = ids.clone();
+    ids.retain(|known| known != id);
+    let installed = installed();
+    let mut off: Vec<String> = Vec::new();
+    loop {
+        let needs = |known: &String| {
+            find(&installed, known)
+                .ok()
+                .and_then(|path| ssd_mod::Pack::read_manifest(&path).ok())
+                .is_some_and(|manifest| {
+                    manifest.depends.iter().any(|need| need.id == id || off.contains(&need.id))
+                })
+        };
+        let Some(at) = ids.iter().position(needs) else { break };
+        off.push(ids.remove(at));
+    }
+    if ids != before {
+        write_set(&ids)?;
+    }
+    Ok(off)
+}
+
 /// What the host is doing for the Data packs screen, in the words the screen shows; `None` when it is idle (also while the
 /// file picker is open).
 #[must_use]
@@ -546,7 +912,20 @@ pub fn busy() -> Option<&'static str> {
     if APPLYING.lock().unwrap_or_else(PoisonError::into_inner).is_some() {
         return Some("Applying...");
     }
-    INSTALLING.lock().unwrap_or_else(PoisonError::into_inner).is_some().then_some("Installing...")
+    if UNINSTALLING.lock().unwrap_or_else(PoisonError::into_inner).is_some() {
+        return Some("Uninstalling...");
+    }
+    INSTALLING.lock().unwrap_or_else(PoisonError::into_inner).is_some().then(installing_line)
+}
+
+/// "Installing..." with the percent of the step under way (the screen takes words that live as long as the program, so
+/// each of the hundred lines is made once).
+fn installing_line() -> &'static str {
+    static LINES: [OnceLock<String>; 101] = [const { OnceLock::new() }; 101];
+    loading::percent().map_or("Installing...", |percent| {
+        let percent = percent.min(100);
+        LINES[usize::from(percent)].get_or_init(|| format!("Installing... {percent}%"))
+    })
 }
 
 /// Carries out a request of the Data packs screen that restarts the game (Apply goes through [`start_apply`]): a chapter
@@ -567,8 +946,11 @@ pub fn carry_out(request: Request) -> Result<(), String> {
             ask_next_run(run_args(None, None, false));
             Ok(())
         }
-        // The picker, and a set to apply, are [`take_up`]'s: nothing restarts here.
-        Request::Install | Request::Apply(_) | Request::Chapter { .. } => Err(String::new()),
+        // The picker, an uninstall and a set to apply are [`take_up`]'s: nothing restarts here.
+        Request::Install
+        | Request::Uninstall { .. }
+        | Request::Apply(_)
+        | Request::Chapter { .. } => Err(String::new()),
     }
 }
 
@@ -584,8 +966,11 @@ pub fn carry_out(request: Request) -> Result<(), String> {
     let (chapter, from, again) = match request {
         Request::Chapter { id, from, again, apply: None } => (Some(id), from, again),
         Request::Main => (None, None, false),
-        // The picker, and a set to apply, are [`take_up`]'s: nothing restarts here.
-        Request::Install | Request::Apply(_) | Request::Chapter { .. } => return Err(String::new()),
+        // The picker, an uninstall and a set to apply are [`take_up`]'s: nothing restarts here.
+        Request::Install
+        | Request::Uninstall { .. }
+        | Request::Apply(_)
+        | Request::Chapter { .. } => return Err(String::new()),
     };
     ask_android_run(chapter.as_deref(), from.as_ref(), again);
     crate::android_setup::request(crate::android_setup::Forced::Relaunch);
@@ -710,6 +1095,8 @@ fn install_from(address: &str, rom: &[u8]) -> Result<PackInfo, String> {
             .map_err(|e| format!("This file is not a data pack (a .ssdpack file): {e}"))?;
         let dest = mods.join(format!("{}.ssdpack", pack.manifest.pack.id));
         std::fs::rename(&copy, &dest).map_err(|e| format!("The pack was not installed: {e}"))?;
+        unpacked(&dest, &pack).map_err(|e| format!("The pack was not installed: {e:#}"))?;
+        loading::step(&format!("Checking {}...", pack.manifest.pack.name), None);
         Ok(pack_info(rom, &dest, &pack))
     });
     let _ = std::fs::remove_file(&copy);
@@ -730,6 +1117,9 @@ fn copy_file(address: &str, dest: &Path) -> Result<(), String> {
         if unsafe { SDL_GetIOSize(stream) } > MAX_PACK_BYTES {
             return Err("This file is too big to be a data pack.".to_owned());
         }
+        // SAFETY: `stream` is open.
+        let size = u64::try_from(unsafe { SDL_GetIOSize(stream) }).unwrap_or(0);
+        let mut copied = 0_u64;
         let mut out = std::fs::File::create(dest).map_err(|e| e.to_string())?;
         let mut block = vec![0_u8; 1 << 20];
         loop {
@@ -739,6 +1129,9 @@ fn copy_file(address: &str, dest: &Path) -> Result<(), String> {
                 break;
             }
             std::io::Write::write_all(&mut out, &block[..read]).map_err(|e| e.to_string())?;
+            copied += read as u64;
+            let percent = (copied * 100).checked_div(size).and_then(|p| u8::try_from(p).ok());
+            loading::step("Copying the pack...", percent);
         }
         Ok(())
     })();
@@ -1041,6 +1434,169 @@ file = \"boss.ogg\"
     }
 
     #[test]
+    fn an_unpack_cut_short_is_done_again_and_leaves_nothing_to_trust() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", data.path()) };
+        let source = data.path().join("source");
+        write_pack(&source, "art", "art.pack", "00000000");
+        let pack = ssd_mod::Pack::from_dir(&source.join("art")).unwrap();
+        let zip = data.path().join("art.ssdpack");
+        pack.write_zip(&zip).unwrap();
+        let size = std::fs::metadata(&zip).unwrap().len();
+        let cache = data.path().join("cache").join("mods");
+        let dir = cache.join(format!("art.pack-1.0.0-{size}"));
+        let part = cache.join(format!("art.pack-1.0.0-{size}.part"));
+        // What a killed run leaves: files of it in both places, and no marker.
+        for left in [&dir, &part] {
+            std::fs::create_dir_all(left).unwrap();
+            std::fs::write(left.join("half.png"), b"ha").unwrap();
+        }
+        assert_eq!(unpacked(&zip, &pack).unwrap(), dir);
+        assert!(dir.join("pack.toml").is_file() && dir.join(UNPACKED).is_file());
+        assert!(!dir.join("half.png").exists() && !part.exists(), "nothing of the old run");
+        // An unpack that fails leaves neither folder.
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::write(&zip, vec![0_u8; usize::try_from(size).unwrap()]).unwrap();
+        assert!(unpacked(&zip, &pack).is_err());
+        assert!(!dir.exists() && !part.exists());
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
+    }
+
+    #[test]
+    fn an_accepted_check_is_remembered_until_the_pack_changes() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", data.path()) };
+        let rom = vec![0_u8; ssd_mod::ROM_LEN];
+        let source = data.path().join("source");
+        write_pack(&source, "a", "a.pack", &format!("{:08X}", ssd_rom::crc32(&rom)));
+        let pack = ssd_mod::Pack::from_dir(&source.join("a")).unwrap();
+        let zip = [data.path().join("a.ssdpack")];
+        pack.write_zip(&zip[0]).unwrap();
+        let checked = data.path().join("cache").join("checked");
+        let packs = std::slice::from_ref(&pack);
+        assert!(check_set(&rom, &zip, packs, None).is_ok());
+        assert!(!checked.exists(), "a run that does not persist remembers nothing");
+        paths::set_persistent(true);
+        assert!(check_set(&rom, &zip, packs, None).is_ok());
+        assert_eq!(std::fs::read_dir(&checked).unwrap().count(), 1);
+        // Remembered: the same file is not checked again (a pack in memory that would be refused passes).
+        write_pack(&source, "bad", "a.pack", "00000001");
+        let bad = ssd_mod::Pack::from_dir(&source.join("bad")).unwrap();
+        let refused = std::slice::from_ref(&bad);
+        assert!(check_set(&rom, &zip, refused, None).is_ok());
+        // Another chapter, another ROM or a file written again is checked.
+        assert!(check_set(&rom, &zip, refused, Some("c1")).is_err());
+        assert!(check_set(&vec![1_u8; ssd_mod::ROM_LEN], &zip, packs, None).is_err());
+        bad.write_zip(&zip[0]).unwrap();
+        let written = std::fs::File::options().write(true).open(&zip[0]).unwrap();
+        written.set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
+        assert!(check_set(&rom, &zip, refused, None).is_err());
+        paths::set_persistent(false);
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
+    }
+
+    #[test]
+    fn a_pack_is_installed_once_on_or_off_and_its_old_files_go() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", data.path()) };
+        let rom = vec![0_u8; ssd_mod::ROM_LEN];
+        let game = format!("{:08X}", ssd_rom::crc32(&rom));
+        let source = data.path().join("source");
+        write_pack(&source, "a", "a.pack", &game);
+        std::fs::create_dir_all(mods_dir()).unwrap();
+        let zip = mods_dir().join("a.pack.ssdpack");
+        ssd_mod::Pack::from_dir(&source.join("a")).unwrap().write_zip(&zip).unwrap();
+        let cache = installed_cache();
+        std::fs::create_dir_all(cache.join("a.pack-0.9.0-5")).unwrap();
+        std::fs::create_dir_all(cache.join("gone.pack-1.0.0-5.part")).unwrap();
+        paths::set_persistent(true);
+        // Dropped in the folder and not enabled: installed all the same.
+        clean_cache(&[]);
+        install_all(&rom);
+        let dir = cache.join(format!("a.pack-1.0.0-{}", std::fs::metadata(&zip).unwrap().len()));
+        let marker = dir.join(UNPACKED);
+        assert!(marker.is_file());
+        let names: Vec<_> = std::fs::read_dir(&cache).unwrap().flatten().collect();
+        assert_eq!(names.len(), 1, "the old version and the cut unpack are gone");
+        // The next start installs nothing and keeps what is there.
+        std::fs::write(dir.join("kept"), b"").unwrap();
+        clean_cache(&[]);
+        install_all(&rom);
+        assert!(dir.join("kept").is_file());
+        let checked = data.path().join("cache").join("checked");
+        assert_eq!(std::fs::read_dir(&checked).unwrap().count(), 1);
+        // Removed from the folder: its files go.
+        std::fs::remove_file(&zip).unwrap();
+        clean_cache(&[]);
+        assert!(!dir.exists());
+        assert_eq!(std::fs::read_dir(&checked).unwrap().count(), 0);
+        paths::set_persistent(false);
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
+    }
+
+    #[test]
+    fn uninstall_removes_the_zip_the_installed_files_and_the_set_entry_and_keeps_the_saves() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", data.path()) };
+        let rom = vec![0_u8; ssd_mod::ROM_LEN];
+        let game = format!("{:08X}", ssd_rom::crc32(&rom));
+        let source = data.path().join("source");
+        write_pack(&source, "a", "a.pack", &game);
+        write_pack(&source, "b", "b.pack", &game);
+        std::fs::create_dir_all(mods_dir()).unwrap();
+        for (folder, id) in [("a", "a.pack"), ("b", "b.pack")] {
+            ssd_mod::Pack::from_dir(&source.join(folder))
+                .unwrap()
+                .write_zip(&mods_dir().join(format!("{id}.ssdpack")))
+                .unwrap();
+        }
+        std::fs::write(mods_dir().join("broken.ssdpack"), b"not a zip").unwrap();
+        let save = paths::saves_dir().join("chapters").join("one").join("ssd.sav");
+        std::fs::create_dir_all(save.parent().unwrap()).unwrap();
+        std::fs::write(&save, b"save").unwrap();
+        paths::set_persistent(true);
+        write_set(&["a.pack".to_owned(), "b.pack".to_owned()]).unwrap();
+        install_all(&rom);
+        let installed = |id: &str| {
+            std::fs::read_dir(installed_cache())
+                .unwrap()
+                .flatten()
+                .any(|entry| entry.file_name().to_string_lossy().starts_with(id))
+        };
+        assert!(installed("a.pack") && installed("b.pack"));
+
+        let gone = uninstall("a.pack", "A", false).unwrap();
+        assert_eq!(gone.off, Vec::<String>::new());
+        assert!(!mods_dir().join("a.pack.ssdpack").exists());
+        assert!(!installed("a.pack") && installed("b.pack"));
+        assert_eq!(read_set().unwrap(), ["b.pack"]);
+        assert!(save.is_file());
+        // Loaded by the run: its installed files wait for the next start.
+        uninstall("b.pack", "B", true).unwrap();
+        assert!(installed("b.pack") && read_set().unwrap().is_empty());
+        clean_cache(&[]);
+        // The broken file keeps the cache from telling whose folder is whose, until it goes too.
+        uninstall("", "broken.ssdpack", false).unwrap();
+        clean_cache(&[]);
+        assert!(!installed("b.pack"));
+        assert!(uninstall("a.pack", "A", false).is_err(), "not there any more");
+        // A folder pack is not removed.
+        write_pack(&mods_dir(), "dev", "dev.pack", &game);
+        assert!(uninstall("dev.pack", "Dev", false).is_err());
+        assert!(mods_dir().join("dev").is_dir());
+        paths::set_persistent(false);
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
+    }
+
+    #[test]
     fn the_set_file_names_the_packs_in_order_and_a_missing_pack_is_named() {
         let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let data = tempfile::tempdir().unwrap();
@@ -1054,7 +1610,7 @@ file = \"boss.ogg\"
         write_set(&["alpha.pack".to_owned()]).unwrap();
         paths::set_persistent(false);
         assert_eq!(read_set(), Ok(vec!["alpha.pack".to_owned()]));
-        assert_eq!(set_paths(), Ok(vec![mods_dir().join("alpha")]));
+        assert_eq!(set_found(), Ok((vec![mods_dir().join("alpha")], Vec::new())));
         assert_eq!(
             resolve(&["gone.pack".to_owned()]),
             Err("mods.toml enables `gone.pack`, which is not in the mods folder".to_owned())

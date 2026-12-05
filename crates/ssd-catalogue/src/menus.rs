@@ -62,7 +62,19 @@ pub fn labels(catalogue: &Catalogue) -> Labels {
             ally: catalogue.characters.iter().any(|c| c.name.trimmed() == item.name.trimmed()),
         })
         .collect();
-    Labels { characters, objects, status: status(catalogue), growth: growth(catalogue) }
+    let mut units = Vec::new();
+    for unit in &catalogue.enemies {
+        set_unit(&mut units, usize::from(unit.id), plain(unit.name.trimmed()));
+    }
+    Labels { characters, objects, status: status(catalogue), growth: growth(catalogue), units }
+}
+
+/// Puts `name` at the unit id `at`; the ids between that have no name stay empty.
+fn set_unit(units: &mut Vec<String>, at: usize, name: String) {
+    if units.len() <= at {
+        units.resize(at + 1, String::new());
+    }
+    units[at] = name;
 }
 
 /// Gives the slots of a chapter's cast their name, face, class and levels in `labels`: after any translation, whose words
@@ -124,6 +136,12 @@ pub fn with_pack_commands(mut labels: Labels, given: &ssd_mod::PackCommands) -> 
             status.techniques.resize(at + 1, Vec::new());
         }
         status.techniques[at] = techniques(list);
+    }
+    for (unit, item) in &given.units {
+        // The pack's name as the game reads it: its length in tiles, then the tiles.
+        let Some((_, tiles)) = item.split_first() else { continue };
+        let name = plain(Name::from_tiles(tiles).trimmed());
+        set_unit(&mut labels.units, usize::from(*unit), name);
     }
     labels
 }
@@ -242,6 +260,11 @@ pub fn translated(labels: &Labels, table: &Translation) -> Labels {
             object.help = help.lines().map(str::to_owned).collect();
         }
     }
+    for (index, name) in out.units.iter_mut().enumerate() {
+        if let Some(translated) = words(format!("unit:0x{index:02X}")) {
+            *name = translated.replace('\n', "");
+        }
+    }
     out
 }
 
@@ -331,8 +354,12 @@ mod tests {
         let given = ssd_mod::PackCommands {
             attacks: vec![(70, attack.clone()), (1, attack)],
             lists: vec![(107, list.clone()), (3, list)],
+            shops: Vec::new(),
+            units: vec![(107, vec![2, 0xE8, 0x07])],
         };
-        let shown = with_pack_commands(labels, &given).status;
+        let all = with_pack_commands(labels, &given);
+        assert_eq!((all.units.len(), all.units[107].as_str()), (108, "Ab"));
+        let shown = all.status;
         assert_eq!(shown.commands.len(), 71);
         assert_eq!(shown.commands[70], CommandLabel { name: "Ab".into(), ki_cost: 9 });
         assert_eq!(shown.commands[1].name, "Ab", "a pack's row replaces an original attack's");
@@ -369,6 +396,7 @@ mod tests {
                 ..ObjectLabel::default()
             }],
             growth: Vec::new(),
+            units: Vec::new(),
         };
         let table = Translation::parse(
             "key\tzh\nstring:0\t甲\nobject:0\t石頭\nhelp:0\t第一行\\n第二行{FC}\n",
@@ -390,6 +418,7 @@ mod tests {
             characters: vec![CharacterLabel { name: "Krillin".into(), face: None, class: None }],
             objects: vec![ObjectLabel::default()],
             growth: Vec::new(),
+            units: Vec::new(),
         };
         assert_eq!(labels.characters[0].face, None);
     }

@@ -5,8 +5,9 @@
 recap = 5       # the song of the original's story interludes
 story = 4       # the town's calm song
 tension = 12    # the song of Frieza's Namek
-sad = 7         # the quiet song of the original's other places
 boss = 6        # the song of the last fight against Frieza
+menace = 12     # the song of Frieza's Namek
+hype = 5        # the song of the original's story interludes
 # field: the map's own song; battle: the game's battle song; victory: the game's own.
 
 # Walking outdoors: the wasteland (64), the island city (65), the ruins (66), the mountains (67), the mountain road (70),
@@ -28,22 +29,27 @@ theme = "tension"
 scenes = [82, 88, 103]
 theme = "recap"
 
-# The enemy shows itself: King Cold's soldiers and the landing (83, 84), the warning (86), the Androids (89, 90), the
-# chase, the lab and the road (96, 97, 99 to 101), Seventeen (107).
+# The enemy shows itself: the warning (86), the chase and the road (96, 97), Seventeen (107).
 [[scene]]
-scenes = [83, 84, 86, 89, 90, 96, 97, 99, 100, 101, 107]
+scenes = [86, 96, 97, 107]
 theme = "tension"
 
-# Long talks: Goku's return (85), Yajirobe (102), Goku's recovery (104), the Lookout (106).
+# The villains' scenes: King Cold's soldiers and the landing (83, 84), the Androids in the city (89, 90), Goku struck by
+# the virus and carried home (93), Gero wakes Seventeen and Eighteen (98), the lab blows up (99), the Androids fight
+# (100, 101), the torn old town (105), and the rework's streak over the town and Bulma landing (148, 149).
 [[scene]]
-scenes = [85, 102, 104, 106]
+scenes = [83, 84, 89, 90, 93, 98, 99, 100, 101, 105, 148, 149]
+theme = "menace"
+
+# Long talks: Goku's return (85), Yajirobe (102), the Lookout (106), the market town (118).
+[[scene]]
+scenes = [85, 102, 106, 118]
 theme = "story"
 
-# Goku, struck by the virus, is carried home; the torn old town. The same track turns the story: Vegeta is a Super
-# Saiyan: he arrives (91) and destroys Nineteen (92); Gero wakes Seventeen and Eighteen (98).
+# The turns for the better: Vegeta is a Super Saiyan, he arrives (91) and destroys Nineteen (92); Goku recovers (104).
 [[scene]]
-scenes = [91, 92, 93, 98, 105]
-theme = "sad"
+scenes = [91, 92, 104]
+theme = "hype"
 
 # The bosses: Mecha Frieza (116), King Cold (117), Goku's test (118), Android 19 (123), Doctor Gero (124), Eighteen
 # (125), Seventeen and Sixteen (126), Piccolo against Seventeen (130), the Proto Android (155). Every other battle is a
@@ -60,9 +66,24 @@ theme = "tension"
 # Its twists: the empty time machine (127) and the lab's computer (128).
 [[scene]]
 scenes = [127, 128]
-theme = "sad"
+theme = "tension"
 
 # Its long talks: Goku's house and Kame House (114, 115), the radio's calls (121, 126) and Karin (125).
 [[scene]]
 scenes = [114, 115, 121, 125, 126]
+theme = "story"
+
+# "The Boy from the Future", the rework: the town and its shop and house (86 to 88) and the crater (90) are walked, the
+# cave (89) is tense.
+[[map]]
+maps = [86, 87, 88, 90]
+theme = "field"
+
+[[map]]
+maps = [89]
+theme = "tension"
+
+# Its new scenes that talk: the wait (150), Goku's pod (151) and the farewell (152).
+[[scene]]
+scenes = [150, 151, 152]
 theme = "story"

@@ -1,0 +1,9 @@
+# A capsule behind the boulders in the north-east of the wasteland: a Medkit, once (flagx 70; its picture is a prop, pack.toml, "M11 wasteland").
+scene capsule_north:
+    text 1276
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 41
+    flagx.set 70
+    end
+full:
+    end
