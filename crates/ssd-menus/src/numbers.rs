@@ -36,6 +36,17 @@ pub fn bp_text(value: u64) -> String {
     format!("{}.{}{suffix}", grouped(tenths / 10), tenths % 10)
 }
 
+/// A battle power where there is no room for [`bp_text`]: under a thousand millions in millions with one decimal ("25.7M",
+/// cut as there), from then on as [`bp_text`] has it. Meant for a power of a million or more.
+#[must_use]
+pub fn bp_short_text(value: u64) -> String {
+    if value < 1_000_000_000 {
+        format!("{}.{}M", value / 1_000_000, value / 100_000 % 10)
+    } else {
+        bp_text(value)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

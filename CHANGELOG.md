@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 (2026-12-05)
+
+Fixes for 0.6.0.
+
+- Battle: a large BP in the party list at the top no longer drops onto the line below and over the window's frame; it
+  stays on its member's line, shortened when needed (164.5M, 1.8B).
+
 ## 0.6.0 (2026-12-05)
 
 Levels past 99 with whole numbers, Smart Auto, HD screens in place of the original's menus, data packs installed once

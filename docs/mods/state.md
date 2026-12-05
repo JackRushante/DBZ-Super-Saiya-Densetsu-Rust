@@ -94,7 +94,7 @@ letter), a HP or KI of four and a level of two. The hooks of `ssd_game::mods::wi
 longer numbers in the game's own tiles. They write nothing for a number the original draws by itself, so such a screen is the
 original's, tile for tile. A BP is theirs past 9,999,999, or from 1,000 on with the pack's `level_cap`; it is written as
 `ssd_menus::numbers::bp_text` has it. A number longer than its field keeps its last characters on the original's line and puts
-the leading ones on the line above.
+the leading ones on the line above (the party list shortens it instead).
 
 | Screen | Key | What is drawn |
 |---|---|---|
@@ -104,7 +104,7 @@ the leading ones on the line above.
 | command window, level | `01:BFA8` (not for the calls that enter it at `01:BF98` with another number) | a level past 99 in three digits on the line under the level's own (the card's frame covers a third cell there) |
 | enemy list, BP | `01:C064` | eight cells, else seven and the rest above |
 | windows' HP and KI (enemy list, item effect) | `01:BFBA`, `01:EE80` | five digits; in the enemy list HP starts a cell earlier and KI takes the blank line above |
-| party list (HP, KI, BP a line) | `01:AA72`, `01:AA85`, `01:AC35` | with a five-digit HP or KI the KI moves a cell right; the BP then, or when it is past eight characters, goes on the blank line below, ending at the last column |
+| party list (HP, KI, BP a line) | `01:AA72`, `01:AA85`, `01:AC35` | with a five-digit HP or KI the KI moves a cell right. The BP stays on the member's line, inside the window: it ends at the window's last inner column, and when it does not fit the cells left it is shortened ("164.5M", "1.8B"; under a million, its digits without separators) |
 | panel of one member (item effect) | `01:8DA5`, `01:EEFF` and the level's and BP's keys | a KI and maximum past eight characters take two lines; a BP past seven keeps the rest above; the current HP and the KI are cleared before they are written; a five-digit HP starts a cell earlier and the side brackets of the symbol's card go; with a five-digit HP or a KI from 1,000 on, the list behind takes two lines a member (HP above, KI on the name's line), left of the panel (`01:8D87`, `01:8DD6`) |
 | member's block of the Status grid and page | `01:91C8` | with a HP or KI of five digits or a BP past seven characters: HP and its maximum on the two lines below the label, the KI without its maximum, the BP as the number up to seven digits, then in millions ("25.7M"), from a thousand millions on as `bp_text` |
 | EXP screen | `01:A898` | the EXP with its high byte, ending where the original's does |

@@ -5,7 +5,8 @@
 //!
 //! All are `Patch` hooks. They write nothing for a number the original draws by itself, so every such screen is the
 //! original's, tile for tile (with the pack's level cap a BP from 1,000 on is theirs, for its separators). A number longer
-//! than its field keeps its last characters on the original's line and puts the leading ones on the line above ([`lay_out`]).
+//! than its field keeps its last characters on the original's line and puts the leading ones on the line above ([`lay_out`]),
+//! except in the battle's party list, where the BP stays on its member's line, shortened when it must ([`list_row_bp`]).
 
 use super::levels::{effective_level, wide_bp};
 use super::progression::level_cap;
@@ -14,7 +15,7 @@ use super::state::{
     exp_high_at, party_record, record_high, side_record,
 };
 use ssd_menus::levels::RECORD_LEVEL_MAX;
-use ssd_menus::numbers::bp_text;
+use ssd_menus::numbers::{bp_short_text, bp_text};
 use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind, RoutineFn};
 
 /// `1D:848F`, `1D:852C`: after the HUD's digit routine has drawn the BP of side A and of side B.
@@ -56,12 +57,12 @@ pub(super) const FOUR_DIGIT_KEYS: [(u32, u32); 3] =
 /// `RTL`.
 pub(super) const PARTY_KI_KEY: u32 = 0x01_AA85;
 const PARTY_KI_DONE: u32 = 0x01_AAA9;
-/// The cells, from the start of a line of the party list, of the KI of a line with a five-digit number (one past the
-/// original's), and the column its BP then ends at, on the blank line below.
+/// The bytes, from the start of a line of the party list, of the KI of a line with a five-digit number (one cell past the
+/// original's) and of the original's BP.
 const LIST_ROW_KI: u16 = 0x1A;
-const LIST_ROW_END: u16 = 29;
-/// The cells of the party list's BP on its line.
-const LIST_ROW_BP: usize = 8;
+const LIST_ROW_BP_AT: u16 = 0x22;
+/// The cells from the original's BP to the last column inside the party list's window.
+const LIST_ROW_BP: u16 = 8;
 /// The `JSL` of the 24-bit converter in the two other windows that print a member's BP, and where each is done.
 pub(super) const OTHER_BP_KEYS: [(u32, u32); 2] = [(0x01_AC35, 0x01_AC46), (0x01_EEFF, 0x01_EF0B)];
 /// `01:8DA5`: the panel of one member (the item's effect), after the maximum HP and before the "/", the KI and its maximum
@@ -419,13 +420,7 @@ fn panel_card_wrapper(ctx: &mut Ctx<'_>) {
 /// A BP in the seven cells of a member's block: the number when it fits them without separators, then in millions with one
 /// decimal ("25.7M"), then as [`bp_text`] shortens it.
 fn block_bp(bp: u64) -> String {
-    if bp <= FIELD_MAX {
-        bp.to_string()
-    } else if bp < 1_000_000_000 {
-        format!("{}.{}M", bp / 1_000_000, bp / 100_000 % 10)
-    } else {
-        bp_text(bp)
-    }
+    if bp <= FIELD_MAX { bp.to_string() } else { bp_short_text(bp) }
 }
 
 /// [`MEMBER_BLOCK_KEY`]: a member whose numbers do not fit the block's seven cells has the block written again: the HP and
@@ -574,7 +569,7 @@ fn four_digit_wrapper<const SITE: usize>(ctx: &mut Ctx<'_>) {
     ctx.resume_at(key + length);
 }
 
-/// Whether a line of the party list has a number past four digits: its KI then moves a cell and its BP goes below.
+/// Whether a line of the party list has a number past four digits: its KI then moves a cell.
 fn wide_row(ctx: &Ctx<'_>, record: u32) -> bool {
     [3, 5].into_iter().any(|at| ctx.peek16(record + at) > FOUR_DIGITS)
 }
@@ -592,14 +587,29 @@ fn party_ki_wrapper(ctx: &mut Ctx<'_>) {
     ctx.resume_at(PARTY_KI_DONE);
 }
 
-/// Where the party list prints a BP of `length` characters that it would put at `at`: there when it has the room, else on
-/// the line below, ending at the window's last column.
-fn list_row_bp(at: u16, length: usize, wide: bool) -> u16 {
-    if !wide && length <= LIST_ROW_BP {
-        at
-    } else {
-        at / LINE * LINE + LINE + 2 * (LIST_ROW_END - length as u16)
+/// The BP of a line of the party list: the cells of the line it may use, from `from` to the window's last inner column,
+/// and the text with its place.
+#[derive(Debug, PartialEq, Eq)]
+struct ListBp {
+    from: u16,
+    cells: u16,
+    at: u16,
+    text: String,
+}
+
+/// The party list's BP, which the original prints at `at`, always on that line and inside the window. `wide_ki` is the
+/// length of the KI of a wide line, which leaves the cells after it and one blank; another line has the cells from `at`.
+/// It ends at the last inner column: whole when it fits those cells, else in the short form ([`bp_short_text`]). Under a million the short form is the digits without separators.
+fn list_row_bp(at: u16, bp: u64, capped: bool, wide_ki: Option<u16>) -> ListBp {
+    let end = at + 2 * LIST_ROW_BP;
+    let from = wide_ki.map_or(at, |ki| at - (LIST_ROW_BP_AT - LIST_ROW_KI) + 2 * (ki + 1));
+    let cells = (end - from) / 2;
+    let mut text = if outgrown(bp, capped) { bp_text(bp) } else { bp.to_string() };
+    if text.len() > usize::from(cells) {
+        text = if bp < 1_000_000 { bp.to_string() } else { bp_short_text(bp) };
     }
+    let at = end - 2 * text.len() as u16;
+    ListBp { from, cells, at, text }
 }
 
 /// [`OTHER_BP_KEYS`], the first: the BP of a line of the party list (record offset in Y, its cell in X).
@@ -608,11 +618,12 @@ fn list_bp_wrapper(ctx: &mut Ctx<'_>) {
     let record = party_record(0) + u32::from(ctx.y());
     if record_high(record).is_some() {
         let bp = wide_bp(ctx, record);
-        let long = outgrown(bp, level_cap(ctx).is_some());
+        let capped = level_cap(ctx).is_some();
         let wide = wide_row(ctx, record);
-        if long || wide {
-            let text = if long { bp_text(bp) } else { bp.to_string() };
-            let at = list_row_bp(ctx.x(), text.len(), wide);
+        if outgrown(bp, capped) || wide {
+            let wide_ki = wide.then(|| ctx.peek16(record + 5).to_string().len() as u16);
+            let ListBp { from, cells, at, text } = list_row_bp(ctx.x(), bp, capped, wide_ki);
+            blank(ctx, from, cells, WINDOW_BLANK);
             draw(ctx, &text, Field::whole(at, &text), WINDOW_TEXT);
             ctx.resume_at(done);
             return;
@@ -788,11 +799,33 @@ mod tests {
     }
 
     #[test]
-    fn a_line_of_the_party_list_with_five_digits_puts_its_bp_below() {
-        let at = 4 * LINE + 2 * 21;
-        assert_eq!(list_row_bp(at, 7, false), at);
-        assert_eq!(list_row_bp(at, 11, false), 5 * LINE + 2 * 18, "too long for its cells");
-        assert_eq!(list_row_bp(at, 4, true), 5 * LINE + 2 * 25, "the KI has its cells");
+    fn the_party_lists_bp_stays_on_its_line_inside_the_window() {
+        // The original's BP of the last member is at row 8, column 21; the window's last inner column is 28.
+        let at = 8 * LINE + 2 * 21;
+        let drawn = |bp, capped, wide_ki| {
+            let place = list_row_bp(at, bp, capped, wide_ki);
+            assert_eq!(place.from + 2 * place.cells, 8 * LINE + 2 * 29, "{bp}");
+            assert!(place.at >= place.from, "{bp}");
+            assert!(place.at / LINE == 8 && place.at % LINE / 2 + place.text.len() as u16 <= 29);
+            (place.at % LINE / 2, place.text)
+        };
+        let is = |column, text: &str| (column, text.to_owned());
+        // A BP that fits the eight cells is whole.
+        assert_eq!(drawn(416_000, true, None), is(22, "416,000"));
+        assert_eq!(drawn(9_999_999, false, None), is(22, "9999999"));
+        // One that does not is shortened. All end at the last inner column.
+        assert_eq!(drawn(164_556_445, true, None), is(23, "164.5M"));
+        assert_eq!(drawn(15_232_775, true, None), is(24, "15.2M"));
+        assert_eq!(drawn(27_546_439, false, None), is(24, "27.5M"));
+        assert_eq!(drawn(1_872_038_440, true, None), is(25, "1.8B"));
+        assert_eq!(drawn(12_400_000_000_000, true, None), is(24, "12.4T"));
+        // A wide line: the BP has the cells after the KI and a blank, and ends at the last inner column.
+        assert_eq!(drawn(416, true, Some(5)), is(26, "416"));
+        assert_eq!(drawn(9_999, true, Some(5)), is(24, "9,999"));
+        assert_eq!(drawn(999_999, true, Some(5)), is(23, "999999"));
+        assert_eq!(drawn(1_000_000, true, Some(5)), is(25, "1.0M"));
+        assert_eq!(drawn(164_556_445, true, Some(5)), is(23, "164.5M"));
+        assert_eq!(drawn(999_999, true, Some(2)), is(22, "999,999"));
     }
 
     #[test]
