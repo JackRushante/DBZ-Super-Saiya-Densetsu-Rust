@@ -210,10 +210,15 @@ fn piccolo_out_of_table(ctx: &Ctx<'_>) -> bool {
     !piccolo_table_has(ctx.peek8(FIRST_RECORD + RECORD_LEVEL))
 }
 
+/// Whether effect `$35` leaves Piccolo's BP as it is (see [`piccolo_bp_low`]).
+pub(super) fn keeps_piccolo_bp(ctx: &Ctx<'_>) -> bool {
+    feature(ctx).is_some() && piccolo_out_of_table(ctx)
+}
+
 /// `03:C59C`, `LDA $03C5BA,X` (the BP's low word, A 16-bit): for a level outside the table A is the record's own BP word, which
 /// the store after it writes back, so the BP stays. The original loads it for a level in the table. Resumes after the load.
 fn piccolo_bp_low(ctx: &mut Ctx<'_>) {
-    if feature(ctx).is_some() && piccolo_out_of_table(ctx) {
+    if keeps_piccolo_bp(ctx) {
         let word = ctx.read16(FIRST_RECORD + RECORD_BP + u32::from(ctx.y()));
         ctx.set_a(word);
         ctx.set_nz16(word);
@@ -225,7 +230,7 @@ fn piccolo_bp_low(ctx: &mut Ctx<'_>) {
 
 /// `03:C5A7`, `LDA $03C5BC,X` (the BP's high byte, A 8-bit, Y two more than at the first load): as [`piccolo_bp_low`].
 fn piccolo_bp_high(ctx: &mut Ctx<'_>) {
-    if feature(ctx).is_some() && piccolo_out_of_table(ctx) {
+    if keeps_piccolo_bp(ctx) {
         let byte = ctx.read8(FIRST_RECORD + RECORD_BP + u32::from(ctx.y()));
         ctx.set_al(byte);
         ctx.set_nz8(byte);

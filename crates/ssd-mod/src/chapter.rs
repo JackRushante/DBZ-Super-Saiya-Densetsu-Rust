@@ -425,8 +425,7 @@ impl Saved {
     }
 
     /// What the mod state adds to the record of character `id`. The BP's high part is kept per party position; a member
-    /// who is not in the party has it in its snapshot's part in a chapter's save (`docs/mods/state.md`), and in the main
-    /// story's has the record's BP alone.
+    /// who is not in the party has it in its snapshot's part (`docs/mods/state.md`).
     fn wide_of(&self, id: u8) -> Wide {
         let pair = |bytes: &[u8], at: usize| {
             bytes.get(at..at + 2).map_or(0, |part| u16::from_le_bytes([part[0], part[1]]))
@@ -437,11 +436,8 @@ impl Saved {
             (pair(levels, 2 * character), exp)
         });
         let position = self.slot.party().iter().position(|&member| member == id);
-        let at = position
-            .map(|position| 2 * position)
-            .or_else(|| self.chapter.then_some(SNAPSHOT_HIGH_AT + 2 * character));
-        let bp_high =
-            at.and_then(|at| self.state.high.as_deref().map(|high| pair(high, at))).unwrap_or(0);
+        let at = position.map_or(SNAPSHOT_HIGH_AT + 2 * character, |position| 2 * position);
+        let bp_high = self.state.high.as_deref().map_or(0, |high| pair(high, at));
         Wide { level, exp_high, bp_high }
     }
 
@@ -1927,6 +1923,15 @@ roster = [0, 9]
         assert_eq!(high[SNAPSHOT_HIGH_AT..SNAPSHOT_HIGH_AT + 2], 2_u16.to_le_bytes());
         let low = saved.save.slot(0).unwrap().record(0).unwrap().bp();
         assert_eq!(u64::from(low) | 2 << 24, main_bp(&source, 0));
+    }
+
+    #[test]
+    fn a_member_out_of_the_party_brings_his_whole_bp_from_the_main_save() {
+        let mut high = vec![0_u8; HIGH_BYTES];
+        high[SNAPSHOT_HIGH_AT + 6..SNAPSHOT_HIGH_AT + 8].copy_from_slice(&3_u16.to_le_bytes());
+        let state = ModState { high: Some(high), ..ModState::default() };
+        let saved = Saved { slot: Slot::empty(), state, chapter: false, key: (0, 0) };
+        assert_eq!(saved.wide_of(3).bp_high, 3);
     }
 
     /// The whole BP of character `id` in the main save of `source`.

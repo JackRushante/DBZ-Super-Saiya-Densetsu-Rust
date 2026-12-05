@@ -25,6 +25,7 @@ mod battle_money;
 mod bp_copies;
 mod bp_damage;
 mod bp_kaioken;
+mod bp_roster;
 mod cast;
 pub mod chapter;
 mod contact;
@@ -184,6 +185,7 @@ pub fn hook_entries() -> Vec<HookEntry> {
     // The wide BP of the battle and the boost (`state`): the damage, the snapshot and copies, the Kaioken boost.
     entries.extend(bp_damage::hook_entries());
     entries.extend(bp_copies::hook_entries());
+    entries.extend(bp_roster::hook_entries());
     entries.extend(bp_kaioken::hook_entries());
     // The chapter wrappers (`chapter`): the two endings, which mark the game completed, and the title, which a chapter's
     // session goes past.
@@ -406,6 +408,15 @@ mod tests {
                 "mod_side_b_copy_back",
                 "mod_party_compact",
                 "mod_party_order",
+                "mod_bp_to_roster",
+                "mod_bp_from_roster",
+                "mod_bp_new_record",
+                "mod_bp_temporary",
+                "mod_bp_removed",
+                "mod_bp_kept_party_split",
+                "mod_bp_kept_party_back",
+                "mod_bp_kept_party_other",
+                "mod_bp_set",
                 "mod_kaioken_boost_start",
                 "mod_kaioken_boost_end",
                 "mod_kaioken_ki_restore",
@@ -698,6 +709,15 @@ mod tests {
                 bp_copies::SIDE_B_COPY_BACK_KEY,
                 bp_copies::COMPACT_KEY,
                 bp_copies::ORDER_KEY,
+                bp_roster::TO_ROSTER_KEY,
+                bp_roster::FROM_ROSTER_KEY,
+                bp_roster::NEW_RECORD_KEY,
+                bp_roster::TEMPORARY_KEY,
+                bp_roster::REMOVED_KEY,
+                bp_roster::KEPT_PARTY_KEYS[0],
+                bp_roster::KEPT_PARTY_KEYS[1],
+                bp_roster::KEPT_PARTY_KEYS[2],
+                bp_roster::SET_BP_KEY,
                 bp_kaioken::BOOST_START_KEY,
                 bp_kaioken::BOOST_END_KEY,
                 bp_kaioken::KI_RESTORE_KEY,

@@ -60,6 +60,14 @@ The routines that keep the high part consistent are:
 - **Records that move slot**: the high part of a party record goes with it when the game drops the knocked-out members
   and moves the others up (`03:EF29`, at a battle's start and between its rounds) and when the Order screen puts the
   party in a new order (`01:9430`).
+- **Records that leave a slot or come into one** (`ssd_game::mods::bp_roster`): a character who is not in a slot keeps
+  his high part in his snapshot's part. It is written when his record goes to the roster (`03:E42A`: every chapter
+  set-up, save, gravity trial, split and removal) and read when a record comes into a slot: from the roster
+  (`03:E48F`), from a kept party of the split-party scenes (`03:B8E5`, `03:E2A7`, `03:E39B`) or when the members below
+  one who leaves move up (`03:CFB9`). A record built anew (`03:B203`, the temporary fighters at `03:BCED`) and the BP
+  effect `$35` sets for Piccolo (`03:C5AE`) have no high part.
+- **A save**: the party's list leaves out a member who is knocked out, so the saved state holds the party's high parts
+  in the order a load puts the records (`state::capture`).
 - **Side copies**: the high part follows a record's copy to and from a battle side (`05:AE81`, `05:AE16`, `05:9D5B`
   and `05:9D79`, through their ends).
 - **Kaioken boost** (`05:AB60`): the boost is computed in 40 bits, `BP + BP * m / 2`, and the pre-boost high part is kept
@@ -146,8 +154,10 @@ set it sets a BP of up to 9 999 999 999, and writes the member's wide BP high pa
   to zero, and its damage then rounds to the limit of the damage word (`0xFFFFFF`).
 - The wide BP is set only through the state in this part of the work. A pack row field for a wide BP is not defined.
 - The save editor reads and writes the wide levels only with a pack whose `level_cap` is set (`free-progression.md`, "The displays").
-- A character who joined and is not in the party has no party slot, so the editor keeps his BP at the 24 bits of his record (his wide level and
-  EXP's high byte are kept by character, as for the party). The game's own hooks keep the BP's high part of a character only while he is in the party.
+- A character who joined and is not in the party has no party slot, and the editor keeps his BP at the 24 bits of his record (his wide level and
+  EXP's high byte are kept by character, as for the party). It neither shows nor writes the high part the game keeps for him in his snapshot's
+  part, and an edit of him drops it.
+- The enemy records the split-party scenes keep aside (`$7E:2B00`) have no high parts kept with them.
 - The original never writes the block, Zarbon's change of form included (the scan below, and
   `zarbon_wide_bp_real_rom`). Whoever switches it on by hand writes all 56 bytes of the high parts, the BP snapshot's
   too: a part left at the power-on fill reaches the party at the battle's end.

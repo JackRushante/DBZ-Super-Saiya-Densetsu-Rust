@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.6 (2026-12-05)
+
+Fixes for 0.6.5.
+
+- Packs with battle powers past 16,777,215: when the story rebuilt or reshuffled the party (a new chapter, a fighter
+  joining, leaving or coming back, the split parties, a gravity trial), the extra part of a battle power stayed with the
+  party position, so a fighter could show and use another's battle power. It now follows the fighter, out of the party
+  too.
+- The same packs: saving while a member was knocked out could give those below them the wrong battle power on loading.
+  Saves already made this way keep what they hold.
+- A chapter started from the saved game takes the whole battle power of a fighter who is not in the party.
+
 ## 0.6.5 (2026-12-05)
 
 Fixes for 0.6.4.

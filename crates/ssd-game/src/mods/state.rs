@@ -334,7 +334,26 @@ pub fn split(bp: u64) -> (u32, u16) {
     ((bp & 0xFF_FFFF) as u32, (bp >> 24) as u16)
 }
 
-/// The mod state of a save made now: each part with its marker, the bytes as they are in `wram`.
+/// The party's high parts in the order a load puts the records: the save's list names the records in use (flags `$C0` or
+/// more) in slot order, so a record the list leaves out (a member knocked out) moves those below it up. The parts of the
+/// other slots follow.
+fn in_load_order(wram: &[u8], high: &mut [u8]) {
+    let in_use = |slot: &u32| wram[at(party_record(*slot))] >= 0xC0;
+    let parts: Vec<[u8; 2]> = (0..PARTY_SLOTS)
+        .filter(in_use)
+        .chain((0..PARTY_SLOTS).filter(|slot| !in_use(slot)))
+        .map(|slot| {
+            let from = PARTY_HIGH + 2 * slot as usize;
+            [high[from], high[from + 1]]
+        })
+        .collect();
+    for (slot, part) in parts.into_iter().enumerate() {
+        high[PARTY_HIGH + 2 * slot..PARTY_HIGH + 2 * slot + 2].copy_from_slice(&part);
+    }
+}
+
+/// The mod state of a save made now: each part with its marker, the bytes as they are in `wram`, but the party's high
+/// parts in the order of a load ([`in_load_order`]).
 #[must_use]
 pub fn capture(wram: &[u8]) -> ModState {
     let flags = flags_live(wram).then(|| {
@@ -343,7 +362,9 @@ pub fn capture(wram: &[u8]) -> ModState {
     });
     let high = block_live(wram).then(|| {
         let at = at(BLOCK);
-        wram[at..at + HIGH_BYTES].to_vec()
+        let mut high = wram[at..at + HIGH_BYTES].to_vec();
+        in_load_order(wram, &mut high);
+        high
     });
     let levels = levels_live(wram).then(|| {
         let at = at(LEVELS_AT);

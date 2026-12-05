@@ -85,13 +85,12 @@ The **levels the set has** for a character are those of the image the chapter's 
   and KI (full) and the byte `$0E` of its record, the wide levels over 99 of that slot's `ssd.mods` included. The `level` of
   the chapter is not used. A member under the floor, or one who never joined that story, is raised to it, with the set's
   values for that level. A member over the highest level the set has stops there, with the set's values for it: a save made with a level cap,
-  played by a set without one, gives 48. The BP's part past 24 bits is kept for the members of the save's party only, as in
-  the game. The party, the place and the flags are the chapter's; for the money and the items see "Money and items from
+  played by a set without one, gives 48. The BP's part past 24 bits is kept for a member of the save's party by
+  its position, and for one who is not in it in its snapshot's part (`state.md`), as in the game. The party, the place and the flags are the chapter's; for the money and the items see "Money and items from
   a save". The save and its sidecars are only read.
-- **From a chapter's save** the same holds, with three differences. The slot is the save's **most advanced** one (a
+- **From a chapter's save** the same holds, with two differences. The slot is the save's **most advanced** one (a
   chapter's start writes slot 1, the player's Saves any of the three): the one whose party has the highest sum of levels,
-  then of EXP, the first of equals. A character who is not in that party keeps the BP's part past 24 bits too, from its
-  snapshot's part. And a member of this chapter's **cast** that the save holds in the same slot under the same `unit` keeps
+  then of EXP, the first of equals. And a member of this chapter's **cast** that the save holds in the same slot under the same `unit` keeps
   its own level, EXP, BP, HP and KI, from the floor to the cast's cap (below the floor: the cast's values for it). A save
   with no game in any slot is refused. What is read is the chapter's **end save** once the chapter is completed (see "The
   end of a chapter"), and what the chapter last **saved** before that, or when a chapter was completed without one.
