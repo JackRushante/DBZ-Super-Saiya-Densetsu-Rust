@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.7 (2026-12-05)
+
+Fixes for 0.6.6.
+
+- Packs with battle powers past 16,777,215: the save editor shows and edits the whole battle power of a fighter who is
+  not in the party, and saving keeps it.
+- The same packs: the enemies set aside while the party is split come back with their whole battle power, also after a
+  save and a load.
+
 ## 0.6.6 (2026-12-05)
 
 Fixes for 0.6.5.

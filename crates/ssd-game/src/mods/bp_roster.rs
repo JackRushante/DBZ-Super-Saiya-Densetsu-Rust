@@ -15,12 +15,16 @@
 //!   them are handled at `03:BCED`: a record of a character with no snapshot gets none;
 //! - `03:CFB9` (a member has left and those below moved up), `03:B8E5`, `03:E2A7` and `03:E39B` (a kept party has become
 //!   the party): every slot takes its character's part;
+//! - the enemy records the split-party scenes keep aside (`$7E:2B00`) keep their high parts at the block's
+//!   [`ASIDE_AT`], with their own marker: written after each copy aside (`03:E2A1`, `03:E255`, and `03:BA52` for the first record alone), read
+//!   after each copy back (`03:E395`, `03:E20D`, `03:D650`);
 //! - `03:C5AE`: the effect that gives Piccolo a set BP by his level has written it: his slot keeps no part.
 
 use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind, RoutineFn};
 
 use super::state::{
-    BLOCK, MARKER, MARKER_AT, PARTY_SLOTS, party_record, record_high, snapshot_high,
+    ASIDE_AT, ASIDE_MARK, ASIDE_MARKER_AT, BLOCK, ENEMY_SLOTS, MARKER, MARKER_AT, PARTY_SLOTS,
+    enemy_record, party_record, record_high, snapshot_high,
 };
 
 /// `03:E42A`: the entry of the copy of a party record (`Y` its offset) to the roster.
@@ -37,6 +41,17 @@ pub(super) const REMOVED_KEY: u32 = 0x03_CFB9;
 pub(super) const KEPT_PARTY_KEYS: [u32; 3] = [0x03_B8E5, 0x03_E2A7, 0x03_E39B];
 /// `03:C5AE`: after effect `$35` has stored Piccolo's BP.
 pub(super) const SET_BP_KEY: u32 = 0x03_C5AE;
+
+/// After each copy between the enemy records and the ones kept aside: the key, the records copied, and whether they went
+/// aside (else they came back).
+pub(super) const ASIDE_COPIES: [(u32, u32, bool); 6] = [
+    (0x03_E2A1, ENEMY_SLOTS, true),
+    (0x03_E255, ENEMY_SLOTS, true),
+    (0x03_BA52, 1, true),
+    (0x03_E395, ENEMY_SLOTS, false),
+    (0x03_E20D, ENEMY_SLOTS, false),
+    (0x03_D650, 1, false),
+];
 
 /// `$10`: the builder's character.
 const BUILDER_CHARACTER: u16 = 0x10;
@@ -64,6 +79,11 @@ fn slot_part(slot: u32) -> Option<u32> {
 /// The bus address of character `id`'s own high part.
 fn own_part(id: u8) -> Option<u32> {
     snapshot_high(id).map(|at| BLOCK + at as u32)
+}
+
+/// The bus address of the high part of enemy slot `slot`.
+fn enemy_part(slot: u32) -> Option<u32> {
+    record_high(enemy_record(slot)).map(|at| BLOCK + at as u32)
 }
 
 /// The character of the record in `slot`, when it has one that the roster copy would keep.
@@ -152,6 +172,38 @@ fn kept_party<const KEY: usize>(ctx: &mut Ctx<'_>) {
     fetch_all(ctx, KEPT_PARTY_KEYS[KEY]);
 }
 
+/// [`ASIDE_COPIES`]: the high parts go the way the records have just gone. With a neutral block the records have none:
+/// going aside, a marker left by an earlier split is cleared; coming back, nothing is written.
+fn aside_copy<const COPY: usize>(ctx: &mut Ctx<'_>) {
+    let (key, records, aside) = ASIDE_COPIES[COPY];
+    let marked = (0..4).all(|k| ctx.read8(ASIDE_MARKER_AT + k) == ASIDE_MARK[k as usize]);
+    if live(ctx) {
+        // The first marked copy starts from no parts: a copy of one record leaves the other slots with none.
+        if aside && !marked {
+            for slot in 0..ENEMY_SLOTS {
+                ctx.write16(ASIDE_AT + 2 * slot, 0);
+            }
+            for (k, &byte) in ASIDE_MARK.iter().enumerate() {
+                ctx.write8(ASIDE_MARKER_AT + k as u32, byte);
+            }
+        }
+        for slot in 0..records {
+            let Some(active) = enemy_part(slot) else { continue };
+            let kept = ASIDE_AT + 2 * slot;
+            if aside {
+                let high = ctx.read16(active);
+                ctx.write16(kept, high);
+            } else {
+                let high = if marked { ctx.read16(kept) } else { 0 };
+                ctx.write16(active, high);
+            }
+        }
+    } else if aside && marked {
+        ctx.write8(ASIDE_MARKER_AT, 0);
+    }
+    ctx.resume_at(key);
+}
+
 /// [`SET_BP_KEY`]. The record keeps its own BP when the level is outside the table (`progression`), and its high part
 /// with it.
 fn set_bp(ctx: &mut Ctx<'_>) {
@@ -189,6 +241,12 @@ pub(super) fn hook_entries() -> Vec<HookEntry> {
         patch("mod_bp_kept_party_back", KEPT_PARTY_KEYS[1], kept_party::<1>),
         patch("mod_bp_kept_party_other", KEPT_PARTY_KEYS[2], kept_party::<2>),
         patch("mod_bp_set", SET_BP_KEY, set_bp),
+        patch("mod_bp_aside_split", ASIDE_COPIES[0].0, aside_copy::<0>),
+        patch("mod_bp_aside_party", ASIDE_COPIES[1].0, aside_copy::<1>),
+        patch("mod_bp_aside_first", ASIDE_COPIES[2].0, aside_copy::<2>),
+        patch("mod_bp_aside_back", ASIDE_COPIES[3].0, aside_copy::<3>),
+        patch("mod_bp_aside_party_back", ASIDE_COPIES[4].0, aside_copy::<4>),
+        patch("mod_bp_aside_first_back", ASIDE_COPIES[5].0, aside_copy::<5>),
     ]
 }
 
@@ -387,6 +445,51 @@ mod real_rom {
         ssd_oracle::apply_events(&mut machine, &crate::mods::state::apply_events(&saved)).unwrap();
         assert_eq!(highs(&machine), [own(0), own(3)]);
         assert_eq!(word(&machine, own_part(2).unwrap()), high_of(2), "he keeps it for later");
+    }
+
+    /// The high parts of the five enemy records.
+    fn enemy_highs(machine: &Machine) -> [u16; 5] {
+        std::array::from_fn(|slot| word(machine, enemy_part(slot as u32).unwrap()))
+    }
+
+    fn set_enemy_highs(machine: &mut Machine, highs: [u16; 5]) {
+        for (slot, high) in highs.into_iter().enumerate() {
+            machine.write_wram(enemy_part(slot as u32).unwrap(), &high.to_le_bytes()).unwrap();
+        }
+    }
+
+    /// The two whole copies of the enemy records aside and back: `03:E26D` and `03:E351`, `03:E22E` and `03:E1EF`.
+    /// Another battle's builder writes the slots in between, and a save and a load come between too.
+    #[test]
+    #[ignore = "needs SSD_ROM_PATH"]
+    fn the_enemies_set_aside_come_back_with_their_bp() {
+        for (aside, back) in [(0x03_E26D, 0x03_E351), (0x03_E22E, 0x03_E1EF)] {
+            let mut machine = boot();
+            party(&mut machine, &[0, 2]);
+            set_enemy_highs(&mut machine, [1, 2, 3, 4, 5]);
+            call(&mut machine, aside, 0, 0, 0);
+            set_enemy_highs(&mut machine, [9; 5]);
+            let saved = crate::mods::state::capture(machine.wram());
+            // Another save's run left its own bytes.
+            machine.write_wram(ASIDE_AT, &[7; 10]).unwrap();
+            ssd_oracle::apply_events(&mut machine, &crate::mods::state::apply_events(&saved))
+                .unwrap();
+            call(&mut machine, back, 0, 0, 0);
+            assert_eq!(enemy_highs(&machine), [1, 2, 3, 4, 5], "{aside:06X}, {back:06X}");
+        }
+    }
+
+    /// The copies of the first enemy record alone: `03:BA44` aside, `03:D633` back (entered at its test of `$0C40`).
+    #[test]
+    #[ignore = "needs SSD_ROM_PATH"]
+    fn the_first_enemy_set_aside_alone_comes_back_with_its_bp() {
+        let mut machine = boot();
+        set_enemy_highs(&mut machine, [1, 2, 3, 4, 5]);
+        call(&mut machine, 0x03_BA44, 0, 0, 0);
+        set_enemy_highs(&mut machine, [9; 5]);
+        machine.write_wram(0x7E_0C40, &[0]).unwrap();
+        call(&mut machine, 0x03_D62E, 0, 0, 0);
+        assert_eq!(enemy_highs(&machine), [1, 9, 9, 9, 9]);
     }
 
     /// Every map's chapter set-up, from a party whose members all have a wide BP: whoever is in the party after it has

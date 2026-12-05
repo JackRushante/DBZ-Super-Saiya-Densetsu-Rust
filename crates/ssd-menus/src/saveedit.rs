@@ -22,9 +22,8 @@
 //! After the party's members (the list at `$0190`, in its order) the editor lists the characters who joined the story and are not in
 //! the party now: the game keeps the record of each character in the slot's roster image, indexed by character id, and the records
 //! of characters who never joined hold whatever the memory held ([`joined`] tells the two apart). Such a member is edited and
-//! written back like the others (`Slot::set_record`), marked "not in the party". The wide BP's high part is kept per party
-//! position, which he has none of, so his BP stops at the 24 bits of the record ([`BENCHED_BP_MAX`]); his wide level and EXP's high
-//! byte, which are kept by character, work as the party's.
+//! written back like the others (`Slot::set_record`), marked "not in the party". The high part of his BP is kept by character, in
+//! his snapshot's part ([`SNAPSHOT_HIGH_AT`]), not by party position; his BP, wide level and EXP's high byte work as the party's.
 //!
 //! # Levels past 99 (the level cap of `free_progression`)
 //!
@@ -41,7 +40,7 @@ pub use draw::{scene, title_strip};
 use crate::bag::{Bag, Class, Rules, Sidecar, Stack, story_object};
 use crate::cheats::{CheatSidecar, Cheats};
 use crate::levels::RECORD_LEVEL_MAX;
-use crate::mods_state::{HIGH_BYTES, LEVEL_BYTES, ModState, ModsSidecar};
+use crate::mods_state::{HIGH_BYTES, LEVEL_BYTES, ModState, ModsSidecar, SNAPSHOT_HIGH_AT};
 use crate::options::SlotOptions;
 use crate::screens::{Summary, place_name};
 use crate::view::{Growth, Labels, Tab};
@@ -54,8 +53,6 @@ pub const BP_MAX: u32 = 9_999_999;
 pub const BP_MAX_WIDE: u64 = 9_999_999_999;
 /// The most a held key multiplies a level step by, with the level cap (the levels run to 999).
 const LEVEL_FAST_MAX: i64 = 100;
-/// The most BP a member who is not in the party has: the 24 bits of the record (his BP's high part would need a party position).
-pub const BENCHED_BP_MAX: u64 = 0xFF_FFFF;
 /// The characters whose levels the level cap extends: those with a level table of the game's (Goku to Vegeta).
 const EXTENDED_IDS: u8 = 8;
 /// The most units a stack holds.
@@ -173,7 +170,7 @@ pub struct Member {
     /// What the mod state adds to the record, as it is now and as the slot was opened (all zero without the level cap).
     pub wide: Wide,
     pub opened_wide: Wide,
-    /// The position in the party (the wide BP's high part is kept by it); `None` for a character who joined and is not in the party
+    /// The position in the party (a party member's BP high part is kept by it); `None` for a character who joined and is not in the party
     /// now (his record is in the slot's roster only).
     pub position: Option<usize>,
 }
@@ -351,16 +348,16 @@ impl Commit {
         }
     }
 
-    /// The mod state of the slot after the write: the high parts of the edited members dropped (the snapshot's always, the party
-    /// slot's replaced by the edit's own with the level cap), and with the level cap their wide level and EXP's high byte.
+    /// The mod state of the slot after the write: the high parts of the edited members dropped, with the level cap the edit's own
+    /// put back (in the party slot's part, or the snapshot's for a member who is not in the party), and with the level cap their wide level and EXP's high byte.
     fn rekey_mods(&self, state: &mut ModState) {
-        if let Some(high) = state.high.as_mut().filter(|high| high.len() == HIGH_BYTES) {
+        if let Some(high) = state.high.as_mut().filter(|high| high.len() >= HIGH_BYTES) {
             for &(position, id) in &self.edited {
                 // The party slot's high part at +2i (a member who is not in the party has none), the snapshot's at +20 + 2 * id.
                 for at in position
                     .map(|position| 2 * position)
                     .into_iter()
-                    .chain([0x20 + 2 * usize::from(id)])
+                    .chain([SNAPSHOT_HIGH_AT + 2 * usize::from(id)])
                 {
                     if let Some(part) = high.get_mut(at..at + 2) {
                         part.fill(0);
@@ -369,11 +366,10 @@ impl Commit {
             }
         }
         for edit in &self.wide {
-            if let Some(position) = edit.position {
-                let high = state.high.get_or_insert_with(|| vec![0; HIGH_BYTES]);
-                if let Some(part) = high.get_mut(2 * position..2 * position + 2) {
-                    part.copy_from_slice(&edit.wide.bp_high.to_le_bytes());
-                }
+            let high = state.high.get_or_insert_with(|| vec![0; HIGH_BYTES]);
+            let at = high_at(edit.position, edit.id);
+            if let Some(part) = high.get_mut(at..at + 2) {
+                part.copy_from_slice(&edit.wide.bp_high.to_le_bytes());
             }
             let levels = state.levels.get_or_insert_with(|| vec![0; LEVEL_BYTES]);
             let (at, exp_at) = (2 * usize::from(edit.id), 2 * 12 + usize::from(edit.id));
@@ -391,6 +387,11 @@ impl Commit {
             state.levels = None;
         }
     }
+}
+
+/// Where in the high parts a member's BP keeps its own: by party position, or by character when he is not in the party.
+fn high_at(position: Option<usize>, id: u8) -> usize {
+    position.map_or(SNAPSHOT_HIGH_AT + 2 * usize::from(id), |position| 2 * position)
 }
 
 /// The save editor.
@@ -502,13 +503,6 @@ impl Editor {
         if self.level_cap.is_some() { BP_MAX_WIDE } else { u64::from(BP_MAX) }
     }
 
-    /// The most BP the editor sets for `member`: [`Editor::bp_max`], or the record's 24 bits for one who is not in the party
-    /// ([`BENCHED_BP_MAX`]; his BP has no part in the block), when that is less.
-    #[must_use]
-    pub fn bp_max_of(&self, member: &Member) -> u64 {
-        if member.in_party() { self.bp_max() } else { self.bp_max().min(BENCHED_BP_MAX) }
-    }
-
     /// Whether the level cap extends the levels of character `id` past its game cap.
     #[must_use]
     pub fn extended(&self, id: u8) -> bool {
@@ -549,9 +543,7 @@ impl Editor {
             ),
             _ => (0, 0),
         };
-        let bp_high = position
-            .and_then(|position| state.high.as_deref().map(|high| pair(high, 2 * position)))
-            .unwrap_or(0);
+        let bp_high = state.high.as_deref().map_or(0, |high| pair(high, high_at(position, id)));
         Wide { level, exp_high, bp_high }
     }
 
@@ -995,9 +987,7 @@ impl Editor {
     /// Puts the member under the cursor at `level`, keeping its delta over the table.
     fn set_member_level(&mut self, growth: &Growth, extended: bool, level: i32) {
         let wide_mode = self.level_cap.is_some();
-        let Some(session) = self.session.as_ref() else { return };
-        let bp_max =
-            session.members.get(session.member).map_or(self.bp_max(), |m| self.bp_max_of(m));
+        let bp_max = self.bp_max();
         let Some(session) = self.session.as_mut() else { return };
         let member = &mut session.members[session.member];
         let delta = delta_wide(growth, extended, member.level(), member.bp());
@@ -1008,10 +998,7 @@ impl Editor {
 
     /// Moves the BP by `by` (never past 0 and [`Editor::bp_max`]).
     fn change_bp(&mut self, by: i64) {
-        let Some(session) = self.session.as_ref() else { return };
-        let Some(max) = session.members.get(session.member).map(|m| self.bp_max_of(m)) else {
-            return;
-        };
+        let max = self.bp_max();
         let Some(session) = self.session.as_mut() else { return };
         let Some(member) = session.members.get_mut(session.member) else { return };
         let now = i64::try_from(member.bp()).unwrap_or(i64::MAX);
@@ -1079,7 +1066,7 @@ impl Editor {
                 self.say("No table value for this level.");
                 return;
             };
-            let max = self.bp_max_of(member);
+            let max = self.bp_max();
             if let Some(session) = self.session.as_mut() {
                 let at = session.member;
                 session.members[at].set_bp(table.bp.min(max));

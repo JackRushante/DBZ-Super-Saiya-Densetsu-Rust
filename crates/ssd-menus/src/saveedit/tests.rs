@@ -1057,7 +1057,43 @@ fn a_member_outside_the_party_is_edited_and_written_back_like_the_others() {
 }
 
 #[test]
-fn a_member_outside_the_party_has_no_wide_bp_and_keeps_his_wide_level() {
+fn a_member_outside_the_party_shows_edits_and_keeps_his_whole_bp() {
+    // Krillin (3) waits with a high part of 2 in his snapshot's part; Goku (party position 0) has 9.
+    let sram = cartridge_with_a_bench();
+    let sum = checksum_word(&sram, 0);
+    let mut high = vec![0_u8; HIGH_BYTES];
+    high[0] = 9;
+    high[SNAPSHOT_HIGH_AT + 6] = 2;
+    let mut mods = ModsSidecar::empty();
+    mods.store(0, sum, ModState { high: Some(high), ..ModState::default() });
+    let mut e = Editor::open(&sram, &labels(), &Sidecar::empty(), [false; 3]).unwrap();
+    e.set_progression(Some(999), &mods);
+    e.key(Key::A);
+    e.key(Key::R);
+    let before = e.session().unwrap().members[1].clone();
+    assert_eq!(before.id, 3);
+    assert_eq!(before.bp(), (2 << 24) + u64::from(before.record.bp()), "the whole BP is shown");
+    e.key(Key::Down);
+    e.key(Key::Right);
+    let member = e.session().unwrap().members[1].clone();
+    assert_eq!(member.bp(), before.bp() + 1, "an edit keeps the high part");
+    e.stage = Stage::Write(0);
+    e.key(Key::A);
+    let commit = e.take_commit().unwrap();
+    assert_eq!(commit.edited, [(None, 3)]);
+    rekeyed(&commit, &mut mods);
+    let state = mods.entry_for(0, commit.new_checksum).unwrap();
+    let high = state.high.as_ref().unwrap();
+    assert_eq!((high[0], high[SNAPSHOT_HIGH_AT + 6]), (9, 2), "Goku's stays, Krillin's is kept");
+    // The slot opened again reads the BP back.
+    let mut again = Editor::open(&commit.sram, &labels(), &Sidecar::empty(), [false; 3]).unwrap();
+    again.set_progression(Some(999), &mods);
+    again.key(Key::A);
+    assert_eq!(again.session().unwrap().members[1].bp(), member.bp());
+}
+
+#[test]
+fn a_member_outside_the_party_gets_a_wide_bp_by_character_and_keeps_his_wide_level() {
     let mut e =
         Editor::open(&cartridge_with_a_bench(), &labels(), &Sidecar::empty(), [false; 3]).unwrap();
     e.set_progression(Some(999), &ModsSidecar::empty());
@@ -1071,28 +1107,19 @@ fn a_member_outside_the_party_has_no_wide_bp_and_keeps_his_wide_level() {
         (508, 508),
         "the wide level is kept by character"
     );
-    assert_eq!(member.bp(), BENCHED_BP_MAX, "the BP stops at the record's 24 bits");
-    assert_eq!(member.wide.bp_high, 0);
-    assert_eq!(e.bp_max_of(&member), BENCHED_BP_MAX);
-    assert_eq!(e.bp_max(), BP_MAX_WIDE, "the party's members go higher");
-    e.key(Key::Down);
-    e.key(Key::Right);
-    assert_eq!(e.notice(), Some("BP stops at 16777215."));
-    // Y puts the BP back at the table's value, cut at the same place.
-    e.key(Key::Y);
-    assert_eq!(e.session().unwrap().members[1].bp(), BENCHED_BP_MAX);
-    // The write drops no party slot's high part and keeps the level by character.
+    e.change_bp(50_000_000);
+    let member = e.session().unwrap().members[1].clone();
+    assert!(member.wide.bp_high > 0, "past the record's 24 bits");
     e.stage = Stage::Write(0);
     e.key(Key::A);
     let commit = e.take_commit().unwrap();
-    assert_eq!(commit.edited, [(None, 3)]);
     let mut mods = ModsSidecar::empty();
-    let mut high = vec![0_u8; HIGH_BYTES];
-    high[0] = 9; // Goku's part of the party (position 0) stays
-    mods.store(0, commit.old_checksum, ModState { high: Some(high), ..ModState::default() });
     rekeyed(&commit, &mut mods);
     let state = mods.entry_for(0, commit.new_checksum).unwrap();
-    assert_eq!(state.high.as_ref().unwrap()[0], 9, "Goku's high part is untouched");
+    let high = state.high.as_ref().unwrap();
+    assert_eq!(high[..SNAPSHOT_HIGH_AT], [0; SNAPSHOT_HIGH_AT], "no party slot's part");
+    let at = SNAPSHOT_HIGH_AT + 6;
+    assert_eq!(u16::from_le_bytes([high[at], high[at + 1]]), member.wide.bp_high);
     let levels = state.levels.as_ref().unwrap();
     assert_eq!(u16::from_le_bytes([levels[6], levels[7]]), 508, "Krillin's wide level");
 }

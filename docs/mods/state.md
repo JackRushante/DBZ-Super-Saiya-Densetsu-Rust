@@ -36,7 +36,8 @@ block reads as zero, whatever its bytes are, because work RAM starts with random
 | `+60` to `+87` | the wide levels (`free_progression`'s `level_cap`): the marker `SSDl`, then 12 levels of 16 bits (character `id` at `+64 + 2id`), then the EXP's bits 24 to 31 of the 12 characters (`+7C + id`). Its own marker, like the kind's, valid whether or not the block is live |
 | `+90` to `+9F` | the unit each Super Saiyan had before he transformed (`super_saiyan_card`): the marker `SSDu`, then the unit plus one of the 12 characters (0: none); its own marker; not saved |
 | `+A0` to `+A3` | the marker `SSDk`: `chapter.end` has marked the end and waits one frame for the report; not saved |
-| `+A4` to `+FF` | free, zero |
+| `+CC` to `+D9` | the marker `SSDa`, then the high 16 bits of the 5 enemy records the split-party scenes keep aside (`$7E:2B00`, enemy slot `j` at `+D0 + 2j`); its own marker |
+| the rest from `+A4` | other users (`ssd_game::mods::state`) or free |
 
 The extended flags are not copied into the block: they already sit at `$7F:FD00`, and the sidecar keeps them.
 
@@ -66,6 +67,9 @@ The routines that keep the high part consistent are:
   (`03:E48F`), from a kept party of the split-party scenes (`03:B8E5`, `03:E2A7`, `03:E39B`) or when the members below
   one who leaves move up (`03:CFB9`). A record built anew (`03:B203`, the temporary fighters at `03:BCED`) and the BP
   effect `$35` sets for Piccolo (`03:C5AE`) have no high part.
+- **Enemies kept aside** (`ssd_game::mods::bp_roster`): the split-party scenes copy the enemy records aside (`$7E:2B00`,
+  part of the save image) and back; their high parts go to `+D0` and come back with them (`03:E2A1`, `03:E255`, `03:BA52`
+  aside; `03:E395`, `03:E20D`, `03:D650` back).
 - **A save**: the party's list leaves out a member who is knocked out, so the saved state holds the party's high parts
   in the order a load puts the records (`state::capture`).
 - **Side copies**: the high part follows a record's copy to and from a battle side (`05:AE81`, `05:AE16`, `05:9D5B`
@@ -129,7 +133,7 @@ The keys are stops of the recompiler, so a recompiled build is regenerated after
   sidecar is (`ssd.cheats`): a save whose checksum changed has no entry.
 - The file's first field is its version (2: the wide levels; a version 1 file is read, with no levels). It is encoded with bincode, little endian, as the cheats file is.
 - An entry keeps the 256 bytes of the extended flags when their marker was in work RAM at the save, the 56 bytes of
-  the block's high parts when the block's marker was there, and the 36 bytes of the wide levels (`+64` to `+87`) when theirs was. A save
+  the block's high parts when the block's marker was there (66 with those of the enemies kept aside, when one is not zero), and the 36 bytes of the wide levels (`+64` to `+87`) when theirs was. A save
   with none keeps no entry. A replay's state event with only the first two parts is read as before.
 - A missing file is an empty sidecar: a save made before the file existed loads with no state. A file of another version,
   or damaged bytes, is refused.
@@ -145,8 +149,8 @@ run did, so a replay of a loaded save plays with the same flags and high parts.
 The save editor (title screen, `docs/re/data/save-format.md`, "What the save editor writes") sets a BP of at most 9 999 999. When it edits
 the level or the BP of a member it drops that member's high part (the party slot's, and the snapshot's of its character) from the slot's
 entry of `ssd.mods`, and re-keys the entry to the slot's new checksum word with the rest of the state. With a pack whose `level_cap` is
-set it sets a BP of up to 9 999 999 999, and writes the member's wide BP high part (party slot), wide level and EXP high byte
-(`levels`) in place of dropping them.
+set it sets a BP of up to 9 999 999 999, and writes the member's wide BP high part (the party slot's, or the snapshot's for a
+member who is not in the party), wide level and EXP high byte (`levels`) in place of dropping them.
 
 ## Limits
 
@@ -154,10 +158,6 @@ set it sets a BP of up to 9 999 999 999, and writes the member's wide BP high pa
   to zero, and its damage then rounds to the limit of the damage word (`0xFFFFFF`).
 - The wide BP is set only through the state in this part of the work. A pack row field for a wide BP is not defined.
 - The save editor reads and writes the wide levels only with a pack whose `level_cap` is set (`free-progression.md`, "The displays").
-- A character who joined and is not in the party has no party slot, and the editor keeps his BP at the 24 bits of his record (his wide level and
-  EXP's high byte are kept by character, as for the party). It neither shows nor writes the high part the game keeps for him in his snapshot's
-  part, and an edit of him drops it.
-- The enemy records the split-party scenes keep aside (`$7E:2B00`) have no high parts kept with them.
 - The original never writes the block, Zarbon's change of form included (the scan below, and
   `zarbon_wide_bp_real_rom`). Whoever switches it on by hand writes all 56 bytes of the high parts, the BP snapshot's
   too: a part left at the power-on fill reaches the party at the battle's end.

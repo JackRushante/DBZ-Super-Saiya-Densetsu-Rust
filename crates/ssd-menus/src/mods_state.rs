@@ -24,6 +24,10 @@ pub const HIGH_BYTES: usize = 0x38;
 /// A character who is not in the party has the high part of its BP there.
 pub const SNAPSHOT_HIGH_AT: usize = 0x20;
 
+/// The bytes of the high parts of the enemy records the split-party scenes keep aside (`$7E:2B00`, in the save image): two
+/// bytes an enemy slot. `high` holds them after its [`HIGH_BYTES`] when one of them is not zero.
+pub const ASIDE_BYTES: usize = 10;
+
 /// The bytes of the wide levels (`levels`): twelve levels of two bytes (little endian, character `id` at `2 * id`), then the
 /// EXP's bits 24 to 31 of the twelve characters, one byte each.
 pub const LEVEL_BYTES: usize = 36;
@@ -37,7 +41,8 @@ pub const DOOR_BYTES: usize = 7;
 pub struct ModState {
     /// The 256 bytes of the extended flags, when their marker was there.
     pub flags: Option<Vec<u8>>,
-    /// The 56 bytes of the wide BP's high parts, when the block's marker was there.
+    /// The 56 bytes of the wide BP's high parts, when the block's marker was there, then the [`ASIDE_BYTES`] of the enemies
+    /// kept aside when one of them has a high part.
     pub high: Option<Vec<u8>>,
     /// The 36 bytes of the wide levels and EXP's high bytes, when their marker was there (`free_progression`'s `level_cap`).
     pub levels: Option<Vec<u8>>,
@@ -88,8 +93,12 @@ impl ModState {
         if self.flags.as_ref().is_some_and(|flags| flags.len() != FLAG_BYTES) {
             return Err(format!("the extended flags are {FLAG_BYTES} bytes"));
         }
-        if self.high.as_ref().is_some_and(|high| high.len() != HIGH_BYTES) {
-            return Err(format!("the high parts are {HIGH_BYTES} bytes"));
+        if self
+            .high
+            .as_ref()
+            .is_some_and(|high| ![HIGH_BYTES, HIGH_BYTES + ASIDE_BYTES].contains(&high.len()))
+        {
+            return Err(format!("the high parts are {HIGH_BYTES} bytes, or {ASIDE_BYTES} more"));
         }
         if self.levels.as_ref().is_some_and(|levels| levels.len() != LEVEL_BYTES) {
             return Err(format!("the wide levels are {LEVEL_BYTES} bytes"));

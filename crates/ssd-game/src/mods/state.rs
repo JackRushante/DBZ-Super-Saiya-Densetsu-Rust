@@ -34,6 +34,9 @@
 //! - `+0xC0`: the gravity trial (`gravity`): the marker `SSDg` (4 bytes), the phase, the chosen row, the trial's level over the
 //!   party's, its HP and EXP percents (16 bits each) and a drawn flag. Its own marker, valid whether or not this block is live;
 //!   not saved.
+//! - `+0xCC`: the high parts of the enemy records the split-party scenes keep aside (`$7E:2B00`, `bp_roster`): the marker
+//!   `SSDa` (4 bytes), then 2 bytes for each of the 5 slots. Its own marker, since several hooks make this block live; the
+//!   sidecar keeps the parts after the high parts.
 //! - `+0xE0`: the shop block (`shops`): the marker `SSDs` (4 bytes), then the number of the shop the party last talked to (from 1,
 //!   0 for none) and the list it is on (1 Buy, 2 Sell, 0 before the choice). Its own marker, valid whether or not this block is
 //!   live; not saved (a shop is a modal screen).
@@ -47,7 +50,7 @@
 //! The reference replays never write the range (`scene_ext`'s scan, which covers `$7F:FAFC`..`$7F:FBFF` too).
 
 use ssd_menus::mods_state::{
-    DOOR_BYTES, FLAG_BYTES, HIGH_BYTES, LEVEL_BYTES, ModState, SNAPSHOT_HIGH_AT,
+    ASIDE_BYTES, DOOR_BYTES, FLAG_BYTES, HIGH_BYTES, LEVEL_BYTES, ModState, SNAPSHOT_HIGH_AT,
 };
 use ssd_oracle::HostEvent;
 
@@ -69,6 +72,13 @@ pub const PARTY_HIGH: usize = 0x00;
 pub const ENEMY_HIGH: usize = 0x12;
 pub const SIDE_HIGH: usize = 0x1C;
 pub const SNAPSHOT_HIGH: usize = SNAPSHOT_HIGH_AT;
+
+/// The high parts of the enemy records kept aside: the block offset of the marker, the marker, and the bus addresses of the
+/// marker and of the parts (2 bytes an enemy slot).
+pub const ASIDE: usize = 0xCC;
+pub const ASIDE_MARK: [u8; 4] = *b"SSDa";
+pub const ASIDE_MARKER_AT: u32 = BLOCK + ASIDE as u32;
+pub const ASIDE_AT: u32 = ASIDE_MARKER_AT + 4;
 
 /// The number of party records, enemy records, side records and characters with a BP snapshot.
 pub const PARTY_SLOTS: u32 = 9;
@@ -175,15 +185,16 @@ pub const DOOR_STAY_AT: u32 = DOOR_RETURN_AT + DOOR_BYTES as u32;
 pub const SCOUTER_HIGH: usize = 0xF0;
 
 /// The mod state block's users above the high parts, as block offsets and lengths: the Super Saiyans' units (`+0x90`, 16), the
-/// hold of `chapter.end` (`+0xA0`, 4), the transformation of a Super Saiyan (`+0xA4`, 2), the door (`+0xB0`, 13), the gravity trial (`+0xC0`, 12) the shop block (`+0xE0`, 6) and the scouter's high byte (`+0xF0`, 1).
+/// hold of `chapter.end` (`+0xA0`, 4), the transformation of a Super Saiyan (`+0xA4`, 2), the door (`+0xB0`, 13), the gravity trial (`+0xC0`, 12), the enemies kept aside (`+0xCC`, 14), the shop block (`+0xE0`, 6) and the scouter's high byte (`+0xF0`, 1).
 /// No two overlap, and the last ends inside the block.
-const USERS: [(usize, usize); 8] = [
+const USERS: [(usize, usize); 9] = [
     (0x90, 16),
     (0xA0, 4),
     (SSJ_TURNING, 2),
     (SSJ_ARRIVING, 2),
     (DOOR, DOOR_STAY_AT as usize + 1 - DOOR_MARKER_AT as usize),
     ((super::gravity::TRIAL - BLOCK) as usize, 12),
+    (ASIDE, 4 + ASIDE_BYTES),
     (super::shops::BLOCK_OFFSET as usize, 6),
     (SCOUTER_HIGH, 1),
 ];
@@ -265,6 +276,12 @@ pub fn side_record(b: bool) -> u32 {
 #[must_use]
 pub fn block_live(wram: &[u8]) -> bool {
     wram[at(MARKER_AT)..at(MARKER_AT) + 4] == MARKER
+}
+
+/// Whether the marker of the enemies kept aside is in `wram`.
+#[must_use]
+pub fn aside_live(wram: &[u8]) -> bool {
+    wram[at(ASIDE_MARKER_AT)..at(ASIDE_MARKER_AT) + 4] == ASIDE_MARK
 }
 
 /// Whether the extended flags' marker is in `wram`.
@@ -364,6 +381,10 @@ pub fn capture(wram: &[u8]) -> ModState {
         let at = at(BLOCK);
         let mut high = wram[at..at + HIGH_BYTES].to_vec();
         in_load_order(wram, &mut high);
+        let aside = &wram[at + ASIDE + 4..at + ASIDE + 4 + ASIDE_BYTES];
+        if aside_live(wram) && aside.iter().any(|&byte| byte != 0) {
+            high.extend_from_slice(aside);
+        }
         high
     });
     let levels = levels_live(wram).then(|| {
@@ -384,7 +405,13 @@ pub fn capture(wram: &[u8]) -> ModState {
 pub fn apply_events(state: &ModState) -> Vec<HostEvent> {
     let mut events = Vec::new();
     if let Some(high) = &state.high {
-        events.push(HostEvent::Wram { address: BLOCK, bytes: high.clone() });
+        let (high, aside) = high.split_at(high.len().min(HIGH_BYTES));
+        events.push(HostEvent::Wram { address: BLOCK, bytes: high.to_vec() });
+        // A state without the enemies kept aside has none: the run's are not left in its place.
+        let mut bytes = if aside.is_empty() { vec![0; 4] } else { ASIDE_MARK.to_vec() };
+        bytes.extend_from_slice(aside);
+        bytes.resize(4 + ASIDE_BYTES, 0);
+        events.push(HostEvent::Wram { address: ASIDE_MARKER_AT, bytes });
         // The scratch of the wide-BP hooks starts at zero, so the console's power-on fill is never read as a value.
         events.push(HostEvent::Wram {
             address: BLOCK + SCRATCH_SHIFT as u32,
@@ -418,6 +445,9 @@ pub fn clear_events(wram: &[u8]) -> Vec<HostEvent> {
     let mut events = Vec::new();
     if block_live(wram) {
         events.push(HostEvent::Wram { address: MARKER_AT, bytes: vec![0; 4] });
+    }
+    if aside_live(wram) {
+        events.push(HostEvent::Wram { address: ASIDE_MARKER_AT, bytes: vec![0; 4] });
     }
     if levels_live(wram) {
         events.push(HostEvent::Wram { address: LEVELS_MARKER_AT, bytes: vec![0; 4] });
@@ -552,6 +582,25 @@ mod tests {
     }
 
     #[test]
+    fn the_enemies_kept_aside_are_saved_after_the_high_parts_and_only_with_their_marker() {
+        let mut high = vec![0; HIGH_BYTES + ASIDE_BYTES];
+        high[HIGH_BYTES] = 3;
+        let state = ModState { high: Some(high), ..ModState::default() };
+        assert_eq!(state.check(), Ok(()));
+        let mut wram = blank();
+        for event in apply_events(&state) {
+            if let HostEvent::Wram { address, bytes } = event {
+                let at = at(address);
+                wram[at..at + bytes.len()].copy_from_slice(&bytes);
+            }
+        }
+        assert_eq!(capture(&wram), state);
+        assert_eq!(clear_events(&wram).len(), 2, "the block's marker and theirs");
+        wram[at(ASIDE_MARKER_AT)] = 0;
+        assert_eq!(capture(&wram).high.map(|high| high.len()), Some(HIGH_BYTES), "no marker");
+    }
+
+    #[test]
     fn a_state_is_applied_as_markers_and_bytes_and_cleared_as_markers() {
         let state = ModState {
             flags: Some(vec![0x55; FLAG_BYTES]),
@@ -560,21 +609,24 @@ mod tests {
             door: None,
         };
         let events = apply_events(&state);
-        assert_eq!(events.len(), 5);
+        assert_eq!(events.len(), 6);
         assert!(
             matches!(&events[0], HostEvent::Wram { address, bytes } if *address == BLOCK && bytes.len() == HIGH_BYTES)
         );
         assert!(
-            matches!(&events[1], HostEvent::Wram { address, bytes } if *address == BLOCK + SCRATCH_SHIFT as u32 && bytes.iter().all(|&byte| byte == 0) && bytes.len() == SCRATCH_END - SCRATCH_SHIFT)
+            matches!(&events[1], HostEvent::Wram { address, bytes } if *address == ASIDE_MARKER_AT && bytes == &vec![0; 4 + ASIDE_BYTES])
         );
         assert!(
-            matches!(&events[2], HostEvent::Wram { address, bytes } if *address == MARKER_AT && bytes == b"SSDm")
+            matches!(&events[2], HostEvent::Wram { address, bytes } if *address == BLOCK + SCRATCH_SHIFT as u32 && bytes.iter().all(|&byte| byte == 0) && bytes.len() == SCRATCH_END - SCRATCH_SHIFT)
         );
         assert!(
-            matches!(&events[3], HostEvent::Wram { address, bytes } if *address == FLAGS && bytes.len() == FLAG_BYTES)
+            matches!(&events[3], HostEvent::Wram { address, bytes } if *address == MARKER_AT && bytes == b"SSDm")
         );
         assert!(
-            matches!(&events[4], HostEvent::Wram { address, bytes } if *address == FLAGS_MARKER_AT && bytes == b"SSDf")
+            matches!(&events[4], HostEvent::Wram { address, bytes } if *address == FLAGS && bytes.len() == FLAG_BYTES)
+        );
+        assert!(
+            matches!(&events[5], HostEvent::Wram { address, bytes } if *address == FLAGS_MARKER_AT && bytes == b"SSDf")
         );
         let mut wram = blank();
         for event in &events {
