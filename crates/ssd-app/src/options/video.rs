@@ -22,7 +22,7 @@ pub struct VideoSettings {
 }
 
 impl Default for VideoSettings {
-    /// What the game did before the Video page: a window, 4x, crisp, the 16:9 view, no V-sync, no filters.
+    /// The Video page's defaults when the player has not chosen anything yet.
     fn default() -> Self {
         Self::from_values(&Values::new())
     }
@@ -122,9 +122,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_defaults_are_what_the_game_did_before_the_page() {
+    fn the_defaults_match_the_platform() {
         let defaults = VideoSettings::default();
-        assert_eq!(defaults.hd(), HdOptions { scale: 4, look: Look::Crisp });
+        let scale = if cfg!(target_os = "android") { 2 } else { 4 };
+        assert_eq!(defaults.hd(), HdOptions { scale, look: Look::Crisp });
         assert!(!defaults.fullscreen && !defaults.narrow && !defaults.vsync);
         assert!(defaults.smooth, "the picture is drawn in the background unless Latency is Low");
         assert!(defaults.shape().is_identity(), "no crop and no filter: the picture is untouched");
@@ -157,6 +158,13 @@ mod tests {
         assert!(!VideoSettings::from_values(&values).linear(), "crisp keeps the nearest pixel");
         assert_eq!(settings.filters, Filters { scanlines: 2, crt: 2 }, "a wild value clamps");
         assert_eq!(settings.shape(), Shape { crop: true, filters: settings.filters });
+    }
+
+    #[test]
+    fn a_saved_four_times_scale_keeps_its_meaning() {
+        let values = Values::from_text("ssd-settings 1\nvideo.scale=2\n").unwrap();
+        let begun = start(&values, None, None);
+        assert_eq!(begun.shown.scale, 4);
     }
 
     #[test]

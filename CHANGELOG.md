@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Android Remastered defaults to 2x to make walking and flying smoother with the HD art on.
+  A saved scale is kept, and higher scales are still available in Options > Video. Classic and desktop defaults are unchanged.
+
 ## 0.6.6 (2026-12-05)
 
 Fixes for 0.6.5.
