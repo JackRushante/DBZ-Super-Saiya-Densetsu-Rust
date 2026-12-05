@@ -26,6 +26,9 @@ until they are left); without it, and in Classic mode, the original's title musi
 
 ## A music pack
 
+Players who only want their own tracks use the kit in `tools/music-kit` (the `music-kit` folder of the Windows
+download): it writes the pack below from files named after the themes.
+
 ```toml
 [pack]
 id = "my.music"

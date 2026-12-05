@@ -402,6 +402,11 @@ before the frame. The Item list's first window (2,2) to column 11 appears while 
 `game_mode` is `$02` on the battle's screen and `$03` after a visit to Stats. Cursors of the windows: `$1122` (commands),
 `$1123` (Pick, Auto), `$1124` (Menu list), bit 7 asking for a redraw.
 
+Along the top, columns 2 to 29: the party's panel (the first three records), and in Pick the list of three records a page
+(corners at (2,2) and (10,2)) with the chosen member's window; `$0C20` is the chosen record's offset in `party_records`.
+Pick redraws its list through frames that have the panel's single frame. Bit 7 of the record's byte `+$18` is set once
+the member has his card of the turn (the "E" of the list).
+
 ## Facts for the HD menus
 
 - The game's menu logic reads only `$47`/`$48` (newly pressed): feeding virtual joypad presses is a complete way to drive it.

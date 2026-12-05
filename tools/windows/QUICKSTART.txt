@@ -31,6 +31,10 @@ KEYS
   F1            debug panel (routines, memory, debugger, replays)
   A gamepad works too (SNES layout by position).
 
+YOUR OWN MUSIC (optional, Remastered)
+  The game ships no recorded music. The music-kit folder makes a music pack from audio files
+  you own: see music-kit\README.txt.
+
 WHERE THINGS ARE
   Saves, save states and the cached ROM: %LOCALAPPDATA%\dbz-ssd-recompiled\
   The in-game saves are the cartridge's own (three slots), plus a bag and cheats file per slot in

@@ -66,7 +66,8 @@ pub fn labels(catalogue: &Catalogue) -> Labels {
     for unit in &catalogue.enemies {
         set_unit(&mut units, usize::from(unit.id), plain(unit.name.trimmed()));
     }
-    Labels { characters, objects, status: status(catalogue), growth: growth(catalogue), units }
+    let (status, growth) = (status(catalogue), growth(catalogue));
+    Labels { characters, objects, status, growth, units, unit_faces: Vec::new() }
 }
 
 /// Puts `name` at the unit id `at`; the ids between that have no name stay empty.
@@ -93,6 +94,7 @@ pub fn apply_cast(
             label.face = Some(slot.face);
             label.class = entry.class.or_else(|| original_class(slot.unit));
         }
+        labels.unit_faces.push((slot.unit, slot.face));
         let rows = &slot.levels.rows()[..slot.levels.rows().len().min(usize::from(slot.cap))];
         let exp: Vec<u32> = rows.iter().map(|row| row.exp).collect();
         if let Some(growth) = labels.growth.get_mut(at) {
@@ -397,6 +399,7 @@ mod tests {
             }],
             growth: Vec::new(),
             units: Vec::new(),
+            unit_faces: Vec::new(),
         };
         let table = Translation::parse(
             "key\tzh\nstring:0\t甲\nobject:0\t石頭\nhelp:0\t第一行\\n第二行{FC}\n",
@@ -419,6 +422,7 @@ mod tests {
             objects: vec![ObjectLabel::default()],
             growth: Vec::new(),
             units: Vec::new(),
+            unit_faces: Vec::new(),
         };
         assert_eq!(labels.characters[0].face, None);
     }
@@ -448,6 +452,9 @@ mod tests {
     fn a_cast_slot_takes_the_casts_name_face_class_and_levels_and_the_others_keep_theirs() {
         let mut labels = twelve();
         apply_cast(&mut labels, &[trunks(Some(4))], |_| Some(2));
+        // In a battle a fighter is portrayed by his unit: the cast's unit by the slot's face
+        let slot = trunks(Some(4)).slot;
+        assert_eq!(labels.unit_faces, [(slot.unit, slot.face)]);
         let slot = &labels.characters[9];
         assert_eq!((slot.name.as_str(), slot.face, slot.class), ("Trunks", Some(80), Some(4)));
         assert_eq!(labels.characters[8], twelve().characters[8]);

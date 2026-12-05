@@ -41,6 +41,14 @@ done
 cp "$root/third_party/jgenesis/LICENSE" "$out/licenses/jgenesis-GPL-3.0.txt"
 cp "$root"/assets/fonts/*-OFL.txt "$out/licenses/"
 
+# The music pack kit, file by file: a player's own tracks beside the sources never get in
+mkdir -p "$out/music-kit/tracks"
+for name in README.txt loops.txt make-music-pack.bat make-music-pack.ps1 tracks/PUT-YOUR-FILES-HERE.txt; do
+    crlf < "$root/tools/music-kit/$name" > "$out/music-kit/$name"
+done
+tr -d '\r' < "$root/tools/music-kit/make-music-pack.sh" > "$out/music-kit/make-music-pack.sh"
+chmod +x "$out/music-kit/make-music-pack.sh"
+
 if [ -n "$zip_it" ]; then
     archive="$out.zip"
     rm -f "$archive"

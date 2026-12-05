@@ -124,6 +124,8 @@ pub enum Op {
     /// A small orange triangle pointing down (the cursor over a card), 18 wide and 16 high, with its top-left corner at
     /// (`x`, `y`).
     CursorDown { x: f32, y: f32 },
+    /// [`Op::CursorDown`] pointing up (more rows above), the same size.
+    CursorUp { x: f32, y: f32 },
     /// The kanji or emblem of a card symbol (0 to 6, a fighter's class) in the HD art, filling `rect`. A backend with no
     /// card art paints nothing there.
     Symbol { rect: Rect, symbol: u8 },

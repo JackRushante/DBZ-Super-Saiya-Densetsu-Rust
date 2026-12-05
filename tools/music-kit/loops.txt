@@ -1,0 +1,5 @@
+# Optional loop points and volume, one line a theme (see README.txt):
+#   theme  start  end  volume
+# Times are in seconds, volume is 0 to 200 percent, "-" keeps the default.
+# Lines that start with # are ignored. Example:
+#   boss  12.5  83  80

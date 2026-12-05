@@ -3,11 +3,16 @@
 //! the original builds in work RAM, a few frames before its screen byte says so, and the picture's own, which follows.
 //! Only the Menu list is the HD's own screen, with Options and Cheats under the original's three choices
 //! (`driver`).
+//!
+//! The window along the top is the party's panel (the first three party records) or Pick's list of fighters: a page of
+//! three records and the chosen one's figures (`01:ADED`, `01:9A53`).
 
-use super::{MenuProbe, SCREEN_BATTLE_COMMAND, SCREEN_BATTLE_MENU};
+use super::{MenuProbe, RECORD_CHARACTER, RECORD_FLAGS, RECORD_LENGTH, RECORDS};
+use super::{SCREEN_BATTLE_COMMAND, SCREEN_BATTLE_MENU};
 use crate::data as d;
+use ssd_menus::Member;
 use ssd_menus::screens::UsePhase;
-use ssd_menus::screens::battle::{BattleView, Column, Panel};
+use ssd_menus::screens::battle::{BattleView, Choice, Column, Panel, Top};
 
 /// The tile map of the battle's windows: 32 words a row.
 const TILE_MAP: u32 = 0x7E_3000;
@@ -16,6 +21,15 @@ const SHOWN_MAP: usize = 0x2C00;
 /// The tiles of a window's top left and top right corners.
 const TOP_LEFT: u16 = 0x2832;
 const TOP_RIGHT: u16 = 0x2834;
+/// The offset in `party_records` of the member Pick's list has its cursor on (`01:9ABE`).
+const CHOSEN: u32 = 0x7E_0C20;
+/// The records of a page of Pick's list, which the panel lists too (the first page's).
+const PAGE: u32 = 3;
+/// The record's unit, which portrays it in a battle, and its class.
+const RECORD_UNIT: u32 = 0x01;
+const RECORD_CLASS: u32 = 0x1B;
+/// The record's byte whose top bit says the member has his card of the turn (the "E" of Pick's list).
+const RECORD_CARD: u32 = 0x18;
 /// The cursor each of the original's battle windows keeps (bit 7 asks for a redraw): the command window, Pick or Auto,
 /// and the Menu list.
 const COMMAND_CURSOR: u32 = 0x7E_1122;
@@ -36,6 +50,10 @@ impl Windows {
     const TARGETS: u8 = 16;
     /// The picture of the object under the cursor: the Item list is being drawn.
     const ITEMS: u8 = 32;
+    /// The party's panel along the top.
+    const PARTY: u8 = 64;
+    /// Pick's list of fighters, with the chosen one's window.
+    const PICK: u8 = 128;
 
     /// The windows the original has made in work RAM `wram`: none outside a battle's own screen.
     pub(super) fn of(wram: &[u8]) -> Self {
@@ -72,6 +90,9 @@ impl Windows {
         }
         if corner(2, 2) && tile(11, 2) == TOP_RIGHT {
             windows |= Self::ITEMS;
+        }
+        if corner(2, 2) && tile(29, 2) == TOP_RIGHT {
+            windows |= if corner(10, 2) { Self::PICK } else { Self::PARTY };
         }
         // (the Item list has a window there too: an enemy list belongs to an attack)
         if corner(14, 17) && windows & Self::ATTACK != 0 {
@@ -117,6 +138,11 @@ impl MenuProbe<'_> {
         self.in_battle() && self.screen() == Some(SCREEN_BATTLE_MENU)
     }
 
+    /// The window along the top, as the original has it now.
+    pub(super) fn battle_top(&self) -> Option<Top> {
+        self.battle_view(Windows::of(self.wram), "", false).top
+    }
+
     /// What the HD draws over `windows`; `message` is the page the original's message shows.
     pub(super) fn battle_view(&self, windows: Windows, message: &str, narrow: bool) -> BattleView {
         let cursor = |address| self.byte(address).unwrap_or(0) & 0x7F;
@@ -144,13 +170,77 @@ impl MenuProbe<'_> {
         } else {
             None
         };
-        BattleView { column, panel, narrow }
+        // Pick's list first: it is rebuilt through frames that have the panel's shape
+        let top = if windows.has(Windows::PICK) {
+            Some(self.pick_list())
+        } else if windows.has(Windows::PARTY) {
+            Some(self.party_panel())
+        } else {
+            None
+        };
+        BattleView { column, panel, top, narrow }
+    }
+
+    /// The member of party record `slot`, as the battle shows it: portrayed by its unit.
+    fn fighter(&self, slot: u32) -> Option<Member> {
+        let record = d::PARTY_RECORDS + slot * RECORD_LENGTH;
+        if slot >= RECORDS || self.byte(record + RECORD_FLAGS)? == 0 {
+            return None;
+        }
+        let character = self.byte(record + RECORD_CHARACTER)?;
+        let label = self.labels.characters.get(usize::from(character));
+        let unit = self.byte(record + RECORD_UNIT)?;
+        let faces = &self.labels.unit_faces;
+        let face = faces.iter().find(|(of, _)| *of == unit).map_or(unit, |&(_, face)| face);
+        Some(Member {
+            name: label.map_or_else(super::unknown, |label| label.name.clone()),
+            level: self.level_of(character, record)?,
+            hp: self.word(record + super::RECORD_HP)?,
+            max_hp: self.word(record + super::RECORD_MAX_HP)?,
+            ki: self.word(record + super::RECORD_KI)?,
+            max_ki: self.word(record + super::RECORD_MAX_KI)?,
+            bp: self.bp_of(record)?,
+            face: Some(face),
+        })
+    }
+
+    /// The records of the page that starts at `first`: the list ends at the first one out of use.
+    fn page_of(&self, first: u32) -> impl Iterator<Item = Member> + '_ {
+        (first..first + PAGE).map_while(|slot| self.fighter(slot))
+    }
+
+    fn party_panel(&self) -> Top {
+        Top::Party(self.page_of(0).collect())
+    }
+
+    fn pick_list(&self) -> Top {
+        let chosen = u32::from(self.word(CHOSEN).unwrap_or(0)) / RECORD_LENGTH;
+        let chosen = if chosen < RECORDS { chosen } else { 0 };
+        let page = chosen / PAGE;
+        let names = (page * PAGE..)
+            .zip(self.page_of(page * PAGE))
+            .map(|(slot, member)| {
+                let card = self.byte(d::PARTY_RECORDS + slot * RECORD_LENGTH + RECORD_CARD);
+                Choice { name: member.name, done: card.is_some_and(|card| card & 0x80 != 0) }
+            })
+            .collect();
+        let count = (0..RECORDS).map_while(|slot| self.fighter(slot)).count();
+        let class = self.byte(d::PARTY_RECORDS + chosen * RECORD_LENGTH + RECORD_CLASS);
+        Top::Pick {
+            names,
+            cursor: (chosen % PAGE) as usize,
+            page: page as usize,
+            pages: count.div_ceil(PAGE as usize),
+            member: self.fighter(chosen).map(|member| (member, class)),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mods::state;
+    use ssd_menus::{CharacterLabel, Labels};
 
     /// Work RAM of a battle with the windows whose top left and top right tiles are at `corners`.
     fn battle(corners: &[(u32, u32, u32)]) -> Vec<u8> {
@@ -180,6 +270,113 @@ mod tests {
         ] {
             assert_eq!(Windows::of(&battle(&corners)), Windows(windows), "{corners:?}");
         }
+    }
+
+    /// A party record in `slot` of `character` drawn as `unit`.
+    fn record(wram: &mut [u8], slot: u32, character: u8, unit: u8, hp: u16, bp: u32) {
+        let at = (d::PARTY_RECORDS - 0x7E_0000 + 32 * slot) as usize;
+        wram[at] = 0xC0;
+        wram[at + 1] = unit;
+        wram[at + 2] = 20 + character;
+        wram[at + 3..at + 5].copy_from_slice(&hp.to_le_bytes());
+        wram[at + 5..at + 7].copy_from_slice(&100_u16.to_le_bytes());
+        wram[at + 7..at + 10].copy_from_slice(&bp.to_le_bytes()[..3]);
+        wram[at + 0x0A..at + 0x0C].copy_from_slice(&500_u16.to_le_bytes());
+        wram[at + 0x0C..at + 0x0E].copy_from_slice(&300_u16.to_le_bytes());
+        wram[at + 0x1B] = 2;
+        wram[at + 0x1C] = character;
+    }
+
+    /// A party of five, in slot order: characters 0 to 4.
+    fn five(corners: &[(u32, u32, u32)]) -> Vec<u8> {
+        let mut wram = battle(corners);
+        for slot in 0..5 {
+            record(&mut wram, slot, slot as u8, slot as u8, 100 + slot as u16, 1_000);
+        }
+        wram
+    }
+
+    fn labels() -> Labels {
+        let characters = ["Goku", "Gohan", "Piccolo", "Krillin", "Tien"]
+            .map(|name| CharacterLabel { name: name.into(), face: Some(0), class: None })
+            .to_vec();
+        Labels { characters, unit_faces: vec![(1, 160)], ..Labels::default() }
+    }
+
+    fn top(wram: &[u8]) -> Option<Top> {
+        let labels = labels();
+        MenuProbe::new(wram, &labels).battle_view(Windows::of(wram), "", false).top
+    }
+
+    #[test]
+    fn the_party_panel_and_the_pick_list_are_told_apart_by_their_frames() {
+        let panel = (2, 29, 2);
+        assert_eq!(Windows::of(&battle(&[panel])), Windows(Windows::PARTY));
+        let mut pick = battle(&[panel]);
+        let at = (TILE_MAP - 0x7E_0000 + 2 * (32 * 2 + 10)) as usize;
+        pick[at..at + 2].copy_from_slice(&TOP_LEFT.to_le_bytes());
+        assert_eq!(Windows::of(&pick), Windows(Windows::PICK));
+        // The Item list's first window is not the panel
+        assert_eq!(Windows::of(&battle(&[(2, 11, 2)])), Windows(Windows::ITEMS));
+    }
+
+    #[test]
+    fn picks_list_stays_while_the_original_rebuilds_it_through_the_panels_shape() {
+        // Work RAM has only the full-width frame, the picture still has Pick's two windows
+        let wram = battle(&[(2, 29, 2)]);
+        let labels = labels();
+        let windows = Windows::of(&wram).and(Windows(Windows::PICK));
+        let view = MenuProbe::new(&wram, &labels).battle_view(windows, "", false);
+        assert!(matches!(view.top, Some(Top::Pick { .. })), "{:?}", view.top);
+    }
+
+    #[test]
+    fn the_panel_is_the_originals_first_three_records_with_their_live_values() {
+        let mut wram = five(&[(2, 29, 2)]);
+        let Some(Top::Party(rows)) = top(&wram) else { panic!("no panel") };
+        let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(names, ["Goku", "Gohan", "Piccolo"]);
+        assert_eq!((rows[1].hp, rows[1].ki, rows[1].bp), (101, 100, 1_000));
+        record(&mut wram, 1, 1, 1, 7, 2_000_000);
+        // The wide BP of the mod state
+        let at = (state::MARKER_AT - 0x7E_0000) as usize;
+        wram[at..at + 4].copy_from_slice(&state::MARKER);
+        let high = state::record_high(d::PARTY_RECORDS + 32).expect("a party record");
+        wram[(state::BLOCK - 0x7E_0000) as usize + high] = 1;
+        let Some(Top::Party(rows)) = top(&wram) else { panic!("no panel") };
+        assert_eq!((rows[1].hp, rows[1].bp), (7, 2_000_000 + (1 << 24)));
+        // A party of one
+        let mut one = battle(&[(2, 29, 2)]);
+        record(&mut one, 0, 0, 0, 1, 1);
+        assert!(matches!(top(&one), Some(Top::Party(rows)) if rows.len() == 1));
+    }
+
+    #[test]
+    fn the_pick_list_is_the_page_of_the_chosen_record_with_its_unit_face() {
+        let mut wram = five(&[(2, 29, 2), (10, 29, 2)]);
+        let chosen = (CHOSEN - 0x7E_0000) as usize;
+        // The second member, whose unit has a face of its own; the first has its card already
+        wram[chosen] = 32;
+        // (by its record, not by the "E" drawn in the list, which a rebuild takes away for some frames)
+        wram[(d::PARTY_RECORDS - 0x7E_0000) as usize + 0x18] = 0x80;
+        let Some(Top::Pick { names, cursor, page, pages, member }) = top(&wram) else {
+            panic!("no pick list")
+        };
+        let listed: Vec<(&str, bool)> =
+            names.iter().map(|one| (one.name.as_str(), one.done)).collect();
+        assert_eq!(listed, [("Goku", true), ("Gohan", false), ("Piccolo", false)]);
+        assert_eq!((cursor, page, pages), (1, 0, 2));
+        let (member, class) = member.expect("the chosen member");
+        assert_eq!((member.name.as_str(), member.level, member.face), ("Gohan", 21, Some(160)));
+        assert_eq!((member.hp, member.max_hp, member.max_ki, class), (101, 500, 300, Some(2)));
+        // The second page; a Super Saiyan's unit is his face
+        record(&mut wram, 4, 4, 0x3B, 9, 9);
+        wram[chosen] = 4 * 32;
+        let Some(Top::Pick { names, cursor, page, member, .. }) = top(&wram) else {
+            panic!("no pick list")
+        };
+        assert_eq!((names.len(), cursor, page), (2, 1, 1));
+        assert_eq!(member.and_then(|(member, _)| member.face), Some(0x3B));
     }
 
     #[test]

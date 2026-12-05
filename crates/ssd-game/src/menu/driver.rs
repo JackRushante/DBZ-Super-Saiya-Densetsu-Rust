@@ -1670,6 +1670,8 @@ impl State {
             return Some(screens::battle::battle_screen(&BattleView {
                 column: Some(Column::Commands { cursor: BATTLE_MENU_COMMAND }),
                 panel: Some(Panel::Menu { cursor: self.nav.cursor() }),
+                // The original keeps its party's panel up under the list
+                top: probe.battle_top(),
                 narrow: video::mode(&self.options.pc).2 == 1,
             }));
         }

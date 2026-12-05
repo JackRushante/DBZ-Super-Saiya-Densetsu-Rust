@@ -7,3 +7,5 @@
 *.ps1 text eol=lf
 *.sh text eol=lf
 tools/windows/QUICKSTART.txt text eol=crlf
+tools/music-kit/*.txt text eol=crlf
+tools/music-kit/tracks/*.txt text eol=crlf

@@ -2756,13 +2756,14 @@ fn battle_frame(rom: &[u8], path: &Path, limit: u64) -> anyhow::Result<u64> {
 type BattleScenario = fn(&mut Harness, &mut Report) -> anyhow::Result<()>;
 
 /// The battle scenarios by name, with the objects of the bag each starts with.
-const BATTLE_SCENARIOS: [(&str, &[u8], BattleScenario); 6] = [
+const BATTLE_SCENARIOS: [(&str, &[u8], BattleScenario); 7] = [
     ("self", &[6, 6, 6], battle_self),
     ("long-bag", &[2, 2, 2, 6, 6, 6, 18, 18], battle_long_bag),
     ("ally", &[2, 2], battle_ally),
     ("card", &[13, 13], battle_card),
     ("gohan", &[26], battle_gohan),
     ("menu", &[], battle_menu),
+    ("top", &[], battle_top),
 ];
 
 fn battle_suite(
@@ -3066,6 +3067,62 @@ fn battle_menu(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
         members(h) == [before[1], before[0]],
         &format!("the party is swapped: {before:?} to {:?}", members(h)),
     );
+    Ok(())
+}
+
+/// The texts of the HD windows over the battle now, none where the original's picture is all there is.
+fn battle_texts(h: &Harness) -> Vec<String> {
+    let text = ssd_game::menu::skin::SkinText::default();
+    h.driver
+        .skin(h.machine.wram(), h.machine.vram(), h.machine.sram(), &text)
+        .map(|list| list.texts().map(|(_, _, text)| text.to_owned()).collect())
+        .unwrap_or_default()
+}
+
+/// The windows along the top: the party's panel with the live HP of its three records, then Pick's list, walked over
+/// every record. No frame of the walk is without the chosen member's window, and its HP is his record's.
+fn battle_top(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
+    let record = |k: u32| d::PARTY_RECORDS + 32 * k;
+    let count = (0..9_u32).take_while(|&k| h.byte(record(k)) != 0).count() as u32;
+    let panel = |h: &Harness, r: &mut Report, what: &str| {
+        let texts = battle_texts(h);
+        let hp = (0..count.min(3)).all(|k| texts.contains(&h.word(record(k) + 3).to_string()));
+        r.check(
+            hp && texts.iter().any(|t| t == "BP") && !texts.iter().any(|t| t == "LV"),
+            &format!("{what}: the party's panel has its records' HP: {texts:?}"),
+        );
+    };
+    to_row(h, 0)?;
+    h.frames(30)?;
+    panel(h, r, "on the command window");
+    h.press(a())?;
+    h.frames(40)?;
+    h.press(a())?;
+    h.frames(60)?;
+    for k in 0..count {
+        if k > 0 {
+            h.press(Joypad { down: true, ..Joypad::default() })?;
+            for frame in 0..30 {
+                let pick = battle_texts(h).iter().any(|t| t == "LV");
+                h.frames(1)?;
+                if !pick {
+                    r.check(false, &format!("member {k}, frame {frame}: Pick's window is gone"));
+                    break;
+                }
+            }
+        }
+        let texts = battle_texts(h);
+        let hp = format!("{}/", h.word(record(k) + 3));
+        r.check(
+            texts.iter().any(|t| t.starts_with(&hp)),
+            &format!("Pick's window has the HP of record {k} ({hp}): {texts:?}"),
+        );
+    }
+    for _ in 0..2 {
+        h.press(b())?;
+        h.frames(60)?;
+    }
+    panel(h, r, "back from Pick");
     Ok(())
 }
 

@@ -1,15 +1,18 @@
-//! The battle's menus: the command window, "Atk." with its Pick and Auto, the Menu list, the Run message and the enemy
-//! list of an attack. They are small windows over the battle, each where the original has its own and at least as big, so
-//! the original's is not seen. The card row, the fighters and the scene are the battle's and stay as they are.
+//! The battle's menus: the command window, "Atk." with its Pick and Auto, the Menu list, the Run message, the enemy
+//! list of an attack, and along the top the party's panel or Pick's list of fighters. They are small windows over the
+//! battle, each where the original has its own and at least as big, so the original's is not seen. The card row, the
+//! fighters and the scene are the battle's and stay as they are.
 
 use super::wrap;
-use crate::draw::{Align, DrawList, Op, Rect};
+use crate::draw::{Align, Color, DrawList, Op, Rect};
 use crate::layout::{
     ADVANCE, CURSOR_HEIGHT, CURSOR_WIDTH, FRAME, HEIGHT, LARGE_TEXT, LINE, SMALL_TEXT, WIDTH, fit,
-    palette,
+    palette, text_width,
 };
 use crate::nav::{BATTLE_MENU_ROWS, Entry};
+use crate::numbers::{bp_short_text, bp_text};
 use crate::screens::Foe;
+use crate::view::{Member, Picture};
 
 /// The window of the column at the left: what the original's has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,11 +34,36 @@ pub enum Panel {
     Targets { foes: Vec<Foe>, cursor: Option<usize> },
 }
 
+/// The window along the top.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Top {
+    /// The party's panel: each member's name, HP, KI and BP (the original lists the first three).
+    Party(Vec<Member>),
+    /// "Pick": a page of the fighters with the cursor on one, and that member's figures.
+    Pick {
+        names: Vec<Choice>,
+        cursor: usize,
+        page: usize,
+        pages: usize,
+        /// The member under the cursor, and his class (the symbol under the portrait).
+        member: Option<(Member, Option<u8>)>,
+    },
+}
+
+/// One fighter of Pick's list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice {
+    pub name: String,
+    /// The original marks him "E": he has his card.
+    pub done: bool,
+}
+
 /// The battle's menu windows on screen.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BattleView {
     pub column: Option<Column>,
     pub panel: Option<Panel>,
+    pub top: Option<Top>,
     /// The picture is the original's 256 pixels (the 4:3 view), not the 16:9 one.
     pub narrow: bool,
 }
@@ -97,6 +125,21 @@ pub const ATTACK_CHOICE: [f32; 4] = [16.0, 183.0, 80.0, 231.0];
 pub const LIST: [f32; 4] = [80.0, 167.0, 152.0, 231.0];
 pub const MESSAGE: [f32; 4] = [80.0, 167.0, 240.0, 231.0];
 pub const TARGETS: [f32; 4] = [112.0, 135.0, 240.0, 231.0];
+/// The window along the top: the party's panel, or Pick's list with the member beside it.
+pub const TOP: [f32; 4] = [16.0, 15.0, 240.0, 79.0];
+/// Where Pick's names end and the member's window begins: wide enough for a long name.
+const PICK_SPLIT: f32 = 94.0;
+/// The panel's columns: the names' left edge, the right edges of HP, KI and BP, and the room of the BP.
+const NAME_AT: f32 = 24.0;
+const HP_END: f32 = 132.0;
+const KI_END: f32 = 164.0;
+const BP_END: f32 = 232.0;
+const BP_ROOM: f32 = BP_END - KI_END - 4.0;
+/// The middles of the panel's header and rows, and of Pick's rows, in the original's pixels.
+const HEADER: f32 = 24.0;
+const HEADER_RULE: f32 = 31.0;
+const PANEL_ROWS: [f32; 3] = [40.0, 55.0, 69.0];
+const PICK_ROWS: [f32; 3] = [30.0, 47.0, 64.0];
 /// The HD's Menu list: two rows more than the original's, upwards.
 const MENU: [f32; 4] = [80.0, 135.0, 152.0, 231.0];
 
@@ -150,7 +193,120 @@ pub fn battle_screen(view: &BattleView) -> DrawList {
         Some(Panel::Targets { foes, cursor }) => targets(&mut list, place, foes, *cursor),
         None => {}
     }
+    match &view.top {
+        Some(Top::Party(members)) => party(&mut list, place, members),
+        Some(Top::Pick { names, cursor, page, pages, member }) => {
+            pick_names(&mut list, place, names, *cursor, (*page, *pages));
+            pick_member(&mut list, place, member.as_ref());
+        }
+        None => {}
+    }
     list
+}
+
+/// `bp` as [`bp_text`] has it where that fits `room` logical pixels at `size`, else short ([`bp_short_text`]).
+fn bp_in(bp: u64, size: f32, room: f32) -> String {
+    let whole = bp_text(bp);
+    if bp < 1_000_000 || text_width(&whole, size) <= room { whole } else { bp_short_text(bp) }
+}
+
+/// The colour of a member's figures: red once he has no HP left.
+fn ink(member: &Member) -> Color {
+    if member.hp == 0 { palette::DARK_RED } else { palette::BLACK }
+}
+
+fn party(list: &mut DrawList, place: Place, members: &[Member]) {
+    let rect = place.window(TOP);
+    list.push(Op::Window { rect });
+    for (label, end) in [("HP", HP_END), ("KI", KI_END), ("BP", BP_END)] {
+        let size = place.size(SMALL_TEXT);
+        list.text(place.x(end), place.y(HEADER), label, size, palette::DARK_RED, Align::Right);
+    }
+    list.fill(
+        Rect::new(rect.x + 18.0, place.y(HEADER_RULE), rect.w - 36.0, LINE),
+        palette::DARK_RED,
+    );
+    let size = place.size(LARGE_TEXT * 0.9);
+    let room = place.x(HP_END) - place.x(NAME_AT) - text_width("65535 ", size);
+    for (member, middle) in members.iter().zip(PANEL_ROWS) {
+        let y = place.y(middle);
+        let name = fit(&member.name, size, room);
+        list.text(place.x(NAME_AT), y, &name, size, ink(member), Align::Left);
+        let bp = bp_in(member.bp, size, place.x(BP_ROOM) - place.x(0.0));
+        let figures =
+            [(member.hp.to_string(), HP_END), (member.ki.to_string(), KI_END), (bp, BP_END)];
+        for (text, end) in figures {
+            list.text(place.x(end), y, &text, size, ink(member), Align::Right);
+        }
+    }
+}
+
+fn pick_names(
+    list: &mut DrawList,
+    place: Place,
+    names: &[Choice],
+    cursor: usize,
+    (page, pages): (usize, usize),
+) {
+    let window = [TOP[0], TOP[1], PICK_SPLIT, TOP[3]];
+    let rect = place.window(window);
+    list.push(Op::Window { rect });
+    let size = place.size(LARGE_TEXT * 0.8);
+    let left = words_left(place, window);
+    let mark = place.size(22.0);
+    let mark_at = rect.right() - FRAME - 8.0 - mark;
+    for (at, (choice, middle)) in names.iter().zip(PICK_ROWS).enumerate() {
+        let y = place.y(middle);
+        if cursor == at {
+            let x = place.x(window[0]) + FRAME + 12.0;
+            list.push(Op::Cursor { x, y: y - CURSOR_HEIGHT / 2.0 });
+        }
+        let name = fit(&choice.name, size, mark_at - 4.0 - left);
+        list.text(left, y, &name, size, palette::BLACK, Align::Left);
+        if choice.done {
+            let disc = Rect::new(mark_at, y - mark / 2.0, mark, mark);
+            list.push(Op::Disc { rect: disc, color: palette::HP });
+            let x = disc.x + mark / 2.0;
+            list.text(x, y, "E", mark * 0.8, palette::BLACK, Align::Centre);
+        }
+    }
+    // The original's arrows: more fighters above, or below
+    let middle = rect.x + rect.w / 2.0 - 9.0;
+    if page > 0 {
+        list.push(Op::CursorUp { x: middle, y: rect.y + FRAME + 3.0 });
+    }
+    if page + 1 < pages {
+        list.push(Op::CursorDown { x: middle, y: rect.bottom() - FRAME - 19.0 });
+    }
+}
+
+fn pick_member(list: &mut DrawList, place: Place, member: Option<&(Member, Option<u8>)>) {
+    let rect = place.window([PICK_SPLIT, TOP[1], TOP[2], TOP[3]]);
+    list.push(Op::Window { rect });
+    let Some((member, class)) = member else { return };
+    let side = place.size(128.0);
+    let face = Rect::new(rect.x + FRAME + 14.0, rect.y + FRAME + 8.0, side, side);
+    list.push(Op::Portrait { rect: face, picture: member.face.map(Picture::Face) });
+    if let Some(symbol) = *class {
+        let small = place.size(40.0);
+        let x = face.x + (side - small) / 2.0;
+        let symbol_at = Rect::new(x, face.bottom() + 4.0, small, small);
+        list.push(Op::Symbol { rect: symbol_at, symbol });
+    }
+    let size = place.size(LARGE_TEXT * 0.9);
+    let left = face.right() + place.size(28.0);
+    let right = rect.right() - FRAME - 20.0;
+    let figures = [
+        ("LV", member.level.to_string()),
+        ("HP", format!("{}/{}", member.hp, member.max_hp)),
+        ("KI", format!("{}/{}", member.ki, member.max_ki)),
+        ("BP", bp_in(member.bp, size, right - left - text_width("BP ", size))),
+    ];
+    for (at, (label, value)) in figures.into_iter().enumerate() {
+        let y = rect.y + rect.h * (0.17 + 0.22 * at as f32);
+        list.text(left, y, label, size, palette::DARK_RED, Align::Left);
+        list.text(right, y, &value, size, ink(member), Align::Right);
+    }
 }
 
 /// Where the words of a row start: after the room of the cursor.
@@ -233,7 +389,159 @@ mod tests {
     }
 
     fn view(column: Option<Column>, panel: Option<Panel>) -> BattleView {
-        BattleView { column, panel, narrow: false }
+        BattleView { column, panel, top: None, narrow: false }
+    }
+
+    fn member(name: &str, bp: u64) -> Member {
+        Member {
+            name: name.into(),
+            level: 28,
+            hp: 403,
+            max_hp: 410,
+            ki: 223,
+            max_ki: 230,
+            bp,
+            face: Some(10),
+        }
+    }
+
+    fn top(top: Top, narrow: bool) -> DrawList {
+        battle_screen(&BattleView { column: None, panel: None, top: Some(top), narrow })
+    }
+
+    fn pick(cursor: usize, page: usize, pages: usize) -> Top {
+        let choice = |name: &str, done| Choice { name: name.into(), done };
+        Top::Pick {
+            names: vec![choice("Gohan", true), choice("Krillin", false), choice("Chiaotzu", false)],
+            cursor,
+            page,
+            pages,
+            member: Some((member("Krillin", 15_884), Some(1))),
+        }
+    }
+
+    /// Every text and portrait of `list` is inside one of its windows, and the texts of a line do not run into each
+    /// other.
+    fn kept_inside(list: &DrawList) {
+        let windows = windows(list);
+        let mut spans: Vec<(f32, f32, f32, String)> = Vec::new();
+        for op in list.ops() {
+            if let Op::Text { x, y, text, size, align, .. } = op {
+                let width = text_width(text, *size);
+                let left = match align {
+                    Align::Left => *x,
+                    Align::Right => x - width,
+                    Align::Centre => x - width / 2.0,
+                };
+                let inside = |w: &Rect| left >= w.x && left + width <= w.right() && *y > w.y;
+                assert!(windows.iter().any(inside), "{text} at {left} {y}: {windows:?}");
+                for (other_left, other_right, other_y, other) in &spans {
+                    let apart = left + width <= *other_left || left >= *other_right;
+                    assert!(apart || (y - other_y).abs() > size * 0.6, "{text} runs into {other}");
+                }
+                spans.push((left, left + width, *y, text.clone()));
+            }
+            if let Op::Portrait { rect, .. } | Op::Symbol { rect, .. } = op {
+                let inside = |w: &Rect| rect.y >= w.y && rect.bottom() <= w.bottom();
+                assert!(windows.iter().any(inside), "{rect:?}: {windows:?}");
+            }
+        }
+    }
+
+    /// Whether the windows of `list` together cover the original's window of the top.
+    fn covers_the_top(list: &DrawList) -> bool {
+        let windows = windows(list);
+        let left = windows.iter().map(|w| w.x).fold(f32::MAX, f32::min);
+        let right = windows.iter().map(Rect::right).fold(0.0, f32::max);
+        let all = |w: &Rect| {
+            covers(Rect::new(left, w.y, right - left, w.h), TOP)
+                && windows.windows(2).all(|pair| pair[1].x <= pair[0].right())
+        };
+        !windows.is_empty() && windows.iter().all(all)
+    }
+
+    #[test]
+    fn the_party_panel_has_each_members_full_name_hp_ki_and_bp() {
+        let rows = vec![member("Gohan", 15_255), member("Android 17", 999_999_999), {
+            Member { hp: 65_535, ki: 65_535, ..member("Chiaotzu", 1_872_038_440) }
+        }];
+        for narrow in [false, true] {
+            let list = top(Top::Party(rows.clone()), narrow);
+            let shown = texts(&list);
+            for text in [
+                "HP",
+                "KI",
+                "BP",
+                "Gohan",
+                "Android 17",
+                "Chiaotzu",
+                "15,255",
+                "999,999,999",
+                "1.8B",
+                "65535",
+                "403",
+                "223",
+            ] {
+                assert!(shown.iter().any(|one| one == text), "{text} in {shown:?}");
+            }
+            if !narrow {
+                assert!(covers_the_top(&list));
+                kept_inside(&list);
+            }
+        }
+    }
+
+    #[test]
+    fn a_bp_too_long_for_its_column_takes_the_short_form() {
+        assert_eq!(bp_in(164_556_445, 24.0, 1_000.0), "164,556,445");
+        assert_eq!(bp_in(164_556_445, 24.0, 100.0), "164.5M");
+        assert_eq!(bp_in(416, 24.0, 10.0), "416", "no short form under a million");
+    }
+
+    #[test]
+    fn the_pick_list_has_full_names_the_cursor_the_done_mark_and_the_members_figures() {
+        for narrow in [false, true] {
+            let list = top(pick(1, 0, 1), narrow);
+            let shown = texts(&list);
+            for text in [
+                "Gohan", "Krillin", "Chiaotzu", "E", "LV", "28", "HP", "403/410", "KI", "223/230",
+                "BP", "15,884",
+            ] {
+                assert!(shown.iter().any(|one| one == text), "{text} in {shown:?}");
+            }
+            assert_eq!(under_cursor(&list), ["Krillin"]);
+            let portrait = Op::Portrait {
+                rect: Rect::new(0.0, 0.0, 0.0, 0.0),
+                picture: Some(Picture::Face(10)),
+            };
+            let of = std::mem::discriminant(&portrait);
+            let faces: Vec<&Op> =
+                list.ops().iter().filter(|op| std::mem::discriminant(*op) == of).collect();
+            assert!(matches!(faces[..], [Op::Portrait { picture: Some(Picture::Face(10)), .. }]));
+            assert!(list.ops().iter().any(|op| matches!(op, Op::Symbol { symbol: 1, .. })));
+            assert!(
+                !list
+                    .ops()
+                    .iter()
+                    .any(|op| matches!(op, Op::CursorDown { .. } | Op::CursorUp { .. })),
+                "one page"
+            );
+            if !narrow {
+                assert!(covers_the_top(&list));
+                kept_inside(&list);
+            }
+        }
+    }
+
+    #[test]
+    fn the_pick_lists_pages_have_the_originals_arrows() {
+        let arrows = |page| {
+            let list = top(pick(0, page, 2), false);
+            let up = list.ops().iter().any(|op| matches!(op, Op::CursorUp { .. }));
+            let down = list.ops().iter().any(|op| matches!(op, Op::CursorDown { .. }));
+            (up, down)
+        };
+        assert_eq!((arrows(0), arrows(1)), ((false, true), (true, false)));
     }
 
     /// Whether `window` covers the original's `pixels` in the 16:9 view.
@@ -321,8 +629,12 @@ mod tests {
 
     #[test]
     fn the_narrow_picture_has_the_windows_at_the_originals_pixels_too() {
-        let narrow =
-            BattleView { column: Some(Column::Commands { cursor: 0 }), panel: None, narrow: true };
+        let narrow = BattleView {
+            column: Some(Column::Commands { cursor: 0 }),
+            panel: None,
+            top: None,
+            narrow: true,
+        };
         let window = windows(&battle_screen(&narrow))[0];
         // The 4:3 picture: 256 pixels across the logical width, 239 lines about its middle
         assert!(window.x <= 16.0 * 5.0 && window.right() >= 80.0 * 5.0, "{window:?}");

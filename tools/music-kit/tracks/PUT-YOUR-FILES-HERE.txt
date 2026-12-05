@@ -1,0 +1,3 @@
+Put your audio files here, each named after the theme it plays, for example:
+  title.mp3   field.ogg   battle.flac   boss.wav
+The list of themes is in README.txt, one folder up.

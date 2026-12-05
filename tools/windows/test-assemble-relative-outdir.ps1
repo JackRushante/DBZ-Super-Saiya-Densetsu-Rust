@@ -31,7 +31,8 @@ try {
     $process.WaitForExit()
 
     if ($process.ExitCode -ne 0) { throw "assemble.ps1 exited $($process.ExitCode):`n$stdout`n$stderr" }
-    foreach ($path in @((Join-Path $outDir 'QUICKSTART.txt'), (Join-Path $outDir 'ssd-recompiled.exe'))) {
+    foreach ($path in @((Join-Path $outDir 'QUICKSTART.txt'), (Join-Path $outDir 'ssd-recompiled.exe'),
+            (Join-Path $outDir 'music-kit/make-music-pack.bat'), (Join-Path $outDir 'music-kit/tracks/PUT-YOUR-FILES-HERE.txt'))) {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing assembled file: $path" }
     }
     Write-Host 'PASS: relative OutDir resolves from PowerShell location when process cwd differs.'

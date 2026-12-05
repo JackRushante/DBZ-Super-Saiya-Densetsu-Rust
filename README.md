@@ -241,8 +241,8 @@ Remastered is the *Enhanced* mode, a set of named differences from the original 
   underneath and perform every consequence; the new screens only press the original's buttons, so the game's rules
   stay the original's.
 - **Data packs.** Mods and [story chapters](#story-chapters) are single files, installed, switched on and started from
-  the title screen (**Y**). A **music pack** can give the story's moments recorded tracks of your own
-  ([music.md](docs/mods/music.md)). See [Mods](#mods) and [Writing a story chapter](docs/mods/writing-a-chapter.md).
+  the title screen (**Y**). A **music pack** can give the title and the story's moments recorded tracks of your own
+  ([Your own music](#your-own-music)). See [Mods](#mods) and [Writing a story chapter](docs/mods/writing-a-chapter.md).
 - **Fast-forward and save states.** Tab cycles the speed x1, x2, x4, x8; F5 and F9 save and load a state in one
   of four slots (every key can be remapped in Options). The debug panel (F1) shows the routines, memory and a
   debugger, and records and verifies replays.
@@ -435,6 +435,24 @@ Besides the [story chapters](#story-chapters), four mods come with this release:
 
 Making your own: the format of a pack is in [`docs/mods/`](docs/mods/README.md), and
 [Writing a story chapter](docs/mods/writing-a-chapter.md) walks through a chapter.
+
+### Your own music
+
+**The game ships no recorded music, and there is no music pack to download.** Without one it plays its own songs. To
+hear your own tracks (on the title screen and in the story chapters; the original story keeps its music), build a pack
+from audio files you own with the **`music-kit`** folder of the Windows download
+([`tools/music-kit`](tools/music-kit/) in the repository, with a script for Linux, macOS and Termux too):
+
+1. Put your files in `music-kit/tracks`, each named after the theme it plays (`title.mp3`, `boss.ogg`, ...). Any number
+   of themes: `music-kit/README.txt` lists them and says when each one plays.
+2. Run `make-music-pack.bat` (elsewhere `bash make-music-pack.sh`). It writes `my-music.ssdpack`. Files that are not
+   Ogg Vorbis are converted with [ffmpeg](https://ffmpeg.org/download.html), which you need to have.
+3. In Remastered, on the title press **Y** (*Data packs*), choose **Install a pack...** and pick `my-music.ssdpack`
+   (on Android, copy it to the phone's Download folder first).
+4. Press **X** (the `S` key on Windows) to apply: the game restarts at the title.
+
+The full reference of the format is [music.md](docs/mods/music.md). A pack of recordings you do not hold the rights to is
+for your own use: do not share it.
 
 ### Translations
 

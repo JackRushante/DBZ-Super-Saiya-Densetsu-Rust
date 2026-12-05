@@ -1,0 +1,6 @@
+# Your files and the pack stay out of git
+tracks/*
+!tracks/PUT-YOUR-FILES-HERE.txt
+*.ssdpack
+ffmpeg
+ffmpeg.exe

@@ -4,7 +4,7 @@
 .DESCRIPTION
   Used by build-classic.ps1 and build-recompiled.ps1. The folder is what the prebuilt download holds:
   ssd-recompiled.exe, symbols.toml, "Play Classic.bat", "Play Remastered.bat", "Set up my ROM.bat",
-  QUICKSTART.txt, LICENSE, NOTICE.md and licenses\. hd-pack.zip is a separate download that the player
+  QUICKSTART.txt, LICENSE, NOTICE.md, licenses\ and music-kit\. hd-pack.zip is a separate download that the player
   puts beside the program.
 .PARAMETER Exe
   The built ssd-recompiled.exe.
@@ -55,6 +55,16 @@ Copy-Item -LiteralPath (Join-Path $root 'third_party/jgenesis/LICENSE') `
     -Destination (Join-Path $OutDir 'licenses/jgenesis-GPL-3.0.txt')
 Get-ChildItem -LiteralPath (Join-Path $root 'assets/fonts') -Filter '*-OFL.txt' |
     Copy-Item -Destination (Join-Path $OutDir 'licenses')
+
+# The music pack kit, file by file: a player's own tracks beside the sources never get in
+$kit = Join-Path $root 'tools/music-kit'
+New-Item -ItemType Directory -Force -Path (Join-Path $OutDir 'music-kit/tracks') | Out-Null
+foreach ($name in 'README.txt', 'loops.txt', 'make-music-pack.bat', 'make-music-pack.ps1', 'tracks/PUT-YOUR-FILES-HERE.txt') {
+    Write-Crlf (Join-Path $OutDir "music-kit/$name") (Get-Content -Raw -LiteralPath (Join-Path $kit $name))
+}
+$script = (Get-Content -Raw -LiteralPath (Join-Path $kit 'make-music-pack.sh')) -replace "`r", ''
+[System.IO.File]::WriteAllText((Join-Path $OutDir 'music-kit/make-music-pack.sh'), $script,
+    (New-Object System.Text.UTF8Encoding($false)))
 
 if ($Zip) {
     $archive = "$OutDir.zip"

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.4 (2026-12-05)
+
+The rest of the battle menu in HD.
+
+- Remastered: the party's panel along the top of a battle (names, HP, KI, BP) and Pick's list of fighters (portrait,
+  class, level, HP, KI, BP) are HD windows, with full names, live values and large numbers inside the window. As in the
+  original, the panel lists the first three members and Pick pages through all of them three at a time.
+- Music packs: the game ships no recorded music. The new `music-kit` folder (in the Windows download, and
+  `music-pack-kit.zip` on the release) builds a music pack from audio files you own; the README says how.
+
 ## 0.6.3 (2026-12-05)
 
 HD battle menu.

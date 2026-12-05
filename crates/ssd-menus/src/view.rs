@@ -21,6 +21,8 @@ pub struct Labels {
     pub growth: Vec<Growth>,
     /// One name per unit id: the fighters of both sides, the enemies among them.
     pub units: Vec<String>,
+    /// The units a battle portrays with a face that is not their own id, as (unit, face): a chapter's cast.
+    pub unit_faces: Vec<(u8, u8)>,
 }
 
 /// What the game gives a character at each level, as its level rows say (the values `ssd_catalogue::game::set_level` puts in a

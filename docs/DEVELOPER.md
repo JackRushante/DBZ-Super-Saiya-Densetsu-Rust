@@ -458,8 +458,17 @@ that waits.
 A data pack adds or replaces game data in Enhanced mode: maps, scenes, text, tables, art and chapters. The Classic game is
 never changed by packs, and a pack holds no code. The pack format and its pages are in `docs/mods/README.md`.
 
-A **music pack** gives the moments of a chapter recorded tracks (Ogg Vorbis) instead of the game's songs; without one the
-chapters play songs of the original (`docs/mods/music.md`). Recorded audio never enters the repository.
+A **music pack** gives the title screen and the moments of a chapter recorded tracks (Ogg Vorbis) instead of the game's
+songs. The game ships no recorded music and no music pack: without one it plays its own songs. Players build a pack from
+audio files they own with `tools/music-kit` (the `music-kit` folder of the Windows download):
+
+1. Put the files in `tracks/`, each named after the theme it plays (`README.txt` of the kit lists the themes).
+2. Run `make-music-pack.bat` (Linux, macOS, Termux: `bash make-music-pack.sh`); it writes `my-music.ssdpack`
+   (formats other than Ogg Vorbis need `ffmpeg`).
+3. On the title press **Y** (*Data packs*), **Install a pack...**, pick the file (on Android, copy it to Download first).
+4. Press **X** to apply: the game restarts at the title.
+
+The full reference is `docs/mods/music.md`. Recorded audio never enters the repository.
 
 To install a pack, put it in the `mods` folder of the data folder: a folder with a `pack.toml` in it, or a `.ssdpack` file.
 In Enhanced mode the Data packs screen lists every pack of that folder with its version, and a

@@ -306,6 +306,12 @@ fn editor_key(key: Key) -> Option<ssd_menus::saveedit::Key> {
     })
 }
 
+/// A unit the packs give a face of its own is portrayed by it in a battle, not by its cast slot's face (as the
+/// game's own portraits are, `ssd_game::mods`).
+fn own_faces(labels: &mut ssd_menus::Labels, faces: &[ssd_mod::FaceArt]) {
+    labels.unit_faces.retain(|&(unit, _)| !faces.iter().any(|face| face.id == u16::from(unit)));
+}
+
 impl Hd {
     /// The HD layer for the canonical ROM `rom`: its catalogue gives the names and texts, the bag (of the
     /// ruleset's rules) binds to the saves with the sidecar file of the saves directory, and the cheats of the
@@ -332,6 +338,7 @@ impl Hd {
             entry.class = entry.class.or_else(|| original().map(|enemy| enemy.unknown_00));
         }
         ssd_catalogue::apply_cast(&mut labels, &cast, |_| None);
+        own_faces(&mut labels, &faces);
         let driver = Driver::with_bag(labels.clone(), ruleset.bag(), sidecar);
         let driver =
             if ruleset.cheats() { driver.with_cheats(read_cheats_sidecar()?) } else { driver };
@@ -415,6 +422,7 @@ impl Hd {
         };
         // The translation's words are for the original characters: a cast slot keeps the cast's name.
         ssd_catalogue::apply_cast(&mut labels, &self.cast, |_| None);
+        own_faces(&mut labels, &self.art.faces);
         self.driver.set_labels(labels);
         self.wide.set_overlay(crate::lang::overlay(language, &self.rom));
         self.table = table;
@@ -1513,9 +1521,13 @@ pub fn paint_fit(ui: &egui::Ui, picture: egui::Rect, fit: &Fit, list: &DrawList,
                     art,
                 ),
             },
-            Op::CursorDown { x, y } => {
-                let points = [(0.0, 0.0), (18.0, 0.0), (9.0, 16.0)]
-                    .map(|(dx, dy)| fit.point(x + dx, y + dy));
+            Op::CursorDown { x, y } | Op::CursorUp { x, y } => {
+                let corners = if matches!(op, Op::CursorUp { .. }) {
+                    [(9.0, 0.0), (18.0, 16.0), (0.0, 16.0)]
+                } else {
+                    [(0.0, 0.0), (18.0, 0.0), (9.0, 16.0)]
+                };
+                let points = corners.map(|(dx, dy)| fit.point(x + dx, y + dy));
                 let stroke = egui::Stroke::new(2.0 * fit.scale, colour(palette::DARK_RED));
                 painter.add(egui::Shape::convex_polygon(
                     points.to_vec(),
@@ -1791,7 +1803,7 @@ mod tests {
                     boxes.push(logical(rect.grow(layout::CAP_OVERHANG.max(layout::LINE))));
                 }
                 Op::Portrait { rect, .. } => boxes.push(logical(rect.grow(2.0))),
-                Op::CursorDown { x, y } => {
+                Op::CursorDown { x, y } | Op::CursorUp { x, y } => {
                     boxes.push(logical(Rect::new(*x, *y, 18.0, 16.0)));
                 }
                 Op::Pointer { rect, .. } => boxes.push(logical(rect.grow(POINTER_EDGE / 2.0))),
