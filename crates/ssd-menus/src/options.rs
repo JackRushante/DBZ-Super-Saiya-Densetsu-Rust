@@ -770,27 +770,28 @@ mod tests {
         let row = &video::ROWS[1];
         let mut values = Values::new();
         let mut cheats = Cheats::neutral();
-        assert_eq!(row.index(&values, &cheats, 0), 2, "4x by default");
+        let default = row.default_index();
+        assert_eq!(row.index(&values, &cheats, 0), default);
         assert_eq!(row.set(&mut values, &mut cheats, 6), Effect::Stored);
         assert_eq!(row.index(&values, &cheats, 0), 6);
         values.set(row.key, 99);
         assert_eq!(row.index(&values, &cheats, 0), 6, "clamped to the last choice");
         values.set(row.key, -4);
-        assert_eq!(row.index(&values, &cheats, 0), 2, "a negative number is the default");
+        assert_eq!(row.index(&values, &cheats, 0), default, "a negative number is the default");
     }
 
     #[test]
     fn stepping_wraps_and_a_reset_goes_back_to_the_default() {
         let row = &video::ROWS[1];
         let (mut values, mut cheats) = (Values::new(), Cheats::neutral());
-        row.step(&mut values, &mut cheats, 0, -1);
-        row.step(&mut values, &mut cheats, 0, -1);
+        row.set(&mut values, &mut cheats, 0);
         row.step(&mut values, &mut cheats, 0, -1);
         assert_eq!(row.index(&values, &cheats, 0), 6, "left from 2x wraps to 8x");
         row.step(&mut values, &mut cheats, 0, 1);
         assert_eq!(row.index(&values, &cheats, 0), 0);
         row.reset(&mut values, &mut cheats);
-        assert_eq!(row.index(&values, &cheats, 0), 2);
+        assert_eq!(values.get(row.key), None);
+        assert_eq!(row.index(&values, &cheats, 0), row.default_index());
     }
 
     #[test]

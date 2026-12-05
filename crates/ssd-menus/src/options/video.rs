@@ -43,7 +43,8 @@ pub const ROWS: &[RowDef] = &[
         group: "Window",
         help: "How many times the PPU picture is redrawn in HD (2 to 8). Higher looks finer and costs more. The change asks for confirmation.",
         kind: Kind::Cycle(SCALES),
-        source: Source::Stored { default: 2 },
+        // The 2x picture leaves more time for drawing the HD art on Android.
+        source: Source::Stored { default: if cfg!(target_os = "android") { 0 } else { 2 } },
     },
     RowDef {
         key: "video.vsync",
@@ -225,7 +226,12 @@ mod tests {
     #[test]
     fn the_summary_names_the_display_the_scale_the_aspect_and_the_filters_that_are_on() {
         let mut values = Values::new();
-        assert_eq!(summary(&values), "Window, 4x, 16:9 (1488 x 896)");
+        let default = if cfg!(target_os = "android") {
+            "Window, 2x, 16:9 (744 x 448)"
+        } else {
+            "Window, 4x, 16:9 (1488 x 896)"
+        };
+        assert_eq!(summary(&values), default);
         values.set("video.display", 1);
         values.set("video.scale", 4);
         values.set("video.aspect", 1);
