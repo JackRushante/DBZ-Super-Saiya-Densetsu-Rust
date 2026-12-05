@@ -4,8 +4,8 @@
 //! Only the Menu list is the HD's own screen, with Options and Cheats under the original's three choices
 //! (`driver`).
 //!
-//! The window along the top is the party's panel (the first three party records) or Pick's list of fighters: a page of
-//! three records and the chosen one's figures (`01:ADED`, `01:9A53`).
+//! The window along the top is the party's panel or Pick's list of fighters: a page of three records and the chosen
+//! one's figures (`01:ADED`, `01:9A53`). The original's panel lists the first three records; the HD's has them all.
 
 use super::{MenuProbe, RECORD_CHARACTER, RECORD_FLAGS, RECORD_LENGTH, RECORDS};
 use super::{SCREEN_BATTLE_COMMAND, SCREEN_BATTLE_MENU};
@@ -23,8 +23,10 @@ const TOP_LEFT: u16 = 0x2832;
 const TOP_RIGHT: u16 = 0x2834;
 /// The offset in `party_records` of the member Pick's list has its cursor on (`01:9ABE`).
 const CHOSEN: u32 = 0x7E_0C20;
-/// The records of a page of Pick's list, which the panel lists too (the first page's).
+/// The records of a page of Pick's list.
 const PAGE: u32 = 3;
+/// The most fighters a party takes into a battle: one for each card of the hand.
+const FIGHTERS: u32 = 5;
 /// The record's unit, which portrays it in a battle, and its class.
 const RECORD_UNIT: u32 = 0x01;
 const RECORD_CLASS: u32 = 0x1B;
@@ -204,13 +206,13 @@ impl MenuProbe<'_> {
         })
     }
 
-    /// The records of the page that starts at `first`: the list ends at the first one out of use.
-    fn page_of(&self, first: u32) -> impl Iterator<Item = Member> + '_ {
-        (first..first + PAGE).map_while(|slot| self.fighter(slot))
+    /// The members of the `count` records from `first`: a list ends at the first one out of use.
+    fn fighters(&self, first: u32, count: u32) -> impl Iterator<Item = Member> + '_ {
+        (first..first + count).map_while(|slot| self.fighter(slot))
     }
 
     fn party_panel(&self) -> Top {
-        Top::Party(self.page_of(0).collect())
+        Top::Party(self.fighters(0, FIGHTERS).collect())
     }
 
     fn pick_list(&self) -> Top {
@@ -218,7 +220,7 @@ impl MenuProbe<'_> {
         let chosen = if chosen < RECORDS { chosen } else { 0 };
         let page = chosen / PAGE;
         let names = (page * PAGE..)
-            .zip(self.page_of(page * PAGE))
+            .zip(self.fighters(page * PAGE, PAGE))
             .map(|(slot, member)| {
                 let card = self.byte(d::PARTY_RECORDS + slot * RECORD_LENGTH + RECORD_CARD);
                 Choice { name: member.name, done: card.is_some_and(|card| card & 0x80 != 0) }
@@ -331,11 +333,11 @@ mod tests {
     }
 
     #[test]
-    fn the_panel_is_the_originals_first_three_records_with_their_live_values() {
+    fn the_panel_is_every_record_of_the_party_with_its_live_values() {
         let mut wram = five(&[(2, 29, 2)]);
         let Some(Top::Party(rows)) = top(&wram) else { panic!("no panel") };
         let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
-        assert_eq!(names, ["Goku", "Gohan", "Piccolo"]);
+        assert_eq!(names, ["Goku", "Gohan", "Piccolo", "Krillin", "Tien"]);
         assert_eq!((rows[1].hp, rows[1].ki, rows[1].bp), (101, 100, 1_000));
         record(&mut wram, 1, 1, 1, 7, 2_000_000);
         // The wide BP of the mod state
@@ -345,6 +347,13 @@ mod tests {
         wram[(state::BLOCK - 0x7E_0000) as usize + high] = 1;
         let Some(Top::Party(rows)) = top(&wram) else { panic!("no panel") };
         assert_eq!((rows[1].hp, rows[1].bp), (7, 2_000_000 + (1 << 24)));
+        // Five fighters at the most (the card row's), whatever record follows them
+        record(&mut wram, 5, 0, 0, 1, 1);
+        assert!(matches!(top(&wram), Some(Top::Party(rows)) if rows.len() == 5));
+        // A member who is out (no HP, and the record's second flag cleared) keeps his row
+        record(&mut wram, 2, 2, 2, 0, 1_000);
+        wram[(d::PARTY_RECORDS - 0x7E_0000) as usize + 64] = 0x80;
+        assert!(matches!(top(&wram), Some(Top::Party(rows)) if rows.len() == 5 && rows[2].hp == 0));
         // A party of one
         let mut one = battle(&[(2, 29, 2)]);
         record(&mut one, 0, 0, 0, 1, 1);

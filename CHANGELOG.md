@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.5 (2026-12-05)
+
+Fixes for 0.6.4.
+
+- Remastered: the party's panel along the top of a battle lists every fighter, up to five, not only the first three.
+  With five the window is a little taller than the original's.
+- Packs with battle powers past 16,777,215: an enemy could start a battle with the extra part of an earlier battle's
+  enemy, and show an absurd battle power, when the enemy scaling does not act on that battle (a scripted loss, or a
+  fight after a gravity trial in a pack without the scaling). The enemies of every new battle now start clean.
+
 ## 0.6.4 (2026-12-05)
 
 The rest of the battle menu in HD.

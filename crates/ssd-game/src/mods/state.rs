@@ -505,6 +505,32 @@ mod tests {
     }
 
     #[test]
+    fn a_block_going_live_leaves_no_power_on_byte_among_the_high_parts() {
+        // The hooks that make the block live zero it up to the scratch's end: every high part lies below it.
+        const _: () = assert!(HIGH_BYTES <= SCRATCH_END);
+        let state = ModState { high: Some(vec![0; HIGH_BYTES]), ..ModState::default() };
+        let mut wram = blank();
+        for event in apply_events(&state) {
+            if let HostEvent::Wram { address, bytes } = event {
+                let at = at(address);
+                wram[at..at + bytes.len()].copy_from_slice(&bytes);
+            }
+        }
+        let records = (0..PARTY_SLOTS)
+            .map(party_record)
+            .chain((0..ENEMY_SLOTS).map(enemy_record))
+            .chain([side_record(false), side_record(true)]);
+        let offsets =
+            records.filter_map(record_high).chain((0..CHARACTERS).filter_map(snapshot_high));
+        let mut seen = 0;
+        for offset in offsets {
+            assert_eq!(high_in(&wram, offset), 0, "block offset {offset:#04x}");
+            seen += 2;
+        }
+        assert_eq!(seen, HIGH_BYTES, "the records and snapshots are all the high parts there are");
+    }
+
+    #[test]
     fn a_state_is_applied_as_markers_and_bytes_and_cleared_as_markers() {
         let state = ModState {
             flags: Some(vec![0x55; FLAG_BYTES]),

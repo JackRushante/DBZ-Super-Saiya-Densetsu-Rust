@@ -459,11 +459,12 @@ fn stored_kind(ctx: &Ctx<'_>) -> Kind {
 /// zero, or whose level is zero (a unit row of a party member), is left as it is.
 fn stats_wrapper(ctx: &mut Ctx<'_>) {
     let kind = take_kind(ctx);
+    // The builder has just written every enemy record anew, so a high part is this build's or none at all.
+    let mut highs = [0_u16; ENEMY_SLOTS as usize];
     if let Some((scaling, party)) = active(ctx) {
         let trial = trial_of(ctx);
         let aim = target(party, scaling, kind);
         let first = u32::from(ctx.peek8(ENEMY_COUNT) & 1 == 0);
-        let mut highs = [0_u16; ENEMY_SLOTS as usize];
         let mut shown = Vec::new();
         for slot in first..ENEMY_SLOTS {
             let base = enemy_record(slot);
@@ -503,15 +504,16 @@ fn stats_wrapper(ctx: &mut Ctx<'_>) {
             f64::from(party) / 6.0,
             shown.join("; ")
         );
-        // The high parts: written when the block is live (zero for a BP that fits), and the block made live for the first
-        // part that does not. A block that nothing needs is left alone.
-        if highs.iter().any(|&high| high != 0) && !live(ctx) {
-            make_live(ctx);
-        }
-        if live(ctx) {
-            for (slot, high) in highs.into_iter().enumerate() {
-                ctx.write16(BLOCK + (ENEMY_HIGH + 2 * slot) as u32, high);
-            }
+    }
+    // The high parts: written when the block is live (zero for a BP that fits, and for a battle the scaling leaves alone:
+    // an earlier battle's part would make the new enemy's BP), and the block made live for the first part that does not
+    // fit. A block that nothing needs is left alone.
+    if highs.iter().any(|&high| high != 0) && !live(ctx) {
+        make_live(ctx);
+    }
+    if live(ctx) {
+        for (slot, high) in highs.into_iter().enumerate() {
+            ctx.write16(BLOCK + (ENEMY_HIGH + 2 * slot) as u32, high);
         }
     }
     ctx.resume_at(STATS_KEY);

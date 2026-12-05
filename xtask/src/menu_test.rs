@@ -2756,7 +2756,7 @@ fn battle_frame(rom: &[u8], path: &Path, limit: u64) -> anyhow::Result<u64> {
 type BattleScenario = fn(&mut Harness, &mut Report) -> anyhow::Result<()>;
 
 /// The battle scenarios by name, with the objects of the bag each starts with.
-const BATTLE_SCENARIOS: [(&str, &[u8], BattleScenario); 7] = [
+const BATTLE_SCENARIOS: [(&str, &[u8], BattleScenario); 13] = [
     ("self", &[6, 6, 6], battle_self),
     ("long-bag", &[2, 2, 2, 6, 6, 6, 18, 18], battle_long_bag),
     ("ally", &[2, 2], battle_ally),
@@ -2764,7 +2764,47 @@ const BATTLE_SCENARIOS: [(&str, &[u8], BattleScenario); 7] = [
     ("gohan", &[26], battle_gohan),
     ("menu", &[], battle_menu),
     ("top", &[], battle_top),
+    ("top-1", &[], |h, r| stage_fighters(h, 1).and_then(|()| battle_top(h, r))),
+    ("top-3", &[], |h, r| stage_fighters(h, 3).and_then(|()| battle_top(h, r))),
+    ("top-5", &[], |h, r| stage_fighters(h, 5).and_then(|()| battle_top(h, r))),
+    ("menu-1", &[], |h, r| stage_fighters(h, 1).and_then(|()| battle_menu(h, r))),
+    ("menu-3", &[], |h, r| stage_fighters(h, 3).and_then(|()| battle_menu(h, r))),
+    ("menu-5", &[], |h, r| stage_fighters(h, 5).and_then(|()| battle_menu(h, r))),
 ];
+
+/// Makes the battle's party `count` fighters strong, at its command window: the records it has are kept, more are copies
+/// of the first with a character (and unit) of their own and their own HP, and the rest are out of use. For the screens
+/// over the command window only: no turn is played with such a party.
+fn stage_fighters(h: &mut Harness, count: usize) -> anyhow::Result<()> {
+    let records: Vec<Vec<u8>> = (0..9_u32)
+        .map(|k| (0..32).map(|i| h.byte(d::PARTY_RECORDS + 32 * k + i)).collect())
+        .collect();
+    let used = records.iter().take_while(|record| record[0] != 0).count();
+    anyhow::ensure!(used > 0, "the battle has no party");
+    let mut ids: Vec<u8> =
+        records.iter().take(used.min(count)).map(|record| record[0x1C]).collect();
+    let mut events = Vec::new();
+    for slot in 0..9 {
+        let mut record = records[slot].clone();
+        if slot >= count {
+            record.fill(0);
+        } else if slot >= used {
+            let id = (0..9).find(|id| !ids.contains(id)).context("a free character")?;
+            ids.push(id);
+            record.clone_from(&records[0]);
+            record[0x01] = id;
+            record[0x1C] = id;
+            record[3..5].copy_from_slice(&(400 + slot as u16).to_le_bytes());
+        }
+        let address = d::PARTY_RECORDS + 32 * slot as u32;
+        events.push(HostEvent::Wram { address, bytes: record });
+    }
+    events.push(HostEvent::Wram { address: 0x7E_01BB, bytes: vec![count as u8] });
+    ids.push(0xFF);
+    events.push(HostEvent::Wram { address: d::PARTY_ORDER, bytes: ids });
+    apply_events(&mut h.machine, &events)?;
+    h.frames(20)
+}
 
 fn battle_suite(
     rom: &[u8],
@@ -3032,10 +3072,10 @@ fn battle_menu(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
     h.key(Key::Cancel)?;
     h.frames(60)?;
     r.check(h.byte(d::MENU_SCREEN) == 17, "B on the battle's Menu gives its command window back");
-    anyhow::ensure!(
-        h.byte(d::PARTY_RECORDS + 0x20) & 0x80 != 0,
-        "the battle's party has one member"
-    );
+    // A party of one has no order to change
+    if h.byte(d::PARTY_RECORDS + 0x20) & 0x80 == 0 {
+        return Ok(());
+    }
     let members = |h: &Harness| [h.byte(d::PARTY_RECORDS + 0x1C), h.byte(d::PARTY_RECORDS + 0x3C)];
     let before = members(h);
     open(h, r)?;
@@ -3086,7 +3126,7 @@ fn battle_top(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
     let count = (0..9_u32).take_while(|&k| h.byte(record(k)) != 0).count() as u32;
     let panel = |h: &Harness, r: &mut Report, what: &str| {
         let texts = battle_texts(h);
-        let hp = (0..count.min(3)).all(|k| texts.contains(&h.word(record(k) + 3).to_string()));
+        let hp = (0..count.min(5)).all(|k| texts.contains(&h.word(record(k) + 3).to_string()));
         r.check(
             hp && texts.iter().any(|t| t == "BP") && !texts.iter().any(|t| t == "LV"),
             &format!("{what}: the party's panel has its records' HP: {texts:?}"),

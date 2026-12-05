@@ -37,7 +37,7 @@ pub enum Panel {
 /// The window along the top.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Top {
-    /// The party's panel: each member's name, HP, KI and BP (the original lists the first three).
+    /// The party's panel: the name, HP, KI and BP of each member, up to five (the original lists the first three).
     Party(Vec<Member>),
     /// "Pick": a page of the fighters with the cursor on one, and that member's figures.
     Pick {
@@ -135,10 +135,15 @@ const HP_END: f32 = 132.0;
 const KI_END: f32 = 164.0;
 const BP_END: f32 = 232.0;
 const BP_ROOM: f32 = BP_END - KI_END - 4.0;
-/// The middles of the panel's header and rows, and of Pick's rows, in the original's pixels.
-const HEADER: f32 = 24.0;
-const HEADER_RULE: f32 = 31.0;
-const PANEL_ROWS: [f32; 3] = [40.0, 55.0, 69.0];
+/// The panel's heights for up to three members, and for four and five, whose rows are closer.
+const PANEL: PanelLines =
+    PanelLines { header: 24.0, rule: 31.0, rows: &[40.0, 55.0, 69.0], bottom: TOP[3] };
+const PANEL_OF_FOUR: PanelLines =
+    PanelLines { header: 22.0, rule: 28.5, rows: &[36.5, 47.5, 58.5, 69.5], bottom: TOP[3] };
+/// A row more than the original's window has room for: it grows downwards, still well above the fighters.
+const PANEL_OF_FIVE: PanelLines =
+    PanelLines { header: 22.0, rule: 28.5, rows: &[36.0, 47.0, 58.0, 69.0, 80.0], bottom: 88.0 };
+/// The middles of Pick's rows, in the original's pixels.
 const PICK_ROWS: [f32; 3] = [30.0, 47.0, 64.0];
 /// The HD's Menu list: two rows more than the original's, upwards.
 const MENU: [f32; 4] = [80.0, 135.0, 152.0, 231.0];
@@ -148,6 +153,15 @@ const COMMAND_WORDS: [&str; 4] = ["Atk.", "Item", "Run", "Menu"];
 /// The middle of the bottom row of the original's windows, and the distance between two rows, in its pixels.
 const LAST_ROW: f32 = 219.0;
 const ROW: f32 = 16.0;
+
+/// Where the panel's lines are, in the original's pixels: the middle of the header, the rule under it, the middle of
+/// each member's row and the window's bottom edge.
+struct PanelLines {
+    header: f32,
+    rule: f32,
+    rows: &'static [f32],
+    bottom: f32,
+}
 
 /// The label of a row of the battle's Menu: the original calls the Status "Stats".
 fn menu_label(entry: Entry) -> &'static str {
@@ -216,19 +230,25 @@ fn ink(member: &Member) -> Color {
 }
 
 fn party(list: &mut DrawList, place: Place, members: &[Member]) {
-    let rect = place.window(TOP);
+    let lines = match members.len() {
+        0..=3 => PANEL,
+        4 => PANEL_OF_FOUR,
+        _ => PANEL_OF_FIVE,
+    };
+    let rect = place.window([TOP[0], TOP[1], TOP[2], lines.bottom]);
     list.push(Op::Window { rect });
     for (label, end) in [("HP", HP_END), ("KI", KI_END), ("BP", BP_END)] {
         let size = place.size(SMALL_TEXT);
-        list.text(place.x(end), place.y(HEADER), label, size, palette::DARK_RED, Align::Right);
+        let y = place.y(lines.header);
+        list.text(place.x(end), y, label, size, palette::DARK_RED, Align::Right);
     }
     list.fill(
-        Rect::new(rect.x + 18.0, place.y(HEADER_RULE), rect.w - 36.0, LINE),
+        Rect::new(rect.x + 18.0, place.y(lines.rule), rect.w - 36.0, LINE),
         palette::DARK_RED,
     );
     let size = place.size(LARGE_TEXT * 0.9);
     let room = place.x(HP_END) - place.x(NAME_AT) - text_width("65535 ", size);
-    for (member, middle) in members.iter().zip(PANEL_ROWS) {
+    for (member, &middle) in members.iter().zip(lines.rows) {
         let y = place.y(middle);
         let name = fit(&member.name, size, room);
         list.text(place.x(NAME_AT), y, &name, size, ink(member), Align::Left);
@@ -488,6 +508,38 @@ mod tests {
                 assert!(covers_the_top(&list));
                 kept_inside(&list);
             }
+        }
+    }
+
+    #[test]
+    fn the_panel_has_every_member_and_grows_only_past_four() {
+        let names = ["Goku", "Gohan", "Piccolo", "Krillin", "Android 17"];
+        for narrow in [false, true] {
+            let place = Place::new(narrow);
+            let mut bottoms = Vec::new();
+            for count in 1..=5 {
+                let mut rows: Vec<Member> =
+                    names[..count].iter().map(|name| member(name, 1_872_038_440)).collect();
+                rows[count - 1].hp = 0;
+                let list = top(Top::Party(rows), narrow);
+                let shown = texts(&list);
+                for name in &names[..count] {
+                    assert!(shown.iter().any(|one| one == name), "{name} in {shown:?}");
+                }
+                assert_eq!(shown.iter().filter(|one| *one == "1.8B").count(), count);
+                kept_inside(&list);
+                // A member with no HP left is written in red
+                let red = |op: &Op| {
+                    matches!(op, Op::Text { text, color, .. }
+                    if text == names[count - 1] && *color == palette::DARK_RED)
+                };
+                assert!(list.ops().iter().any(red), "{count} members");
+                bottoms.push(windows(&list)[0].bottom());
+            }
+            let original = place.window(TOP).bottom();
+            assert_eq!(bottoms[..4], [original; 4], "up to four fit the original's window");
+            // Five need a row more: well above the fighters and the lower windows (from line 135)
+            assert!(bottoms[4] > original && bottoms[4] <= place.y(90.0), "{bottoms:?}");
         }
     }
 

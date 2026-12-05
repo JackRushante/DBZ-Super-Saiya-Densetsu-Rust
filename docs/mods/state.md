@@ -148,5 +148,10 @@ set it sets a BP of up to 9 999 999 999, and writes the member's wide BP high pa
 - The save editor reads and writes the wide levels only with a pack whose `level_cap` is set (`free-progression.md`, "The displays").
 - A character who joined and is not in the party has no party slot, so the editor keeps his BP at the 24 bits of his record (his wide level and
   EXP's high byte are kept by character, as for the party). The game's own hooks keep the BP's high part of a character only while he is in the party.
+- The original never writes the block, Zarbon's change of form included (the scan below, and
+  `zarbon_wide_bp_real_rom`). Whoever switches it on by hand writes all 56 bytes of the high parts, the BP snapshot's
+  too: a part left at the power-on fill reaches the party at the battle's end.
+- The enemy records' high parts belong to the battle being built: the builder's hook (`01:F7F1`) writes all five, zero
+  for a battle the scaling leaves alone.
 - Work RAM outside the marked ranges is not touched: the reference replays never write `$7F:FAFC` to `$7F:FBFF` or
   `$7F:FCFC` to `$7F:FDFF`, which the replay-write scan checks.
