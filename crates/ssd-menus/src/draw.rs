@@ -135,6 +135,8 @@ pub enum Op {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DrawList {
     ops: Vec<Op>,
+    /// The list is windows over the game's picture, which stays, even when it is a menu of the HD's own.
+    over_game: bool,
 }
 
 impl DrawList {
@@ -142,6 +144,17 @@ impl DrawList {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Whether the list is painted over the game's picture rather than in its place.
+    #[must_use]
+    pub fn over_game(&self) -> bool {
+        self.over_game
+    }
+
+    /// The game's picture stays behind the list.
+    pub fn set_over_game(&mut self) {
+        self.over_game = true;
     }
 
     /// The steps, in paint order.

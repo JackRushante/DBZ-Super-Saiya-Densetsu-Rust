@@ -254,6 +254,12 @@ after the Use (the fighter, the enemy for Paralyze and Yajirobe, the messages, t
 same HD screen as on the map; the battle's command window coming back ends it. Back goes to the battle's command window.
 A battle offers no Drop. Over a battle both screens stand on an opaque ground, so none of the original's windows shows.
 
+The battle's own menus are HD too: the command window (Atk., Item, Run, Menu), Pick and Auto, the enemy list of an
+attack and Run's message are windows over the original's, which keeps running and takes the buttons. The battle's Menu
+is the HD's list: Stats, Order and Text (the original's rows, with HD screens), then Options and Cheats. During a battle
+the Options refuse the buttons that would restart the game (mode, HD pack, Data packs). The party's figures at the top,
+the fighter list of Pick, the cards and the lines of an attack are drawn by the game.
+
 The pictures: a picture box shows its object's picture (the HD art when the pack holds it, the original's pixels
 otherwise), and stays empty, never with a placeholder text, when nothing is under the cursor. The corner portraits are
 the original's faces: Goku, Piccolo, Gohan, Krillin, Tien, Yamcha, Chiaotzu, Vegeta and Dende are drawn from their

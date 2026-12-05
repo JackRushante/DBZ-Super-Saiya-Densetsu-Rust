@@ -7,10 +7,12 @@
 //!
 //! A replay records what the game saw, so none of this reaches it.
 
+use super::battle::Windows;
 use super::{MenuProbe, keeper::Keeper};
 use crate::data as d;
 use crate::mods::{PackShop, open_shop};
 use ssd_menus::bag::LIST_FULL;
+use ssd_menus::screens::battle::battle_screen;
 use ssd_menus::screens::shop::{Entry, Message, ShopView, Trade, shop_screen};
 use ssd_menus::screens::title::{LoadView, load_screen, title_menu};
 use ssd_menus::screens::wishes::{WishView, Wishing, wish_screen};
@@ -80,6 +82,8 @@ pub(super) enum Kind {
     Title,
     Continue,
     Load,
+    /// The battle's menu windows (see `battle`).
+    Battle,
 }
 
 /// The skins' own state: whether the shop is up, and the A kept from the game.
@@ -92,6 +96,8 @@ pub(super) struct Skins {
     /// The slot list was left for the party of a slot: the original draws it, asks "Load game?", and after a Yes
     /// fades its windows out.
     loading: bool,
+    /// The battle's windows in the picture's tile map before the frame: the ones its picture shows.
+    pub(super) picture: Windows,
 }
 
 fn byte(wram: &[u8], at: usize) -> u8 {
@@ -126,6 +132,14 @@ fn shop_message(wram: &[u8]) -> bool {
 impl Skins {
     /// The screen of work RAM the HD draws, if any. `lifted`: the curtain is lifted for the original.
     pub(super) fn kind(self, probe: &MenuProbe<'_>, wram: &[u8], lifted: bool) -> Option<Kind> {
+        self.screen_kind(probe, wram, lifted).or_else(|| {
+            (wram.len() >= 0x2_0000 && Windows::of(wram).and(self.picture).any())
+                .then_some(Kind::Battle)
+        })
+    }
+
+    /// [`Skins::kind`] of the screens other than the battle's windows.
+    fn screen_kind(self, probe: &MenuProbe<'_>, wram: &[u8], lifted: bool) -> Option<Kind> {
         if wram.len() < 0x2_0000 {
             return None;
         }
@@ -233,11 +247,15 @@ pub(super) struct Context<'a> {
     /// The slots of the cartridge, and the ones saved with a cheat on.
     pub slots: [SlotState; SLOTS],
     pub marks: [bool; SLOTS],
+    /// The picture is the original's 4:3 one.
+    pub narrow: bool,
+    pub vram: &'a [u16],
 }
 
 impl Skins {
     /// The picture of `kind`.
     pub(super) fn draw(
+        self,
         kind: Kind,
         probe: &MenuProbe<'_>,
         wram: &[u8],
@@ -245,6 +263,11 @@ impl Skins {
     ) -> DrawList {
         let choice = byte(wram, CHOICE);
         match kind {
+            Kind::Battle => battle_screen(&probe.battle_view(
+                Windows::of(wram).and(self.picture).and(Windows::shown(wram, context.vram)),
+                &context.text.message,
+                context.narrow,
+            )),
             Kind::Shop => shop_screen(&Self::shop_view(wram, &context)),
             Kind::Radar => radar_screen(),
             Kind::Using(RADAR) => radar_cover(),

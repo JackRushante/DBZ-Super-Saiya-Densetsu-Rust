@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.3 (2026-12-05)
+
+HD battle menu.
+
+- Remastered: the battle's command window (Atk., Item, Run, Menu), Pick and Auto, the enemy list of an attack, Run's
+  message and the Menu list are HD windows over the battle; the controls and the results are the original's.
+- The battle's Menu has Options and Cheats under Stats, Order and Text. During a battle the Options refuse what would
+  restart the game.
+
 ## 0.6.2 (2026-12-05)
 
 Fixes for 0.6.1. The Story Chapters pack, `story-trunks.ssdpack`, is now 0.11.1: install it over the one of 0.6.0.

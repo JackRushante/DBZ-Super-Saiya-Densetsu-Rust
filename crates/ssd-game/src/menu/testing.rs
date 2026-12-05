@@ -100,6 +100,10 @@ impl FakeMenu {
         // The window queue is empty once the timed draws are over.
         put(d::MENU_DRAW_DONE, if self.timer == 0 { 0x80 } else { 0 });
         put(d::MAP_ENTRY_VALUE, self.cursor);
+        // The battle's Menu list keeps its cursor of its own too.
+        if self.battle && self.screen == 19 {
+            put(0x7E_1124, self.cursor);
+        }
         put(d::TEXT_SPEED, self.text_speed);
         if !self.party.is_empty() {
             put(0x7E_01BB, self.party.len() as u8);
@@ -199,7 +203,8 @@ impl FakeMenu {
         }
     }
 
-    /// The presses on a battle: its command window (screen 17: Atk., Item, Run, Menu), and its Item list (screen 2),
+    /// The presses on a battle: its command window (screen 17: Atk., Item, Run, Menu), its Menu (screen 19), and its
+    /// Item list (screen 2),
     /// where A takes the row under the cursor to its Use or Drop choice (step 2) and B goes back to the command window.
     fn battle_menu(&mut self, edges: Edges) {
         let Edges { down, up, a, b } = edges;
@@ -208,13 +213,39 @@ impl FakeMenu {
                 if down {
                     self.cursor = (self.cursor + 1) % 4;
                 }
-                if a && self.cursor == 1 {
+                if a && self.cursor == 3 {
+                    self.screen = 19;
+                    self.cursor = 0;
+                } else if a && self.cursor == 1 {
                     self.screen = 2;
                     self.step = 0;
                     self.busy = true;
                     self.timer = ITEMS_FRAMES;
                     self.cursor = 0;
                 }
+            }
+            // The battle's Menu: Stats, Order and Text, each of which B leaves again.
+            (19, _) => {
+                if down {
+                    self.cursor = (self.cursor + 1) % 3;
+                }
+                if up {
+                    self.cursor = (self.cursor + 2) % 3;
+                }
+                if a {
+                    self.screen = 7 + self.cursor;
+                    // (the Status page idles on its step 2)
+                    self.step = if self.screen == 7 { 2 } else { 0 };
+                    self.cursor = 0;
+                } else if b {
+                    self.screen = 17;
+                    self.cursor = 3;
+                }
+            }
+            (7..=9, _) if b => {
+                self.cursor = self.screen - 7;
+                self.screen = 19;
+                self.step = 0;
             }
             (2, 1) => {
                 let rows = self.list.len().max(1) as u8;

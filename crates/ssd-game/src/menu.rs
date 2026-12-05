@@ -8,7 +8,8 @@
 //! entries, `party_order` and `party_records` the party. [`presses`] plays the original's input and
 //! [`driver`] turns the HD's choices into it.
 
-pub mod cards;
+pub mod battle;
+mod cards;
 pub mod driver;
 pub mod item_use;
 pub mod keeper;
@@ -143,6 +144,7 @@ impl<'a> MenuProbe<'a> {
         self.byte(d::FIELD_STATE).is_some_and(|state| state == STATE_OPENING || state == STATE_OPEN)
             || self.battle_list()
             || self.battle_menu_choice().is_some()
+            || self.battle_menu_list()
     }
 
     /// The screen of a choice of the battle's Menu, when one is open: Stats is the original's Status screen, and Order
@@ -408,7 +410,8 @@ impl<'a> MenuProbe<'a> {
             | Screen::Order
             | Screen::Status
             | Screen::Save
-            | Screen::Use => None,
+            | Screen::Use
+            | Screen::BattleMenu => None,
         };
         Some(MenuView {
             bag: None,

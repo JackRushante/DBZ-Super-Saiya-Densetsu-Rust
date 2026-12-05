@@ -136,6 +136,11 @@ pub const MENU_ROWS: [Entry; 7] = [
     Entry::Options,
 ];
 
+/// The rows of the battle's Menu in the HD: the original's three (Stats, Order, Text, in its order), then Options and
+/// Cheats.
+pub const BATTLE_MENU_ROWS: [Entry; 5] =
+    [Entry::Status, Entry::Order, Entry::Text, Entry::Options, Entry::Cheats];
+
 /// The rows the original's Menu list has: the first ones of [`MENU_ROWS`].
 pub const ORIGINAL_MENU_ROWS: usize = 5;
 
@@ -300,6 +305,8 @@ pub struct Nav {
     cards: usize,
     /// The member under the cursor of the Status screen.
     status: usize,
+    /// The row of the battle's Menu list.
+    battle: usize,
     /// The Text screen's speed and preview.
     text: TextNav,
     /// The Save screen's cursor, question and phase.
@@ -420,6 +427,7 @@ impl Nav {
             Screen::Mods => self.mods.cursor,
             Screen::Cards => self.cards,
             Screen::Status => self.status,
+            Screen::BattleMenu => self.battle,
             Screen::Text => usize::from(self.text.speed()),
             Screen::Save => usize::from(self.save.cursor()),
             // The Order screen's cursor is its own (`OrderNav`, kept by the driver), and the cursors of a use are the
@@ -528,7 +536,8 @@ impl Nav {
             | Screen::Order
             | Screen::Status
             | Screen::Save
-            | Screen::Use => 0,
+            | Screen::Use
+            | Screen::BattleMenu => 0,
         }
     }
 
@@ -781,6 +790,7 @@ impl Nav {
             Screen::Mods => self.mods = ModsNav::default(),
             Screen::Cards => self.cards = 0,
             Screen::Status => self.status = 0,
+            Screen::BattleMenu => self.battle = 0,
             Screen::Text => self.text = TextNav::default(),
             Screen::Save => self.save.open(),
         }
@@ -790,6 +800,12 @@ impl Nav {
     /// original keeps open under them.
     pub fn resume(&mut self, screen: Screen) {
         self.screen = screen;
+    }
+
+    /// The HD shows the battle's Menu list with the cursor on `row`, the original's own.
+    pub fn enter_battle_menu(&mut self, row: u8) {
+        self.screen = Screen::BattleMenu;
+        self.battle = usize::from(row).min(BATTLE_MENU_ROWS.len() - 1);
     }
 
     /// A new menu session: the command window at its first row, as the original opens it.
@@ -850,6 +866,19 @@ impl Nav {
                     return Action::Back;
                 }
             }
+            Screen::BattleMenu => match key {
+                Key::Up => self.battle = previous(self.battle, BATTLE_MENU_ROWS.len()),
+                Key::Down => self.battle = next(self.battle, BATTLE_MENU_ROWS.len()),
+                Key::Confirm => return choose(BATTLE_MENU_ROWS[self.battle]),
+                Key::Cancel => return Action::Back,
+                Key::Left
+                | Key::Right
+                | Key::Tab
+                | Key::TabBack
+                | Key::ResetPage
+                | Key::ResetAll
+                | Key::Apply => {}
+            },
             Screen::Cheats => match key {
                 Key::Up => self.cheats = previous(self.cheats, Row::ALL.len()),
                 Key::Down => self.cheats = next(self.cheats, Row::ALL.len()),
@@ -1630,6 +1659,24 @@ mod tests {
         nav.enter(Screen::Cheats);
         assert_eq!(nav.cheats_back(), Screen::Menu, "opened from the Menu again");
     }
+    #[test]
+    fn the_battle_menu_goes_round_its_five_rows_from_the_originals_cursor() {
+        let mut nav = Nav::default();
+        nav.enter_battle_menu(2);
+        assert_eq!((nav.screen(), nav.cursor()), (Screen::BattleMenu, 2));
+        let press = |nav: &mut Nav, key| nav.key(key, false, false, 0);
+        assert_eq!(press(&mut nav, Key::Confirm), Action::Choose(Entry::Text));
+        press(&mut nav, Key::Down);
+        assert_eq!(press(&mut nav, Key::Confirm), Action::Choose(Entry::Options));
+        press(&mut nav, Key::Down);
+        assert_eq!(press(&mut nav, Key::Confirm), Action::Choose(Entry::Cheats));
+        press(&mut nav, Key::Down);
+        assert_eq!(press(&mut nav, Key::Confirm), Action::Choose(Entry::Status));
+        press(&mut nav, Key::Up);
+        assert_eq!(nav.cursor(), 4);
+        assert_eq!(press(&mut nav, Key::Cancel), Action::Back);
+    }
+
     #[test]
     fn the_cheats_screen_moves_its_rows_and_changes_the_row_under_the_cursor() {
         let mut nav = Nav::default();

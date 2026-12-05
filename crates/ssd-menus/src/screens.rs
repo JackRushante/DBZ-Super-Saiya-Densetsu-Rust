@@ -11,6 +11,7 @@ use crate::layout::{
 };
 use crate::nav::{Entry, MENU_ROWS, ModsAsk, command_rows};
 use crate::options::{Category, Kind};
+pub mod battle;
 mod parts;
 pub mod radar;
 mod save;
@@ -73,7 +74,8 @@ pub fn scene(view: &MenuView) -> DrawList {
         | Screen::Order
         | Screen::Status
         | Screen::Save
-        | Screen::Use => DrawList::new(),
+        | Screen::Use
+        | Screen::BattleMenu => DrawList::new(),
     }
 }
 

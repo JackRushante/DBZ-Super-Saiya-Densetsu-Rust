@@ -143,7 +143,7 @@ fn game_area(
     ui.painter().rect_filled(full, 0.0, ground);
     let rect = inset.unwrap_or(full);
     let overlay = match hd {
-        Some(Layer { list, art, menu: true, .. }) => {
+        Some(Layer { list, art, menu: true, .. }) if !list.over_game() => {
             let picture = games.first().map_or(rect, |game| picture_of(ui, rect, game));
             hd::paint(ui, picture, list, art);
             ui.allocate_rect(rect, Sense::hover());

@@ -226,6 +226,8 @@ pub enum Screen {
     Status,
     /// The use of an item, while the original asks or says something (see `screens::use_screen`).
     Use,
+    /// The battle's Menu list (see `screens::battle`): [`crate::nav::BATTLE_MENU_ROWS`] over the battle.
+    BattleMenu,
 }
 
 /// A chapter's save as "Which saved game?" lists it.

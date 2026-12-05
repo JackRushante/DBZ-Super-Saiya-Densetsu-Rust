@@ -393,6 +393,15 @@ B goes back to the Menu list. The original's screen takes only A, which closes t
 field, opens the menu again and chooses Menu: the Menu list comes back with its cursor on Cards. Start presses A and leaves the
 menu closed.
 
+The HD's windows over the battle's menus are found by their frames in the window tile map, 32 words a row, at
+`$7E:3000` in work RAM and at word `$2C00` of VRAM (top left tile `$2832`, top right `$2834`). Tile column and row of the
+top left corner: the command window (2,19); Pick and Auto (2,23) under it; the Menu list (10,21) to column 18; a message
+such as Run's refusal (10,21) to column 29; the enemy list of an attack (14,17). The work RAM map changes one to three
+frames before the screen byte does; VRAM follows it by up to a dozen frames, and the picture is drawn from VRAM as it was
+before the frame. The Item list's first window (2,2) to column 11 appears while the screen is still the command window's.
+`game_mode` is `$02` on the battle's screen and `$03` after a visit to Stats. Cursors of the windows: `$1122` (commands),
+`$1123` (Pick, Auto), `$1124` (Menu list), bit 7 asking for a redraw.
+
 ## Facts for the HD menus
 
 - The game's menu logic reads only `$47`/`$48` (newly pressed): feeding virtual joypad presses is a complete way to drive it.

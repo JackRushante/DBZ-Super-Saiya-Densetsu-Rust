@@ -97,7 +97,7 @@ impl MenuProbe<'_> {
     }
 
     /// The original's enemy list: the enemies that fight, in the order of their places, and the row of its cursor.
-    fn targets(&self) -> UsePhase {
+    pub(super) fn targets(&self) -> UsePhase {
         let place = self.cursor().map(usize::from);
         let (mut foes, mut cursor) = (Vec::new(), None);
         for (at, slot) in PLACES.into_iter().enumerate() {

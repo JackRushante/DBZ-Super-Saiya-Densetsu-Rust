@@ -11,6 +11,7 @@
 //! A use or a drop of the bag stages its stack in the original's list and then presses the original's
 //! own keys, one unit at a time, so the original takes the unit and the bag follows the list.
 
+use super::battle::Windows;
 use super::cards;
 use super::keeper::{BIND_TAG, Keeper, SPAWN_TAG, good_checksum, label_now};
 use super::order;
@@ -37,6 +38,7 @@ use ssd_menus::options::{
 };
 use ssd_menus::packs::{Catalog, LevelsFrom, Listed, PackInfo, Request};
 use ssd_menus::screens::OrderNav;
+use ssd_menus::screens::battle::{BattleView, Column, Panel};
 use ssd_menus::view::{
     BagView, ChapterLine, ChapterSaveLine, CheatsView, ControlsView, Labels, MenuView, ModsView,
     ObjectLabel, OptionsView, PackLine, PackState, RefusedKey, Screen, Selected, SpawnerRow,
@@ -168,6 +170,8 @@ struct State {
     /// The battle's Menu has been seen, and the screen is still it or a choice of it: the screen byte alone may hold the
     /// last screen of a menu closed on the field.
     in_battle_menu: bool,
+    /// The HD's battle Menu is the screen the others of the battle's menus open from.
+    battle_hub: bool,
     /// How far the answers to the original's fighter choice have gone in the use that runs (see [`pick_steps`]): 0 none, 1 the
     /// message answered, 2 the fighter chosen. Back to 0 once the original is on its item list again.
     pick_stage: u8,
@@ -222,6 +226,10 @@ struct State {
 
 /// The frames a second the video question counts its ten seconds in (the console's rate, which the host paces to).
 const VIDEO_FPS: u32 = 60;
+/// The line of the Options when one of their buttons would restart the game during a battle.
+const NOT_IN_BATTLE: &str = "Not during a battle.";
+/// The row of the battle's command window its Menu opens from.
+const BATTLE_MENU_COMMAND: u8 = 3;
 /// The line of the Data packs screen when a chapter or Main game is chosen while the list differs from the set in use.
 const APPLY_FIRST: &str = "Apply the packs first: the game runs with another set.";
 /// Why a slot of the main save cannot give a chapter its levels.
@@ -276,6 +284,7 @@ impl Driver {
                 battle_items: false,
                 battle_menu: false,
                 in_battle_menu: false,
+                battle_hub: false,
                 pick_stage: 0,
                 options: Options::default(),
                 option_slots: SlotOptions::empty(),
@@ -324,10 +333,23 @@ impl Driver {
             .flatten()
     }
 
+    /// The host tells what the picture of the next frame is drawn from: the work RAM and the picture's memory before
+    /// it. A window the battle's menus have cleared is in sight until the picture's memory has lost it.
+    pub fn see(&mut self, wram: &[u8], vram: &[u16]) {
+        self.state.skins.picture = Windows::shown(wram, vram);
+    }
+
     /// The HD screen over the original's own: the shop, the Dragon Radar, Porunga's wishes, the title's menu, the
-    /// Continue list or its question. `text` holds the words the host reads from the cartridge. `None` anywhere else.
+    /// Continue list or its question, the windows of a battle's menus (`vram` says which are still in the picture).
+    /// `text` holds the words the host reads from the cartridge. `None` anywhere else.
     #[must_use]
-    pub fn skin(&self, wram: &[u8], sram: Option<&[u8]>, text: &SkinText) -> Option<DrawList> {
+    pub fn skin(
+        &self,
+        wram: &[u8],
+        vram: &[u16],
+        sram: Option<&[u8]>,
+        text: &SkinText,
+    ) -> Option<DrawList> {
         let probe = MenuProbe::new(wram, &self.labels);
         let kind = self.skin_kind(&probe, wram)?;
         let state = &self.state;
@@ -337,6 +359,8 @@ impl Driver {
             keeper: &state.keeper,
             pack_shops: &state.pack_shops,
             text,
+            narrow: self.narrow(),
+            vram,
             slots: save::slots(
                 sram.filter(|_| listing),
                 &self.labels,
@@ -345,7 +369,12 @@ impl Driver {
             ),
             marks: sram.filter(|_| listing).map_or([false; 3], |sram| state.marked_slots(sram)),
         };
-        Some(Skins::draw(kind, &probe, wram, context))
+        Some(state.skins.draw(kind, &probe, wram, context))
+    }
+
+    /// Whether the Video page shows the game 4:3.
+    fn narrow(&self) -> bool {
+        video::mode(&self.state.options.pc).2 == 1
     }
 
     /// The run installs the cheats (its wrappers are in the machine): the cheat block's frame events are
@@ -589,6 +618,7 @@ impl Driver {
             battle_items: false,
             battle_menu: false,
             in_battle_menu: false,
+            battle_hub: false,
             pick_stage: 0,
             options: Options { game: Values::new(), pc },
             option_slots: self.state.option_slots.clone(),
@@ -981,6 +1011,15 @@ impl State {
         match action {
             Action::None => {}
             Action::Notice(text) => self.notice = Some(text),
+            // The battle's Menu: Stats, Order and Text are the original's rows, which take the presses; the HD's screens
+            // come up over what it opens (see `observe`).
+            Action::Choose(entry @ (Entry::Status | Entry::Order | Entry::Text))
+                if screen == Screen::BattleMenu =>
+            {
+                if let Some(steps) = battle_choice_steps(entry) {
+                    self.start(steps, Arrival::Closed);
+                }
+            }
             // The Cheats screen is the HD's own: nothing is sent to the original, which keeps its Menu list.
             Action::Choose(Entry::Cheats) => self.nav.enter(Screen::Cheats),
             // The Options screen is the HD's own too: the original keeps its Menu list.
@@ -1043,6 +1082,10 @@ impl State {
             Action::OptionsResetPage(category) => self.reset_options(&[category], probe, wram),
             Action::OptionsResetAll => self.reset_options(Category::shown(), probe, wram),
             Action::OptionsOpen(Opens::Cheats) => self.nav.enter_cheats_from_options(),
+            // A restart of the game would lose the battle.
+            Action::OptionsOpen(Opens::Mode | Opens::Pack | Opens::Packs) if probe.in_battle() => {
+                self.notice = Some(NOT_IN_BATTLE);
+            }
             Action::OptionsOpen(Opens::ResetTouchLayout) => {
                 controls::reset_touch_layout(&mut self.options.pc);
                 self.settings_changed = true;
@@ -1151,6 +1194,14 @@ impl State {
                     self.battle_cheats = false;
                     self.nav = Nav::default();
                     self.curtain = Curtain::Down;
+                }
+                Screen::BattleMenu => self.start(
+                    vec![Step::Press { button: Button::B, until: Until::BattleCommand }],
+                    Arrival::Closed,
+                ),
+                Screen::Options if self.battle_hub => self.nav.resume(Screen::BattleMenu),
+                Screen::Cheats if self.battle_hub && self.nav.cheats_back() == Screen::Menu => {
+                    self.nav.resume(Screen::BattleMenu);
                 }
                 // Back to the Menu list, which the original never left: its cursor stays on Cheats.
                 Screen::Cheats => self.nav.resume(self.nav.cheats_back()),
@@ -1264,7 +1315,8 @@ impl State {
     /// choices to a replay.
     /// Over a battle only the settings are written: the runtime bytes (the scripted-loss gate) are the battle's.
     fn cheats_changed(&mut self, wram: &[u8]) {
-        if self.battle_cheats {
+        let in_battle = wram.get((d::CONTEXT_61 - 0x7E_0000) as usize).is_some_and(|&c| c != 0);
+        if self.battle_cheats || in_battle {
             self.cheat_events.extend(settings_events(&self.cheats, wram));
             self.cheat_events.push(self.cheats_app_event());
             return;
@@ -1594,7 +1646,8 @@ impl State {
         let style = ssd_menus::options::accessibility::style(&self.options.pc);
         self.scene_plain(probe, labels).map(|mut list| {
             // The battle's picture behind a screen holds the original's windows.
-            if probe.in_battle() {
+            // (the battle's Menu is a window over the battle, which stays as it is)
+            if probe.in_battle() && self.nav.screen() != Screen::BattleMenu {
                 screens::over_battle(&mut list);
             }
             style.apply(list)
@@ -1607,7 +1660,18 @@ impl State {
             return Some(screens::cheats_screen(&self.cheats_view(labels)));
         }
         if self.nav.screen() == Screen::Options {
-            return Some(screens::options_screen(&self.options_view(probe)));
+            let mut list = screens::options_screen(&self.options_view(probe));
+            if let Some(text) = self.notice {
+                list.append(screens::notice(text));
+            }
+            return Some(list);
+        }
+        if self.nav.screen() == Screen::BattleMenu {
+            return Some(screens::battle::battle_screen(&BattleView {
+                column: Some(Column::Commands { cursor: BATTLE_MENU_COMMAND }),
+                panel: Some(Panel::Menu { cursor: self.nav.cursor() }),
+                narrow: video::mode(&self.options.pc).2 == 1,
+            }));
         }
         if self.nav.screen() == Screen::Mods {
             return Some(screens::mods_screen(&self.mods_view()));
@@ -2183,11 +2247,11 @@ impl State {
             return;
         }
         // The Item list of a battle is the HD's Items screen: the screen goes over the battle, and the game gets no
-        // buttons until Back or a use. Only the list itself (step 1): the steps of a use (the fighter it is for, its
-        // message) are the original's, and the player answers them there.
+        // buttons until Back or a use. Only the list itself (from the first window the original draws of it): the steps
+        // of a use (the fighter it is for, its message) are the original's, and the player answers them there.
         if self.curtain != Curtain::Up
-            && probe.battle_list()
-            && probe.step() == Some(1)
+            && ((probe.battle_list() && matches!(probe.step(), Some(0 | 1)))
+                || probe.battle_list_opening())
             && self.keeper.bound()
         {
             self.nav = Nav::default();
@@ -2202,6 +2266,22 @@ impl State {
         self.in_battle_menu = probe.in_battle()
             && (probe.screen() == Some(SCREEN_BATTLE_MENU)
                 || (self.in_battle_menu && choice.is_some()));
+        // The battle's Menu itself is the HD's list, with its cursor on the original's row.
+        if self.curtain != Curtain::Up && probe.battle_menu_list() {
+            self.nav = Nav::default();
+            self.nav.enter_battle_menu(probe.battle_list_cursor());
+            self.curtain = Curtain::Up;
+            (self.battle_hub, self.battle_menu) = (true, false);
+            return;
+        }
+        // The original has left its list without the HD's presses (a replay, a state).
+        if self.curtain == Curtain::Up
+            && self.nav.screen() == Screen::BattleMenu
+            && !probe.battle_menu_list()
+        {
+            self.nav = Nav::default();
+            self.curtain = Curtain::Down;
+        }
         if self.curtain != Curtain::Up
             && self.in_battle_menu
             && let Some(screen) = choice
@@ -2245,6 +2325,7 @@ impl State {
             self.battle_cheats = false;
             self.battle_items = false;
             self.battle_menu = false;
+            self.battle_hub = false;
             return;
         }
         self.curtain = match self.curtain {
@@ -2273,6 +2354,9 @@ impl State {
             self.battle_cheats = false;
             self.battle_items = false;
             self.battle_menu = false;
+            if probe.battle_menu_choice().is_none() {
+                self.battle_hub = false;
+            }
         }
     }
 
@@ -2392,6 +2476,20 @@ fn droppable(label: Option<&ObjectLabel>, key: bool) -> bool {
 
 /// The steps and the arrival of choosing `entry` on `screen`, or `None` for an entry with nothing
 /// to do (greyed out, or not on this screen). The row of an entry is its row in the original's list.
+/// The presses of a row of the battle's Menu the original has: Stats, Order, Text.
+fn battle_choice_steps(entry: Entry) -> Option<Vec<Step>> {
+    let (row, screen) = match entry {
+        Entry::Status => (0, status::SCREEN),
+        Entry::Order => (1, order::SCREEN),
+        Entry::Text => (2, text::SCREEN),
+        _ => return None,
+    };
+    Some(vec![
+        Step::Row { row, rows: 3 },
+        Step::Press { button: Button::A, until: Until::BattleScreen(screen) },
+    ])
+}
+
 fn choice(screen: Screen, entry: Entry, flying: bool, town: bool) -> Option<(Vec<Step>, Arrival)> {
     let (row, rows, until, arrival) = match screen {
         Screen::Command => {
@@ -2433,7 +2531,8 @@ fn choice(screen: Screen, entry: Entry, flying: bool, town: bool) -> Option<(Vec
         | Screen::Order
         | Screen::Status
         | Screen::Save
-        | Screen::Use => {
+        | Screen::Use
+        | Screen::BattleMenu => {
             return None;
         }
     };
@@ -2679,15 +2778,97 @@ mod tests {
         frame(&mut driver, &mut menu, Joypad { down: true, ..Joypad::default() });
         frame(&mut driver, &mut menu, Joypad { a: true, ..Joypad::default() });
         for _ in 0..10 {
-            if MenuProbe::new(&menu.wram(), &driver.labels).step() == Some(1) {
+            if menu.screen == 2 {
                 break;
             }
             frame(&mut driver, &mut menu, Joypad::default());
         }
         // The list is in the picture of the frame that ran; the curtain follows at the next press
-        assert_eq!(driver.curtain(), Curtain::Lifted);
+        let before = driver.curtain();
+        assert_ne!(before, Curtain::Up);
         assert!(driver.scene(&menu.wram()).is_some(), "no frame shows the original's list alone");
-        assert_eq!(driver.curtain(), Curtain::Lifted, "looking changes nothing");
+        assert_eq!(driver.curtain(), before, "looking changes nothing");
+    }
+
+    /// The player's presses on the battle's command window: Down to Menu and A. The HD's list goes over the battle.
+    fn open_battle_menu(driver: &mut Driver, menu: &mut FakeMenu) {
+        let down = Joypad { down: true, ..Joypad::default() };
+        for _ in 0..3 {
+            frame(driver, menu, down);
+            frame(driver, menu, Joypad::default());
+        }
+        frame(driver, menu, Joypad { a: true, ..Joypad::default() });
+        frame(driver, menu, Joypad::default());
+        assert_eq!((driver.curtain(), driver.nav().screen()), (Curtain::Up, Screen::BattleMenu));
+    }
+
+    #[test]
+    fn the_battles_menu_is_the_hds_list_over_the_battle() {
+        let (mut driver, mut menu) = battle_with_bag();
+        open_battle_menu(&mut driver, &mut menu);
+        assert_eq!((menu.screen, driver.nav().cursor()), (19, 0));
+        let scene = driver.scene(&menu.wram()).expect("the list is drawn");
+        let texts: Vec<&str> = scene.texts().map(|(_, _, text)| text).collect();
+        assert_eq!(
+            texts,
+            ["Atk.", "Item", "Run", "Menu", "Stats", "Order", "Text", "Options", "Cheats"]
+        );
+        assert!(
+            !scene.ops().iter().any(|op| matches!(op, ssd_menus::draw::Op::Fill { .. })),
+            "no ground: the battle stays in the picture"
+        );
+        let down = Joypad { down: true, a: true, ..Joypad::default() };
+        assert_eq!(frame(&mut driver, &mut menu, down), Joypad::default(), "the keys are the HD's");
+    }
+
+    #[test]
+    fn a_row_of_the_original_takes_its_presses_and_back_returns_to_the_list() {
+        for (downs, original, screen) in [(0, 7, Screen::Status), (2, 9, Screen::Text)] {
+            let (mut driver, mut menu) = battle_with_bag();
+            open_battle_menu(&mut driver, &mut menu);
+            for _ in 0..downs {
+                driver.key(Key::Down, &menu.wram());
+            }
+            choose(&mut driver, &mut menu, Key::Confirm);
+            frame(&mut driver, &mut menu, Joypad::default());
+            assert_eq!((menu.screen, driver.nav().screen()), (original, screen));
+            assert_eq!(driver.curtain(), Curtain::Up);
+            choose(&mut driver, &mut menu, Key::Cancel);
+            frame(&mut driver, &mut menu, Joypad::default());
+            assert_eq!((menu.screen, driver.nav().screen()), (19, Screen::BattleMenu));
+            assert_eq!(driver.nav().cursor(), downs, "on the row it was left from");
+        }
+    }
+
+    #[test]
+    fn options_and_cheats_are_the_hds_alone_and_back_returns_to_the_battles_list() {
+        for (downs, screen) in [(3, Screen::Options), (4, Screen::Cheats)] {
+            let (mut driver, mut menu) = battle_with_bag();
+            open_battle_menu(&mut driver, &mut menu);
+            for _ in 0..downs {
+                driver.key(Key::Down, &menu.wram());
+            }
+            driver.key(Key::Confirm, &menu.wram());
+            assert_eq!(driver.nav().screen(), screen);
+            assert!(!driver.busy(), "the original takes nothing");
+            frame(&mut driver, &mut menu, Joypad::default());
+            assert_eq!((menu.screen, driver.nav().screen()), (19, screen));
+            driver.key(Key::Cancel, &menu.wram());
+            assert_eq!(driver.nav().screen(), Screen::BattleMenu);
+            assert_eq!(driver.nav().cursor(), downs);
+        }
+    }
+
+    #[test]
+    fn back_from_the_battles_list_is_the_originals_and_gives_the_battle_its_keys() {
+        let (mut driver, mut menu) = battle_with_bag();
+        open_battle_menu(&mut driver, &mut menu);
+        choose(&mut driver, &mut menu, Key::Cancel);
+        frame(&mut driver, &mut menu, Joypad::default());
+        assert_eq!((menu.screen, driver.curtain()), (17, Curtain::Down));
+        let a = Joypad { a: true, ..Joypad::default() };
+        frame(&mut driver, &mut menu, Joypad::default());
+        assert_eq!(frame(&mut driver, &mut menu, a), a);
     }
 
     #[test]

@@ -515,7 +515,7 @@ impl Hd {
         let mut list = DrawList::new();
         if self.editor.is_none()
             && self.driver.skinned(wram)
-            && let Some(skin) = self.driver.skin(wram, sram, &self.skin_text(wram))
+            && let Some(skin) = self.driver.skin(wram, vram, sram, &self.skin_text(wram))
         {
             list.append(skin);
         }
@@ -568,6 +568,11 @@ impl Hd {
     /// The Item screen shows `tab` of the bag.
     pub fn set_tab(&mut self, tab: ssd_menus::view::Tab) {
         self.driver.set_tab(tab);
+    }
+
+    /// What the picture of the next frame is drawn from (see [`Driver::see`]).
+    pub fn see(&mut self, wram: &[u8], vram: &[u16]) {
+        self.driver.see(wram, vram);
     }
 
     /// The HD's frame: the joypad and the host events of the frame, given the work RAM and the

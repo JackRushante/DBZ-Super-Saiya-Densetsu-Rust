@@ -423,6 +423,7 @@ fn hd_frame(
             }
         }
     }
+    hd.see(machine.wram(), machine.vram());
     let frame = hd.frame(machine.wram(), machine.sram(), live);
     let (write_bags, write_cheats, write_mods) = sidecar_writes(&frame, playing);
     if let Some((slot, _)) = frame.saved_mods.filter(|_| !playing) {

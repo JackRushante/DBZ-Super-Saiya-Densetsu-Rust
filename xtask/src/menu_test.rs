@@ -2940,17 +2940,40 @@ fn units(h: &Harness, object: u8) -> u32 {
 }
 
 /// An object that works on the user (Guru, BP +50%), from a stack of three.
-/// The battle's Menu: Stats, Order and Text each open the HD screen over the battle (the original's is never seen), and
-/// Back or the choice leads to the battle's Menu again. The order and the text speed chosen are the original's to apply.
+/// The battle's Menu is the HD's list over the battle: Stats, Order and Text each open the HD screen (the original's
+/// is never seen), Options and Cheats are the HD's alone, and Back or the choice leads to the list again. The order and
+/// the text speed chosen are the original's to apply.
 fn battle_menu(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
     use ssd_menus::Screen;
-    // The command window's rows: Atk., Item, Run, Menu. The Menu's: Stats, Order, Text.
-    to_row(h, 3)?;
-    h.press(a())?;
-    h.frames(60)?;
-    let shown = |h: &mut Harness, r: &mut Report, row: u8, screen: Screen| -> anyhow::Result<()> {
-        to_row(h, row)?;
+    let listed = |h: &mut Harness, r: &mut Report, what: &str| -> anyhow::Result<()> {
+        h.frames(60)?;
+        r.check(
+            h.byte(d::MENU_SCREEN) == 19
+                && h.driver.curtain() == Curtain::Up
+                && h.driver.nav().screen() == Screen::BattleMenu,
+            &format!(
+                "{what} leaves the HD's battle Menu: {:?}, curtain {:?}, screen {}",
+                h.driver.last_outcome(),
+                h.driver.curtain(),
+                h.byte(d::MENU_SCREEN)
+            ),
+        );
+        Ok(())
+    };
+    // The command window's rows: Atk., Item, Run, Menu. The Menu's: Stats, Order, Text, Options, Cheats.
+    let open = |h: &mut Harness, r: &mut Report| -> anyhow::Result<()> {
+        to_row(h, 3)?;
         h.press(a())?;
+        listed(h, r, "Menu on the command window")
+    };
+    let choose = |h: &mut Harness, row: u8| -> anyhow::Result<()> {
+        while h.driver.nav().cursor() != row {
+            h.key(Key::Down)?;
+        }
+        h.key(Key::Confirm)
+    };
+    let shown = |h: &mut Harness, r: &mut Report, row: u8, screen: Screen| -> anyhow::Result<()> {
+        choose(h, row)?;
         h.frames(120)?;
         r.check(
             h.driver.curtain() == Curtain::Up && h.driver.nav().screen() == screen,
@@ -2963,34 +2986,27 @@ fn battle_menu(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
         Ok(())
     };
     let back = |h: &mut Harness, r: &mut Report, what: &str| -> anyhow::Result<()> {
-        h.frames(60)?;
+        listed(h, r, what)?;
         r.check(
-            h.byte(d::MENU_SCREEN) == 19
-                && h.driver.curtain() != Curtain::Up
-                && matches!(h.driver.last_outcome(), Some(Outcome::Reached)),
-            &format!(
-                "{what} leaves the battle's Menu: {:?}, curtain {:?}, screen {}",
-                h.driver.last_outcome(),
-                h.driver.curtain(),
-                h.byte(d::MENU_SCREEN)
-            ),
+            matches!(h.driver.last_outcome(), Some(Outcome::Reached)),
+            &format!("{what}: the plan reached its state"),
         );
         Ok(())
     };
+    open(h, r)?;
     shown(h, r, 0, Screen::Status)?;
     h.key(Key::Down)?;
     h.key(Key::Cancel)?;
     back(h, r, "Back from Status")?;
     // At once, while the original still draws its page.
-    to_row(h, 0)?;
-    h.press(a())?;
+    choose(h, 0)?;
     for _ in 0..30 {
-        if h.driver.curtain() == Curtain::Up {
+        if h.driver.nav().screen() == Screen::Status {
             break;
         }
         h.frames(1)?;
     }
-    r.check(h.driver.curtain() == Curtain::Up, "the HD's Status screen comes up at once");
+    r.check(h.driver.nav().screen() == Screen::Status, "the HD's Status screen comes up at once");
     h.key(Key::Cancel)?;
     back(h, r, "Back from Status at once")?;
     shown(h, r, 1, Screen::Order)?;
@@ -2999,6 +3015,12 @@ fn battle_menu(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
     shown(h, r, 2, Screen::Text)?;
     h.key(Key::Cancel)?;
     back(h, r, "Back from Text")?;
+    for (row, screen) in [(3, Screen::Options), (4, Screen::Cheats)] {
+        shown(h, r, row, screen)?;
+        r.check(h.byte(d::MENU_SCREEN) == 19, "the original keeps its Menu under it");
+        h.key(Key::Cancel)?;
+        listed(h, r, &format!("Back from {screen:?}"))?;
+    }
     let speed = (h.byte(d::TEXT_SPEED) + 1) % 5;
     shown(h, r, 2, Screen::Text)?;
     h.key(if speed == 0 { Key::Left } else { Key::Right })?;
@@ -3006,7 +3028,7 @@ fn battle_menu(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
     h.key(Key::Confirm)?;
     back(h, r, "the speed chosen")?;
     r.check(h.byte(d::TEXT_SPEED) == kept, &format!("the game's speed is {kept}"));
-    h.press(b())?;
+    h.key(Key::Cancel)?;
     h.frames(60)?;
     r.check(h.byte(d::MENU_SCREEN) == 17, "B on the battle's Menu gives its command window back");
     anyhow::ensure!(
@@ -3015,9 +3037,7 @@ fn battle_menu(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
     );
     let members = |h: &Harness| [h.byte(d::PARTY_RECORDS + 0x1C), h.byte(d::PARTY_RECORDS + 0x3C)];
     let before = members(h);
-    to_row(h, 3)?;
-    h.press(a())?;
-    h.frames(60)?;
+    open(h, r)?;
     shown(h, r, 1, Screen::Order)?;
     // Take the first member, move it down a row, put it there, go down to Apply: the row after the last member, so
     // the presses depend on the size of the party.

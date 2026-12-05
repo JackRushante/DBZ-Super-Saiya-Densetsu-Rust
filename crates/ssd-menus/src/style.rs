@@ -84,6 +84,9 @@ impl Style {
             .collect();
         let sizes = if self.large_text { text_sizes(ops, &windows) } else { Vec::new() };
         let mut out = DrawList::new();
+        if list.over_game() {
+            out.set_over_game();
+        }
         // The fills turned black by high contrast: a text on one of them is white.
         let mut dark: Vec<Rect> = Vec::new();
         for (index, op) in ops.iter().enumerate() {
