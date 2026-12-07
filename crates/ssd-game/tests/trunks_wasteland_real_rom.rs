@@ -420,3 +420,32 @@ fn the_cave_opens_from_the_front_and_not_to_a_party_walking_past() {
         );
     }
 }
+
+/// The mouth is the dark opening of the rock as drawn (x 545 to 570): walking straight up into it from any cell of it, left
+/// side, middle or right side, goes in; the cells outside it, on either side, do not.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn the_cave_opens_from_every_cell_of_the_drawn_mouth() {
+    let pack = Pack::open();
+    let up = Joypad { up: true, ..Joypad::default() };
+    for (x, enters) in [
+        (534, false),
+        (542, false),
+        (550, true),
+        (558, true),
+        (566, true),
+        (570, true),
+        (580, false),
+    ] {
+        let saved = pack.fresh(WASTELAND, (x, 472));
+        let mut run = pack.load("trunks-cave-cells", &saved, Some(&[1, 66]));
+        run.settle();
+        for _ in 0..120 {
+            if run.map() != WASTELAND {
+                break;
+            }
+            run.step(up);
+        }
+        assert_eq!(run.map() == CAVE, enters, "walking up from x {x}, at {:?}", run.leader());
+    }
+}

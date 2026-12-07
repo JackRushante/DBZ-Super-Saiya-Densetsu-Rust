@@ -117,8 +117,9 @@ scene = 97
 # The cave's mouth at the west end of the corridor, open once Trunks is with the party; the way back is the cave's west door.
 [[door]]
 map = 67
-rect = [144, 160, 24, 22]
+rect = [144, 160, 32, 22]
 when = ["flagx 27"]
+locked_scene = 160
 to = 68
 x = 40
 y = 296

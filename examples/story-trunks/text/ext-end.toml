@@ -94,3 +94,15 @@ pages = [["\"Something came in", "it... and it has", "grown.\""]]
 id = 1145
 window = "narration"
 pages = [["\"This machine is older", "than the one he came", "in,\" says Bulma."]]
+
+# Scene 160: the mountains' cave, shut until Trunks has joined (a locked door).
+[[message]]
+id = 1146
+window = "narration"
+pages = [["The cave is dark and", "silent. Better not go", "in without Trunks."]]
+
+# Scene 161: the way out of the woods, shut until the machine has been seen (a locked door).
+[[message]]
+id = 1147
+window = "narration"
+pages = [["Something waits in the", "clearing. See it", "first."]]

@@ -880,7 +880,7 @@ PROPS = {
         ("mesa", "T-rocks", (684, 296, 952, 570), 5, 5, lambda c, r: True, dict(key=True, feather=(1, 2), cap=20)),
         ("spire", "T-rocks", (958, 296, 1124, 570), 3, 5, lambda c, r: c == 1 and r >= 1, dict(key=True, feather=(1, 2), cap=10)),
         ("boulders", "T-rocks", (1130, 296, 1376, 570), 4, 5, lambda c, r: r >= 1, dict(key=True, feather=(1, 2), cap=14)),
-        ("cave_mouth", "T-rocks", (14, 584, 354, 866), 6, 5, lambda c, r: not (r == 4 and c == 2), dict(key=True, feather=(1, 2), cap=24)),
+        ("cave_mouth", "T-rocks", (14, 584, 354, 866), 6, 5, lambda c, r: not (r == 4 and c in (2, 3)), dict(key=True, feather=(1, 2), cap=24)),
         ("bush", "T-rocks", (376, 676, 506, 802), 2, 2, lambda c, r: r == 0, dict(key=True, feather=(1, 2), cap=4)),
         ("dead_tree", "T-rocks", (520, 590, 712, 866), 3, 4, lambda c, r: c == 1 and r >= 2, dict(key=True, feather=(1, 2), cap=10)),
         ("crater", "T-rocks", (722, 646, 912, 840), 3, 3, lambda c, r: False, dict(key=True, feather=(1, 2), cap=8)),

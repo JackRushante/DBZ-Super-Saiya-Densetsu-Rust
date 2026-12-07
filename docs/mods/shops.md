@@ -57,9 +57,10 @@ shop's `portrait` and `name` (or the original shopkeeper's). The object's own `m
 - **BUY** shows the shop's `sells` in the order the file gives them, each with its picture and its price in the price box.
   Buying takes the price from the money and puts the object in the bag. The original's refusals stay: no money, and a bag of
   24 entries.
-- **SELL** shows the bag as the original shows it. An object the shop lists in `buys` is bought at the shop's price. Any other
-  object is refused with the original's own message for an object that cannot be sold. An object with bit 2 of its attribute
-  byte ("cannot be dropped") is refused in every shop.
+- **SELL** shows the bag as the original shows it. An object the shop lists in `buys` is bought at the shop's price; any other
+  object that has a price is bought at the original's (the pack object's own price, or the game's). An object with no price (0,
+  or a pack object's `$FF`) and one with bit 2 of its attribute byte ("cannot be dropped") are refused in every shop, with the
+  original's message for an object that cannot be sold; the HD shop names the object in that line.
 - **Leaving** (B) goes back to the pack map, with the party free, as in the original's towns.
 
 Prices are the shop's, not the game's or the object's own: the same object can cost more in one shop than in another, and an
@@ -87,5 +88,5 @@ in it. The shop works the same outdoors.
 ## What this version does not do
 
 - The shopkeeper's words are the original's: a pack cannot give a shop its own.
-- The Sell list shows the whole bag; the objects the shop does not buy are refused when chosen, not left off the list.
+- The Sell list shows the whole bag; the objects nothing can be paid for are refused when chosen, not left off the list.
 - The state of a shop is not saved: a shop is a screen of its own, and the game cannot be saved while it is open.

@@ -1,0 +1,4 @@
+# The mountains cave before Trunks has joined (a locked door, triggers.toml).
+scene cave_not_yet:
+    text 1146
+    end

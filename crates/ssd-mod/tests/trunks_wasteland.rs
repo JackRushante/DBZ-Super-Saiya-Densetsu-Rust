@@ -192,5 +192,5 @@ fn the_cave_mouths_door_is_the_mouth_alone() {
     let doors: Vec<_> =
         pack.manifest.triggers.iter().flat_map(|e| pack.doors(e).unwrap().unwrap()).collect();
     let mouth = doors.iter().find(|d| d.map == 64 && d.dest.is_some_and(|at| at.map == 89));
-    assert_eq!(mouth.expect("the cave mouth").rect, [544, 432, 16, 16]);
+    assert_eq!(mouth.expect("the cave mouth").rect, [544, 432, 32, 16]);
 }

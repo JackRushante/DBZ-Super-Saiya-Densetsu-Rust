@@ -33,9 +33,14 @@ const SOLD_ORIGINAL: u8 = 1;
 const SOLD_PACK: u8 = 40;
 const BOUGHT: u8 = 2;
 const REFUSED: u8 = 3;
+/// The Dragon Radar: the story needs it, and every shop refuses it.
+const RADAR: u8 = 23;
 const PRICE_ORIGINAL: u16 = 12;
 const PRICE_PACK: u16 = 30;
 const PRICE_BOUGHT: u16 = 9;
+/// The chapter's bag of the pack shop's test: the object the shop buys, one it does not list, the Radar.
+const ITEMS: &str =
+    "{ object = 2, count = 1 }, { object = 3, count = 1 }, { object = 23, count = 1 }";
 /// The rest of the stock: it only fills the list.
 const FILLERS: [u8; 8] = [4, 5, 6, 7, 8, 9, 10, 11];
 
@@ -58,17 +63,17 @@ fn picture() -> Vec<u8> {
 }
 
 /// A 2 x 2 pack map with the shopkeeper (record 9) at (304, 248).
-fn pack_map() -> String {
+fn pack_map(message: u8) -> String {
     r#"{ "type": "map", "orientation": "orthogonal", "width": 2, "height": 2, "tilewidth": 256, "tileheight": 256,
   "properties": [ { "name": "music_like", "type": "int", "value": 5 },
     { "name": "palette_like", "type": "int", "value": 5 } ],
   "tilesets": [ { "firstgid": 1, "name": "blocks", "tilecount": 120 } ],
   "layers": [ { "type": "tilelayer", "name": "blocks", "width": 2, "height": 2, "data": [2, 2, 2, 2] },
     { "type": "objectgroup", "name": "objects", "objects": [ { "x": 304, "y": 248, "properties": [
-      { "name": "object", "type": "int", "value": 9 }, { "name": "message", "type": "int", "value": 0 } ] } ] },
+      { "name": "object", "type": "int", "value": 9 }, { "name": "message", "type": "int", "value": @MESSAGE@ } ] } ] },
     { "type": "objectgroup", "name": "zones", "objects": [] },
     { "type": "objectgroup", "name": "start", "objects": [ { "name": "start", "x": 256, "y": 248 } ] } ] }"#
-        .to_owned()
+        .replace("@MESSAGE@", &message.to_string())
 }
 
 /// A run of the test chapter as the app drives it: the menu driver reads work RAM and its writes go in.
@@ -78,7 +83,9 @@ struct Run {
 }
 
 impl Run {
-    fn start() -> Self {
+    /// The test chapter with its pack shop (`shops`: the shopkeeper's talk is the shop's) or, without one, the original's own
+    /// shop (the main story's): the shopkeeper's talk starts the original's shopkeeper message, and `items` is the bag.
+    fn start(shops: bool, items: &str) -> Self {
         let rom = rom();
         let manifest = format!(
             "[pack]\nid = \"test.shops\"\nname = \"Shops\"\nversion = \"1.0.0\"\ngame = \"{:08X}\"\n\n\
@@ -86,26 +93,35 @@ impl Run {
              [[tables]]\nfile = \"tables.toml\"\n\n[[chapters]]\nfile = \"chapters.toml\"\n",
             ssd_rom::crc32(&rom)
         );
-        let chapter = "[[chapter]]\nid = \"shops\"\nname = \"Shops\"\nmap = 64\nleader = [256, 248]\n\
-                       follower = [128, 128]\nparty = [{ character = 0 }]\n\
-                       items = [{ object = 2, count = 1 }, { object = 3, count = 1 }]\nzeni = 100\n";
+        let chapter = format!(
+            "[[chapter]]\nid = \"shops\"\nname = \"Shops\"\nmap = 64\nleader = [256, 248]\n\
+             follower = [128, 128]\nparty = [{{ character = 0 }}]\nitems = [{items}]\nzeni = 100\n"
+        );
         let fillers: String =
             FILLERS.map(|id| format!(", {{ object = {id}, price = 90 }}")).concat();
-        let triggers = format!(
-            "[[shop]]\nmap = 64\nobject = 0\n\
+        let triggers = if !shops {
+            String::new()
+        } else {
+            format!(
+                "[[shop]]\nmap = 64\nobject = 0\n\
              sells = [{{ object = {SOLD_ORIGINAL}, price = {PRICE_ORIGINAL} }}, {{ object = {SOLD_PACK}, price = {PRICE_PACK} }}{fillers}]\n\
              buys = [{{ object = {BOUGHT}, price = {PRICE_BOUGHT} }}]\n"
-        );
+            )
+        };
         let attributes = rom[0x8000 + 0x4584];
         let tables = format!(
             "[[object]]\nid = {SOLD_PACK}\nname = \"Senzu\"\nattributes = {attributes}\nprice = 37\n\
              help = [\"Test help\"]\nportrait = \"senzu.png\"\neffect_like = 0\n"
         );
-        let dir = std::env::temp_dir().join(format!("ssd-shops-pack-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "ssd-shops-pack-{}-{}",
+            std::process::id(),
+            u8::from(shops)
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         for (name, bytes) in [
             ("pack.toml", manifest.into_bytes()),
-            ("map.tmj", pack_map().into_bytes()),
+            ("map.tmj", pack_map(if shops { 0 } else { 0x1B }).into_bytes()),
             ("triggers.toml", triggers.into_bytes()),
             ("tables.toml", tables.into_bytes()),
             ("chapters.toml", chapter.as_bytes().to_vec()),
@@ -174,6 +190,13 @@ impl Run {
         self.wait(after);
     }
 
+    fn press_left(&mut self, after: u32) {
+        for _ in 0..4 {
+            self.step(Joypad { left: true, ..Joypad::default() });
+        }
+        self.wait(after);
+    }
+
     fn press_up(&mut self, after: u32) {
         for _ in 0..4 {
             self.step(Joypad { up: true, ..Joypad::default() });
@@ -223,6 +246,22 @@ fn leave(run: &mut Run) {
     assert_eq!((run.byte(SHOP_MODE), run.byte(FIELD_STATE), run.byte(MAP_ID)), (0, 0, 64));
 }
 
+/// The cursor of the list (`menu_row`, an index over its pages) moved to `row`: the list has two columns, so Down and Up move
+/// two rows and Left and Right one.
+fn to_row(run: &mut Run, row: usize) {
+    for _ in 0..12 {
+        let at = usize::from(run.byte(0x0C3F));
+        match (at / 2).cmp(&(row / 2)) {
+            std::cmp::Ordering::Less => run.press_down(10),
+            std::cmp::Ordering::Greater => run.press_up(10),
+            std::cmp::Ordering::Equal if at < row => run.press_right(10),
+            std::cmp::Ordering::Equal if at > row => run.press_left(10),
+            std::cmp::Ordering::Equal => return,
+        }
+    }
+    panic!("the cursor is at {} and not on row {row}", run.byte(0x0C3F));
+}
+
 /// Presses A through the shop's messages until the machine is at the step of a list.
 fn back_to(run: &mut Run, step: u8) {
     for _ in 0..8 {
@@ -237,11 +276,11 @@ fn back_to(run: &mut Run, step: u8) {
 #[test]
 #[ignore = "needs the ROM (SSD_ROM_PATH)"]
 fn a_pack_shop_sells_at_its_prices_buys_what_it_lists_and_leaves_the_party_on_the_field() {
-    let mut run = Run::start();
+    let mut run = Run::start(true, ITEMS);
     run.wait(TO_THE_MAP);
     assert_eq!(run.byte(MAP_ID), 64);
-    // The chapter's bag: the object the shop buys, then one it does not; 100 zeni.
-    assert_eq!((run.bag(), run.zeni()), (vec![BOUGHT, REFUSED], 100));
+    // The chapter's bag: the object the shop buys, one it does not list, the Radar; 100 zeni.
+    assert_eq!((run.bag(), run.zeni()), (vec![BOUGHT, REFUSED, RADAR], 100));
     // Walk right into the shopkeeper, which stops the party facing it.
     for _ in 0..90 {
         run.step(Joypad { right: true, ..Joypad::default() });
@@ -258,45 +297,100 @@ fn a_pack_shop_sells_at_its_prices_buys_what_it_lists_and_leaves_the_party_on_th
     assert_eq!(run.byte(SHOP_STEP), BUY_LIST);
     run.press_a(250);
     assert_eq!(run.zeni(), 100 - PRICE_ORIGINAL);
-    assert_eq!(run.bag(), vec![BOUGHT, REFUSED, SOLD_ORIGINAL]);
+    assert_eq!(run.bag(), vec![BOUGHT, REFUSED, RADAR, SOLD_ORIGINAL]);
     // Back to the list (the thanks, then "anything else"), the second row: the pack object.
     back_to(&mut run, BUY_LIST);
     run.press_right(20);
     run.press_a(250);
     assert_eq!(run.zeni(), 100 - PRICE_ORIGINAL - PRICE_PACK);
-    assert_eq!(run.bag(), vec![BOUGHT, REFUSED, SOLD_ORIGINAL, SOLD_PACK]);
+    assert_eq!(run.bag(), vec![BOUGHT, REFUSED, RADAR, SOLD_ORIGINAL, SOLD_PACK]);
 
     // Leave: B on the list says goodbye, B again closes, and the party is free on the field.
     back_to(&mut run, BUY_LIST);
     leave(&mut run);
     let money = run.zeni();
 
-    // SELL: the second choice. Row 1 is an object the shop does not buy: refused, nothing changes.
+    // SELL: the second choice. The list is the bag, row by row: the object the shop buys, one it does not list (it pays the
+    // original's price), the Radar (refused, with nothing changed), an original object and the pack's own.
+    let original = |id: u8| u16::from(rom()[0xCB8B + usize::from(id)]);
+    assert!(original(REFUSED) > 0 && original(SOLD_ORIGINAL) > 0, "the originals have a price");
     talk(&mut run);
     run.press_down(10);
     run.press_a(200);
     assert_eq!(run.byte(SHOP_STEP), SELL_LIST);
-    run.press_down(10);
+    // The Radar (row 2): refused.
+    to_row(&mut run, 2);
     run.press_a(250);
-    assert_eq!(run.zeni(), money, "an object the shop does not list is not bought");
-    assert_eq!(run.bag(), vec![BOUGHT, REFUSED, SOLD_ORIGINAL, SOLD_PACK]);
+    assert_eq!(run.zeni(), money, "the Radar is not bought");
+    assert_eq!(run.bag(), vec![BOUGHT, REFUSED, RADAR, SOLD_ORIGINAL, SOLD_PACK]);
     back_to(&mut run, SELL_LIST);
-    // Row 0 is the object it buys, at the pack's price. The list is the bag again, and one more refusal after the sale.
-    run.press_up(10);
+    // The first row: the object it buys, at the pack's price. After a sale the cursor is back on the first row.
+    to_row(&mut run, 0);
     run.press_a(250);
     assert_eq!(run.zeni(), money + PRICE_BOUGHT);
     back_to(&mut run, SELL_LIST);
-    assert_eq!(run.bag(), vec![REFUSED, SOLD_ORIGINAL, SOLD_PACK]);
-    // After a sale the list is redrawn from the bag, and the shop still refuses what it does not list (row 2, the pack object).
-    run.press_down(10);
-    run.press_down(10);
+    assert_eq!(run.bag(), vec![REFUSED, RADAR, SOLD_ORIGINAL, SOLD_PACK]);
+    // The last row: the pack's object, at its own price.
+    to_row(&mut run, 3);
     run.press_a(250);
-    assert_eq!(
-        run.zeni(),
-        money + PRICE_BOUGHT,
-        "after a sale the shop still refuses what it does not list"
-    );
+    assert_eq!(run.zeni(), money + PRICE_BOUGHT + 37);
     back_to(&mut run, SELL_LIST);
-    assert_eq!(run.bag(), vec![REFUSED, SOLD_ORIGINAL, SOLD_PACK]);
+    assert_eq!(run.bag(), vec![REFUSED, RADAR, SOLD_ORIGINAL]);
+    // A middle row: an original object the shop does not list, at the original's price.
+    to_row(&mut run, 2);
+    run.press_a(250);
+    assert_eq!(run.zeni(), money + PRICE_BOUGHT + 37 + original(SOLD_ORIGINAL));
+    back_to(&mut run, SELL_LIST);
+    assert_eq!(run.bag(), vec![REFUSED, RADAR]);
+    // The first row again: the other original object.
+    to_row(&mut run, 0);
+    run.press_a(250);
+    assert_eq!(run.zeni(), money + PRICE_BOUGHT + 37 + original(SOLD_ORIGINAL) + original(REFUSED));
+    back_to(&mut run, SELL_LIST);
+    assert_eq!(run.bag(), vec![RADAR]);
+    leave(&mut run);
+}
+
+/// The original's own shop (the main story's, no pack shop): its Sell list sells the first, a middle and the last row at the
+/// game's prices, and refuses the real Radar, a row of its own, whatever the bag holds around it.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn the_originals_shop_sells_every_row_and_refuses_only_the_radar() {
+    let bag = [2_u8, 3, RADAR, 1, 4];
+    let items: Vec<String> =
+        bag.iter().map(|id| format!("{{ object = {id}, count = 1 }}")).collect();
+    let mut run = Run::start(false, &items.join(", "));
+    run.wait(TO_THE_MAP);
+    assert_eq!((run.bag(), run.zeni()), (bag.to_vec(), 100));
+    for _ in 0..90 {
+        run.step(Joypad { right: true, ..Joypad::default() });
+    }
+    run.wait(10);
+    talk(&mut run);
+    assert_eq!(run.word(MESSAGE_NUMBER), 0x1B, "the original's shopkeeper message");
+    run.press_down(10);
+    run.press_a(200);
+    assert_eq!(run.byte(SHOP_STEP), SELL_LIST);
+    let original = |id: u8| u16::from(rom()[0xCB8B + usize::from(id)]);
+    let mut money = run.zeni();
+    // The Radar, the middle row: refused, and nothing changes.
+    to_row(&mut run, 2);
+    run.press_a(250);
+    assert_eq!((run.zeni(), run.bag()), (money, bag.to_vec()), "the Radar is not bought");
+    back_to(&mut run, SELL_LIST);
+    // The first row, the last row, then a row after the Radar's, each at the game's price.
+    for (row, sold, left) in [
+        (0, 2_u8, vec![3, RADAR, 1, 4]),
+        (3, 4, vec![3, RADAR, 1]),
+        (2, 1, vec![3, RADAR]),
+        (0, 3, vec![RADAR]),
+    ] {
+        to_row(&mut run, row);
+        run.press_a(250);
+        money += original(sold);
+        assert_eq!(run.zeni(), money, "row {row}, object {sold}");
+        back_to(&mut run, SELL_LIST);
+        assert_eq!(run.bag(), left, "after the sale of object {sold}");
+    }
     leave(&mut run);
 }

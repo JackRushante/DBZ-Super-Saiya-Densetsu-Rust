@@ -13,7 +13,7 @@ facing = "left"
 # rock (y 451), so a party walking past is not taken in, and one walking up into the mouth is.
 [[door]]
 map = 64
-rect = [544, 432, 16, 16]
+rect = [544, 432, 32, 16]
 to = 89
 x = 136
 y = 264

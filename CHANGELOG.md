@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.8 (2026-12-07)
+
+Fixes for 0.6.7.
+
+- "The Boy from the Future": the cave on the wasteland can be entered from anywhere in the dark opening of the rock, not
+  only from a strip a few pixels wide on its left. The cave in the mountains of "The Androids" has the same wider mouth.
+- "The Androids": the cave in the mountains and the way out of the woods say so, when the story keeps them shut, instead
+  of staying silent.
+- Shops in the chapters: the Sell list no longer answers "You'll need this to find the Dragonballs" for every object the
+  shop does not list. A shop pays its own price for what it lists and the game's usual price for the rest of the bag; only
+  an object with no price or a key of the story (the real Dragon Radar) is refused, and the HD shop names it.
+
 ## 0.6.7 (2026-12-05)
 
 Fixes for 0.6.6.

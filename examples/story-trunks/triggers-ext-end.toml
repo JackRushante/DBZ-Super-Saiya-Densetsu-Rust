@@ -39,6 +39,7 @@ scene = 127
 map = 85
 rect = [0, 224, 24, 80]
 when = ["flagx 50"]
+locked_scene = 161
 to = 72
 x = 552
 y = 360

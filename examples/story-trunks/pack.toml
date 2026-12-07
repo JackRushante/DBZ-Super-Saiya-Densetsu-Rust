@@ -3,7 +3,7 @@
 [pack]
 id = "story.trunks"
 name = "Story Chapters"
-version = "0.11.1"
+version = "0.11.2"
 game = "A8CF4F2A"
 author = "The project"
 
@@ -24169,6 +24169,14 @@ file = "scenes/157-town-rest.scene"
 [[scene]]
 id = 159
 file = "scenes/159-town-west-road.scene"
+
+[[scene]]
+id = 160
+file = "scenes/160-cave-not-yet.scene"
+
+[[scene]]
+id = 161
+file = "scenes/161-woods-not-yet.scene"
 
 # The bus that takes the last people away, and back (the pavement under it is the stamp `bus_bay` of the set `city`).
 [[map_prop]]

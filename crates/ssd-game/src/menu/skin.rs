@@ -54,6 +54,8 @@ const LOAD_DRAWS: u8 = 0x03;
 const SHOP_TABLE: u8 = 2;
 const ASK_TRADE: u16 = 0x48;
 const ASK_MORE: u16 = 0x4F;
+/// The message of a refused sale (`03:A788`).
+const SALE_REFUSED: u16 = 0x55;
 const SHOP_STRINGS: [u16; 7] = [ASK_TRADE, 0x49, 0x4A, 0x4C, ASK_MORE, 0x50, 0x81];
 /// The Dragon Radar and Porunga's Dragon Balls.
 const RADAR: u8 = 0x17;
@@ -302,14 +304,13 @@ impl Skins {
                 let label = context.labels.objects.get(usize::from(object));
                 let usual = label.and_then(|label| label.price).map(u16::from);
                 let selling = trade == Some(Trade::Sell);
+                // A pack shop pays its own price for what it lists and the usual one for the rest of the bag, as the original's
+                // shop does; an object with no usual price is nothing to sell
                 let price = match pack {
-                    Some(pack) => pack.price(selling, object).map(u16::from).or(
-                        // Buy lists only what the shop sells; a Sell entry it does not take has no price
-                        if selling { None } else { usual },
-                    ),
+                    Some(pack) => pack.price(selling, object).map(u16::from).or(usual),
                     None => usual,
                 };
-                let refused = selling && attribute & NOT_SOLD != 0;
+                let refused = selling && (attribute & NOT_SOLD != 0 || price == Some(0));
                 Entry {
                     object,
                     name: label.map_or_else(|| "?".to_owned(), |label| label.name.clone()),
@@ -342,6 +343,13 @@ impl Skins {
         {
             said.truncate(end + 1);
         }
+        // The refusal of a sale names the object it is about: the original's line is the Dragon Radar's
+        if trade == Some(Trade::Sell)
+            && string == SALE_REFUSED
+            && let Some(entry) = entries.get(cursor)
+        {
+            said = refusal_line(&entry.name);
+        }
         let answers = if string == ASK_TRADE { ["Buy", "Sell"] } else { ["Yes", "No"] };
         ShopView {
             keeper: context.text.keeper.clone().unwrap_or_else(|| "Baba".to_owned()),
@@ -359,6 +367,11 @@ impl Skins {
             },
         }
     }
+}
+
+/// What the shop says of an object it does not buy.
+fn refusal_line(name: &str) -> String {
+    format!("The {name} can't be sold.")
 }
 
 /// A message with its figures as the rest of the screen writes them: the game pads its numbers with zeros.
@@ -405,6 +418,7 @@ fn wish_view(probe: &MenuProbe<'_>, wram: &[u8], text: &SkinText) -> WishView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ssd_menus::view::ObjectLabel;
 
     fn a() -> Joypad {
         Joypad { a: true, ..Joypad::default() }
@@ -420,6 +434,63 @@ mod tests {
     fn the_shop_gets_the_a_at_once() {
         let wram = vec![0; 0x2_0000];
         assert_eq!(step(&mut Skins::default(), Kind::Shop, &wram, a()), a());
+    }
+
+    /// The Sell list of a shop with no pack shop (or a pack shop that lists nothing of the bag), the cursor on `row`, the
+    /// original saying its refusal: the objects of the list, each as `(object, attribute byte)`.
+    fn refusal_view(stock: &[(u8, u8)], row: u8) -> ShopView {
+        let mut wram = vec![0; 0x2_0000];
+        wram[at(d::GAME_MODE)] = TOWN_MODE;
+        wram[at(d::SHOP_MODE)] = 0x81;
+        wram[at(d::SHOP_STEP)] = 4;
+        wram[at(d::SHOP_STOCK_COUNT)] = stock.len() as u8;
+        wram[at(d::MENU_ROW)] = row;
+        wram[at(d::MESSAGE_STRING)] = SALE_REFUSED as u8;
+        for (k, &(object, attribute)) in stock.iter().enumerate() {
+            wram[at(d::SHOP_STOCK) + 2 * k] = object;
+            wram[at(d::SHOP_STOCK) + 2 * k + 1] = attribute;
+        }
+        let mut labels = Labels { objects: vec![ObjectLabel::default(); 24], ..Labels::default() };
+        for (object, name, price) in
+            [(2, "Medkit", Some(6)), (3, "Capsule", Some(0)), (23, "D.Radar", None)]
+        {
+            labels.objects[object] =
+                ObjectLabel { name: name.into(), price, ..ObjectLabel::default() };
+        }
+        let keeper = Keeper::new(ssd_menus::bag::Rules { slots: 60, stack: 99 });
+        let text = SkinText {
+            message: "Impossible! You'll need this to find the Dragonballs!".into(),
+            keeper: None,
+        };
+        let vram = [];
+        let context = Context {
+            labels: &labels,
+            keeper: &keeper,
+            pack_shops: &[],
+            text: &text,
+            slots: std::array::from_fn(|_| SlotState::Empty),
+            marks: [false; SLOTS],
+            narrow: false,
+            vram: &vram,
+        };
+        Skins::shop_view(&wram, &context)
+    }
+
+    #[test]
+    fn a_refused_sale_names_the_object_of_its_row() {
+        // The story's key item (bit 2 of its attribute byte) is the one refused, whichever row it is on
+        for row in [0, 2] {
+            let mut stock = [(2, 0), (3, 0), (2, 0)];
+            stock[usize::from(row)] = (23, NOT_SOLD);
+            let view = refusal_view(&stock, row);
+            assert_eq!(view.message.text, "The D.Radar can't be sold.");
+            assert_eq!(view.entries[usize::from(row)].price, None);
+        }
+        // A row that sells is priced, one with no price is refused like the Radar
+        let view = refusal_view(&[(2, 0), (3, 0)], 1);
+        assert_eq!(view.entries[0].price, Some(6));
+        assert_eq!(view.entries[1].price, None);
+        assert_eq!(view.message.text, "The Capsule can't be sold.");
     }
 
     #[test]

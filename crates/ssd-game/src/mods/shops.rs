@@ -17,8 +17,9 @@
 //! - **The stock** (`03:97C5`): with a shop remembered and the party on that shop's map, the Buy list is the shop's `sells`,
 //!   in the order the file gives them. Anywhere else the original's lookup by the landing spot runs.
 //! - **The bag** (`01:D640`, the line after the copy, and `03:A764`, the test of the entry under the cursor): the Sell list is
-//!   the bag as the original shows it. The entry the cursor is on is refused, with the original's own message, unless the
-//!   object is one the shop `buys`: the attribute byte the test reads has bit 2 set for it.
+//!   the bag as the original shows it. The entry the cursor is on is sold, at the shop's price when the shop `buys` it and else
+//!   at the original's; it is refused, with the original's own message, only when no price is known for it (0, or a pack
+//!   object's `$FF`): the attribute byte the test reads has bit 2 set for it.
 //! - **The prices** ([`price`], called by the three price hooks of [`super::objects`]): while the shop runs, the Buy list's
 //!   box and the purchase read the `sells` price, the Sell list's box and the sale the `buys` price.
 //!
@@ -283,12 +284,25 @@ fn sell_wrapper(ctx: &mut Ctx<'_>) {
     ctx.resume_at(SELL_KEY);
 }
 
-/// `03:A764`: the entry under the cursor of the Sell list. For a pack shop an object it does not buy is marked as one the
-/// original refuses (bit 2 of the attribute byte in `A`), so the original's own message answers.
+/// The first byte of the original's price table (`01:CB8B`, one byte an object): what a shop pays for an object it has no price
+/// of its own for.
+const PRICES: u32 = 0x01_CB8B;
+
+/// Whether the shop can pay anything for object `id`: the price of the pack's object when it has one, else the original's.
+/// An object with no price (0, or a pack object's `$FF`) is nothing a shop buys.
+fn has_price(ctx: &Ctx<'_>, id: u8) -> bool {
+    let price = super::objects::price(ctx, id).unwrap_or_else(|| ctx.peek8(PRICES + u32::from(id)));
+    price != 0 && price != 0xFF
+}
+
+/// `03:A764`: the entry under the cursor of the Sell list. A pack shop buys the objects in its `buys` at their price and,
+/// like the original's shop, any other object that has a price at the original's. The original refuses an object whose
+/// attribute byte has bit 2 (a key of the story) and one that no price is known for, the latter marked here (bit 2 of the
+/// attribute byte in `A`), so the original's own message answers.
 fn refuse_wrapper(ctx: &mut Ctx<'_>) {
     if let Some(shop) = current(ctx) {
         let object = ctx.peek8(STOCK + u32::from(ctx.x()));
-        if !shop.buys.iter().any(|entry| entry.object == object) {
+        if !shop.buys.iter().any(|entry| entry.object == object) && !has_price(ctx, object) {
             ctx.set_al(ctx.al() | NOT_SOLD);
         }
     }
