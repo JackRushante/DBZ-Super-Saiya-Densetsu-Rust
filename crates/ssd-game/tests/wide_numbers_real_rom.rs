@@ -368,6 +368,27 @@ fn the_battle_screens_show_wide_levels_and_bp_and_draw_the_rest_as_the_original(
     pack.reads(6, 20, "54321", WINDOW_ZERO);
     pack.reads(7, 20, "/54321", WINDOW_ZERO);
 
+    // 10. The fighter of issue #23: level 140 with 30,000,000 BP, on the HUD, the command window and the level-up message.
+    pack.reset(HUD_BLANK);
+    pack.bp(SIDES[0], 0x1C, 30_000_000);
+    pack.call(HUD[0]);
+    pack.reads(6, 6, "000,000", HUD_ZERO);
+    pack.reads(5, 10, "30,", HUD_ZERO);
+    pack.reset(WINDOW_BLANK);
+    pack.bp(PARTY + 0x20, 2, 30_000_000);
+    pack.print(PARTY_BP, 0x20, 0x228);
+    pack.reads(8, 19, "30,000,000", WINDOW_ZERO);
+    pack.reset(WINDOW_BLANK);
+    pack.member(140);
+    pack.print(LEVEL, 0x20, 0x196);
+    pack.reads(8, 11, "140", WINDOW_ZERO);
+    pack.reset(WINDOW_BLANK);
+    pack.member(140);
+    pack.write(SIDES[0] + 2, &[99]);
+    pack.write(0x7E_14F9, &0x40_u16.to_le_bytes());
+    pack.run(MESSAGE.0, MESSAGE.1, 0);
+    assert_eq!(pack.bytes(NUMBER_SLOT, 4), [0x81, 0x84, 0x80, 0xFF], "the level-up message's 140");
+
     // 9. The shared four-digit printer of a window.
     let one = |rig: &mut Rig, hp: u16| {
         rig.reset(WINDOW_BLANK);

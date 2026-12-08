@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.9 (2026-12-08)
+
+Smoother Remastered on slower phones, and fixes.
+
+- Android, Remastered: on a phone that cannot draw the 4x picture at full speed (it keeps showing fewer than 57 frames a
+  second while you play), the game lowers the Scale to 2x by itself, once. The new Scale is saved, a notice on screen
+  says so, and Options > Video changes it back. A phone that keeps up stays at 4x, and a Scale you choose is never
+  changed. Thanks to Filip Michalski for the report and the measurements (pull request #25).
+- Remastered: the map you walk on draws faster at 4x and above (about 15% faster at 4x and 30% at 8x), with exactly the
+  same picture.
+- "The Androids": Super Saiyan Vegeta's hair and boots are no longer cut in battle. Eight of his poses are redrawn at his
+  full size, closer to the game's own pose, and his three attack close-ups are redrawn with clean hands.
+- Shops, Remastered: the line for an object that cannot be sold now names it ("The X can't be sold."); 0.6.8 still showed
+  the original's Dragon Radar line there.
+
 ## 0.6.8 (2026-12-07)
 
 Fixes for 0.6.7.

@@ -49,6 +49,55 @@ fn read(path: &Path) -> anyhow::Result<toml::Value> {
     toml::from_str(&text).with_context(|| path.display().to_string())
 }
 
+/// The pose variants of the pack in `dir` whose picture is not their pose's box grown by their margin: the renderer
+/// does not draw them, and the pose shows the art of the unit it borrows.
+///
+/// # Errors
+///
+/// A pack or a picture that cannot be read.
+pub fn wrong_sizes(dir: &Path, hd: &Path) -> anyhow::Result<Vec<String>> {
+    let mods = ssd_mod::Pack::open(dir)?;
+    let art = Pack::open(hd)?;
+    let boxes: BTreeMap<&str, (usize, usize)> = art
+        .art
+        .objects()
+        .iter()
+        .map(|o| (o.id.as_str(), (usize::from(o.width), usize::from(o.height))))
+        .collect();
+    let mut found = Vec::new();
+    for entry in &mods.manifest.pose_variant {
+        let path = dir.join(&entry.file);
+        let Some(&size) = boxes.get(entry.art.as_str()) else { continue };
+        if !path.is_file() {
+            continue;
+        }
+        let bytes = std::fs::read(&path).with_context(|| path.display().to_string())?;
+        let picture =
+            ssd_mod::derive::read_png(&bytes).with_context(|| path.display().to_string())?;
+        let wanted = variant_size(size, entry.margin);
+        if (picture.width, picture.height) != wanted {
+            found.push(format!(
+                "{} ({}): {} is {} x {}, not {} x {} (margin {})",
+                entry.art,
+                entry.when,
+                entry.file,
+                picture.width,
+                picture.height,
+                wanted.0,
+                wanted.1,
+                entry.margin
+            ));
+        }
+    }
+    Ok(found)
+}
+
+/// The size of the picture of a variant of a pose `width` x `height` game pixels, with `margin` art pixels.
+fn variant_size((width, height): (usize, usize), margin: u32) -> (usize, usize) {
+    let grown = 2 * margin as usize;
+    (width * 4 + grown, height * 4 + grown)
+}
+
 /// Checks the units of each chapter of the pack in `dir`.
 ///
 /// # Errors
@@ -214,4 +263,13 @@ pub fn run(rom: &[u8], dir: &Path, hd: &Path) -> anyhow::Result<Report> {
         }
     }
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_variants_picture_is_the_box_grown_by_the_margin_on_each_side() {
+        assert_eq!(super::variant_size((16, 24), 0), (64, 96));
+        assert_eq!(super::variant_size((16, 24), 12), (88, 120));
+    }
 }

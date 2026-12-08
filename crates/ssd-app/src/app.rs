@@ -13,6 +13,7 @@ use crate::options::audio::AudioSettings;
 
 use crate::options::controls::{self as bindings, Bindings};
 
+use crate::auto_scale::{AutoScale, WindowFrame};
 use crate::options::video::{Start, VideoSettings};
 use crate::packs;
 use crate::panel::{
@@ -257,6 +258,9 @@ struct WindowState {
     video_saved: VideoSettings,
     /// The window is to be told of a change of the choices.
     video_apply: bool,
+    /// The watch that steps the Remastered picture down on a device too slow for it (Android, while the player has not
+    /// chosen a scale; see [`crate::auto_scale`]).
+    auto_scale: Option<AutoScale>,
     /// The save states a run that does not persist made, by slot: they stay in memory, as no state file is written
     /// (see [`apply_controls`]).
     kept_states: BTreeMap<u8, Vec<u8>>,
@@ -329,6 +333,7 @@ impl WindowState {
             video: VideoSettings::default(),
             video_saved: VideoSettings::default(),
             video_apply: false,
+            auto_scale: None,
             kept_states: BTreeMap::new(),
             kept_sessions: BTreeMap::new(),
             bindings: Bindings::default(),
@@ -355,12 +360,33 @@ impl WindowState {
     fn video_changed(&mut self, values: &Values) {
         let new = VideoSettings::from_values(values);
         self.video.follow(&self.video_saved, &new);
+        // A scale the player chooses ends the watch
+        if values.get("video.scale").is_some() {
+            self.auto_scale = None;
+        }
         self.video_saved = new;
         if self.scaled.is_some() {
             self.scaled = Some(self.video.hd());
         }
         self.video_apply = true;
     }
+
+    /// The watch's step down to `scale` ([`crate::auto_scale`]): the picture is made at it from the next frame, it is
+    /// the Video page's choice from now on (the caller stores it), the watch ends and a notice tells the player.
+    fn scale_stepped_down(&mut self, scale: u32, now: f64) {
+        self.auto_scale = None;
+        (self.video.scale, self.video_saved.scale) = (scale, scale);
+        if self.scaled.is_some() {
+            self.scaled = Some(self.video.hd());
+        }
+        self.video_apply = true;
+        self.panel.push_long_notice(scale_notice(scale), now);
+    }
+}
+
+/// What the player reads when the picture steps down to `scale` by itself.
+fn scale_notice(scale: u32) -> String {
+    format!("Picture scale lowered to {scale}x for smoother play. Change it in Options > Video.")
 }
 
 /// The HD layer of a run: built from the ROM only in Enhanced mode, so Classic does not read the
@@ -552,6 +578,22 @@ fn persist_touch(state: &mut WindowState) {
     }
     if let Err(error) = crate::options::write_settings(&values) {
         log::warn!("the touch layout was not saved: {error:#}");
+    }
+}
+
+/// Stores `scale` as the Video page's choice in the PC settings file and the copy the HD menus hold: the step down of
+/// [`crate::auto_scale`], kept for the next sessions and shown on the page.
+fn persist_scale(state: &mut WindowState, scale: u32) {
+    let mut values = match state.hd.as_mut() {
+        Some(hd) => hd.pc_options_mut().clone(),
+        None => crate::options::read_settings().unwrap_or_default(),
+    };
+    crate::options::video::store_scale(&mut values, scale);
+    if let Some(hd) = state.hd.as_mut() {
+        *hd.pc_options_mut() = values.clone();
+    }
+    if let Err(error) = crate::options::write_settings(&values) {
+        log::warn!("the lower scale was not saved: {error:#}");
     }
 }
 
@@ -2043,6 +2085,8 @@ fn windowed_loop(
     state.hd = layer;
     state.scaled = enhanced.as_ref().map(|enhanced| enhanced.options);
     (state.video, state.video_saved) = (start.shown, start.saved);
+    state.auto_scale = (cfg!(target_os = "android") && !start.scale_chosen && enhanced.is_some())
+        .then(AutoScale::default);
     let settings_file = crate::options::read_settings().unwrap_or_default();
     state.bindings = Bindings::from_values(&settings_file);
     // The touch controls (M9). SDL turns a touch into mouse events too; the controls take the fingers themselves, so the
@@ -2491,6 +2535,23 @@ fn windowed_loop(
         } else {
             // Nothing ran: the picture on show is the last frame's, which Latency Smooth may still be drawing
             settle_draw(&mut state, machine);
+        }
+        let real_time = multiplier <= 1 && !state.controls.paused;
+        let shown = state.video.scale;
+        let frame = WindowFrame {
+            real_time,
+            frames: frames_run,
+            cost: state.stages.frames(),
+            picture: state.stages.hd,
+            frame_time: pacer.frame_time,
+        };
+        if let Some(scale) = state.auto_scale.as_mut().and_then(|watch| watch.note(shown, frame)) {
+            log::info!(
+                "Remastered: the {shown}x picture kept making frames late; the scale is now {scale}x \
+                 (Options > Video changes it)"
+            );
+            state.scale_stepped_down(scale, video.now());
+            persist_scale(&mut state, scale);
         }
         if std::mem::take(&mut state.video_apply) {
             video.set_fullscreen(state.video.fullscreen);
@@ -3051,6 +3112,33 @@ mod tests {
         // Another frame than the one noted (a state was loaded), or none noted: the work RAM as it is
         assert_eq!(FrameStart::conditions(started.as_ref(), 20, &action(80)), of(&action(80)));
         assert_eq!(FrameStart::conditions(None, 8, &action(80)), of(&action(80)));
+    }
+
+    #[test]
+    fn the_watchs_step_down_is_the_pages_choice_and_the_player_is_told() {
+        let controls = Controls::new(HooksArg::Original, HooksSwitch::Allowed, true, true);
+        let mut state = WindowState::new(controls);
+        let start = crate::options::video::start(&Values::new(), None, None);
+        (state.video, state.video_saved) = (start.shown, start.saved);
+        state.scaled = Some(state.video.hd());
+        state.auto_scale = Some(AutoScale::default());
+        state.scale_stepped_down(2, 100.0);
+        assert_eq!((state.video.scale, state.video_saved.scale), (2, 2));
+        assert_eq!(state.scaled.map(|hd| hd.scale), Some(2));
+        assert!(
+            state.video_apply && state.auto_scale.is_none(),
+            "applied, and nothing more is watched"
+        );
+        let notice = "Picture scale lowered to 2x for smoother play. Change it in Options > Video.";
+        assert_eq!(state.panel.notice(109.0), Some(notice));
+        assert_eq!(state.panel.notice(110.0), None);
+        // The player takes 4x back on the page: it is a change like any other, and it stays.
+        let mut values = Values::new();
+        crate::options::video::store_scale(&mut values, 4);
+        state.video_apply = false;
+        state.video_changed(&values);
+        assert_eq!((state.video.scale, state.video_saved.scale), (4, 4));
+        assert!(state.video_apply && state.auto_scale.is_none());
     }
 
     #[test]

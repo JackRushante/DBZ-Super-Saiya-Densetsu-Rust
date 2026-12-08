@@ -54,8 +54,8 @@ const LOAD_DRAWS: u8 = 0x03;
 const SHOP_TABLE: u8 = 2;
 const ASK_TRADE: u16 = 0x48;
 const ASK_MORE: u16 = 0x4F;
-/// The message of a refused sale (`03:A788`).
-const SALE_REFUSED: u16 = 0x55;
+/// The string of a refused sale (`03:A788`), as the message's string number in work RAM holds it.
+const SALE_REFUSED: u16 = 0x12D;
 const SHOP_STRINGS: [u16; 7] = [ASK_TRADE, 0x49, 0x4A, 0x4C, ASK_MORE, 0x50, 0x81];
 /// The Dragon Radar and Porunga's Dragon Balls.
 const RADAR: u8 = 0x17;
@@ -445,7 +445,8 @@ mod tests {
         wram[at(d::SHOP_STEP)] = 4;
         wram[at(d::SHOP_STOCK_COUNT)] = stock.len() as u8;
         wram[at(d::MENU_ROW)] = row;
-        wram[at(d::MESSAGE_STRING)] = SALE_REFUSED as u8;
+        wram[at(d::MESSAGE_STRING)..at(d::MESSAGE_STRING) + 2]
+            .copy_from_slice(&SALE_REFUSED.to_le_bytes());
         for (k, &(object, attribute)) in stock.iter().enumerate() {
             wram[at(d::SHOP_STOCK) + 2 * k] = object;
             wram[at(d::SHOP_STOCK) + 2 * k + 1] = attribute;

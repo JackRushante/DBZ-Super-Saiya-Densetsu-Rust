@@ -3,7 +3,8 @@
 
 Usage: `python tools/mods/story-art.py <art folder> [<androids folder>]`.
 
-The art folder holds `variants/` (the pictures and `index.json`: a list of {art, file, set, when}), `faces/150.png` to
+The art folder holds `variants/` (the pictures and `index.json`: a list of {art, file, set, when} and optionally
+`margin`: art pixels the picture is grown by on each side of the pose's box, `docs/mods/art.md`), `faces/150.png` to
 `155.png`, `159.png` and `objects/40.png` to `42.png` (all 128 x 128, with the black frame) and `props/*.png` (the pictures
 of the map's props; some are placed larger, `PROP_SCALE`). Bulma's figure on the wasteland is made from the art store's
 own (`SSD_DATA_DIR`, `BULMA`). The pictures are derived from the game's art: they are copied into the pack's `art/` folder, which git
@@ -151,6 +152,32 @@ def variants(folder: Path, chapters: list[str]) -> list[dict]:
     return entries
 
 
+def check_margins(index: list[dict], store: Path) -> None:
+    """Ends with a message when an entry's `margin` (art pixels, 0 when absent) is not one the pack takes, or its picture
+    is not the object's box (its picture in the art store) grown by it. An object the store lacks is not measured."""
+    wrong = []
+    for entry in index:
+        margin = entry.setdefault("margin", 0)
+        if not isinstance(margin, int) or not 0 <= margin <= 96 or margin % 4:
+            wrong.append(f"{entry['file']}: margin {margin} is not a multiple of 4 up to 96")
+            continue
+        found = (store / kind / f"{entry['art']}.png" for kind in ("class2", "class3"))
+        original = next((path for path in found if path.is_file()), None)
+        if original is None or entry["art"] == "closeup":
+            if margin:
+                print(f"note: {entry['file']}: no original to measure its margin against", file=sys.stderr)
+            continue
+        from PIL import Image
+
+        box = Image.open(original).size
+        wanted = (box[0] + 2 * margin, box[1] + 2 * margin)
+        size = Image.open(entry["source"]).size
+        if size != wanted:
+            wrong.append(f"{entry['file']}: {size} for a box of {box} and a margin of {margin} ({wanted})")
+    if wrong:
+        sys.exit("\n".join(wrong))
+
+
 def targets(index: list[dict]) -> None:
     """Gives each entry its `target` in the pack. Both folders' pictures go into one: a picture whose name another picture
     has already taken (the two chapters redraw the same field figures) gets its set in its name."""
@@ -186,6 +213,8 @@ def main(art: Path, android_art: Path | None = None) -> None:
     if android_art is not None:
         index += variants(android_art, ["androids"])
     index = townsfolk(index)
+    data = Path(os.environ.get("SSD_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA", ".")) / "dbz-ssd-recompiled")
+    check_margins(index, data / "hd")
     targets(index)
     blocks = []
     shown = None
@@ -197,7 +226,7 @@ def main(art: Path, android_art: Path | None = None) -> None:
             blocks.append(f"# {shown}\n")
         blocks.append(
             f'[[pose_variant]]\nart = "{entry["art"]}"\nwhen = "{entry["when"]}"\nfile = "{target}"\n'
-            f'margin = 0\nchapters = {json.dumps(entry["chapters"])}\n'
+            f'margin = {entry["margin"]}\nchapters = {json.dumps(entry["chapters"])}\n'
         )
     for face in [*range(150, 156), 159]:
         copy(art / "faces" / f"{face}.png", f"art/hd/faces/{face}.png")
@@ -207,8 +236,7 @@ def main(art: Path, android_art: Path | None = None) -> None:
     for prop in props:
         copy(prop, f"art/hd/props/{prop.name}")
     scale_props()
-    data = os.environ.get("SSD_DATA_DIR") or Path(os.environ.get("LOCALAPPDATA", ".")) / "dbz-ssd-recompiled"
-    bulma_figure(Path(data) / "hd" / "class3")
+    bulma_figure(data / "hd" / "class3")
 
     manifest = PACK / "pack.toml"
     text = manifest.read_text(encoding="utf-8")

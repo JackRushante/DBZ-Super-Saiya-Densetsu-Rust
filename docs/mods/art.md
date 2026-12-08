@@ -336,7 +336,12 @@ when = "unit 106"                       # the condition of that variant
 at = [0, 0]                             # the pose's top left corner in `of`'s box, in game pixels; may be negative
 ```
 
-The variant is that window of `of`'s variant, transparent past its edge. A pose that has a variant already, or an `of`
+A cut variant keeps the margin of the variant it is cropped from ("Pose variants", `margin`) and its other fields
+(`chapters`): it is the same window of that picture, grown by the margin. On a side the pose is cut along (the covered
+pose has pixels past that edge of the window) the margin is clear, so nothing of the figure shows past the cut, over the
+menus for example; the other sides keep what the covered variant has there (a crest, the tips of the boots).
+
+The variant is that window of `of`'s variant (grown by its margin, which is kept on all four sides: a like is no cut), transparent past its edge. A pose that has a variant already, or an `of`
 without one under that condition, is refused. Look at each result: nothing checks that the two poses look alike.
 
 ### Close-ups: a pose variant of `closeup`
@@ -386,7 +391,8 @@ Run it after `mod-pose-cuts`. A pose the HD art does not have at all is not seen
 finds those ("Poses without art").
 
 It also fails on a variant that is drawn in **another pose** than the one it replaces. It compares the silhouettes at
-the game's pixels: what the two share over what either covers. A variant of a pose of the HD pack shares at least half
+the game's pixels (with a margin, in the pose's box grown by it, the body in the same place; a picture that is not
+that size fails too): what the two share over what either covers. A variant of a pose of the HD pack shares at least half
 with that pose's own silhouette; a redrawn costume or hair stays well above that. A close-up is compared, placed as the
 game places it, with the figure of the original's plane, and shares at least 0.70 of it (a figure curled on its side
 shares about 0.6 of a fighter flying head first at the viewer). The planes come from the ROM: `--planes <dir>` names a
@@ -431,7 +437,8 @@ cargo run --release -p xtask -- mod-pose-check <pack folder> --pack <installed H
 The command decodes from the ROM every pose the battle can use of every unit of the pack's chapters (groups, unit
 tables, party and cast) and looks each up as the renderer does. It fails when a pose would show the original's sprite,
 or when a unit with pose variants of its own would be drawn as the unit it borrows its picture from. Run it after a
-change of a chapter's units or art. It does not ask for the parts of a pose that crosses the screen's edge ("A fighter
+change of a chapter's units or art. It also fails on a pose variant whose picture is not its pose's box grown by its
+`margin`, which the renderer would not draw. It does not ask for the parts of a pose that crosses the screen's edge ("A fighter
 cut by an edge of the screen") nor for poses seen upside down, which the renderer turns itself.
 
 ## Figure size and cuts: `tools/mods/figure-check.py`
@@ -445,12 +452,17 @@ python tools/mods/figure-check.py fit <art folder> [--originals <art store>/clas
 ```
 
 `check` reads the `[[pose_variant]]` paintings of the units of the Androids chapter (not the cut poses made from them)
-and compares each with its pose's picture in the art store. It fails on a picture of another size, on a figure larger
+and compares each with its pose's picture in the art store, grown by the variant's margin. It fails on a picture of
+another size, on a figure larger
 than its unit's share of the frame (`SHARES` in the script: Android 18 `0.85`, Android 19 `0.86`, Android 20 `0.8`,
 the Ribbon soldier `0.8`, the Proto Android `0.9`, the Looter `0.77`,
 the others `1.0`), on one far smaller than that, and on a cut: a straight edge of 24 art
 pixels or so with no dark outline, where the pose's picture has none. A pose that leaves its frame on two sides or
-more (a close-up, a strip at the screen's edge) keeps the original's size. The paintings named in
+more (a close-up, a strip at the screen's edge) keeps the original's size.
+
+A painting with a margin may reach past its pose's box (hair, a crest), so its box does not say how large the figure is:
+its size is the square root of its opaque area over the original's, which fails over `1.15` times the share or under
+`0.75` times it. A cut is looked for to the margin's edge too, so hair cut flat there is found. The paintings named in
 `tools/mods/figure-redraw.txt` wait for a new picture: their cuts are not failures.
 
 `fit` shrinks the paintings of `<art folder>/variants` that are larger than their share, with the feet on their line
@@ -513,9 +525,11 @@ same townspeople on 16 and 17 (its Mecha Frieza and King Cold are map props, not
 
 The pack's faces, object pictures and pose variants are derived from the game's art, so git ignores them (the pack's
 `.gitignore`). `python tools/mods/story-art.py <art folder>` copies them into the pack: `variants/` with
-`variants/index.json` (a list of `{art, file, set, when}`), `faces/150.png` to `155.png` and `159.png`, and
+`variants/index.json` (a list of `{art, file, set, when}`, each optionally with `chapters` and with `margin`, the art
+pixels the picture is grown by on each side of the pose's box, `0` when absent), `faces/150.png` to `155.png` and `159.png`, and
 `objects/40.png` to `42.png`, all 128 x 128 pictures with the black frame. It also writes the `[[pose_variant]]` entries at the end of
-`pack.toml` again from the index (every one with `margin = 0`, limited to the chapter). The script copies no map tile: the
+`pack.toml` again from the index (each with the entry's margin, limited to the chapter). It stops on a picture that is
+not its object's box (its picture in the art store, `SSD_DATA_DIR`) grown by the margin. The script copies no map tile: the
 HD art of the maps is made from the maps themselves,
 
 ```

@@ -110,7 +110,7 @@ pub fn draw(
         toast(ui.ctx(), panel, actions);
         let now = ui.ctx().input(|i| i.time);
         if let Some(text) = panel.notice(now).map(str::to_owned) {
-            notice(ui.ctx(), &text);
+            notice(ui.ctx(), &text, touch.is_some());
         }
     }
     if let Some(t) = touch {
@@ -244,12 +244,17 @@ fn pill(ctx: &egui::Context, fps: f32, actions: &mut Vec<PanelAction>) {
         });
 }
 
-/// The line after a screenshot, bottom-centre, while the panel is closed.
-fn notice(ctx: &egui::Context, text: &str) {
-    egui::Area::new(Id::new("shot-notice"))
-        .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -16.0))
-        .order(Order::Foreground)
-        .show(ctx, |ui| {
+/// A notice (the line after a screenshot, the scale's step down) while the panel is closed: bottom-centre, or at the
+/// top under the statistics' line when the touch controls have the bottom of the screen.
+fn notice(ctx: &egui::Context, text: &str, top: bool) {
+    let (anchor, offset) = if top {
+        (Align2::CENTER_TOP, vec2(0.0, 36.0))
+    } else {
+        (Align2::CENTER_BOTTOM, vec2(0.0, -16.0))
+    };
+    egui::Area::new(Id::new("shot-notice")).anchor(anchor, offset).order(Order::Foreground).show(
+        ctx,
+        |ui| {
             Frame::new()
                 .fill(TOAST_FILL)
                 .stroke(Stroke::new(1.0, TOAST_LINE))
@@ -258,7 +263,8 @@ fn notice(ctx: &egui::Context, text: &str) {
                 .show(ui, |ui| {
                     ui.label(RichText::new(text).color(TOAST_TEXT));
                 });
-        });
+        },
+    );
     // Keep the countdown running even when nothing else changes.
     ctx.request_repaint();
 }

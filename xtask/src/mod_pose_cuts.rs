@@ -46,6 +46,32 @@ impl Mask {
         self.opaque.iter().filter(|&&on| on).count()
     }
 
+    /// The silhouette with `margin` empty pixels on each side.
+    fn grown(&self, margin: usize) -> Self {
+        let (width, height) = (self.width + 2 * margin, self.height + 2 * margin);
+        let opaque = (0..width * height)
+            .map(|n| {
+                let x = (n % width).checked_sub(margin).filter(|&x| x < self.width);
+                let y = (n / width).checked_sub(margin).filter(|&y| y < self.height);
+                x.zip(y).is_some_and(|(x, y)| self.at(x, y))
+            })
+            .collect();
+        Self { width, height, opaque }
+    }
+
+    /// The sides (left, right, top, bottom) of the window of `size` at `(dx, dy)` that have opaque pixels past them.
+    fn past_sides(&self, (dx, dy): (usize, usize), (width, height): (usize, usize)) -> [bool; 4] {
+        let mut found = [false; 4];
+        for n in (0..self.opaque.len()).filter(|&n| self.opaque[n]) {
+            let (x, y) = (n % self.width, n / self.width);
+            found[0] |= x < dx;
+            found[1] |= x >= dx + width;
+            found[2] |= y < dy;
+            found[3] |= y >= dy + height;
+        }
+        found
+    }
+
     /// Whether the window of `part`'s size at `(dx, dy)` is `part`, and what is opaque outside it lies past one of its
     /// edges: the part is this pose cut along a straight line.
     fn cuts_to(&self, part: &Self, (dx, dy): (usize, usize)) -> bool {
@@ -109,6 +135,18 @@ pub struct Entry {
     pub file: String,
     pub set: String,
     pub when: String,
+    /// The art pixels the picture is grown by on each side of the pose's box (`docs/mods/art.md`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub margin: u32,
+    /// The other fields of the entry (`chapters`), kept as they are.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
+}
+
+// (the signature serde's `skip_serializing_if` calls)
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero(margin: &u32) -> bool {
+    *margin == 0
 }
 
 /// The family of a pose: its name without the number, and without the unit a gallery pose was captured on
@@ -135,6 +173,9 @@ pub struct Cut {
     pub whole: String,
     pub x: i32,
     pub y: i32,
+    /// The sides (left, right, top, bottom) the pose is cut along: the whole has pixels past that edge of the window.
+    /// The cut variant's margin is clear there. None for a pose of the `--likes` file.
+    pub cut: [bool; 4],
 }
 
 /// The cut variants that `entries` lack among the poses of `masks`, for the battle sets. A set takes the poses of a
@@ -171,6 +212,7 @@ pub fn plan(entries: &[Entry], masks: &BTreeMap<String, Mask>) -> Vec<Cut> {
             let wholes = arts.iter().filter_map(|&name| masks.get(name).map(|whole| (name, whole)));
             if let Some((whole, x, y)) = find_cut(mask, wholes) {
                 taken.insert((art, when));
+                let sides = masks[whole].past_sides((x, y), (mask.width, mask.height));
                 cuts.push(Cut {
                     art: art.clone(),
                     set: set.to_owned(),
@@ -178,6 +220,7 @@ pub fn plan(entries: &[Entry], masks: &BTreeMap<String, Mask>) -> Vec<Cut> {
                     whole: whole.to_owned(),
                     x: x as i32,
                     y: y as i32,
+                    cut: sides,
                 });
             }
         }
@@ -235,6 +278,7 @@ pub fn named(entries: &[Entry], likes: &[Like]) -> anyhow::Result<Vec<Cut>> {
                 whole: like.of.clone(),
                 x: like.at[0],
                 y: like.at[1],
+                cut: [false; 4],
             })
         })
         .collect()
@@ -360,13 +404,15 @@ fn silhouette(
     Mask { width, height, opaque }
 }
 
-/// How much of the silhouette of the pose `original` its variant `picture` keeps. `None` for a picture that is not
-/// the pose's box at the art's scale.
-pub fn pose_overlap(original: &Mask, picture: &ssd_mod::derive::Rgba) -> Option<f32> {
-    let size = (original.width * SCALE, original.height * SCALE);
+/// How much of the silhouette of the pose `original` its variant `picture`, of `margin` art pixels, keeps: the two are
+/// compared in the pose's box grown by the margin, the body in the same place. `None` for a picture that is not that
+/// box at the art's scale.
+pub fn pose_overlap(original: &Mask, picture: &ssd_mod::derive::Rgba, margin: u32) -> Option<f32> {
+    let grown = original.grown(margin as usize / SCALE);
+    let size = (grown.width * SCALE, grown.height * SCALE);
     ((picture.width, picture.height) == size).then(|| {
-        let drawn = silhouette(picture, (original.width, original.height), size, (0, 0));
-        overlap(original, &drawn)
+        let drawn = silhouette(picture, (grown.width, grown.height), size, (0, 0));
+        overlap(&grown, &drawn)
     })
 }
 
@@ -464,7 +510,7 @@ pub fn pose_check(
             };
             (shared, MIN_CLOSE_UP_OVERLAP)
         } else {
-            (pose.and_then(|pose| pose_overlap(pose, &picture)), MIN_OVERLAP)
+            (pose.and_then(|pose| pose_overlap(pose, &picture, entry.margin)), MIN_OVERLAP)
         };
         if shared.is_none_or(|shared| shared < least) {
             found.push(Misfit {
@@ -516,12 +562,30 @@ pub fn parse_args(args: &[&str]) -> Result<Args, String> {
     Ok(Args { art: art.ok_or_else(usage)?, pack: pack.ok_or_else(usage)?, likes })
 }
 
+/// Clears the `margin` pixels along each side of `rgba`, a picture `width` pixels wide, that is `cut` (left, right,
+/// top, bottom).
+fn clear_cut_margins(rgba: &mut [u8], width: usize, margin: usize, cut: [bool; 4]) {
+    let height = rgba.len() / 4 / width;
+    for (n, pixel) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = (n % width, n / width);
+        if cut[0] && x < margin
+            || cut[1] && x >= width - margin
+            || cut[2] && y < margin
+            || cut[3] && y >= height - margin
+        {
+            *pixel = [0; 4];
+        }
+    }
+}
+
 /// The window `(x, y, width, height)` of the PNG `picture`, which must be `full` pixels, as a PNG; transparent where
 /// the window is past the picture.
 fn window(
     picture: &[u8],
     full: (usize, usize),
     (x, y, width, height): (i32, i32, usize, usize),
+    margin: usize,
+    cut: [bool; 4],
 ) -> anyhow::Result<Vec<u8>> {
     let whole = ssd_mod::derive::read_png(picture)?;
     anyhow::ensure!(
@@ -541,6 +605,7 @@ fn window(
             pixel.copy_from_slice(&whole.rgba[at..at + 4]);
         }
     }
+    clear_cut_margins(&mut rows, width, margin, cut);
     let mut bytes = Vec::new();
     let mut encoder = png::Encoder::new(&mut bytes, u32::try_from(width)?, u32::try_from(height)?);
     encoder.set_color(png::ColorType::Rgba);
@@ -581,6 +646,8 @@ pub fn run(args: &Args) -> anyhow::Result<Vec<Cut>> {
             file: file_of(cut),
             set: cut.set.clone(),
             when: cut.when.clone(),
+            margin: 0,
+            other: serde_json::Map::new(),
         }));
         let named = named(&known, &list).with_context(|| path.display().to_string())?;
         for cut in &named {
@@ -588,30 +655,44 @@ pub fn run(args: &Args) -> anyhow::Result<Vec<Cut>> {
         }
         cuts.extend(named);
     }
-    let mut files: BTreeMap<(String, String), String> =
-        entries.iter().map(|e| ((e.art.clone(), e.when.clone()), e.file.clone())).collect();
+    let mut files: BTreeMap<(String, String), Entry> =
+        entries.iter().map(|e| ((e.art.clone(), e.when.clone()), e.clone())).collect();
     for cut in &cuts {
         let from = &files[&(cut.whole.clone(), cut.when.clone())];
-        let source = args.art.join(from);
+        let (margin, other) = (from.margin, from.other.clone());
+        let source = args.art.join(&from.file);
         let picture =
             std::fs::read(&source).with_context(|| format!("cannot read {}", source.display()))?;
         let (full, part) = (&masks[&cut.whole], &masks[&cut.art]);
+        // The whole's box is at (margin, margin) in its picture: the window grown by the margin starts at the
+        // window's own corner
+        let grown = 2 * margin as usize;
         let cropped = window(
             &picture,
-            (full.width * SCALE, full.height * SCALE),
-            (cut.x * SCALE as i32, cut.y * SCALE as i32, part.width * SCALE, part.height * SCALE),
+            (full.width * SCALE + grown, full.height * SCALE + grown),
+            (
+                cut.x * SCALE as i32,
+                cut.y * SCALE as i32,
+                part.width * SCALE + grown,
+                part.height * SCALE + grown,
+            ),
+            margin as usize,
+            cut.cut,
         )
         .with_context(|| source.display().to_string())?;
         let file = file_of(cut);
-        files.insert((cut.art.clone(), cut.when.clone()), file.clone());
         std::fs::write(args.art.join(&file), cropped)
             .with_context(|| format!("cannot write {file}"))?;
-        entries.push(Entry {
+        let entry = Entry {
             art: cut.art.clone(),
             file,
             set: cut.set.clone(),
             when: cut.when.clone(),
-        });
+            margin,
+            other,
+        };
+        files.insert((cut.art.clone(), cut.when.clone()), entry.clone());
+        entries.push(entry);
     }
     let text = serde_json::to_string_pretty(&entries)?;
     std::fs::write(&index, text + "\n")
@@ -671,6 +752,8 @@ mod tests {
             file: format!("variants/{art}.png"),
             set: set.to_owned(),
             when: when.to_owned(),
+            margin: 0,
+            other: serde_json::Map::new(),
         }
     }
 
@@ -720,12 +803,16 @@ mod tests {
         // A figure with spread arms, and one curled in a corner of the same box.
         let spread = mask(&["...##...", "########", "...##...", "..#..#.."]);
         let curled = mask(&["#####...", "####....", "###.....", "##......"]);
-        let same = pose_overlap(&spread, &painted(&spread)).unwrap();
+        let same = pose_overlap(&spread, &painted(&spread), 0).unwrap();
         assert!((same - 1.0).abs() < f32::EPSILON, "{same}");
-        let other = pose_overlap(&spread, &painted(&curled)).unwrap();
+        let other = pose_overlap(&spread, &painted(&curled), 0).unwrap();
         assert!(other < MIN_OVERLAP, "{other}");
         // A pose variant's picture is its pose's box, four art pixels to a pixel.
-        assert!(pose_overlap(&spread, &painted(&window(&spread, (0, 0), (4, 4)))).is_none());
+        assert!(pose_overlap(&spread, &painted(&window(&spread, (0, 0), (4, 4))), 0).is_none());
+        // With a margin the picture is the grown box, the body in the same place.
+        let in_place = pose_overlap(&spread, &painted(&spread.grown(2)), 8).unwrap();
+        assert!((in_place - 1.0).abs() < f32::EPSILON, "{in_place}");
+        assert!(pose_overlap(&spread, &painted(&spread), 8).is_none());
     }
 
     #[test]
@@ -796,6 +883,7 @@ at = [-3, 2]
             whole: "battle-a-000".to_owned(),
             x: -3,
             y: 2,
+            cut: [false; 4],
         };
         assert_eq!(made, [wanted]);
         // A pose with a variant of its own, and a whole without one, are mistakes of the list.
@@ -813,9 +901,36 @@ at = [-3, 2]
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.write_header().unwrap().write_image_data(&[7; 16]).unwrap();
-        let cut = super::window(&source, (2, 2), (-1, 0, 2, 2)).unwrap();
+        let cut = super::window(&source, (2, 2), (-1, 0, 2, 2), 0, [false; 4]).unwrap();
         let found = ssd_mod::derive::read_png(&cut).unwrap();
         assert_eq!(found.rgba, [0, 0, 0, 0, 7, 7, 7, 7, 0, 0, 0, 0, 7, 7, 7, 7]);
+    }
+
+    #[test]
+    fn a_cut_variant_keeps_the_margin_except_along_the_cut() {
+        let whole = pose();
+        let part = window(&whole, (4, 0), (6, 10));
+        let masks =
+            BTreeMap::from([("battle-a-000".to_owned(), whole), ("battle-a-001".to_owned(), part)]);
+        let cuts = plan(&[entry("battle-a-000", "set", "unit 105")], &masks);
+        assert_eq!(cuts[0].cut, [true, false, false, false], "cut on the left alone");
+        // An opaque 3 x 3 picture, its margin of one pixel cleared on the left: the corners there too.
+        let mut rgba = vec![7_u8; 3 * 3 * 4];
+        clear_cut_margins(&mut rgba, 3, 1, cuts[0].cut);
+        let alpha: Vec<u8> = rgba.as_chunks::<4>().0.iter().map(|p| p[3]).collect();
+        assert_eq!(alpha, [0, 7, 7, 0, 7, 7, 0, 7, 7]);
+    }
+
+    #[test]
+    fn an_entry_keeps_its_margin_and_its_other_fields() {
+        let text =
+            r#"{"art":"a","file":"f","set":"s","when":"always","margin":8,"chapters":["c"]}"#;
+        let read: Entry = serde_json::from_str(text).unwrap();
+        assert_eq!(read.margin, 8);
+        let written = serde_json::to_value(&read).unwrap();
+        assert_eq!(written, serde_json::from_str::<serde_json::Value>(text).unwrap());
+        let plain = serde_json::to_string(&entry("a", "s", "always")).unwrap();
+        assert!(!plain.contains("margin"), "{plain}");
     }
 
     #[test]

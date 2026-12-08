@@ -1762,10 +1762,13 @@ impl ArtState {
                 |p| p.oam != crate::NO_OBJECT && portraits >> (p.oam & 127) & 1 != 0,
             );
         }
+        let under = shadows.iter().fold(0_u128, |all, pose| all | pose.sprites);
         for (pose, image, margin) in &replaced {
             let x_offset = if pose.bg { 0 } else { x_offset };
             let origin = (pose.org.0 + x_offset - margin, pose.org.1 + ROW_OF_CAPTURE - margin);
-            let sprites = pose.sprites & !pose.excluded;
+            // (a variant's figure may reach past the original's, over its ground shadow: the shadows
+            // are under the fighters, so the variant covers them as its own sprites)
+            let sprites = (pose.sprites & !pose.excluded) | under;
             draw_variant(&mut hd.rgba, scale, frame, &self.pixels, sprites, image, origin, clip);
         }
         if measure {

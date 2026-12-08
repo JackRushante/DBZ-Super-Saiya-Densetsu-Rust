@@ -5,9 +5,12 @@
     python tools/mods/figure-check.py fit <art folder> [--originals <dir>]
 
 `check` reads the pose variants of the placed pack and fails (exit 1) on a painting of a battle pose that is not the size of
-the pose's picture, is larger than its unit's share of that frame (`SHARES`), is far smaller, or ends in a straight edge
+the pose's picture grown by the variant's margin, is larger than its unit's share of that frame (`SHARES`), is far smaller, or ends in a straight edge
 with no outline (a cut). `fit` shrinks the paintings of an art folder (`variants/index.json`) that are larger than their
 unit's share, keeping the feet where they are; run `xtask mod-pose-cuts` after it, which makes the cut poses again.
+
+A painting with a margin is compared with the pose's picture grown by it. Its box may then reach past the pose's
+(hair, a crest), so its size is judged by the area of the figure, not by its box.
 
 The originals are the poses' pictures of the art store (`class2`). A painting named in the pending file waits for a new
 picture: its cut is reported and does not fail.
@@ -49,6 +52,7 @@ SHARES = {
 }
 
 SMALLEST = 0.75  # of the share: under this a figure is "small"
+LARGEST_GROWN = 1.15  # of the share: a figure with a margin is "big" over this, by the square root of its area
 CUT_RUN = 24  # art pixels: a shorter straight edge is a sole or a cuff
 SIDES = ("top", "bottom", "left", "right")
 
@@ -110,36 +114,66 @@ def share_of(original: Image.Image, share: float) -> float:
     return 1.0 if len(cropped(original)) >= 2 else share
 
 
-def faults(painting: Image.Image, original: Image.Image, share: float) -> list[Fault]:
-    if painting.size != original.size:
-        return [Fault("size", "", f"{painting.size} for a frame of {original.size}")]
+def grown(original: Image.Image, margin: int) -> Image.Image:
+    """The pose's picture with `margin` clear pixels on each side: the frame of a variant with that margin."""
+    frame = Image.new("RGBA", (original.width + 2 * margin, original.height + 2 * margin), (0, 0, 0, 0))
+    frame.paste(original.convert("RGBA"), (margin, margin))
+    return frame
+
+
+def scale_by_area(painting: Image.Image, original: Image.Image) -> float:
+    return float(np.sqrt(opaque(painting).sum() / max(1, opaque(original).sum())))
+
+
+def faults(painting: Image.Image, original: Image.Image, share: float, margin: int = 0) -> list[Fault]:
+    wanted = (original.width + 2 * margin, original.height + 2 * margin)
+    if painting.size != wanted:
+        return [Fault("size", "", f"{painting.size} for a frame of {wanted}")]
     found = []
     share = share_of(original, share)
-    left, top, right, bottom = bbox(painting)
-    o_left, o_top, o_right, o_bottom = bbox(original)
-    ratios = ((right - left) / max(1, o_right - o_left), (bottom - top) / max(1, o_bottom - o_top))
-    measured = f"{ratios[0]:.2f} x {ratios[1]:.2f} of the frame, share {share}"
-    if max(ratios) > share * 1.03 + 0.01:
-        found.append(Fault("big", "", measured))
-    elif max(ratios) < share * SMALLEST:
-        found.append(Fault("small", "", measured))
     skip = cropped(original)
-    own, theirs = bare_runs(painting, skip), bare_runs(original, skip)
+    if margin:
+        scale = scale_by_area(painting, original)
+        measured = f"{scale:.2f} of the figure by area, share {share}"
+        big, small = scale > share * LARGEST_GROWN, scale < share * SMALLEST
+    else:
+        left, top, right, bottom = bbox(painting)
+        o_left, o_top, o_right, o_bottom = bbox(original)
+        ratios = ((right - left) / max(1, o_right - o_left), (bottom - top) / max(1, o_bottom - o_top))
+        measured = f"{ratios[0]:.2f} x {ratios[1]:.2f} of the frame, share {share}"
+        big, small = max(ratios) > share * 1.03 + 0.01, max(ratios) < share * SMALLEST
+    if big:
+        found.append(Fault("big", "", measured))
+    elif small:
+        found.append(Fault("small", "", measured))
+    # The margin on a side the pose leaves its frame by is not looked at: the edge there is the frame's
+    box = (
+        margin if "left" in skip else 0,
+        margin if "top" in skip else 0,
+        wanted[0] - (margin if "right" in skip else 0),
+        wanted[1] - (margin if "bottom" in skip else 0),
+    )
+    own = bare_runs(painting.crop(box), skip)
+    theirs = bare_runs(grown(original, margin).crop(box), skip)
     for side in SIDES:
         if own[side] >= CUT_RUN * share and own[side] > theirs[side] + 8:
             found.append(Fault("cut", side, f"{own[side]} px"))
     return found
 
 
-def fit(painting: Image.Image, original: Image.Image, share: float) -> Image.Image:
+def fit(painting: Image.Image, original: Image.Image, share: float, margin: int = 0) -> Image.Image:
     """The painting shrunk until its figure fills at most `share` of the frame: the feet stay on their line (the head,
-    for a pose cropped at the top) and the middle in place (the side, for a pose leaving the screen there)."""
+    for a pose cropped at the top) and the middle in place (the side, for a pose leaving the screen there). With a
+    margin the figure's size is that of its area, as `faults` judges it."""
     share = share_of(original, share)
     left, top, right, bottom = bbox(painting)
     o_left, o_top, o_right, o_bottom = bbox(original)
     if share >= 1.0 or right == left:
         return painting
-    factor = min((o_right - o_left) * share / (right - left), (o_bottom - o_top) * share / (bottom - top))
+    if margin:
+        factor = share / scale_by_area(painting, original)
+    else:
+        factor = min((o_right - o_left) * share / (right - left), (o_bottom - o_top) * share / (bottom - top))
     if factor >= 0.99:
         return painting
     width, height = max(1, round((right - left) * factor)), max(1, round((bottom - top) * factor))
@@ -193,7 +227,7 @@ def check(pack: Path, originals: Path, pending_file: Path) -> int:
         if not file.is_file() or not original.is_file():
             continue
         seen += 1
-        found = faults(Image.open(file), Image.open(original), SHARES[unit])
+        found = faults(Image.open(file), Image.open(original), SHARES[unit], entry.get("margin", 0))
         listed = (unit, entry["art"]) in pending
         bad = [f for f in found if not (listed and f.kind == "cut")]
         waiting += bool(found) and not bad
@@ -218,9 +252,10 @@ def fit_folder(art: Path, originals: Path) -> int:
             continue
         painting = Image.open(folder / name).convert("RGBA")
         source = Image.open(original)
-        if painting.size != source.size:
+        margin = entry.get("margin", 0)
+        if painting.size != (source.width + 2 * margin, source.height + 2 * margin):
             continue
-        fitted = fit(painting, source, SHARES[unit])
+        fitted = fit(painting, source, SHARES[unit], margin)
         if fitted is not painting:
             fitted.save(folder / name)
             changed[name] = unit

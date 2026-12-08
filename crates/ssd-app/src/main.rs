@@ -3,6 +3,7 @@
 mod android_lifecycle;
 mod app;
 mod audio;
+mod auto_scale;
 mod canvas;
 mod chapter;
 mod debugger;

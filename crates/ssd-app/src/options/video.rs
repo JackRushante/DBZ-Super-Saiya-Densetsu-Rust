@@ -104,22 +104,46 @@ impl VideoSettings {
 pub struct Start {
     pub shown: VideoSettings,
     pub saved: VideoSettings,
+    /// The scale is the player's: the PC file holds one, or the command line gave one.
+    pub scale_chosen: bool,
 }
 
 /// The start of a windowed run: the file's choices where the command line gave none (`scale` and `look` are the
 /// flags, which win for the run).
 #[must_use]
 pub fn start(saved: &Values, scale: Option<u32>, look: Option<Look>) -> Start {
+    let saved_values = saved;
     let saved = VideoSettings::from_values(saved);
     let mut shown = saved;
     shown.scale = scale.unwrap_or(saved.scale);
     shown.look = look.unwrap_or(saved.look);
-    Start { shown, saved }
+    let scale_chosen = scale.is_some() || saved_values.get("video.scale").is_some();
+    Start { shown, saved, scale_chosen }
+}
+
+/// Stores `scale` (2 to 8) in the PC file's `values` as the Video page's choice.
+pub fn store_scale(values: &mut Values, scale: u32) {
+    let last = u32::try_from(video::SCALES.len() - 1).unwrap_or(0);
+    values.set("video.scale", i64::from(scale.saturating_sub(2).min(last)));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stored_scale_is_the_pages_choice_at_the_next_start() {
+        let mut values = Values::new();
+        assert!(!start(&values, None, None).scale_chosen);
+        store_scale(&mut values, 2);
+        let begun = start(&values, None, None);
+        assert!(begun.scale_chosen, "the next start has a scale: nothing is watched");
+        assert_eq!((begun.shown.scale, begun.saved.scale), (2, 2));
+        store_scale(&mut values, 8);
+        assert_eq!(start(&values, None, None).shown.scale, 8);
+        store_scale(&mut values, 99);
+        assert_eq!(start(&values, None, None).shown.scale, 8, "a wild scale is the largest");
+    }
 
     #[test]
     fn the_defaults_are_what_the_game_did_before_the_page() {

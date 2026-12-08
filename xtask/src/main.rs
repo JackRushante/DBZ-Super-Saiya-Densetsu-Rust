@@ -1163,6 +1163,12 @@ fn mod_pose_check_command(data: &str, hd: &str) -> anyhow::Result<ExitCode> {
         );
         bad += original + borrowed;
     }
+    let sizes = mod_pose_check::wrong_sizes(Path::new(data), Path::new(hd))?;
+    for line in &sizes {
+        println!("mod-pose-check: wrong size: {line}");
+    }
+    println!("mod-pose-check: {} pose variants of the wrong size", sizes.len());
+    bad += sizes.len();
     Ok(if bad == 0 && !report.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 }
 

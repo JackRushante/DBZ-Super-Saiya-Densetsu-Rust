@@ -6,12 +6,14 @@
 //! view at 4x with the look alone and with the pack's art (`ssd_hd::world::WideRun::note_hd_shared`),
 //! the picture of the Enhanced mode at 16:9. Those share their pictures as the window does: a frame whose
 //! inputs are those of the picture before is not drawn again, and `reused` counts such frames. `--check`
-//! compares every shared picture with one drawn fresh (by a run that draws every frame).
+//! compares every shared picture with one drawn fresh (by a run that draws every frame). `--scales 2,4,8`
+//! times the 16:9 view with art at those scales instead (the Video page's choices), and every run also
+//! prints the 16:9 configurations' times per scene class (field, flight, bordered).
 
 use crate::shared::{read_replay, render_table};
 use anyhow::Context;
 use ssd_hd::pack::Pack;
-use ssd_hd::world::{SharedHd, WideRun};
+use ssd_hd::world::{Scene, SharedHd, WideRun};
 use ssd_hd::{HdOptions, Look, Renderer};
 use ssd_oracle::NullAudio;
 use std::io::Write;
@@ -58,6 +60,19 @@ pub struct Args {
     /// `hd-skip-check`: the PPU's pixels are left undrawn for every frame, the one shown too (as the app does in
     /// Enhanced mode), and no PPU frame is compared.
     pub undrawn: bool,
+    /// `--scales`: time the 16:9 view with art at these scales (crisp) in place of the usual configurations.
+    pub scales: Vec<u32>,
+}
+
+impl Args {
+    /// The configurations this run times: [`CONFIGURATIONS`], or the 16:9 view with art at each of `--scales`.
+    fn configurations(&self) -> Vec<(Kind, u32, Look)> {
+        if self.scales.is_empty() {
+            CONFIGURATIONS.to_vec()
+        } else {
+            self.scales.iter().map(|&scale| (Kind::WideArt, scale, Look::Crisp)).collect()
+        }
+    }
 }
 
 /// Parses the arguments after `bench-hd`: `[--frames N] [--pack DIR] [replay|dir...]`.
@@ -73,6 +88,7 @@ pub fn parse_args(args: &[&str]) -> Result<Args, String> {
         check: false,
         sum: false,
         undrawn: false,
+        scales: Vec::new(),
     };
     let mut args = args.iter();
     while let Some(&arg) = args.next() {
@@ -88,6 +104,21 @@ pub fn parse_args(args: &[&str]) -> Result<Args, String> {
             "--check" => parsed.check = true,
             "--sum" => parsed.sum = true,
             "--undrawn" => parsed.undrawn = true,
+            "--scales" => {
+                parsed.scales = args
+                    .next()
+                    .map(|list| {
+                        list.split(',')
+                            .map(|scale| {
+                                scale.trim().parse::<u32>().ok().filter(|s| (1..=8).contains(s))
+                            })
+                            .collect::<Option<Vec<_>>>()
+                    })
+                    .and_then(|scales| scales.filter(|scales| !scales.is_empty()))
+                    .ok_or_else(|| {
+                        "--scales takes a list of scales 1 to 8, such as 2,4,8".to_owned()
+                    })?;
+            }
             "--pack" => {
                 parsed.pack = Some(PathBuf::from(
                     args.next().ok_or_else(|| "--pack takes a folder".to_owned())?,
@@ -111,6 +142,8 @@ struct Timings {
     differing: Vec<u64>,
     /// With `--sum`: the chain of the checksums of the pictures drawn, per configuration.
     sums: Vec<u64>,
+    /// The 16:9 configurations' times by the scene class of the picture, per configuration.
+    scenes: Vec<Vec<(Scene, Duration)>>,
 }
 
 /// The checksum chain `sum` followed by the picture `rgba` of `width` x `height` pixels: every byte counts, in order.
@@ -137,6 +170,22 @@ fn summary(times: &[Duration]) -> (f64, f64, f64) {
     let mean = sorted.iter().sum::<f64>() / sorted.len() as f64;
     let rank = (sorted.len() * 99).div_ceil(100).max(1);
     (mean, sorted[rank - 1], sorted[sorted.len() - 1])
+}
+
+/// The name of a scene class in the report.
+const fn scene_name(scene: Scene) -> &'static str {
+    match scene {
+        Scene::Field => "field",
+        Scene::Flight => "flight",
+        Scene::Bordered => "bordered",
+    }
+}
+
+/// The `rank`th percentile (nearest rank) of `times`, in milliseconds.
+fn percentile(times: &[Duration], rank: usize) -> f64 {
+    let mut sorted: Vec<f64> = times.iter().map(|t| t.as_secs_f64() * 1000.0).collect();
+    sorted.sort_by(f64::total_cmp);
+    sorted.get((sorted.len() * rank).div_ceil(100).max(1) - 1).copied().unwrap_or(0.0)
 }
 
 fn label((kind, scale, look): (Kind, u32, Look)) -> (String, &'static str) {
@@ -171,6 +220,7 @@ pub fn run(
         let dir = args.pack.clone().unwrap_or_else(|| pack_dir.to_path_buf());
         Arc::new(Pack::open(&dir).with_context(|| format!("opening the pack {}", dir.display()))?)
     };
+    let configurations = args.configurations();
     let mut replays = Vec::new();
     for path in &paths {
         let replay = read_replay(path, rom)?;
@@ -181,30 +231,47 @@ pub fn run(
         let mut renderer = Renderer::new();
         // The wide runs share their pictures as the window does (`note_hd_shared`): a frame whose inputs are
         // those of the picture before is not drawn again
-        let mut plain = WideRun::new(rom);
-        let mut with_art = WideRun::new(rom);
-        with_art.set_art(Some(Arc::clone(&art)));
+        // (one run per configuration: a run follows the work RAM once a frame)
+        let mut runs: Vec<WideRun> = configurations
+            .iter()
+            .map(|&(kind, _, _)| {
+                let mut run = WideRun::new(rom);
+                if kind == Kind::WideArt {
+                    run.set_art(Some(Arc::clone(&art)));
+                }
+                run
+            })
+            .collect();
         // With `--check`: runs that draw every frame, the reference the shared pictures are compared with
-        let mut fresh_plain = WideRun::new(rom);
-        let mut fresh_art = WideRun::new(rom);
-        fresh_art.set_art(Some(Arc::clone(&art)));
-        // ... and transfer each colour as it is drawn, the way the art was drawn before the transfer was kept
-        fresh_art.set_transfer_cache(false);
-        let configurations = CONFIGURATIONS.len();
+        let mut fresh: Vec<WideRun> = configurations
+            .iter()
+            .map(|&(kind, _, _)| {
+                let mut run = WideRun::new(rom);
+                if kind == Kind::WideArt {
+                    run.set_art(Some(Arc::clone(&art)));
+                    // ... and transfer each colour as it is drawn, the way the art was drawn before the transfer
+                    // was kept
+                    run.set_transfer_cache(false);
+                }
+                run
+            })
+            .collect();
+        let count = configurations.len();
         let mut timings = Timings {
             name,
-            frames: vec![Vec::new(); configurations],
-            reused: vec![0; configurations],
-            checked: vec![0; configurations],
-            differing: vec![0; configurations],
-            sums: vec![0; configurations],
+            frames: vec![Vec::new(); count],
+            reused: vec![0; count],
+            checked: vec![0; count],
+            differing: vec![0; count],
+            sums: vec![0; count],
+            scenes: vec![Vec::new(); count],
         };
-        let mut last: Vec<Option<u64>> = vec![None; configurations];
+        let mut last: Vec<Option<u64>> = vec![None; count];
         while machine.frame_count() < frames {
             machine.run_frame_with(&mut |f| replay.input(f), &mut NullAudio)?;
             let log = machine.frame_log();
-            let mut shown: Vec<Option<SharedHd>> = vec![None; configurations];
-            for (slot, &(kind, scale, look)) in CONFIGURATIONS.iter().enumerate() {
+            let mut shown: Vec<Option<SharedHd>> = vec![None; count];
+            for (slot, &(kind, scale, look)) in configurations.iter().enumerate() {
                 let started = Instant::now();
                 match kind {
                     Kind::Square => {
@@ -223,7 +290,7 @@ pub fn run(
                     }
                     Kind::Wide | Kind::WideArt => {
                         // The wide runs follow the work RAM frame by frame, logged or not
-                        let run = if kind == Kind::Wide { &mut plain } else { &mut with_art };
+                        let run = &mut runs[slot];
                         let picture =
                             run.note_hd_shared(machine.wram(), log, HdOptions { scale, look });
                         if log.is_none() {
@@ -233,8 +300,10 @@ pub fn run(
                         shown[slot] = picture;
                     }
                 }
-                timings.frames[slot].push(started.elapsed());
+                let elapsed = started.elapsed();
+                timings.frames[slot].push(elapsed);
                 if let Some(picture) = &shown[slot] {
+                    timings.scenes[slot].push((picture.picture.scene, elapsed));
                     timings.reused[slot] += u64::from(last[slot] == Some(picture.serial));
                     last[slot] = Some(picture.serial);
                     if args.sum {
@@ -246,11 +315,11 @@ pub fn run(
             }
             // Outside the timing: the fresh runs follow every frame too (a frame with no log is no picture)
             if args.check {
-                for (slot, &(kind, scale, look)) in CONFIGURATIONS.iter().enumerate() {
+                for (slot, &(kind, scale, look)) in configurations.iter().enumerate() {
                     if !matches!(kind, Kind::Wide | Kind::WideArt) {
                         continue;
                     }
-                    let run = if kind == Kind::Wide { &mut fresh_plain } else { &mut fresh_art };
+                    let run = &mut fresh[slot];
                     let fresh = run.note_hd(machine.wram(), log, HdOptions { scale, look });
                     let shared = shown[slot].as_ref().map(|picture| picture.picture.as_ref());
                     timings.checked[slot] += 1;
@@ -271,7 +340,7 @@ pub fn run(
     let header = ["replay", "scale", "look", "frames", "reused", "mean ms", "p99 ms", "worst ms"];
     let mut rows = Vec::new();
     for timings in &replays {
-        for (slot, &configuration) in CONFIGURATIONS.iter().enumerate() {
+        for (slot, &configuration) in configurations.iter().enumerate() {
             let (mean, p99, worst) = summary(&timings.frames[slot]);
             let (scale, look) = label(configuration);
             rows.push(vec![
@@ -286,7 +355,7 @@ pub fn run(
             ]);
         }
     }
-    for (slot, &configuration) in CONFIGURATIONS.iter().enumerate() {
+    for (slot, &configuration) in configurations.iter().enumerate() {
         let all: Vec<Duration> =
             replays.iter().flat_map(|timings| timings.frames[slot].iter().copied()).collect();
         let reused: u64 = replays.iter().map(|timings| timings.reused[slot]).sum();
@@ -304,9 +373,40 @@ pub fn run(
         ]);
     }
     write!(out, "{}", render_table(&header, &rows))?;
+    let header = ["scene", "scale", "look", "frames", "mean ms", "p95 ms", "p99 ms", "worst ms"];
+    let mut rows = Vec::new();
+    for scene in [Scene::Field, Scene::Flight, Scene::Bordered] {
+        for (slot, &configuration) in configurations.iter().enumerate() {
+            let times: Vec<Duration> = replays
+                .iter()
+                .flat_map(|timings| timings.scenes[slot].iter())
+                .filter(|(class, _)| *class == scene)
+                .map(|&(_, time)| time)
+                .collect();
+            if times.is_empty() {
+                continue;
+            }
+            let (mean, p99, worst) = summary(&times);
+            let (scale, look) = label(configuration);
+            rows.push(vec![
+                scene_name(scene).to_owned(),
+                scale,
+                look.to_owned(),
+                times.len().to_string(),
+                format!("{mean:.2}"),
+                format!("{:.2}", percentile(&times, 95)),
+                format!("{p99:.2}"),
+                format!("{worst:.2}"),
+            ]);
+        }
+    }
+    if !rows.is_empty() {
+        writeln!(out, "the 16:9 pictures by scene (every replay)")?;
+        write!(out, "{}", render_table(&header, &rows))?;
+    }
     if args.sum {
         for timings in &replays {
-            for (slot, &configuration) in CONFIGURATIONS.iter().enumerate() {
+            for (slot, &configuration) in configurations.iter().enumerate() {
                 let (scale, look) = label(configuration);
                 writeln!(out, "sum {} {scale} {look}: {:016x}", timings.name, timings.sums[slot])?;
             }
@@ -315,7 +415,7 @@ pub fn run(
     if args.check {
         let mut differing = 0;
         for timings in &replays {
-            for (slot, &(kind, scale, look)) in CONFIGURATIONS.iter().enumerate() {
+            for (slot, &(kind, scale, look)) in configurations.iter().enumerate() {
                 if matches!(kind, Kind::Wide | Kind::WideArt) {
                     let (scale, look) = label((kind, scale, look));
                     writeln!(
@@ -460,8 +560,15 @@ mod tests {
             check: false,
             sum: false,
             undrawn: false,
+            scales: Vec::new(),
         };
         assert_eq!(parse_args(&[]).unwrap(), plain);
+        let scaled = parse_args(&["--scales", "2,4,8"]).unwrap();
+        assert_eq!(scaled.scales, [2, 4, 8]);
+        assert_eq!(scaled.configurations()[1], (Kind::WideArt, 4, Look::Crisp));
+        assert_eq!(plain.configurations(), CONFIGURATIONS);
+        assert!(parse_args(&["--scales", "0,4"]).is_err());
+        assert!(parse_args(&["--scales"]).is_err());
         assert!(parse_args(&["--check"]).unwrap().check);
         assert!(parse_args(&["--undrawn"]).unwrap().undrawn && !plain.undrawn);
         assert_eq!(parse_args(&["--pack", "p"]).unwrap().pack, Some(PathBuf::from("p")));

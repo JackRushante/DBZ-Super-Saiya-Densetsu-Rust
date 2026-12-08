@@ -2277,6 +2277,39 @@ fn an_always_variant_is_drawn_over_its_box_and_its_margin_in_every_frame() {
 }
 
 #[test]
+fn a_variants_margin_covers_the_ground_shadow_under_the_fighter() {
+    let dir = tempfile::tempdir().unwrap();
+    // Sprite 0 is the 16 x 16 fighter at (40, 50); sprite 1 its ground shadow, ten pixels lower: the
+    // shadow's rows are 66 to 69, and the variant's margin of 2 game pixels reaches rows 66 and 67
+    let mut frame = shadow_log(40, 60);
+    frame.oam_low.copy_within(0..4, 4);
+    frame.oam_low[0..4].copy_from_slice(&[40, 50, 0, 1 << 1]);
+    frame.oam_high[0] |= 0b10 << 2;
+    for tile in [1_usize, 16, 17] {
+        for row in 0..8 {
+            frame.vram[tile * 16 + row] = 0xFF00;
+        }
+    }
+    frame.cgram_start[0x80 + 16 + 2] = 0x03E0;
+    let sprites = poses::sprites(&frame);
+    let found = poses::poses(&frame, &sprites);
+    assert!(found.iter().any(|pose| pose.shadow), "the shadow is a pose of its own");
+    let fighter = found.iter().find(|pose| pose.fighter).expect("a fighter");
+    let mut pack = variant_pack(&dir, fighter, None);
+    let always = ssd_mod::pose::Condition::Always;
+    Arc::get_mut(&mut pack).unwrap().variants =
+        vec![flat_variant(&dir, "always", "battle-x-000", always, [255, 0, 0])];
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(pack));
+    let drawn = renderer.render_hd(&frame, options(4)).unwrap();
+    let red = [255, 0, 0];
+    assert_eq!(pixel(&drawn, 41 * 4 + 1, 51 * 4 + 1), red, "the sprite's pixels");
+    assert_eq!(pixel(&drawn, 44 * 4 + 1, 67 * 4 + 1), red, "the margin over the shadow");
+    let under = pixel(&drawn, 44 * 4 + 1, 68 * 4 + 2);
+    assert!(under[0] == under[1] && under[0] != 255, "past the margin the shadow shows: {under:?}");
+}
+
+#[test]
 fn the_kaioken_variant_of_an_object_is_drawn_while_it_holds_and_its_always_variant_otherwise() {
     let dir = tempfile::tempdir().unwrap();
     let (frame, pose) = fighter_log(40, 50);

@@ -10,8 +10,8 @@ android {
         applicationId 'io.github.dbz_ssd_recompiled'
         minSdk 26
         targetSdk 34
-        versionCode 32
-        versionName '0.6.8'
+        versionCode 33
+        versionName '0.6.9'
     }
 
     // A release build is signed when SSD_KEYSTORE_PROPERTIES names a properties file (storeFile, storePassword,

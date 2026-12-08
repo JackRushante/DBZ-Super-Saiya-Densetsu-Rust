@@ -3,7 +3,7 @@
 [pack]
 id = "story.trunks"
 name = "Story Chapters"
-version = "0.11.2"
+version = "0.11.3"
 game = "A8CF4F2A"
 author = "The project"
 
@@ -21874,63 +21874,63 @@ chapters = ["androids"]
 art = "battle-super-vegeta-000"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-000-u75.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "battle-super-vegeta-001"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-001-u75.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "battle-super-vegeta-002"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-002-u75.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "battle-super-vegeta-003"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-003-u75.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "battle-super-vegeta-004"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-004-u75.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "battle-super-vegeta-005"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-005-u75.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "battle-super-vegeta-006"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-006-u75.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "battle-super-vegeta-007"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-007-u75.png"
-margin = 0
+margin = 24
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "battle-super-vegeta-008"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-008-u75.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -21965,7 +21965,7 @@ chapters = ["androids"]
 art = "battle-super-vegeta-013"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-013-u75.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -21993,14 +21993,14 @@ chapters = ["androids"]
 art = "battle-super-vegeta-017"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-017-u75.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "battle-super-vegeta-018"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-018-u75.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22035,14 +22035,14 @@ chapters = ["androids"]
 art = "battle-super-vegeta-023"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-023-u75.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "battle-super-vegeta-024"
 when = "unit 75"
 file = "art/hd/variants/battle-super-vegeta-024-u75.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22063,14 +22063,14 @@ chapters = ["androids"]
 art = "battle-vegeta-032"
 when = "unit 75"
 file = "art/hd/variants/battle-vegeta-032-u75.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "battle-vegeta-034"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-battle-vegeta-034.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22084,21 +22084,21 @@ chapters = ["androids"]
 art = "gallery-enemy-vegeta-u15-002"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-002.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-003"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-003.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-004"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-004.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22112,14 +22112,14 @@ chapters = ["androids"]
 art = "gallery-enemy-vegeta-u15-010"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-010.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-011"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-011.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22140,70 +22140,70 @@ chapters = ["androids"]
 art = "gallery-enemy-vegeta-u15-018"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-018.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-019"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-019.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-020"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-020.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-021"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-021.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-022"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-022.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-026"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-026.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-028"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-028.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-031"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-031.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-032"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-032.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-035"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-035.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22217,21 +22217,21 @@ chapters = ["androids"]
 art = "gallery-enemy-vegeta-u15-051"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-051.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-052"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-052.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-055"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-055.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22245,77 +22245,77 @@ chapters = ["androids"]
 art = "gallery-enemy-vegeta-u15-057"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-057.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-061"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-061.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-063"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-063.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-066"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-066.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-067"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-067.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-068"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-068.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-069"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-069.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-070"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-070.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-073"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-073.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-075"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-075.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-076"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-076.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22329,35 +22329,35 @@ chapters = ["androids"]
 art = "gallery-enemy-vegeta-u15-081"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-081.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-082"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-082.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-083"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-083.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-085"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-085.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-086"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-086.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22378,182 +22378,182 @@ chapters = ["androids"]
 art = "gallery-enemy-vegeta-u15-090"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-090.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-092"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-092.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-093"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-093.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-098"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-098.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-099"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-099.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u15-102"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u15-102.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-001"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-001.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-002"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-002.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-005"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-005.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-007"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-007.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-008"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-008-u75.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-012"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-012.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-014"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-014.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-016"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-016.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-017"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-017.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-026"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-026.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-027"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-027.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-029"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-029.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-032"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-032.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-033"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-033.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-034"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-034.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-035"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-035.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-036"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-036.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-039"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-039.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-041"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-041.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-045"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-045.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22567,35 +22567,35 @@ chapters = ["androids"]
 art = "gallery-enemy-vegeta-u75-047"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-047.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-048"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-enemy-vegeta-u75-048.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-900"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-900-u75.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-901"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-901-u75.png"
-margin = 0
+margin = 24
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-902"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-902-u75.png"
-margin = 0
+margin = 20
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22609,105 +22609,105 @@ chapters = ["androids"]
 art = "gallery-enemy-vegeta-u75-904"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-904-u75.png"
-margin = 0
+margin = 16
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-905"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-905-u75.png"
-margin = 0
+margin = 20
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-906"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-906-u75.png"
-margin = 0
+margin = 24
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-907"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-907-u75.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-908"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-908-u75.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-909"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-909-u75.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-910"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-910-u75.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-911"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-911-u75.png"
-margin = 0
+margin = 20
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-912"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-912-u75.png"
-margin = 0
+margin = 24
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-913"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-913-u75.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-914"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-914-u75.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-915"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-915-u75.png"
-margin = 0
+margin = 20
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-916"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-916-u75.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-enemy-vegeta-u75-917"
 when = "unit 75"
 file = "art/hd/variants/gallery-enemy-vegeta-u75-917-u75.png"
-margin = 0
+margin = 20
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-party-vegeta-u74-002"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u74-002.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22721,7 +22721,7 @@ chapters = ["androids"]
 art = "gallery-party-vegeta-u75-001"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u75-001.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22742,7 +22742,7 @@ chapters = ["androids"]
 art = "gallery-party-vegeta-u75-013"
 when = "unit 75"
 file = "art/hd/variants/gallery-party-vegeta-u75-013-u75.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22756,14 +22756,14 @@ chapters = ["androids"]
 art = "gallery-party-vegeta-u75-022"
 when = "unit 75"
 file = "art/hd/variants/gallery-party-vegeta-u75-022-u75.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-party-vegeta-u75-032"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u75-032.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22777,21 +22777,21 @@ chapters = ["androids"]
 art = "gallery-party-vegeta-u75-034"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u75-034.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-party-vegeta-u75-036"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u75-036.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-party-vegeta-u75-038"
 when = "unit 75"
 file = "art/hd/variants/gallery-party-vegeta-u75-038-u75.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22805,14 +22805,14 @@ chapters = ["androids"]
 art = "gallery-party-vegeta-u80-001"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u80-001.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-party-vegeta-u80-002"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u80-002.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22833,7 +22833,7 @@ chapters = ["androids"]
 art = "gallery-party-vegeta-u80-022"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u80-022.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22847,28 +22847,28 @@ chapters = ["androids"]
 art = "gallery-party-vegeta-u80-029"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u80-029.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-party-vegeta-u80-034"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u80-034.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-party-vegeta-u80-035"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u80-035.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-party-vegeta-u80-056"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u80-056.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
@@ -22882,21 +22882,21 @@ chapters = ["androids"]
 art = "gallery-party-vegeta-u80-058"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u80-058.png"
-margin = 0
+margin = 12
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-party-vegeta-u80-060"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u80-060.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]
 art = "gallery-party-vegeta-u80-064"
 when = "unit 75"
 file = "art/hd/variants/cut-vegeta-ssj-gallery-party-vegeta-u80-064.png"
-margin = 0
+margin = 8
 chapters = ["androids"]
 
 [[pose_variant]]

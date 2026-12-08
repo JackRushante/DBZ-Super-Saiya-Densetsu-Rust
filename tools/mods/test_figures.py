@@ -62,6 +62,38 @@ class Check(unittest.TestCase):
         self.assertEqual([f.kind for f in faults], ["small"])
 
 
+class Margin(unittest.TestCase):
+    original = blob((0, 0, 199, 199))
+
+    def painting(self, box):
+        return blob(tuple(v + 24 for v in box), (248, 248))
+
+    def test_a_body_in_place_with_a_crest_past_the_box_has_no_fault(self):
+        painting = self.painting((0, 0, 199, 199))
+        ImageDraw.Draw(painting).polygon(((112, 30), (124, 2), (136, 30)), fill=SKIN)
+        self.assertEqual(figures.faults(painting, self.original, 1.0, 24), [])
+
+    def test_the_picture_is_the_box_grown_by_the_margin(self):
+        faults = figures.faults(self.original, self.original, 1.0, 24)
+        self.assertEqual([f.kind for f in faults], ["size"])
+
+    def test_a_figure_stretched_into_the_margin_is_too_big(self):
+        faults = figures.faults(self.painting((-24, -24, 223, 223)), self.original, 1.0, 24)
+        self.assertIn("big", [f.kind for f in faults])
+
+    def test_a_small_figure_is_still_too_small(self):
+        faults = figures.faults(self.painting((70, 90, 130, 199)), self.original, 1.0, 24)
+        self.assertEqual([f.kind for f in faults], ["small"])
+
+    def test_a_head_cut_at_the_margins_edge_is_a_cut(self):
+        painting = self.painting((0, -60, 199, 199))
+        self.assertIn(("cut", "top"), [(f.kind, f.side) for f in figures.faults(painting, self.original, 1.0, 24)])
+
+    def test_fit_shrinks_to_the_share(self):
+        fitted = figures.fit(self.painting((0, 0, 199, 199)), self.original, 0.5, 24)
+        self.assertEqual(figures.faults(fitted, self.original, 0.5, 24), [])
+
+
 class Fit(unittest.TestCase):
     def test_the_figure_is_scaled_with_its_feet_in_place(self):
         painting = blob((20, 0, 180, 189))

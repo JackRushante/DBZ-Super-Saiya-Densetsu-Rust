@@ -23,21 +23,46 @@ fn expand(value: u16) -> [u8; 3] {
 /// What the forced blanking, the colour math and the brightness do to an 8-bit colour: the
 /// PPU's own steps, taken on the art's finer channels.
 pub(crate) fn shade(plan: Plan, brightness: u8, color: [u8; 3]) -> [u8; 3] {
-    let mut out = if plan.force_black { [0; 3] } else { color };
-    if let Some(math) = plan.math {
-        let other = expand(math.sub);
-        for channel in 0..3 {
-            let (a, b) = (u16::from(out[channel]), u16::from(other[channel]));
-            let value = if math.subtract { a.saturating_sub(b) } else { (a + b).min(255) };
-            out[channel] = (if math.divide { value >> 1 } else { value }) as u8;
+    Shader::new(plan, brightness).apply(color)
+}
+
+/// [`shade`] for one game pixel: its plan and brightness taken apart once, for the many art pixels of its block.
+#[derive(Clone, Copy)]
+struct Shader {
+    black: bool,
+    /// The sub screen's colour, whether it is subtracted, and whether the result is halved.
+    math: Option<([u16; 3], bool, bool)>,
+    brightness: Option<u32>,
+}
+
+impl Shader {
+    fn new(plan: Plan, brightness: u8) -> Self {
+        Self {
+            black: plan.force_black,
+            math: plan
+                .math
+                .map(|math| (expand(math.sub).map(u16::from), math.subtract, math.divide)),
+            brightness: (brightness < 15).then_some(u32::from(brightness)),
         }
     }
-    if brightness < 15 {
-        for value in &mut out {
-            *value = ((u32::from(*value) * u32::from(brightness) * 2 + 15) / 30) as u8;
+
+    #[inline(always)]
+    fn apply(&self, color: [u8; 3]) -> [u8; 3] {
+        let mut out = if self.black { [0; 3] } else { color };
+        if let Some((other, subtract, divide)) = self.math {
+            for channel in 0..3 {
+                let (a, b) = (u16::from(out[channel]), other[channel]);
+                let value = if subtract { a.saturating_sub(b) } else { (a + b).min(255) };
+                out[channel] = (if divide { value >> 1 } else { value }) as u8;
+            }
         }
+        if let Some(brightness) = self.brightness {
+            for value in &mut out {
+                *value = ((u32::from(*value) * brightness * 2 + 15) / 30) as u8;
+            }
+        }
+        out
     }
-    out
 }
 
 /// `art` over the picture pixel `base`, by the art's alpha.
@@ -202,47 +227,50 @@ pub(crate) fn draw_backgrounds(
     rgba.par_chunks_mut(row_bytes * scale)
         .enumerate()
         .with_min_len(crate::pool::band(lines))
-        .map(|(line, block)| {
-            let mut drawn = 0_u64;
-            for (x, pixel) in pixels[line * frame_width..][..frame_width].iter().enumerate() {
-                if !drawable(pixel, hidden) {
-                    continue;
-                }
-                let mut any = false;
-                for (j, image) in images.iter().enumerate() {
-                    let (pix, Some(image)) = (&pixel.bg.pix[j], image) else { continue };
-                    if !pix.is_set() {
+        .map_init(
+            || images.iter().map(|_| Memo::default()).collect::<Vec<_>>(),
+            |memos, (line, block)| {
+                let mut drawn = 0_u64;
+                for (x, pixel) in pixels[line * frame_width..][..frame_width].iter().enumerate() {
+                    if !drawable(pixel, hidden) {
                         continue;
                     }
-                    let (gx, gy) = (usize::from(pix.x), usize::from(pix.y));
-                    // The art picture that holds the pixel (a field map's is in tiles)
-                    let Some((art, ox, oy)) = image.block(gx, gy, scale) else { continue };
-                    let at = x * scale * 4;
-                    // The art as it is, shaded by nothing: its block is copied a row at a time
-                    if matches!(colourings[j], Colouring::Same)
-                        && !pix.flat
-                        && is_plain(pix.plan, pixel.brightness)
-                        && let Some(copied) =
-                            copy_block(block, (row_bytes, at), art, (ox, oy), scale, fills[j])
-                    {
-                        any |= copied;
-                        continue;
+                    let mut any = false;
+                    for (j, image) in images.iter().enumerate() {
+                        let (pix, Some(image)) = (&pixel.bg.pix[j], image) else { continue };
+                        if !pix.is_set() {
+                            continue;
+                        }
+                        let (gx, gy) = (usize::from(pix.x), usize::from(pix.y));
+                        // The art picture that holds the pixel (a field map's is in tiles)
+                        let Some((art, ox, oy)) = image.block(gx, gy, scale) else { continue };
+                        let at = x * scale * 4;
+                        // The art as it is, shaded by nothing: its block is copied a row at a time
+                        if matches!(colourings[j], Colouring::Same)
+                            && !pix.flat
+                            && is_plain(pix.plan, pixel.brightness)
+                            && let Some(copied) =
+                                copy_block(block, (row_bytes, at), art, (ox, oy), scale, fills[j])
+                        {
+                            any |= copied;
+                            continue;
+                        }
+                        any |= draw_block(
+                            block,
+                            (row_bytes, at),
+                            art,
+                            (ox, oy),
+                            scale,
+                            (pix, pixel.brightness),
+                            (&colourings[j], fills[j], &mut memos[j]),
+                        );
                     }
-                    any |= draw_block(
-                        block,
-                        (row_bytes, at),
-                        art,
-                        (ox, oy),
-                        scale,
-                        (pix, pixel.brightness),
-                        (&colourings[j], fills[j]),
-                    );
+                    // (the pixels that count are the ones of the layers, not those under a sprite)
+                    drawn += u64::from(any && pixel.bg.battle);
                 }
-                // (the pixels that count are the ones of the layers, not those under a sprite)
-                drawn += u64::from(any && pixel.bg.battle);
-            }
-            drawn
-        })
+                drawn
+            },
+        )
         .sum()
 }
 
@@ -312,8 +340,9 @@ fn draw_block(
     (ox, oy): (usize, usize),
     scale: usize,
     (pix, brightness): (&crate::bgart::BgPix, u8),
-    (colouring, fill): (&Colouring, bool),
+    (colouring, fill, memo): (&Colouring, bool, &mut Memo),
 ) -> bool {
+    let shader = Shader::new(pix.plan, brightness);
     let mut any = false;
     for sy in 0..scale {
         for sx in 0..scale {
@@ -329,18 +358,51 @@ fn draw_block(
             let mut color = [source[0], source[1], source[2]];
             match colouring {
                 Colouring::Same => {}
-                Colouring::Each(transfer) => color = transfer.apply(color),
+                Colouring::Each(transfer) => color = memo.apply(transfer, color),
                 Colouring::Numbered { colours, transferred } => {
                     color = transferred[usize::from(colours.number[index])];
                 }
             }
-            let color = shade(pix.plan, brightness, color);
+            let color = shader.apply(color);
             let target = sy * row_bytes + at + sx * 4;
             blend(&mut block[target..target + 4], color, alpha);
             any = true;
         }
     }
     any
+}
+
+/// The bits of the index of a [`Memo`]'s entries.
+const MEMO_BITS: u32 = 12;
+
+/// The colours one transfer gave last, by colour: a small table indexed by a hash of the colour, each entry the colour
+/// (with a bit that says it is filled) and what the transfer made of it. A transfer is a function of the colour alone, so
+/// a colour found here is the one [`Transfer::apply`] would give, without its interpolation: the HD pixels of a block
+/// of painted art repeat their colours many times over.
+pub(crate) struct Memo {
+    keys: Box<[u32; 1 << MEMO_BITS]>,
+    values: Box<[[u8; 3]; 1 << MEMO_BITS]>,
+}
+
+impl Default for Memo {
+    fn default() -> Self {
+        Self { keys: Box::new([0; 1 << MEMO_BITS]), values: Box::new([[0; 3]; 1 << MEMO_BITS]) }
+    }
+}
+
+impl Memo {
+    /// What `transfer` makes of `color`, from the table when it holds the colour. A memo serves one transfer only.
+    #[inline(always)]
+    fn apply(&mut self, transfer: &crate::transfer::Transfer, color: [u8; 3]) -> [u8; 3] {
+        let key =
+            u32::from(color[0]) << 16 | u32::from(color[1]) << 8 | u32::from(color[2]) | 1 << 24;
+        let at = (key.wrapping_mul(0x9E37_79B1) >> (32 - MEMO_BITS)) as usize;
+        if self.keys[at] != key {
+            self.keys[at] = key;
+            self.values[at] = transfer.apply(color);
+        }
+        self.values[at]
+    }
 }
 
 /// What the Mode 7 plane's art is drawn from.

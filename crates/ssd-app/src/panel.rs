@@ -18,6 +18,8 @@ pub const TOAST_SECONDS: f64 = 8.0;
 pub const SLOTS: [u8; 4] = [1, 2, 3, 4];
 /// How long the notice of a screenshot stays, in seconds.
 pub const NOTICE_SECONDS: f64 = 2.0;
+/// How long a notice the player has to read stays, in seconds.
+pub const LONG_NOTICE_SECONDS: f64 = 10.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tab {
@@ -91,6 +93,11 @@ impl PanelState {
     /// Shows `text` for [`NOTICE_SECONDS`], panel open or not.
     pub fn push_notice(&mut self, text: String, now: f64) {
         self.notice = Some((text, now + NOTICE_SECONDS));
+    }
+
+    /// Shows `text` for [`LONG_NOTICE_SECONDS`], panel open or not: a line that tells the player something the game did.
+    pub fn push_long_notice(&mut self, text: String, now: f64) {
+        self.notice = Some((text, now + LONG_NOTICE_SECONDS));
     }
 
     /// The notice to show at time `now`, if any. One that ran out is dropped.
@@ -601,6 +608,14 @@ mod tests {
         p.open = true;
         p.push_notice("again".to_owned(), 20.0);
         assert_eq!(p.notice(20.0), Some("again"), "the open panel shows it too");
+    }
+
+    #[test]
+    fn a_long_notice_stays_long_enough_to_be_read() {
+        let mut p = PanelState::default();
+        p.push_long_notice("Scale lowered".to_owned(), 10.0);
+        assert_eq!(p.notice(19.9), Some("Scale lowered"));
+        assert_eq!(p.notice(20.0), None, "expired");
     }
 
     #[test]

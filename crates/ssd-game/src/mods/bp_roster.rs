@@ -516,8 +516,9 @@ mod real_rom {
                     .map(party_record)
                     .find(|&at| byte(&machine, at + ID_AT) == id)
                     .unwrap();
-                // The records of these tests carry a mark the builder of a new record does not write.
-                let kept = byte(&machine, record + MARK_AT) == 0xA0 + id;
+                // The records of these tests carry a mark the builder of a new record does not write. (A guest the
+                // set-up brings has an id past the roster's, $63 on Namek's maps: the sum is not a byte's.)
+                let kept = u16::from(byte(&machine, record + MARK_AT)) == 0xA0 + u16::from(id);
                 assert_eq!(
                     high,
                     if kept { high_of(id) } else { 0 },

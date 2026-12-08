@@ -422,7 +422,10 @@ strong) and CRT filter (soft, full). Every row but HD art works while the game r
 high as its choice boxes, `screens::OPT_ROW_TIGHT`), as is any page whose rows would not fit the window, and its note is left out. A change of display, scale or aspect asks "Apply
 video changes?": Keep writes it to `ssd.settings`, Revert (B) puts the old choice back, and after 10 s without an answer it
 reverts (the cursor starts on Revert). A `--hd-scale` or `--enhanced-look` flag wins for its run until that very row is
-changed on the page; headless runs, snapshots and replays ignore the saved file. Scanlines, the CRT filter and the 4:3 crop
+changed on the page; headless runs, snapshots and replays ignore the saved file. On Android, while no scale is chosen (no `video.scale` in the
+file, no flag), the game watches its frames at its own speed and, when the picture makes more than one in twenty late in two
+of three windows of five seconds, draws at 2x for the rest of the session (`auto_scale`, said in the log); a phone that keeps
+up stays at 4x, and a Scale chosen on the page, 4x included, ends the watch. Scanlines, the CRT filter and the 4:3 crop
 are a last pass of the app over the picture (`crates/ssd-app/src/filter.rs`), not part of `ssd-hd`: with them off the picture
 is the renderer's own, byte for byte.
 
@@ -1030,7 +1033,7 @@ the first frame of that number that differs is described on stderr (partial rend
 The Enhanced picture at 1x (`ssd_hd::Renderer::render_hd`, scale 1) is compared with the PPU's frame in the same way
 (the `enhanced 1x` column; it must be the same frame).
 
-    cargo run --release -p xtask -- bench-hd [--frames N] [--pack DIR] [--check] [--sum] [replay|dir...]
+    cargo run --release -p xtask -- bench-hd [--frames N] [--pack DIR] [--check] [--sum] [--scales A,B] [replay|dir...]
 
 times the drawing of the Enhanced picture: each replay (default `battle` and `wander` of `.work/replays`) is played with
 the render log on, and every frame is drawn at 1x, at 2x and at 4x (crisp) and at 4x (smooth); only the drawing is
@@ -1042,7 +1045,10 @@ column counts those frames. `--check` also draws every frame of the 16:9 configu
 applied to each colour as it is drawn, and fails when a shared picture differs from its fresh one. The default look at 4x
 is the budget of M6: a mean of at most 4 ms a frame, and the same for the 16:9 view with art on the target machine (99th
 percentile at most 8 ms). `--sum` also prints, per replay and configuration, a checksum over every picture drawn, in order:
-two builds that draw the same pictures print the same sums (the check of a change to the drawing that must not change a pixel).
+two builds that draw the same pictures print the same sums (the check of a change to the drawing that must not change a pixel). `--scales 2,4,8` times
+the 16:9 view with the pack's art at those scales in place of the six configurations (the Video page's Scale). Every run
+also prints the 16:9 configurations' times by scene class (field, flight, bordered), with the 95th percentile: the field
+row is the walking and flying map, the cost a phone pays most often.
 
     cargo run --release -p xtask -- hd-skip-check [--frames N] [--pack DIR] [--undrawn] [replay|dir...]
 
