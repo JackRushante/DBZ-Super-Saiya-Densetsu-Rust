@@ -42,11 +42,15 @@ animation_like = 2          # Energy Wave
 [[attack]]
 id = 74
 name = "Super Saiyan"
-ki = 20
+ki = 0                      # the price the list shows: what the turn takes (the form's `ki_cost`)
 animation_like = 0          # not shown: a turn that transforms plays the transformation
 
 # Goku learns Instant Strike and, for Trunks' test, the card that turns him into a Super Saiyan (pack.toml,
 # `super_saiyan_card`): his own list, with the new moves after it. The Super Saiyan (unit 59) has Instant Strike too.
+
+# The Super Saiyan doubles the battle power. A fight the story starts in the form has its enemy's BP a third above what
+# it was made with at 150 percent (the same fight, number for number); one where the player picks the card has a third
+# more HP (the same rounds for who turns).
 
 [[unit]]
 id = 0
@@ -62,6 +66,12 @@ id = 74
 attr = 16
 factor = 14
 
+# The chapters of this pack have no Kaioken (attack 51): a Goku who learned it, from a saved game, loses the command.
+[[unit]]
+id = 57
+commands_append = true
+commands_drop = [51]
+
 [[unit]]
 id = 59
 commands_append = true
@@ -71,11 +81,63 @@ id = 71
 attr = 16
 factor = 30
 
-# Trunks in the party: the unit of the cast's slot 9 (chapters.toml), on Vegeta's party picture. The cast gives his
-# levels; the row gives his class, his defence factor and his moves.
+# Trunks in the party: the unit of the cast's slot 9 (chapters.toml), on Vegeta's party picture, in his base form. The cast
+# gives his levels; the row gives his class, his defence factor and his moves. The image adds his card, "Super Saiyan"
+# (attack 74), at the end of the list (the form below).
 
 [[unit]]
 id = 105
+name = "Trunks"
+class = 3
+level = 48
+hp = 1300
+bp = 4533333
+ki = 550
+defence = 30
+tie = 9
+exp = 0
+sprite_like = 80
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 6
+
+[[unit.command]]
+id = 1
+attr = 15
+factor = 8
+
+[[unit.command]]
+id = 57
+attr = 14
+factor = 12
+
+[[unit.command]]
+id = 255
+attr = 14
+factor = 14
+
+[[unit.command]]
+id = 255
+attr = 14
+factor = 24
+
+[[unit.command]]
+id = 69
+attr = 16
+factor = 26
+
+[[unit.command]]
+id = 70
+attr = 14
+factor = 34
+
+# Trunks as a Super Saiyan (the form below): the same moves, and his own pictures (the pose variants of unit 145). His
+# numbers in a battle are the base form's with the form's share of the BP.
+
+[[unit]]
+id = 145
 name = "Trunks"
 class = 3
 level = 48
@@ -122,6 +184,21 @@ id = 70
 attr = 14
 factor = 34
 
+# The Super Saiyan is a card of Trunks' (docs/mods/forms.md), always his: the BP share of the Saiyans' card (pack.toml,
+# `super_saiyan_card`, 200 percent) and, as Goku's card in this chapter, no KI cost on the moves. The line is in
+# text/forms.toml. The story's fights that have him a Super Saiyan from the start give him the form with `saiyan.next`
+# (scenes/084-landing.scene).
+
+[[form]]
+id = 2
+fighter = 9
+attack = 74
+unit = 145
+bp_percent = 200
+ki_cost = 0
+open = "always"
+line = 3310
+
 # Trunks as the enemy of Goku's test: Goku fights him alone, so he holds back (half the Super Saiyan Goku's 4 999 999
 # BP, and little HP).
 
@@ -130,7 +207,7 @@ id = 106
 name = "Trunks"
 class = 3
 level = 48
-hp = 480
+hp = 640
 bp = 3400000
 ki = 400
 defence = 30
@@ -167,7 +244,7 @@ name = "Mecha Frieza"
 class = 3
 level = 48
 hp = 1150
-bp = 3000000
+bp = 4000000
 ki = 500
 defence = 30
 tie = 3
@@ -197,7 +274,7 @@ name = "King Cold"
 class = 3
 level = 48
 hp = 2200
-bp = 3300000
+bp = 4400000
 ki = 550
 defence = 30
 tie = 3
@@ -231,7 +308,7 @@ id = 109
 name = "Soldier"
 class = 3
 level = 48
-hp = 241
+hp = 321
 bp = 179000
 ki = 259
 defence = 30
@@ -254,7 +331,7 @@ id = 110
 name = "Trooper"
 class = 3
 level = 48
-hp = 258
+hp = 344
 bp = 195000
 ki = 223
 defence = 30
@@ -277,7 +354,7 @@ id = 111
 name = "Elite Trooper"
 class = 3
 level = 48
-hp = 329
+hp = 439
 bp = 241000
 ki = 288
 defence = 30
@@ -300,7 +377,7 @@ id = 112
 name = "Captain"
 class = 3
 level = 48
-hp = 600
+hp = 800
 bp = 301000
 ki = 360
 defence = 30

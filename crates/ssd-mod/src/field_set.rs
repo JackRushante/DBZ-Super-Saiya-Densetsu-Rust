@@ -1195,7 +1195,11 @@ ground = ["raised", "water"]
             pack.files.insert(name.into(), bytes);
         }
         if let Some((properties, entries)) = map {
-            pack.manifest.map.push(crate::MapEntry { id: 64, file: "maps/64.tmj".into() });
+            pack.manifest.map.push(crate::MapEntry {
+                id: 64,
+                file: "maps/64.tmj".into(),
+                chapters: Vec::new(),
+            });
             pack.files.insert("maps/64.tmj".into(), tiled_map(properties, entries).into_bytes());
         }
         pack

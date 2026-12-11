@@ -1,0 +1,12 @@
+# "Perfect Cell": the lines of slice 2's forms (cell-tables.toml), shown in the battle's window while the fighter turns.
+# pack.toml limits the file to the chapter. Ids 3300 to 3309 (forms.toml has 3310 to 3319).
+
+[[message]]
+id = 3300
+window = "narration"
+pages = [["Vegeta breaks his", "limits. Super", "Vegeta!"]]
+
+[[message]]
+id = 3301
+window = "narration"
+pages = [["Trunks' muscles", "swell with raw", "power!"]]

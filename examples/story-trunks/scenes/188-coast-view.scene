@@ -1,0 +1,5 @@
+# The coast: the waves. Flag 236.
+scene coast_view:
+    flagx.set 236
+    text 3450
+    end

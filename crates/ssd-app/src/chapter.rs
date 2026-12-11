@@ -215,16 +215,20 @@ fn brought_home(
     dir: &Path,
 ) -> Option<ssd_mod::home::Home> {
     let sram = std::fs::read(dir.join("ssd.sav")).ok()?;
+    // The maps of the chapter's session, as its image holds them.
+    let session = Some(chapter.id.as_str());
     let maps: Vec<_> = packs
         .iter()
         .flat_map(|pack| {
-            pack.manifest.map.iter().filter_map(|entry| pack.map(entry).ok().flatten())
+            let entries = pack.manifest.map.iter();
+            let here = entries.filter(|entry| ssd_mod::applies(&entry.chapters, session));
+            here.filter_map(|entry| pack.map(entry).ok().flatten())
         })
         .collect();
     // The walk table of each map that names a field set; a pack whose sets are refused cannot be judged.
     let mut walks = std::collections::BTreeMap::new();
     for pack in packs {
-        walks.extend(ssd_mod::field_set_walks(rom, pack).ok()?);
+        walks.extend(ssd_mod::session_field_set_walks(rom, pack, session).ok()?);
     }
     ssd_mod::home::bring_home(rom, chapter, &maps, &walks, &sram)
 }

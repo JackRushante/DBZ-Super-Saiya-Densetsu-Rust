@@ -60,6 +60,10 @@ const KEY_DOWN: u8 = 0x04;
 const TILE_BUFFER: u32 = 0x7E_3000;
 const NUMBER_CELL: u32 = 0x06C8 + 2 * 9;
 const CELLS: u32 = 4;
+/// The bytes of the tile map buffer: a `choose` clears them all, as the game's own clear of the buffer does (`01:B631`).
+const TILE_BYTES: u32 = 0x800;
+/// [`DRAWN`] of a `choose` that has taken its row and cleared its window: the handler ends at its next frame.
+const CLOSED: u8 = 2;
 /// The tile words of the number's cells: a blank (tile 1, palette 1 as the original writes it) and the digit `d` (`$80 + d`).
 const BLANK_TILE: u8 = 0x01;
 const DIGIT_TILE: u8 = 0x80;
@@ -96,6 +100,13 @@ const TRIAL_LEN: u32 = 12;
 /// The phases: none, the selector's message is up, the fight is on.
 const SELECTING: u8 = 1;
 const BATTLE: u8 = 2;
+/// The fight of a ladder's trial is on (`ladder`).
+const LADDER: u8 = 3;
+/// The message of a `choose` is up (`LEVEL` holds its rows).
+const CHOOSING: u8 = 4;
+/// The opcode of the scene command `choose`, and the length of each `jump` after it.
+pub(super) const CHOOSE: u8 = 0x60;
+const JUMP_LEN: u16 = 3;
 /// A row of [`ROW`] that is none: the message closed without a choice.
 const NO_ROW: u8 = 0xFF;
 
@@ -143,11 +154,27 @@ fn phase_of(read: &impl Fn(u32) -> u8) -> u8 {
 /// The trial of the fight in progress: `Some` while the fight of a gravity trial is on.
 #[must_use]
 pub(super) fn trial(read: impl Fn(u32) -> u8) -> Option<Trial> {
-    (phase_of(&read) == BATTLE).then(|| Trial {
+    matches!(phase_of(&read), BATTLE | LADDER).then(|| Trial {
         level: read(LEVEL) as i8,
         hp: u16::from_le_bytes([read(HP), read(HP + 1)]),
         exp: u16::from_le_bytes([read(EXP), read(EXP + 1)]),
     })
+}
+
+/// Whether the trial of the fight in progress is a ladder's.
+#[must_use]
+pub(super) fn ladder_on(read: impl Fn(u32) -> u8) -> bool {
+    phase_of(&read) == LADDER
+}
+
+/// The trial of a ladder's fight (`ladder`): its enemies are made as a gravity's are.
+pub(super) fn begin_ladder(bus: &mut impl Bus, level: i8, hp: u16, exp: u16) {
+    ensure(bus);
+    clear(bus);
+    bus.write(PHASE, LADDER);
+    bus.write(LEVEL, level as u8);
+    write_word(bus, HP, hp);
+    write_word(bus, EXP, exp);
 }
 
 /// `value` times `percent` over 100, at most `max`.
@@ -232,10 +259,11 @@ enum Select {
 
 /// A frame of the selector (see the module documentation).
 fn select(bus: &mut impl Bus) -> Select {
-    if phase_of(&|address| bus.read(address)) != SELECTING {
-        return Select::Original;
-    }
-    let rows = gravities(bus);
+    let rows: Vec<u16> = match phase_of(&|address| bus.read(address)) {
+        SELECTING => gravities(bus).iter().map(|row| row.label).collect(),
+        CHOOSING => (1..=u16::from(bus.read(LEVEL))).collect(),
+        _ => return Select::Original,
+    };
     if rows.is_empty() {
         return Select::Done;
     }
@@ -243,13 +271,24 @@ fn select(bus: &mut impl Bus) -> Select {
     if bus.read(DRAWN) == 0 {
         bus.write(CURSOR, cursor as u8);
         bus.write(DRAWN, 1);
-        draw_number(bus, rows[cursor].label);
+        draw_number(bus, rows[cursor]);
         return Select::Redraw;
+    }
+    if bus.read(DRAWN) == CLOSED {
+        return Select::Done;
     }
     if bus.read(KEYS_LOW) & KEY_A != 0 {
         bus.write(ROW, cursor as u8);
-        draw_number(bus, rows[cursor].label);
-        keep_number(bus, rows[cursor].label);
+        draw_number(bus, rows[cursor]);
+        keep_number(bus, rows[cursor]);
+        // A choice's window goes before the scene goes on: the message's end leaves it on screen.
+        if phase_of(&|address| bus.read(address)) == CHOOSING {
+            for k in 0..TILE_BYTES {
+                bus.write(TILE_BUFFER + k, 0);
+            }
+            bus.write(DRAWN, CLOSED);
+            return Select::Redraw;
+        }
         return Select::Done;
     }
     let next = match bus.read(KEYS_HIGH) & (KEY_UP | KEY_DOWN) {
@@ -258,7 +297,7 @@ fn select(bus: &mut impl Bus) -> Select {
         _ => (cursor + 1) % rows.len(),
     };
     bus.write(CURSOR, next as u8);
-    draw_number(bus, rows[next].label);
+    draw_number(bus, rows[next]);
     Select::Redraw
 }
 
@@ -326,7 +365,7 @@ fn restore_lists(bus: &mut impl Bus) {
 /// The trial is over (or never was): no phase, the lists back.
 fn clear(bus: &mut impl Bus) {
     if marked(&|address| bus.read(address)) {
-        if bus.read(PHASE) == SELECTING {
+        if matches!(bus.read(PHASE), SELECTING | CHOOSING) {
             restore_lists(bus);
         }
         bus.write(PHASE, 0);
@@ -383,6 +422,46 @@ pub(super) fn run(bus: &mut impl Bus, pointer: u32, at: u16) -> Then {
 pub(super) fn result(bus: &mut impl Bus, pointer: u32, at: u16) -> Then {
     clear(bus);
     story_battle::result(bus, pointer, at)
+}
+
+/// A frame of `choose <message>, <rows>` (`$60`): the pack's message with the selector's cursor, whose number runs from 1
+/// to `rows` in the message's `{number}` (the ninth column of its third line, as the gravity's). When the message is
+/// closed the scene goes on at the chosen one of the `jump`s that follow the command. `at` is the position of the operands.
+/// A message the image does not hold, or a message closed with no choice, takes the last jump.
+pub(super) fn choose(bus: &mut impl Bus, pointer: u32, at: u16) -> Then {
+    let byte = |bus: &dyn Fn(u32) -> u8, k: u16| bus((pointer + u32::from(at + k)) & 0xFF_FFFF);
+    let read = |address| bus.read(address);
+    let number = u16::from_le_bytes([byte(&read, 0), byte(&read, 1)]);
+    let rows = byte(&read, 2).max(1);
+    let phase = phase_of(&read);
+    let list = ssd_mod::find(read, Family::Message, number);
+    let goes_on = |bus: &mut _, row: u8| {
+        scene_ext::set_offset(bus, at + 3 + JUMP_LEN * u16::from(row.min(rows - 1)));
+        Then::Tail
+    };
+    if phase == CHOOSING {
+        if bus.read(MESSAGE_STATE) & MESSAGE_UP != 0 {
+            scene_ext::set_offset(bus, at - 1);
+            return Then::Tail;
+        }
+        let row = bus.read(ROW);
+        clear(bus);
+        return goes_on(bus, row);
+    }
+    clear(bus);
+    let Some(list) = list else {
+        return goes_on(bus, NO_ROW);
+    };
+    // The pack's list is its string alone (`D0tt`, the index, `FFFF`): the selector's handler goes after it.
+    let string = [word(bus, list), word(bus, list + 2)];
+    start_selector(bus, 1);
+    for (k, value) in [0xFE82, string[0], string[1], 0xE02D, 0xFFFF].into_iter().enumerate() {
+        write_word(bus, LIST + 2 * k as u32, value);
+    }
+    bus.write(PHASE, CHOOSING);
+    bus.write(LEVEL, rows);
+    scene_ext::set_offset(bus, at - 1);
+    Then::Tail
 }
 
 /// Starts the scene of a machine, as `03:F7DE` does.
@@ -627,6 +706,96 @@ mod tests {
         scene(&mut none);
         assert_eq!(run(&mut none, SCRIPT, 1), Then::Tail);
         assert_eq!(none.read(PHASE), 0, "no selector for an empty table");
+    }
+
+    /// The image's directory holding the list of one narration message, `number`, whose string is `index`.
+    fn message(number: u16, index: u16) -> Memory {
+        let mut memory = Memory::default();
+        let (array, list) = (0x20_8100_u32, 0x21_A000_u32);
+        let mut put = |at: u32, bytes: &[u8]| {
+            for (k, &byte) in bytes.iter().enumerate() {
+                memory.write(at + k as u32, byte);
+            }
+        };
+        put(0x20_8000, &[b'S', b'S', b'D', b'P', 1, 1, 0, 0]);
+        put(0x20_8008, &[Family::Message as u8, 0, 1, 0, 0x00, 0x81, 0x20, 0]);
+        let [low, high] = number.to_le_bytes();
+        put(array, &[low, high, list as u8, (list >> 8) as u8, (list >> 16) as u8, 0]);
+        let [low, high] = index.to_le_bytes();
+        put(list, &[0x03, 0xD0, low, high, 0xFF, 0xFF]);
+        memory
+    }
+
+    /// `choose 2410, 3` at the script's offset 1, its three jumps after it.
+    fn choosing() -> Memory {
+        let mut memory = message(2410, 0x0123);
+        scene(&mut memory);
+        for (k, byte) in [0x60, 0x6A, 0x09, 3].into_iter().enumerate() {
+            memory.write(SCRIPT + k as u32, byte);
+        }
+        memory
+    }
+
+    #[test]
+    fn choose_shows_its_message_with_a_cursor_of_its_rows_and_goes_on_at_the_chosen_jump() {
+        let mut memory = choosing();
+        assert_eq!(choose(&mut memory, SCRIPT, 1), Then::Tail);
+        assert_eq!(memory.read(0x7E_01DC), 0, "back to the command");
+        let list: Vec<u16> = (0..5).map(|k| word(&memory, LIST + 2 * k)).collect();
+        assert_eq!(list, [0xFE82, 0xD003, 0x0123, 0xE02D, 0xFFFF], "the pack's own string");
+        assert_eq!(select(&mut memory), Select::Redraw);
+        assert_eq!(cell(&memory, 3).0, 0x81, "row 1");
+        memory.write(KEYS_HIGH, KEY_UP);
+        assert_eq!(select(&mut memory), Select::Redraw);
+        assert_eq!(cell(&memory, 3).0, 0x83, "up from the first row is the last");
+        memory.write(KEYS_HIGH, KEY_DOWN);
+        select(&mut memory);
+        select(&mut memory);
+        assert_eq!(cell(&memory, 3).0, 0x82);
+        memory.write(KEYS_HIGH, 0);
+        memory.write(KEYS_LOW, KEY_A);
+        assert_eq!(select(&mut memory), Select::Redraw, "the window goes");
+        assert_eq!(select(&mut memory), Select::Done);
+        assert_eq!(choose(&mut memory, SCRIPT, 1), Then::Tail, "still up");
+        memory.write(MESSAGE_STATE, 0);
+        assert_eq!(choose(&mut memory, SCRIPT, 1), Then::Tail);
+        assert_eq!(memory.read(0x7E_01DC), 1 + 3 + 3, "the second jump");
+        assert_eq!(memory.read(PHASE), 0);
+        let lists: Vec<u8> = (0..3).map(|k| memory.read(MESSAGE_LISTS + k)).collect();
+        assert_eq!(lists, FIELD_LISTS);
+        assert_eq!(trial(|a| memory.read(a)), None, "no fight is made stronger");
+    }
+
+    #[test]
+    fn choose_with_no_choice_made_takes_the_last_row_and_a_missing_message_too() {
+        let mut memory = choosing();
+        choose(&mut memory, SCRIPT, 1);
+        memory.write(MESSAGE_STATE, 0);
+        choose(&mut memory, SCRIPT, 1);
+        assert_eq!(memory.read(0x7E_01DC), 1 + 3 + 6, "the last row, which stays");
+        let mut none = message(2411, 0);
+        scene(&mut none);
+        for (k, byte) in [0x60, 0x6A, 0x09, 2].into_iter().enumerate() {
+            none.write(SCRIPT + k as u32, byte);
+        }
+        assert_eq!(choose(&mut none, SCRIPT, 1), Then::Tail);
+        assert_eq!(none.read(0x7E_01DC), 1 + 3 + 3);
+        assert_eq!(none.read(PHASE), 0);
+    }
+
+    /// A `choose` closes its window with the A that takes the row: the tile map is cleared and redrawn, and only then the
+    /// handler ends (a window left in the buffer would stay on screen while the scene goes on).
+    #[test]
+    fn a_choice_clears_its_window_before_the_handler_ends() {
+        let mut memory = choosing();
+        choose(&mut memory, SCRIPT, 1);
+        assert_eq!(select(&mut memory), Select::Redraw, "the first draw of the number");
+        memory.write(TILE_BUFFER + 0x500, 0x81);
+        memory.write(KEYS_LOW, KEY_A);
+        assert_eq!(select(&mut memory), Select::Redraw);
+        let left = (0..TILE_BYTES).filter(|&k| memory.read(TILE_BUFFER + k) != 0).count();
+        assert_eq!(left, 0, "the window is gone");
+        assert_eq!(select(&mut memory), Select::Done);
     }
 
     fn memory_without_rows() -> Memory {

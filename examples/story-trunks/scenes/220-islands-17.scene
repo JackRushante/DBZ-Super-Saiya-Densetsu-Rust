@@ -1,0 +1,63 @@
+# The western island (map 101, stills 52 and 53): Piccolo against Seventeen (184, held four rounds), Cell arrives,
+# Piccolo against Cell (185, a story loss), Android 16 against Cell (186): in the middle Cell absorbs 17 (interlude, scene
+# 222, the second form) and wins. Then Tien goes on alone to the eastern island. Extended flag 261.
+const piccolo = 2
+const sixteen = 8
+const tien = 4
+
+scene islands_17:
+    theme tension
+    text 3662
+    text 3663
+    text 3664
+    text 3665
+    battle.hold 4
+    battle.lose 184, $00, won17, held17
+won17:
+    text 3666
+    jump cell_arrives
+held17:
+    text 3667
+cell_arrives:
+    # A Namekian heals fast: Piccolo meets Cell whole.
+    text 3791
+    party.restore
+    theme cell
+    text 3668
+    text 3669
+    text 3670
+    text 3671
+    text 3672
+    # A story loss: if Piccolo still stands after six rounds, Cell has worn him out all the same.
+    battle.hold 6
+    battle.lose 185, $00, won_p, lost_p
+won_p:
+    text 3673
+    jump meet_16
+lost_p:
+    text 3674
+    jump meet_16
+meet_16:
+    text 3675
+    text 3676
+    text 3677
+    text 3678
+    party.set sixteen
+    battle.interlude 222, round, 2, 0
+    # A story loss: over in six rounds at most, as Piccolo's.
+    battle.hold 6
+    battle.lose 186, $00, won_s, lost_s
+won_s:
+    text 3679
+    jump onward
+lost_s:
+    text 3680
+onward:
+    text 3681
+    text 3682
+    text 3683
+    text 3684
+    flagx.set 261
+    party.set tien
+    scene 221
+    end

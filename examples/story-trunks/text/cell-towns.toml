@@ -1,0 +1,569 @@
+# "Perfect Cell": the lines of Gingertown and of the airfield town (pack.toml limits the file to the chapter). Ids 2500 to 2899.
+
+# Gingertown: the arrival (scene 100).
+
+[[message]]
+id = 2500
+window = "dialogue"
+portrait = 10
+pages = [["\"This is", "Gingertown? On a", "day like this,", "where is", "everybody?\""]]
+
+[[message]]
+id = 2501
+window = "dialogue"
+portrait = 9
+pages = [["\"The cars are still", "open. Someone left", "dinner on the way", "home.\""]]
+
+[[message]]
+id = 2502
+window = "dialogue"
+portrait = 167
+pages = [["\"Stay together.", "Something is down", "there. A ki like", "ours, all of ours,", "mixed up.\""]]
+
+[[message]]
+id = 2503
+window = "dialogue"
+portrait = 0
+pages = [["\"I feel it too.", "Frieza is in there", "somewhere. How is", "that possible?\""]]
+
+[[message]]
+id = 2504
+window = "dialogue"
+portrait = 167
+pages = [["\"I will go ahead", "alone and look.", "Search the town,", "and keep your ki", "low.\""]]
+
+[[message]]
+id = 2505
+window = "narration"
+pages = [["Piccolo goes on ahead, up", "the street."]]
+
+# The clothes in the street (101).
+
+[[message]]
+id = 2510
+window = "dialogue"
+portrait = 10
+pages = [["\"A suit. Shoes. A", "little jacket.", "They're lying just", "where somebody", "stood.\""]]
+
+[[message]]
+id = 2511
+window = "dialogue"
+portrait = 150
+pages = [["\"No blood, no", "marks. As if the", "people were drained", "out of their", "clothes.\""]]
+
+[[message]]
+id = 2512
+window = "dialogue"
+portrait = 12
+pages = [["\"Hundreds of", "them... What kind", "of thing does", "this?\""]]
+
+[[message]]
+id = 2513
+window = "dialogue"
+portrait = 9
+pages = [["\"Mr. Krillin, we", "have to find", "Piccolo. Quickly!\""]]
+
+# The capsules (102 to 104) and the house (106 to 108).
+
+[[message]]
+id = 2520
+window = "narration"
+pages = [["A capsule rolled under", "the hedge. A Senzu is", "inside!"]]
+
+[[message]]
+id = 2521
+window = "narration"
+pages = [["A first aid capsule,", "dropped at the end of the", "lane. You take a Medkit."]]
+
+[[message]]
+id = 2522
+window = "narration"
+pages = [["A capsule lies by the", "garden fence. You take a", "Medkit."]]
+
+[[message]]
+id = 2530
+window = "dialogue"
+portrait = 9
+pages = [["\"The table is laid", "for four. The soup", "is still in the", "bowls.\""]]
+
+[[message]]
+id = 2531
+window = "narration"
+pages = [["The television is still", "on. An announcer repeats,", "stay indoors and lock up."]]
+
+[[message]]
+id = 2532
+window = "dialogue"
+portrait = 12
+pages = [["\"A lot of good", "locked doors did", "them.\""]]
+
+[[message]]
+id = 2533
+window = "narration"
+pages = [["On the shelf lies a first", "aid kit. You take a", "Medkit."]]
+
+# Piccolo against Cell (105).
+
+[[message]]
+id = 2540
+window = "dialogue"
+portrait = 167
+pages = [["\"So it was you.", "Show yourself,", "whatever you are.\""]]
+
+[[message]]
+id = 2541
+window = "dialogue"
+portrait = 186
+pages = [["\"Piccolo. And one", "with your god", "again. You are far", "better than I was", "told.\""]]
+
+[[message]]
+id = 2542
+window = "dialogue"
+portrait = 167
+pages = [["\"You know my name.", "And you move like", "Frieza. Talk!\""]]
+
+[[message]]
+id = 2543
+window = "dialogue"
+portrait = 187
+pages = [["\"Beat it out of me.", "I will drink you", "slowly while you", "try.\""]]
+
+[[message]]
+id = 2550
+window = "dialogue"
+portrait = 167
+pages = [["\"Strong... He took", "the strength right", "out of my arm.\""]]
+
+[[message]]
+id = 2551
+window = "dialogue"
+portrait = 167
+pages = [["\"Kill me if you", "can. But first tell", "me what I'm dying", "to. Or are you", "ashamed of it?\""]]
+
+[[message]]
+id = 2552
+window = "dialogue"
+portrait = 187
+pages = [["\"Ashamed? I am the", "finest thing Doctor", "Gero ever made.\""]]
+
+[[message]]
+id = 2553
+window = "dialogue"
+portrait = 186
+pages = [["\"His computer", "gathered cells from", "the best. Goku,", "Vegeta, you,", "Frieza, King Cold.\""], ["\"Then it grew me.\""]]
+
+[[message]]
+id = 2554
+window = "dialogue"
+portrait = 186
+pages = [["\"In another time I", "took a boy's time", "machine, as an", "egg.\""], ["\"I came here and", "waited under the", "ground.\""]]
+
+[[message]]
+id = 2555
+window = "dialogue"
+portrait = 167
+pages = [["\"And the towns you", "emptied?\""]]
+
+[[message]]
+id = 2556
+window = "dialogue"
+portrait = 186
+pages = [["\"Food. Soon,", "Seventeen and", "Eighteen.\""], ["\"With them inside", "me, I will be", "perfect.\""]]
+
+[[message]]
+id = 2557
+window = "dialogue"
+portrait = 167
+pages = [["\"Good. You talk a", "lot. And they have", "heard all of it.\""]]
+
+[[message]]
+id = 2558
+window = "dialogue"
+portrait = 0
+pages = [["\"Piccolo! Sorry", "we're late. So", "that's him?\""]]
+
+[[message]]
+id = 2559
+window = "dialogue"
+portrait = 150
+pages = [["\"My time machine...", "It was you who left", "it in the woods.\""]]
+
+[[message]]
+id = 2560
+window = "dialogue"
+portrait = 186
+pages = [["\"A whole party of", "them. Not today.", "SOLAR FLARE!\""]]
+
+[[message]]
+id = 2561
+window = "dialogue"
+portrait = 10
+pages = [["\"My eyes! That's", "Tien's move!\""]]
+
+[[message]]
+id = 2562
+window = "dialogue"
+portrait = 11
+pages = [["\"He's gone. He hid", "his ki. I can't", "find a thing.\""]]
+
+[[message]]
+id = 2563
+window = "dialogue"
+portrait = 167
+pages = [["\"If he gets the", "androids, nothing", "will stop him.\""]]
+
+[[message]]
+id = 2564
+window = "dialogue"
+portrait = 150
+pages = [["\"Gero built him.", "Under the lab there", "must be a basement.", "His plans, and this", "time's Cell too.\""]]
+
+[[message]]
+id = 2565
+window = "dialogue"
+portrait = 167
+pages = [["\"And someone should", "tell Vegeta. He is", "training alone, up", "in the mountains,", "in that storm.\""]]
+
+[[message]]
+id = 2566
+window = "dialogue"
+portrait = 0
+pages = [["\"Then we do both,", "the lab and Vegeta.", "Take whichever", "comes first.\""]]
+
+[[message]]
+id = 2567
+window = "dialogue"
+portrait = 167
+pages = [["\"And next time, I", "will not let him", "finish talking.\""]]
+
+# The shop with nobody in it (92): the note on the counter, and its words.
+
+[[message]]
+id = 2600
+window = "dialogue"
+pages = [["\"A note on the", "counter.\""]]
+
+[[message]]
+id = 2601
+window = "dialogue"
+pages = [["\"A note. Take what", "you need and pay.\""]]
+
+[[message]]
+id = 2602
+window = "dialogue"
+pages = [["\"The party takes it", "from the shelf.\""]]
+
+[[message]]
+id = 2603
+window = "dialogue"
+pages = [["\"The party leaves", "it on the shelf.\""]]
+
+[[message]]
+id = 2604
+window = "dialogue"
+pages = [["\"The price on the", "tag is {number:1}", "zeni.\""]]
+
+[[message]]
+id = 2605
+window = "dialogue"
+pages = [["\"The zeni go on the", "counter, under the", "note.\""]]
+
+[[message]]
+id = 2606
+window = "dialogue"
+pages = [["\"Take anything", "else?\""]]
+
+[[message]]
+id = 2607
+window = "dialogue"
+pages = [["\"Not enough zeni.", "The party puts it", "back.\""]]
+
+[[message]]
+id = 2608
+window = "dialogue"
+pages = [["\"The bags are", "full.\""]]
+
+[[message]]
+id = 2609
+window = "dialogue"
+pages = [["\"There is nothing", "to leave.\""]]
+
+[[message]]
+id = 2610
+window = "dialogue"
+pages = [["\"That is not a", "thing to leave", "behind.\""]]
+
+[[message]]
+id = 2611
+window = "dialogue"
+pages = [["\"The party closes", "the door behind", "it.\""]]
+
+# The airfield town: the people, before (2700 to 2705) and after (2710 to 2715) Cell is gone.
+
+[[message]]
+id = 2700
+window = "dialogue"
+portrait = 191
+pages = [["\"It came out of the", "sky by the runway.", "Don't go there,", "please!\""]]
+
+[[message]]
+id = 2701
+window = "dialogue"
+portrait = 190
+pages = [["\"My legs won't run", "any more. I'll stay", "by my own door.\""]]
+
+[[message]]
+id = 2702
+window = "dialogue"
+portrait = 191
+pages = [["\"I've locked the", "children in. If it", "knocks, we are not", "at home.\""]]
+
+[[message]]
+id = 2703
+window = "dialogue"
+portrait = 191
+pages = [["\"No flight leaves", "today. No flight", "leaves at all, with", "that thing on the", "field.\""]]
+
+[[message]]
+id = 2704
+window = "dialogue"
+portrait = 190
+pages = [["\"I was just going", "to see my daughter.", "Now I'm hiding", "under a bench.\""]]
+
+[[message]]
+id = 2705
+window = "dialogue"
+portrait = 191
+pages = [["\"Is it true it", "takes people", "through its tail?", "Don't answer.\""]]
+
+[[message]]
+id = 2710
+window = "dialogue"
+portrait = 191
+pages = [["\"It's gone? You", "made it go? Bless", "you all.\""]]
+
+[[message]]
+id = 2711
+window = "dialogue"
+portrait = 190
+pages = [["\"I saw that flash", "from here. I", "thought it was the", "end.\""]]
+
+[[message]]
+id = 2712
+window = "dialogue"
+portrait = 191
+pages = [["\"The children can", "come out now. Thank", "you.\""]]
+
+[[message]]
+id = 2713
+window = "dialogue"
+portrait = 191
+pages = [["\"The planes will", "fly again tomorrow.", "Today we all just", "sit.\""]]
+
+[[message]]
+id = 2714
+window = "dialogue"
+portrait = 190
+pages = [["\"A bald young man", "brought two little", "ones in. A good", "man, that one.\""]]
+
+[[message]]
+id = 2715
+window = "dialogue"
+portrait = 191
+pages = [["\"The boy keeps", "asking about his", "mother. We'll look", "after them.\""]]
+
+# The airfield: the arrival (110).
+
+[[message]]
+id = 2720
+window = "narration"
+pages = [["People pour across the", "apron. A plane waits with", "its door open."]]
+
+[[message]]
+id = 2721
+window = "dialogue"
+portrait = 190
+pages = [["\"Run! The green", "one! It took the", "pilot!\""]]
+
+[[message]]
+id = 2722
+window = "dialogue"
+portrait = 9
+pages = [["\"He's out there on", "the runway. He", "hasn't seen us", "yet.\""]]
+
+[[message]]
+id = 2723
+window = "dialogue"
+portrait = 80
+pages = [["\"So that is the", "thing that", "frightened you all.", "I've seen uglier.\""]]
+
+[[message]]
+id = 2724
+window = "dialogue"
+portrait = 150
+pages = [["\"Father, please.", "Every person he", "takes makes him", "stronger.\""]]
+
+[[message]]
+id = 2725
+window = "dialogue"
+portrait = 80
+pages = [["\"Then stop talking", "and walk.\""]]
+
+# The fight and the end (111).
+
+[[message]]
+id = 2730
+window = "dialogue"
+portrait = 186
+pages = [["\"Vegeta too. Good.", "The others of my", "cells have all come", "to meet me.\""]]
+
+[[message]]
+id = 2731
+window = "dialogue"
+portrait = 80
+pages = [["\"I'll give you back", "to your maker in", "pieces.\""]]
+
+[[message]]
+id = 2732
+window = "dialogue"
+portrait = 187
+pages = [["\"Come. I have fed", "well today. I want", "to know what it", "bought me.\""]]
+
+[[message]]
+id = 2740
+window = "dialogue"
+portrait = 186
+pages = [["\"Enough. You are", "more than I need to", "waste time on.\""]]
+
+[[message]]
+id = 2741
+window = "dialogue"
+portrait = 186
+pages = [["\"I have eaten", "enough for now.", "Seventeen and", "Eighteen are", "waiting.\""], ["\"SOLAR FLARE!\""]]
+
+[[message]]
+id = 2742
+window = "dialogue"
+portrait = 11
+pages = [["\"Again! Shield your", "eyes!\""]]
+
+[[message]]
+id = 2743
+window = "dialogue"
+portrait = 80
+pages = [["\"Coward! Come back", "and fight!\""]]
+
+[[message]]
+id = 2750
+window = "dialogue"
+portrait = 10
+pages = [["\"He's flown off.", "Wait... did you", "hear that? Over by", "the plane.\""]]
+
+[[message]]
+id = 2751
+window = "dialogue"
+portrait = 188
+pages = [["\"Mister... is it", "gone? My sister", "can't stop crying.\""]]
+
+[[message]]
+id = 2752
+window = "dialogue"
+portrait = 189
+pages = [["\"Mommy...\""]]
+
+[[message]]
+id = 2753
+window = "dialogue"
+portrait = 10
+pages = [["\"It's gone. Hop on,", "both of you. I'll", "carry you to the", "building.\""]]
+
+[[message]]
+id = 2754
+window = "narration"
+pages = [["Krillin carries both", "children into the", "terminal."]]
+
+[[message]]
+id = 2755
+window = "dialogue"
+portrait = 80
+pages = [["\"Mark it. When that", "bug has swallowed", "both dolls, he will", "be something worth", "fighting.\""]]
+
+[[message]]
+id = 2756
+window = "dialogue"
+portrait = 150
+pages = [["\"Something worth", "fighting? Father,", "nobody could stop", "him then.\""], ["\"We must reach the", "androids first.\""]]
+
+[[message]]
+id = 2757
+window = "dialogue"
+portrait = 167
+pages = [["\"Then we find the", "androids before he", "does.\""]]
+
+# The shop that stayed open (98).
+
+[[message]]
+id = 2850
+window = "dialogue"
+portrait = 190
+pages = [["\"I won't leave my", "shelves to a", "monster.\""]]
+
+# Gingertown's emptied homes (scenes 112 to 119).
+
+[[message]]
+id = 2650
+window = "narration"
+pages = [["The computer is still on.", "A letter on it stops at", "\"Don't come into town,\""]]
+
+[[message]]
+id = 2651
+window = "dialogue"
+portrait = 10
+pages = [["\"She never even", "got to send", "it...\""]]
+
+[[message]]
+id = 2652
+window = "narration"
+pages = [["A capsule lies between", "two full cups of tea.", "You take a Medkit."]]
+
+[[message]]
+id = 2653
+window = "narration"
+pages = [["The television is on, an", "empty studio, and a chair", "tipped over on its side."]]
+
+[[message]]
+id = 2654
+window = "narration"
+pages = [["A machine lies open on", "the bench, its screws set", "out in a neat row."]]
+
+[[message]]
+id = 2655
+window = "dialogue"
+portrait = 9
+pages = [["\"They meant to be", "back in a minute,", "whoever it was.\""]]
+
+[[message]]
+id = 2656
+window = "narration"
+pages = [["The telephone is off the", "hook. It beeps and beeps,", "and nobody hangs it up."]]
+
+[[message]]
+id = 2657
+window = "narration"
+pages = [["A pot is still warm on", "the stove. Two bowls wait", "by it, still empty."]]
+
+[[message]]
+id = 2658
+window = "narration"
+pages = [["A school uniform is laid", "out for tomorrow. Beside", "it, coins. 30 zeni."]]
+
+[[message]]
+id = 2659
+window = "narration"
+pages = [["A blanket on the sofa", "still keeps the shape of", "a small sleeper."]]
+
+[[message]]
+id = 2660
+window = "dialogue"
+portrait = 12
+pages = [["\"A kid... Cell is", "going to pay for", "this.\""]]

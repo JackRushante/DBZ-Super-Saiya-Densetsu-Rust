@@ -406,15 +406,22 @@ impl Driver {
     /// The names and texts the menus show from now on (those of another language): only the words may differ, the
     /// ids and flags of `labels` are those of the labels the driver was made with.
     pub fn set_labels(&mut self, labels: Labels) {
-        let cap = self.labels.status.level_cap;
+        let (cap, curve) = (self.labels.status.level_cap, self.labels.status.curve);
         self.labels = labels;
         self.labels.status.level_cap = cap;
+        self.labels.status.curve = curve;
     }
 
     /// The pack's `level_cap` (`ssd_game::mods::level_cap_in`) the Status screen reaches the levels past the game's own with:
     /// `None` without such a pack.
     pub fn set_level_cap(&mut self, cap: Option<u16>) {
         self.labels.status.level_cap = cap;
+    }
+
+    /// The EXP level 48 begins at on a chapter's one curve (`ssd_game::mods::chapter_levels_in`), which the Status screen
+    /// counts the next level on from there: `None` without one.
+    pub fn set_level_curve(&mut self, at_48: Option<u32>) {
+        self.labels.status.curve = at_48;
     }
 
     /// The options of the run.

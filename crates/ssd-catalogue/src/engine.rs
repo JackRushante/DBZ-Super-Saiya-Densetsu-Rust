@@ -139,6 +139,50 @@ pub fn on_screen(rom: &[u8], wram: &[u8], hint: Option<usize>) -> Option<OnScree
     })
 }
 
+/// The page of `string`, a string of the engine's format that is not in the ROM (a pack shop's own line), that the message
+/// of work RAM `wram` is on, as one sentence with the name and number slots filled. `question`: the string ends with two
+/// answers under two lines of words, which are left out.
+#[must_use]
+pub fn own_page_text(rom: &[u8], wram: &[u8], string: &[u8], question: bool) -> String {
+    let view = RomView::new(rom).ok();
+    // The engine's offset into the string; in state 2 it is already past the page's `FE FF`
+    let offset = usize::from(byte(wram, d::COUNTER_071D).unwrap_or(0));
+    let waits = byte(wram, d::MESSAGE_STATE).is_some_and(|state| state & 0x0F == 2);
+    let offset = if waits { offset.saturating_sub(2) } else { offset };
+    let (mut at, mut lines, mut out) = (0, Vec::new(), String::new());
+    while let Some(&code) = string.get(at) {
+        at += 1;
+        match code {
+            0xF4 => at += 1,
+            0xFF if string.get(at) == Some(&0xFF) => break,
+            0xFF => lines.push(std::mem::take(&mut out)),
+            0xFE if at <= offset && string.len() > at + 1 => {
+                at += 1;
+                (lines, out) = (Vec::new(), String::new());
+            }
+            0xFE | 0xFD => break,
+            0xF9..=0xFB => {
+                let slot = word(wram, d::MESSAGE_NAME_SLOTS + 2 * u32::from(0xFB - code));
+                if let Some(name) = view.zip(slot).and_then(|(view, slot)| name_slot(view, slot)) {
+                    out.push_str(&name.english);
+                }
+            }
+            0xF6..=0xF8 => {
+                let from = (d::MESSAGE_NUMBER_SLOTS - 0x7E_0000) as usize;
+                let from = from + 16 * usize::from(0xF8 - code);
+                out.push_str(&wram.get(from..from + 16).map(number).unwrap_or_default());
+            }
+            _ => out.extend(decode_tile(code)),
+        }
+    }
+    lines.push(out);
+    // Only a question's last page, the one that closes the string, holds the answers.
+    if question && at.checked_sub(1).and_then(|last| string.get(last)) == Some(&0xFD) {
+        lines.truncate(2);
+    }
+    lines.join(" ").split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// A name as the game spells it in tiles.
 #[must_use]
 pub fn tile_text(tiles: &[u8]) -> String {
@@ -389,6 +433,17 @@ fn page_of(pages: &[Page], at: usize, hint: Option<usize>) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_packs_own_line_is_read_page_by_page_and_a_question_without_its_answers() {
+        // "a" / "b" on the first page, "c", a blank line and two answers on the second.
+        let string = [0x05, 0xFF, 0x07, 0xFE, 0xFF, 0x09, 0xFF, 0x01, 0xFF, 0x0A, 0xFF, 0x0C, 0xFD];
+        let mut wram = vec![0; 0x2_0000];
+        let rom = [];
+        assert_eq!(super::own_page_text(&rom, &wram, &string, true), "a b");
+        wram[(super::d::COUNTER_071D - 0x7E_0000) as usize] = 12;
+        assert_eq!(super::own_page_text(&rom, &wram, &string, true), "c");
+    }
+
     use super::*;
     use crate::tests::rom_with;
 

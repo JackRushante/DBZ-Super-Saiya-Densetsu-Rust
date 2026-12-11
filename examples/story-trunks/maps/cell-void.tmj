@@ -1,0 +1,218 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.10",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "compressionlevel": -1,
+ "width": 3,
+ "height": 3,
+ "tilewidth": 256,
+ "tileheight": 256,
+ "nextlayerid": 5,
+ "nextobjectid": 120,
+ "properties": [
+  {
+   "name": "music_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "palette_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "sprites_like",
+   "type": "int",
+   "value": 9
+  },
+  {
+   "name": "field_set",
+   "type": "string",
+   "value": "roomout"
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "blocks",
+   "image": "blocks.png",
+   "imagewidth": 3072,
+   "imageheight": 2560,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tilecount": 120,
+   "columns": 12,
+   "margin": 0,
+   "spacing": 0
+  },
+  {
+   "firstgid": 121,
+   "name": "new",
+   "tilecount": 9,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tiles": [
+    {
+     "id": 0,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void_s:0, void_s:0, ground0:0, ground0:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void_s:0, ground_s:0, ground0:2, ground0:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void_s:0, void_s:0, ground0:0, ground0:1, ground0:0, ground0:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void_s:0, ground_s:0, ground0:2, ground0:3, ground0:2, ground0:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void_s:0, ground_s:0, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, ground_s:0, ground_s:0, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3"
+      }
+     ]
+    },
+    {
+     "id": 1,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, ground_s:0, ground1:0, ground1:1, ground1:0, ground1:1, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, ground_s:0, ground_s:0, ground_s:0, ground_s:0, ground_s:0, ground_s:0, ground_s:0, ground1:2, ground1:3, ground1:2, ground1:3, ground_s:0, ground_s:0, ground_s:0, ground_s:0, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:0, ground0:1, lab_house:0, lab_house:1, lab_house:2, lab_house:3, lab_house:4, lab_house:5, lab_house:6, lab_house:7, lab_house:8, lab_house:9, lab_house:10, lab_house:11, ground0:0, ground0:1, ground0:2, ground0:3, lab_house:12, lab_house:13, lab_house:14, lab_house:15, lab_house:16, lab_house:17, lab_house:18, lab_house:19, lab_house:20, lab_house:21, lab_house:22, lab_house:23, ground0:2, ground0:3, ground1:0, ground1:1, lab_house:24, lab_house:25, lab_house:26, lab_house:27, lab_house:28, lab_house:29, lab_house:30, lab_house:31, lab_house:32, lab_house:33, lab_house:34, lab_house:35, ground1:0, ground1:1, ground1:2, ground1:3, lab_house:36, lab_house:37, lab_house:38, lab_house:39, lab_house:40, lab_house:41, lab_house:42, lab_house:43, lab_house:44, lab_house:45, lab_house:46, lab_house:47, ground1:2, ground1:3"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void_s:0, void_s:0, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, ground_s:0, void_s:0, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, ground0:0, ground0:1, void_s:0, void_s:0, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, ground0:2, ground0:3, ground_s:0, void_s:0, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, ground0:0, ground0:1, ground0:0, ground0:1, ground_s:0, void_s:0, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, ground0:2, ground0:3, ground0:2, ground0:3, ground_s:0, ground_s:0, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground_s:0, void_s:0, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground_s:0, ground_s:0, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "void:0, void:1, void:0, void:1, void:0, void:1, void_s:0, void_s:0, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, void:2, void:3, void:2, void:3, void:2, void:3, void_s:0, ground_s:0, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, void:0, void:1, void:0, void:1, void:0, void:1, void_s:0, ground_s:0, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, void:2, void:3, void:2, void:3, void:2, void:3, ground_s:0, ground_s:0, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, void:0, void:1, void:0, void:1, void_s:0, void_s:0, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, void:2, void:3, void:2, void:3, void_s:0, ground_s:0, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, void:0, void:1, void:0, void:1, void_s:0, ground_s:0, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, void:2, void:3, void:2, void:3, void_s:0, ground_s:0, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, void:0, void:1, void:0, void:1, void_s:0, ground_s:0, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, void:2, void:3, void:2, void:3, void_s:0, ground_s:0, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, void:0, void:1, void:0, void:1, void_s:0, ground_s:0, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, void:2, void:3, void:2, void:3, void_s:0, void_s:0, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, void:0, void:1, void:0, void:1, void:0, void:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, void:2, void:3, void:2, void:3, void:2, void:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, void:0, void:1, void:0, void:1, void:0, void:1, ground_s:0, ground_s:0, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, void:2, void:3, void:2, void:3, void:2, void:3, void_s:0, ground_s:0, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "ground0:0, ground0:1, lab_house:48, lab_house:49, lab_house:50, lab_house:51, lab_house:52, lab_house:53, lab_house:54, lab_house:55, lab_house:56, lab_house:57, lab_house:58, lab_house:59, ground0:0, ground0:1, ground0:2, ground0:3, lab_house:60, lab_house:61, lab_house:62, lab_house:63, lab_house:64, lab_house:65, lab_house:66, lab_house:67, lab_house:68, lab_house:69, lab_house:70, lab_house:71, ground0:2, ground0:3, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, void_s:0, void_s:0, void:0, void:1, void:0, void:1, void:0, void:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground_s:0, void_s:0, void:2, void:3, void:2, void:3, void:2, void:3, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground_s:0, void_s:0, void:0, void:1, void:0, void:1, void:0, void:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground_s:0, ground_s:0, void:2, void:3, void:2, void:3, void:2, void:3, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, void_s:0, void_s:0, void:0, void:1, void:0, void:1, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground_s:0, void_s:0, void:2, void:3, void:2, void:3, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground_s:0, void_s:0, void:0, void:1, void:0, void:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground_s:0, ground_s:0, void:2, void:3, void:2, void:3, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, void:0, void:1, void:0, void:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, void:2, void:3, void:2, void:3, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground_s:0, void_s:0, void:0, void:1, void:0, void:1, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground_s:0, void_s:0, void:2, void:3, void:2, void:3, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground_s:0, void_s:0, void:0, void:1, void:0, void:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, void_s:0, void_s:0, void:2, void:3, void:2, void:3, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, void:0, void:1, void:0, void:1, void:0, void:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, void:2, void:3, void:2, void:3, void:2, void:3"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "void:0, void:1, void:0, void:1, void:0, void:1, void_s:0, ground_s:0, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, void:2, void:3, void:2, void:3, void:2, void:3, void_s:0, void_s:0, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, ground_s:0, ground_s:0, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void_s:0, ground_s:0, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, ground_s:0, ground_s:0, ground0:0, ground0:1, ground0:0, ground0:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void_s:0, ground_s:0, ground0:2, ground0:3, ground0:2, ground0:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, ground_s:0, ground_s:0, ground1:0, ground1:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void_s:0, void_s:0, ground1:2, ground1:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground_s:0, ground_s:0, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground_s:0, ground_s:0, ground_s:0, ground_s:0, void_s:0, void_s:0, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground_s:0, void_s:0, void_s:0, void_s:0, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground1:0, ground1:1, ground_s:0, void_s:0, void:0, void:1, void:0, void:1, void:0, void:1, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, ground1:2, ground1:3, void_s:0, void_s:0, void:2, void:3, void:2, void:3, void:2, void:3, ground0:0, ground0:1, ground0:0, ground0:1, ground0:0, ground0:1, ground_s:0, ground_s:0, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, ground0:2, ground0:3, ground0:2, ground0:3, ground0:2, ground0:3, ground_s:0, void_s:0, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, ground0:0, ground0:1, ground0:0, ground0:1, ground_s:0, ground_s:0, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, ground0:2, ground0:3, ground0:2, ground0:3, ground_s:0, void_s:0, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, ground_s:0, ground_s:0, ground_s:0, void_s:0, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, ground_s:0, void_s:0, void_s:0, void_s:0, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "blocks",
+   "type": "tilelayer",
+   "width": 3,
+   "height": 3,
+   "data": [
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 2,
+   "name": "objects",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 3,
+   "name": "zones",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 4,
+   "name": "start",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 1,
+     "name": "",
+     "point": true,
+     "x": 392,
+     "y": 312,
+     "width": 0,
+     "height": 0
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ]
+}

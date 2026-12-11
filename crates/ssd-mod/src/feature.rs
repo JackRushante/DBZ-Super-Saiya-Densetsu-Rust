@@ -49,6 +49,27 @@ pub const SUPER_SAIYAN_CARD: u16 = 6;
 /// The id of `battle_money`, won battles that pay zeni (`docs/mods/features.md`).
 pub const BATTLE_MONEY: u16 = 7;
 
+/// The id of `leader_walks`, the walking figure of the party's first fighter (`docs/mods/features.md`): one byte for each
+/// character, 0 to 9, the figure that walks while he leads (0 Goku, 1 Gohan, 2 Piccolo, the game's three).
+pub const LEADER_WALKS: u16 = 8;
+
+/// The characters `leader_walks` names, in the order of the game's character numbers.
+const CHARACTERS: [&str; 10] = [
+    "goku",
+    "gohan",
+    "piccolo",
+    "krillin",
+    "tien",
+    "chiaotzu",
+    "yamcha",
+    "vegeta",
+    "android16",
+    "trunks",
+];
+
+/// The names of the game's walking figures.
+const FIGURE_NAMES: &[(&str, i64)] = &[("goku", 0), ("gohan", 1), ("piccolo", 2)];
+
 /// The first byte of the slot of `super_saiyan_card` when it names its characters (`ki_cost`, `goku`, `vegeta`). The first
 /// set's slot begins with its attack, which is never 0.
 pub const SAIYAN_CHARACTERS: u8 = 0;
@@ -60,6 +81,10 @@ pub const UNLOCK_NEVER: u16 = 0xFFFF;
 
 /// The first byte of the slot of `free_progression` when it has a `level_cap`; the values 0 to 3 are the first set's `ginyu_arrival`.
 pub const LEVEL_CAP_SET: u8 = 0x80;
+
+/// The first byte of the slot of `free_progression` when it also has the rules of a chapter's levels (`exp_at_48` and the
+/// five `*_bp_percent`): the arrival, the cap, then those.
+pub const CHAPTER_LEVELS_SET: u8 = 0x81;
 
 /// The first byte of the slot of `enemy_scaling` when it is set by offsets (`random_offset`, `boss_offset`); the values 0 to 2
 /// are the difficulties of the first set, which has no prefix.
@@ -86,6 +111,18 @@ struct Known {
     id: u16,
     sets: &'static [ParameterSet],
 }
+
+/// The parameters of `leader_walks`: one for each of [`CHARACTERS`].
+const WALKERS: [Parameter; CHARACTERS.len()] = {
+    let mut parameters =
+        [const { Parameter { name: "", min: 0, max: 2, width: 1 } }; CHARACTERS.len()];
+    let mut at = 0;
+    while at < CHARACTERS.len() {
+        parameters[at].name = CHARACTERS[at];
+        at += 1;
+    }
+    parameters
+};
 
 /// The features the game has. A manifest that names another one is refused, with this list.
 const KNOWN: &[Known] = &[
@@ -125,6 +162,23 @@ const KNOWN: &[Known] = &[
                     Parameter { name: "level_cap", min: 48, max: 999, width: 2 },
                 ],
             },
+            // The same with the rules a chapter's levels follow from 48 on (`docs/mods/chapters.md`): one EXP curve, which
+            // begins level 48 at `exp_at_48`, and the battle power of the five without a form's row of 48, in hundredths of
+            // their own curve's. A session that is no chapter's reads none of them.
+            ParameterSet {
+                prefix: &[CHAPTER_LEVELS_SET],
+                parameters: &[
+                    Parameter { name: "ginyu_arrival", min: 0, max: 3, width: 1 },
+                    Parameter { name: "level_cap", min: 48, max: 999, width: 2 },
+                    // At level 999 the curve is 359 times this: ten million stays in the EXP's 32 bits.
+                    Parameter { name: "exp_at_48", min: 1, max: 10_000_000, width: 3 },
+                    Parameter { name: "gohan_bp_percent", min: 100, max: 1000, width: 2 },
+                    Parameter { name: "krillin_bp_percent", min: 100, max: 1000, width: 2 },
+                    Parameter { name: "tien_bp_percent", min: 100, max: 1000, width: 2 },
+                    Parameter { name: "yamcha_bp_percent", min: 100, max: 1000, width: 2 },
+                    Parameter { name: "chiaotzu_bp_percent", min: 100, max: 1000, width: 2 },
+                ],
+            },
         ],
     },
     Known {
@@ -157,6 +211,11 @@ const KNOWN: &[Known] = &[
             prefix: &[],
             parameters: &[Parameter { name: "on", min: 0, max: 1, width: 1 }],
         }],
+    },
+    Known {
+        name: "leader_walks",
+        id: LEADER_WALKS,
+        sets: &[ParameterSet { prefix: &[], parameters: &WALKERS }],
     },
     Known {
         name: "super_saiyan_card",
@@ -240,6 +299,9 @@ fn takes_numbers_too(feature: &str, parameter: &str) -> bool {
 
 /// The names of a feature's parameter and the values they stand for, or `None` for a parameter that takes numbers.
 fn names_of(feature: &str, parameter: &str) -> Option<&'static [(&'static str, i64)]> {
+    if feature == "leader_walks" {
+        return Some(FIGURE_NAMES);
+    }
     NAMED
         .iter()
         .find(|known| known.feature == feature && known.parameter == parameter)
@@ -466,6 +528,31 @@ mod tests {
             compile(&[free_progression(1), free_progression(2)]).unwrap_err(),
             FeatureError::Twice { name: "free_progression".into() }
         );
+    }
+
+    #[test]
+    fn a_chapters_level_rules_are_a_third_set_of_free_progression() {
+        let all = [
+            ("ginyu_arrival", 3),
+            ("level_cap", 999),
+            ("exp_at_48", 400_000),
+            ("gohan_bp_percent", 250),
+            ("krillin_bp_percent", 251),
+            ("tien_bp_percent", 252),
+            ("yamcha_bp_percent", 253),
+            ("chiaotzu_bp_percent", 254),
+        ];
+        let slot = compile(&[entry("free_progression", &all)]).unwrap();
+        assert_eq!(
+            slot[0].bytes,
+            [CHAPTER_LEVELS_SET, 3, 0xE7, 3, 0x80, 0x1A, 6, 250, 0, 251, 0, 252, 0, 253, 0, 254, 0]
+        );
+        let short = compile(&[entry("free_progression", &all[..7])]).unwrap_err().to_string();
+        assert!(short.contains("`chiaotzu_bp_percent` is missing"), "{short}");
+        let mut low = all;
+        low[3].1 = 99;
+        let low = compile(&[entry("free_progression", &low)]).unwrap_err().to_string();
+        assert!(low.contains("`gohan_bp_percent` is 99, it must be 100 to 1000"), "{low}");
     }
 
     #[test]
@@ -875,5 +962,37 @@ boss_offset = 3",
         let manifest: crate::manifest::Manifest = toml::from_str(&new).unwrap();
         let slots = compile(&manifest.feature).unwrap();
         assert_eq!(slots[1].bytes, [SCALING_OFFSETS, 0xFD, 3]);
+    }
+
+    #[test]
+    fn leader_walks_names_a_figure_for_each_character() {
+        let figures = [
+            "goku", "gohan", "piccolo", "gohan", "goku", "gohan", "goku", "piccolo", "piccolo",
+            "goku",
+        ];
+        let names = [
+            "goku",
+            "gohan",
+            "piccolo",
+            "krillin",
+            "tien",
+            "chiaotzu",
+            "yamcha",
+            "vegeta",
+            "android16",
+            "trunks",
+        ];
+        let entry = FeatureEntry {
+            name: "leader_walks".to_owned(),
+            chapters: Vec::new(),
+            params: names
+                .iter()
+                .zip(figures)
+                .map(|(&name, figure)| (name.to_owned(), ParamValue::Name(figure.to_owned())))
+                .collect(),
+        };
+        let slots = compile(&[entry]).expect("the feature");
+        assert_eq!(slots[0].id, LEADER_WALKS);
+        assert_eq!(slots[0].bytes, [0, 1, 2, 1, 0, 1, 0, 2, 2, 0]);
     }
 }

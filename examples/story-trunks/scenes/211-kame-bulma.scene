@@ -1,0 +1,39 @@
+# Kame House (map 105, still 49): Bulma gives the remote that shuts Eighteen down and the battle armour, and Goku
+# takes everyone to the Lookout, after a night's rest that heals the party. Extended flag 105.
+const armour = 49
+const goku = 0
+
+scene kame_bulma:
+    theme story
+    text 3601
+    text 3602
+    still armour, top
+    wait $20
+    text 3603
+    text 3604
+    text 3605
+    text 3606
+    text 3607
+    still.off
+    wait $20
+    text 3608
+    text 3609
+    text 3610
+    # A night at Kame House: whoever fell on the runway or was hurt since is whole again before the Room and the islands.
+    text 3790
+    party.restore
+    flagx.set 105
+    call take_off
+    scene 213
+    end
+
+take_off:
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 40, 336
+    sound $88
+    effect $0a
+    fade $8f
+    wait $10
+    return

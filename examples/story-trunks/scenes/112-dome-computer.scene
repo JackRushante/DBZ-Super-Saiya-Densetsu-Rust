@@ -1,0 +1,6 @@
+# The yellow dome: the letter on the computer. Extended flag 190.
+scene dome_computer:
+    text 2650
+    text 2651
+    flagx.set 190
+    end

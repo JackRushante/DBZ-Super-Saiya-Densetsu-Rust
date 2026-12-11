@@ -46,6 +46,8 @@ const STAY: u32 = 0x7F_FCF8;
 /// The bit of `state_1648` that a scene on sets, and of the game mode and the town gate that the dispatch tests.
 pub(super) const SCENE_ON: u8 = 0x80;
 const MODE_JUST_ENTERED: u8 = 0x80;
+/// The value `02:D1F6` reloads the encounter timer with.
+const ENCOUNTER_RELOAD: u8 = 59;
 const TOWN_SCREEN: u8 = 0x80;
 /// The party records (`$0B00`): nine records of 32 bytes; the roster byte at `$C0` or more is a member, and the character id
 /// is at `+$1C` (the search of `03:F021`).
@@ -177,6 +179,15 @@ fn write_stay(bus: &mut impl Bus, stay: u8) {
     bus.write(STAY, stay);
 }
 
+/// While a scene is on, the encounter timer stays reloaded. The map's per-frame code rolls for a random battle
+/// (`02:D1F6`) after this dispatch and does not look at the scene: without this a battle can start on the very frame a
+/// trigger starts its scene, or while the scene runs with the pad held, and the field never comes back.
+fn hold_encounters(bus: &mut impl Bus) {
+    if bus.read(d::STATE_1648) & SCENE_ON != 0 {
+        bus.write(d::ENCOUNTER_TIMER, ENCOUNTER_RELOAD);
+    }
+}
+
 /// Evaluates the set for the frame and writes what it does: the stay, and for a start the scene (`scene_id` and
 /// `state_1648`, as `03:F7DE` writes them). Returns the scene that starts, if one does.
 fn evaluate(ctx: &mut Ctx<'_>) -> Option<u8> {
@@ -186,6 +197,7 @@ fn evaluate(ctx: &mut Ctx<'_>) -> Option<u8> {
     }
     let list = overlay(ctx, Family::Triggers, 0)?;
     let mut bus = Cpu(ctx);
+    hold_encounters(&mut bus);
     if !party_free(&bus) || bus.read(FRAME) & FRAME_MASK == 0 {
         return None;
     }
@@ -200,12 +212,14 @@ fn evaluate(ctx: &mut Ctx<'_>) -> Option<u8> {
     let scene = decision.start?;
     bus.write(d::SCENE_ID, scene);
     bus.write(d::STATE_1648, SCENE_ON);
+    hold_encounters(&mut bus);
     Some(scene)
 }
 
 /// `03:F163`: the trigger dispatch (see the module documentation). A start resumes at the RTL `03:F197`, so the dispatch of
 /// the frame does not run; every other frame the original's dispatch runs as it is.
 pub(super) fn dispatch_wrapper(ctx: &mut Ctx<'_>) {
+    super::walker::follow(ctx);
     if evaluate(ctx).is_some() {
         ctx.resume_at(RETURN);
     } else {
@@ -405,6 +419,17 @@ mod tests {
         assert!(!party_free(&memory), "the game mode's just-entered bit");
         memory.write(d::GAME_MODE, 0);
         assert!(party_free(&memory));
+    }
+
+    #[test]
+    fn no_encounter_is_rolled_while_a_scene_is_on() {
+        let mut memory = Memory::default();
+        memory.write(d::ENCOUNTER_TIMER, 0);
+        hold_encounters(&mut memory);
+        assert_eq!(memory.read(d::ENCOUNTER_TIMER), 0, "the field's own count goes on");
+        memory.write(d::STATE_1648, SCENE_ON);
+        hold_encounters(&mut memory);
+        assert_eq!(memory.read(d::ENCOUNTER_TIMER), ENCOUNTER_RELOAD);
     }
 
     #[test]

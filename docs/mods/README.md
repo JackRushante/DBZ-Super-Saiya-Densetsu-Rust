@@ -31,7 +31,8 @@ slots every part fills, the data's fit in the image, and the dependencies; a ref
 ## Chapter scope
 
 Some parts of a pack change what the main story shares: rows of the tables that replace original ones, faces, messages,
-features and pose variants. Their entries can be limited to chapters (`chapters.md`) with `chapters`, a list of chapter ids:
+features and pose variants; and a chapter has scenes, maps, triggers and music cues of its own. Their entries can be
+limited to chapters (`chapters.md`) with `chapters`, a list of chapter ids:
 
 ```toml
 [[face]]
@@ -48,7 +49,9 @@ session starts the game again, so its data and its HD art are built at its start
 |---|---|
 | `[[tables]]` (the whole file), `[[messages]]` (the whole file) | yes |
 | `[[face]]`, `[[feature]]`, `[[pose_variant]]`, `[[map_art]]`, `[[map_prop]]`, `[[still]]` | yes |
-| `[[data]]`, `[[scene]]`, `[[map]]`, `[[triggers]]`, `[[chapters]]`, `[[themes]]`, `[[track]]` | no |
+| `[[scene]]`, `[[map]]`, `[[triggers]]` (the whole file: its triggers, doors, shops and capsule) | yes |
+| `[[themes]]` (the whole file: its cues and fallbacks, `music.md`) | yes |
+| `[[data]]`, `[[chapters]]`, `[[track]]` | no |
 
 - Two entries, of one pack or of two, may fill the same slot (a face index, a table row, a feature, an object's pose variant
   for one condition) when no session takes both: one for `trunks` and one for another chapter. Entries that share a session
@@ -56,11 +59,45 @@ session starts the game again, so its data and its HD art are built at its start
   chapters and another pack's global entry of the same feature do not collide; in those chapters the limited one replaces
   the global one.
 - A scope names chapters that a pack of the set offers; any other id is refused, with the entry that names it.
-- The checks read every entry, whatever its scope. The fit in the image is checked for the main story, or for the chapter a
-  run starts (`--chapter`, `mod-check --chapter <id>`).
+- The checks read every entry, whatever its scope. What depends on the session (the fit in the image, the maps the triggers
+  files of the session name, the shops) is checked for the main story or for the chapter a run starts (`--chapter`);
+  `mod-check` and `mod-build` check the main story and every chapter of the set, `mod-check --chapter <id>` one.
 - The strings of the messages are numbered for each session's own image.
 - The set's id, which a replay records, is the same in every session.
 - A chapter's cast (`chapters.md`, "The cast") is part of that chapter's sessions only; it takes no `chapters` list.
+
+### Scenes, maps and triggers of a chapter
+
+A session's image holds only its own scenes, maps and triggers files, so each chapter has the whole range of ids (scenes 82
+to 255, pack maps 64 to 127) and the whole room of a session (255 triggers, 255 doors, 64 shops, the directory):
+
+```toml
+[[map]]
+id = 91
+file = "maps/gingertown.tmj"
+chapters = ["cell"]
+
+[[map]]
+id = 67                                      # one map that two chapters cross
+file = "maps/mountains.tmj"
+chapters = ["androids", "cell"]
+
+[[triggers]]
+file = "triggers-cell.toml"
+chapters = ["cell"]
+```
+
+- Two scenes, or two maps, may have the same id when no session takes both, as two entries of any slot.
+- A number names the thing of that number **in the session**: a trigger's, a door's, a shop's or a machine's map (and a
+  door's `to`), a chapter's `map`, the map of a `[[map_art]]`, `[[map_prop]]` or `[[battle_background]]`, and the map a field
+  set is built for, mean the map of that id in the session; a trigger's `scene`, a door's `locked_scene` and a scene command
+  that starts a scene mean the session's scene.
+- A triggers file of the session that names a pack map the session does not have is refused, and so is a chapter whose
+  `map` is not in its own session. An art entry of a map the session does not have is left out.
+- An entry that names a map id given by two `[[map]]` entries of its sessions is refused: an art entry or a triggers file
+  without `chapters`, when two chapters each have a map of that id, must say which chapters it is for.
+- Doors are numbered for each session. A save keeps the place a door was entered from, and the way out finds the door it
+  stands in by that place (`triggers.md`, "Doors"), so a save made before the pack limited its doors goes on.
 
 ## Installing a pack
 
@@ -125,6 +162,7 @@ start with `writing-a-chapter.md`.
 - `chapters.md`: the chapters a pack offers, the chapter session with its own saves, and the unlock;
 - `tables.md`: the units, attacks, encounter groups and the characters' levels;
 - `features.md`: the named features a pack selects, and their parameters;
+- `forms.md`: the forms a fighter's card turns him into, with their numbers and drawbacks;
 - `free-progression.md`: the enemies that follow the party's level, with the design and its numbers;
 - `maps.md`: the maps, made in Tiled, and their collision;
 - `scenes.md`: the scene language: cutscenes, forced battles and the chapter's flags;
@@ -132,6 +170,7 @@ start with `writing-a-chapter.md`.
 - `shops.md`: the shops of a pack's maps, with their stock and prices;
 - `triggers.md`: the triggers that start a pack's scenes, and the talk of the pack's maps;
 - `gravity.md`: the gravity capsule: a machine on a pack map and a table of gravities with the strength, HP and EXP of each trial;
+- `trials.md`: ladders of trials: fights in order that give levels, run by a scene;
 - `text.md`: the messages and names;
 - `music.md`: the themes of the moments, the songs that stand for them, and music packs with recorded tracks;
 - `art.md`: the HD art of the pack's faces and maps, and its pose variants;

@@ -43,7 +43,7 @@ pub struct Message {
 /// What the shop screen shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShopView {
-    /// The shopkeeper's name.
+    /// The shopkeeper's name; empty for a shop with nobody in it.
     pub keeper: String,
     /// The shopkeeper's face.
     pub face: Option<u8>,
@@ -100,7 +100,9 @@ fn header(list: &mut DrawList, view: &ShopView) {
         left = LEFT + 94.0;
     }
     let middle = HEADER.middle_y();
-    let name = fit(&view.keeper, LARGE_TEXT, 300.0);
+    // With nobody behind the counter the window says what the place is.
+    let title = if view.keeper.is_empty() { "Shop" } else { &view.keeper };
+    let name = fit(title, LARGE_TEXT, 300.0);
     list.text(left, middle, &name, LARGE_TEXT, palette::BLACK, Align::Left);
     let right = HEADER.right() - 28.0;
     list.text(right, middle, &money(view.zeni), LARGE_TEXT, palette::BLACK, Align::Right);

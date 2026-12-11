@@ -62,6 +62,9 @@ Three kinds of token stand for things the game fills in while the message is sho
 
 A pack chooses which slot to show, not the name or the number itself.
 
+`{auto}`, at the very end of a message's last line, makes a message that does not wait for a button: the window stays and
+the game goes on with what follows. It is for a message a command takes over (`choose`, `scenes.md`).
+
 ## Budgets
 
 The windows hold a fixed number of cells. A cell is one character, a space included.
@@ -77,6 +80,23 @@ The windows hold a fixed number of cells. A cell is one character, a space inclu
   is shown.
 
 A line or a page over its budget is an error. The compiler breaks no line by itself: the author writes the lines.
+
+## How much text fits
+
+Each limit counts for one session: the main story, or one chapter. A session holds the messages files that apply to it.
+
+| What | Limit |
+|---|---|
+| Entries of the image's directory | About 4 000. A message costs two (its list and its string). Every scene, map part, face, table row and other slot of the session takes entries too. |
+| Dialogue strings of the packs | 3 730 (string indices 366 to 4095). |
+| Narration strings of the packs | 3 929 (string indices 167 to 4095). |
+| Message ids | 0 to 16383. |
+
+The directory is the first to run out. `xtask mod-check` refuses a set that is past a limit.
+
+`cargo run --release -p xtask -- mod-check <pack>... --stats` prints, for the main story and for each chapter, the
+directory entries used and the most it holds, the strings of each window, the triggers (at most 255 in a set), the
+doors, shops, scenes and maps, and the size of the image.
 
 ## What the compiler writes
 

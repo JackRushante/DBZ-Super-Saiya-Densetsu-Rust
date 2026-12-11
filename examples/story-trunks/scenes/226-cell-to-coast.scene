@@ -1,0 +1,18 @@
+# The flight into the rocky coast (map 103). Before the chapter's end Vegeta, Trunks and Krillin are the party of
+# the moment.
+scene to_coast:
+    flagx.if 109, flight
+    party.set 7 9 3
+flight:
+    gomap $80, 103, 56, 384
+    fade $0f
+    wait $08
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 56, 496
+    sound $88
+    effect $0a
+    gomap $80, 103, 56, 496
+    wait $08
+    end

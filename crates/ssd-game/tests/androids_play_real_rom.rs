@@ -131,7 +131,7 @@ impl Play {
         let built = ssd_mod::build(&rom, &packs, Some("androids")).unwrap();
         let look = look::Look::from_env("androids", &rom, &built, &dir);
         let image = built.bytes;
-        let nav = nav::Nav::new(&rom, &packs[0]);
+        let nav = nav::Nav::new(&rom, &packs[0], Some("androids"));
         let chapters = packs[0].chapters(&packs[0].manifest.chapters[0]).unwrap().unwrap();
         let chapter = chapters.iter().find(|c| c.id == "androids").expect("the chapter");
         let objects = ssd_mod::pack_objects(&packs, Some("androids")).unwrap();
@@ -193,6 +193,7 @@ impl Play {
         if let Some(look) = self.look.as_mut() {
             look.after_frame(&self.machine);
         }
+        look::film(&self.machine);
         // The stills of the scene, each seen at full strength once: a state for the HD pictures.
         let bytes = self.bytes(ssd_mod::still::STATE, ssd_mod::still::STATE_LEN);
         let shown = <[u8; ssd_mod::still::STATE_LEN]>::try_from(bytes)
@@ -1137,7 +1138,7 @@ fn the_chapter_from_a_new_start_to_its_end() {
     play.meet("the cabinet", [128, 368, 16, 32], 146);
     play.through("the cabinet", 3_000, |p| p.flagx(54));
     assert_eq!(play.item_count(41), medkits + 1, "a Medkit in the cabinet");
-    play.door("down to research", [720, 208, 16, 32], 78);
+    play.door("down to research", [720, 208, 32, 32], 78);
     play.randoms("hangar");
     play.meet("the computer", [432, 128, 128, 192], 128);
     play.through("the computer", 12_000, |p| p.flagx(44));
@@ -1153,7 +1154,7 @@ fn the_chapter_from_a_new_start_to_its_end() {
     assert!(fought.frames < 36_000, "the boss is under 36 000 frames: {}", fought.frames);
     play.through("the locker", 9_000, |p| p.flagx(45));
     assert_eq!((play.item_count(40), play.item_count(42)), (senzu + 1, armor + 1), "the locker");
-    play.door("on to the awakening", [720, 208, 16, 32], 69);
+    play.door("on to the awakening", [720, 208, 32, 32], 69);
     play.randoms("research");
 
     // Scenes 98 and 99: the awakening, Gero's death, the remote, the lab blown up; the mountain road.
@@ -1220,7 +1221,19 @@ fn the_chapter_from_a_new_start_to_its_end() {
         "the broken arm, the road and the leaving were shown"
     );
     assert_eq!(play.order(), [1, 2, 3, 4, VEGETA, TRUNKS], "the party on the farm road");
-    assert_eq!(play.item_count(43), 1, "Trunks gave the heart medicine");
+    // The scene gives the medicine when the bag has room, and Trunks carries it when the bag is full (`item.room`, scene 103):
+    // the battles' loot (robot parts) can fill the 24 places before the arrival, and either way scene 114 takes it.
+    let held = play.item_count(43);
+    let full = play.byte(ITEM_COUNT) == 24;
+    assert!(
+        held == 1 || (held == 0 && full),
+        "Trunks gave the heart medicine, or carries it for a full bag: {held} in a bag of {}",
+        play.byte(ITEM_COUNT)
+    );
+    play.note(format!(
+        "the medicine: {}",
+        if held == 1 { "in the bag" } else { "with Trunks (the bag is full)" }
+    ));
     play.note(format!(
         "the countryside: leader at {:?}, levels {:?}, zeni {}",
         play.leader(),

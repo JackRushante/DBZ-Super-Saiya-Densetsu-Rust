@@ -27,6 +27,7 @@ mod bp_damage;
 mod bp_kaioken;
 mod bp_roster;
 mod cast;
+mod cell;
 pub mod chapter;
 mod contact;
 mod doors;
@@ -34,13 +35,19 @@ mod drops;
 mod families;
 mod features;
 mod field_set;
+mod forms;
 mod gravity;
 mod heart_virus;
+mod interludes;
+mod ladder;
+mod level_sheet;
 mod levels;
 mod limits;
 mod maps;
+mod moves;
 pub mod music;
 pub(crate) mod objects;
+mod order;
 mod party_boosts;
 mod progression;
 mod redirect;
@@ -48,7 +55,11 @@ mod scaling;
 mod scene_ext;
 mod shops;
 mod smart_auto;
-pub use shops::{PackShop, open_shop, pack_shops};
+mod unit_form;
+mod walker;
+pub use shops::{
+    BLOCK_AT as SHOP_BLOCK, PackShop, open_shop, own_line, pack_shops, with_shop_lines,
+};
 pub mod state;
 mod stills;
 mod story_battle;
@@ -60,7 +71,7 @@ mod wide_numbers;
 mod wrap;
 
 pub use limits::{ScouterReading, ScouterWatch, scouter_reading};
-pub use progression::level_cap_in;
+pub use progression::{chapter_levels_in, level_cap_in};
 use ssd_oracle::{HookAction, HookEntry, HookMode, HookTable, ReturnKind};
 
 /// The hook entries of the redirectors, in Rust mode (`mod_script`, `mod_face`, `mod_message`, `mod_string`,
@@ -130,7 +141,11 @@ pub fn hook_entries() -> Vec<HookEntry> {
         entry("mod_map_place_992a", maps::PLACE_KEYS[2], maps::place_wrapper::<0x05_992A>),
         entry("mod_map_place_map", maps::PLACE_MAP_KEY, maps::place_map_wrapper),
         // The per-frame trigger dispatch (`triggers`), before the original's gates: it starts a pack's scene when one holds.
-        entry("mod_trigger_dispatch", triggers::DISPATCH_KEY, triggers::dispatch_wrapper),
+        // Its budget holds the decompression of a walking figure's tiles (`walker::follow`), several frames long.
+        HookEntry {
+            budget_frames: Some(30),
+            ..entry("mod_trigger_dispatch", triggers::DISPATCH_KEY, triggers::dispatch_wrapper)
+        },
         // The talk to a map object (`talk`), after the object's own action: a pack map's object speaks its pack message.
         entry("mod_object_talk", talk::TALK_KEY, talk::talk_wrapper),
         // The touch of a map object (`contact`): the people of a pack map start no scene of the original.
@@ -158,6 +173,8 @@ pub fn hook_entries() -> Vec<HookEntry> {
         ),
         ("mod_story_attack", story_battle::ATTACK_KEY, story_battle::attack_wrapper),
         ("mod_story_result", story_battle::DECIDE_KEY, story_battle::decide_wrapper),
+        // A scene played inside the story battle holds the battle's machine (`interludes`).
+        ("mod_interlude", interludes::DISPATCH_KEY, interludes::dispatch_wrapper),
     ] {
         entries.push(HookEntry { entry_m8: Some(true), ..entry(name, key, func) });
     }
@@ -194,6 +211,12 @@ pub fn hook_entries() -> Vec<HookEntry> {
     entries.extend(features::hook_entries());
     // The androids' battle rules (`androids`): units that absorb ki, units with endless ki.
     entries.extend(androids::hook_entries());
+    // The rules of a pack's attacks (drain, stun); units that regenerate act from other modules' hooks.
+    entries.extend(cell::hook_entries());
+    // The forms of the packs (`forms`): a form's accuracy. It declines without the table.
+    entries.extend(forms::hook_entries());
+    entries.extend(moves::hook_entries());
+    entries.extend(order::hook_entries());
     entries.extend(smart_auto::hook_entries());
     // Battle drops and the weighted object (`drops`): each declines for a run without a pack unit's drop or weighted object.
     entries.extend(drops::hook_entries());
@@ -225,6 +248,8 @@ pub fn hook_entries() -> Vec<HookEntry> {
     entries.push(entry("mod_music_title_demo", music::TITLE_SONG_KEYS[1], |ctx| {
         music::title_song_wrapper(ctx, music::TITLE_SONG_KEYS[1]);
     }));
+    // The camera of a map load, kept in the map (`maps`).
+    entries.push(entry("mod_map_camera", maps::CAMERA_KEY, maps::camera_wrapper));
     entries
 }
 
@@ -242,6 +267,13 @@ pub fn install(table: &mut HookTable) {
     for entry in hook_entries() {
         table.insert(entry);
     }
+}
+
+/// The enemy of `slot` (0 to 4) of the battle in progress becomes `unit`, at full HP and KI (the scene command `battle.form`,
+/// `docs/mods/scenes.md`): for a routine that runs while a battle waits (a scene inside a battle, a test's hook). Whether it
+/// changed: an empty slot and an enemy that is down are left alone. The form left behind pays its EXP.
+pub fn enemy_form(ctx: &mut ssd_oracle::Ctx<'_>, slot: u8, unit: u8) -> bool {
+    unit_form::change(ctx, u32::from(slot), unit)
 }
 
 /// Whether the redirectors are in `table` (the script's entry is the redirector's). A table that was
@@ -301,6 +333,7 @@ mod tests {
                 "mod_story_round",
                 "mod_story_attack",
                 "mod_story_result",
+                "mod_interlude",
                 "mod_scene_battle_start",
                 "mod_scene_battle_message",
                 "mod_command_list",
@@ -353,6 +386,7 @@ mod tests {
                 "mod_unit_defence_join",
                 "mod_unit_exp_low",
                 "mod_unit_exp_high",
+                "mod_scouter_place",
                 "mod_cast_name",
                 "mod_cast_unit",
                 "mod_cast_override",
@@ -368,6 +402,9 @@ mod tests {
                 "mod_face_palette_a0",
                 "mod_object_name",
                 "mod_object_slot_name",
+                "mod_name_slot_index_0",
+                "mod_name_slot_index_1",
+                "mod_name_slot_index_2",
                 "mod_object_attribute_list",
                 "mod_object_attribute_add",
                 "mod_object_price_box",
@@ -462,6 +499,9 @@ mod tests {
                 "mod_fp_porunga_wish",
                 "mod_fp_porunga_level",
                 "mod_fp_kaioken_level",
+                "mod_fp_raise_bp_carry",
+                "mod_fp_exp_to_next",
+                "mod_fp_knock_out_award",
                 "mod_enemy_scaling_stats",
                 "mod_enemy_scaling_exp",
                 "mod_enemy_scaling_pick",
@@ -484,12 +524,24 @@ mod tests {
                 "mod_super_saiyan_form",
                 "mod_super_saiyan_draw",
                 "mod_super_saiyan_pose",
+                "mod_super_saiyan_fallen",
                 "mod_battle_money",
                 "mod_absorb_ki",
                 "mod_absorb_names",
                 "mod_endless_ki_pay",
                 "mod_endless_ki_party_move",
                 "mod_endless_ki_enemy_move",
+                "mod_attack_stun",
+                "mod_attack_drain_message",
+                "mod_form_aim_blow",
+                "mod_form_aim_strike",
+                "mod_form_aim_special",
+                "mod_form_aim_counter",
+                "mod_move_load_party",
+                "mod_move_load_enemy",
+                "mod_move_turn",
+                "mod_move_menu",
+                "mod_move_order",
                 "mod_smart_auto",
                 "mod_unit_drops",
                 "mod_weighted_exp",
@@ -555,12 +607,14 @@ mod tests {
                 "mod_shop_stock",
                 "mod_shop_sell",
                 "mod_shop_refuse",
+                "mod_shop_face",
                 "mod_shop_counter",
                 "mod_gravity_select",
                 "mod_scene_fade",
                 "mod_music",
                 "mod_music_title",
                 "mod_music_title_demo",
+                "mod_map_camera",
             ]
         );
         for entry in &entries {
@@ -608,6 +662,7 @@ mod tests {
                 story_battle::ROUND_KEY,
                 story_battle::ATTACK_KEY,
                 story_battle::DECIDE_KEY,
+                interludes::DISPATCH_KEY,
                 scene_ext::SCENE_START_KEY,
                 scene_ext::SCENE_MESSAGE_KEY,
                 tables::COMMAND_LIST_KEY,
@@ -660,6 +715,7 @@ mod tests {
                 tables::DEFENCE_JOIN_KEY,
                 tables::EXP_LOW_KEY,
                 tables::EXP_HIGH_KEY,
+                tables::SCOUTER_PLACE_KEY,
                 cast::NAME_KEY,
                 cast::UNIT_KEY,
                 cast::OVERRIDE_KEY,
@@ -675,6 +731,9 @@ mod tests {
                 cast::FACE_PALETTE_KEYS[1],
                 objects::NAME_KEY,
                 objects::SLOT_NAME_KEY,
+                objects::SLOT_INDEX_KEYS[0],
+                objects::SLOT_INDEX_KEYS[1],
+                objects::SLOT_INDEX_KEYS[2],
                 objects::ATTRIBUTE_LIST_KEY,
                 objects::ATTRIBUTE_ADD_KEY,
                 objects::PRICE_BOX_KEY,
@@ -769,6 +828,9 @@ mod tests {
                 levels::WISH_KEY,
                 levels::WISH_LEVEL_KEY,
                 levels::KAIOKEN_LEVEL_KEY,
+                levels::RAISE_CARRY_KEY,
+                levels::EXP_NEXT_KEY,
+                levels::AWARD_CALL_KEY,
                 scaling::STATS_KEY,
                 scaling::EXP_KEY,
                 scaling::PICK_KEY,
@@ -791,12 +853,24 @@ mod tests {
                 super_saiyan::FORM_KEY,
                 super_saiyan::DRAW_KEY,
                 super_saiyan::POSE_KEY,
+                super_saiyan::FALLEN_KEY,
                 battle_money::PAY_KEY,
                 androids::ABSORB_KEY,
                 androids::NAMES_KEY,
                 androids::PAY_KEY,
                 androids::AFFORD_KEYS[0].0,
                 androids::AFFORD_KEYS[1].0,
+                cell::STUN_KEY,
+                cell::MESSAGE_KEY,
+                forms::ACCURACY_KEYS[0],
+                forms::ACCURACY_KEYS[1],
+                forms::ACCURACY_KEYS[2],
+                forms::COUNTER_KEY,
+                moves::LOAD_KEYS[0],
+                moves::LOAD_KEYS[1],
+                moves::TURN_KEY,
+                moves::MENU_KEY,
+                order::KEY,
                 smart_auto::KEY,
                 drops::DROP_KEY,
                 drops::EXP_KEY,
@@ -862,12 +936,14 @@ mod tests {
                 shops::STOCK_KEY,
                 shops::SELL_KEY,
                 shops::REFUSE_KEY,
+                shops::FRAME_KEY,
                 shops::COUNTER_KEY,
                 gravity::SELECT_KEY,
                 scene_ext::FADE_UPLOAD_KEY,
                 music::SEND_KEY,
                 music::TITLE_SONG_KEYS[0],
                 music::TITLE_SONG_KEYS[1],
+                maps::CAMERA_KEY,
             ]
         );
     }

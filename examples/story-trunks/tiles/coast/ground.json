@@ -1,0 +1,79 @@
+{
+ "classes": {
+  "sea": {
+   "stamps": [
+    "sea0",
+    "sea1"
+   ],
+   "tex": [
+    "sea0"
+   ],
+   "period": 6
+  },
+  "ground": {
+   "stamps": [
+    "ground0",
+    "ground_s"
+   ],
+   "file": "X-coast-rock.png",
+   "scale": 0.5,
+   "period": 8
+  },
+  "cliff": {
+   "stamps": [
+    "cliff_a",
+    "cliff_b",
+    "rock_low"
+   ],
+   "file": "X-coast-rock.png",
+   "scale": 0.5,
+   "period": 8
+  }
+ },
+ "props": {
+  "boulders": {
+   "mode": "key"
+  },
+  "boulders_up": {
+   "mode": "key",
+   "ground": "cliff"
+  },
+  "spire": {
+   "mode": "key"
+  },
+  "spire_up": {
+   "mode": "key",
+   "ground": "cliff"
+  },
+  "mesa": {
+   "mode": "key"
+  },
+  "mesa_up": {
+   "mode": "key",
+   "ground": "cliff"
+  },
+  "dead_tree": {
+   "mode": "key"
+  },
+  "dead_tree_up": {
+   "mode": "key",
+   "ground": "cliff"
+  },
+  "searock": {
+   "mode": "key",
+   "ground": "sea"
+  },
+  "searock_b": {
+   "mode": "key",
+   "ground": "sea"
+  }
+ },
+ "foam": {
+  "water": "sea"
+ },
+ "blend": {
+  "sigma": 18,
+  "noise": 0.2,
+  "sharp": 12
+ }
+}

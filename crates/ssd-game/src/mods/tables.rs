@@ -27,7 +27,8 @@
 //!   borrows one.
 //! - `01:FA32` (M16 X16): the anchor word of an enemy's picture in the position setup of the enemy slots below `$60`
 //!   (`01:FA1A`): the word of `01:FD79[unit]` that `01:FA2E` loads. A unit that borrows a sprite takes its `sprite_like`'s
-//!   word, as it takes the pose set. `X` is 2 x the unit id.
+//!   word, as it takes the pose set. `X` is 2 x the unit id doubled in 8 bits (`01:FA2A`), so the unit is read from the
+//!   record at `Y` (`+01`): a unit from 128 up would otherwise be anchored as the unit 128 below it.
 //! - `01:FBD7` (M8 X16): the picture source of an enemy in the draw of the enemy slots below `$60` (`01:FBB0`): the byte of
 //!   `01:FD10[unit]` that `01:FBD3` loads, before the `PHA` that keeps it. A unit that borrows a sprite takes its
 //!   `sprite_like`'s source, as it takes the pose set. `X` is the unit id.
@@ -50,13 +51,14 @@
 //!   the routine returns.
 //! - `05:9F50` (M8 X16, from the listing): the unit in A, about to index a table of four bits a unit (`0D:8269`) that an
 //!   action reads. A unit that borrows a sprite is looked up as its `sprite_like`.
-//! - `05:B579`, `05:B589` (M8 X16, from the listing): the `TAX` of the unit, its bit 7 off, about to index the units'
-//!   kinds (`0D:8200`, 105 of them), which an action chooses its animations by. A unit that borrows a sprite has the kind
-//!   of its `sprite_like`. The bit taken off first means that only the new units 105 to 127 are found here.
-//! - `05:B2BE`, `05:BC5F` (M8 X16, from the listing): the `TAX` of the unit about to index two more tables of a byte a
-//!   unit, 105 of them, that an action reads (`0D:8370`, and `0D:83D9`, whose nibble picks the routine `05:BC82` jumps
-//!   to). A unit that borrows a sprite is looked up as its `sprite_like`. At `05:BC5F` bit 7 is off already, as at
-//!   [`KIND_KEYS`].
+//! - `05:B573`, `05:B587` (M8 X16, from the listing): the `AND #$7F` of the unit in A, before the `TAX` that indexes the
+//!   units' kinds (`0D:8200`, 105 of them), which an action chooses its animations by (`lookup_id_category` and its
+//!   neighbour `05:B582`). A unit that borrows a sprite has the kind of its `sprite_like`. The key is the mask and not the
+//!   `TAX`: the mask would turn a unit from 128 up into the unit 128 below it.
+//! - `05:B2BE` (M8 X16, from the listing): the `TAX` of the unit about to index one more table of a byte a unit, 105 of
+//!   them, that an action reads (`0D:8370`), and `05:85E3`, the `AND #$7F` of side B's unit (`$1441`) before `05:BC5B`
+//!   indexes another (`0D:83D9`, whose nibble picks the routine `05:BC82` jumps to). A unit that borrows a sprite is looked
+//!   up as its `sprite_like`; at `05:85E3` the whole id is still in A.
 //! - `01:F4F5` (M8 X16, from the listing): the `STA $00` of the unit of an enemy in the slots from `$60` up, whose piece
 //!   list `00:9D2A` then reads from `02:A597` by `$00`. A unit that borrows a sprite is given its `sprite_like`.
 //! - `05:C353` (M16 X16, from the listing): the `ADC #$FD79` of `05:C341`, which points at the anchor word of the unit a side
@@ -80,6 +82,11 @@
 //! - `05:B152` (M8 X16, from the listing): the pick of a battle's drops, from a table of four bytes a group (`1D:934E`,
 //!   the original's 112 groups). The routine has set the three drops to none: for a new group (`$0EA3` from 112 up) it
 //!   adds what its pack units drop and its loot (`drops`) and returns (`05:B19C`). A drop's message in a scene's battle would also lose the battle command's place in the script.
+//!
+//! - `01:E896` (M8 X16, from the listing): the `TAX` of 2 x the unit of the enemy the scouter reads (`01:E88F`, `Y` the
+//!   enemy's offset), doubled in 8 bits, before the word that places the reading (`01:E918`, `01:E9BE` from slot `$60` up;
+//!   tables of the original's units). A pack unit that borrows a sprite is placed as its `sprite_like`; the unit is read
+//!   from the record, since the doubling loses bit 7 of a unit from 128 up.
 //!
 //! The other readers of a unit's row by its id (from the listing; a pack unit's row is read in place of what they loaded):
 //! - `06:E917` (M8 X16): the battle's start (`06:E8EE`) has copied the defence factor and the class of the unit of the party
@@ -143,10 +150,14 @@ const SPECIAL_MOVE_DONE: u32 = 0x03_8A07;
 const NO_MOVE: u8 = 0xFF;
 /// `05:9F50`: the `LSR A` of the unit whose four bits of `0D:8269` an action reads.
 pub(super) const ACTION_BITS_KEY: u32 = 0x05_9F50;
-/// `05:B579`, `05:B589`: the `TAX` of the unit whose kind (`0D:8200`) an action reads.
-pub(super) const KIND_KEYS: [u32; 2] = [0x05_B579, 0x05_B589];
-/// `05:B2BE`, `05:BC5F`: the `TAX` of the unit whose byte of `0D:8370`, and of `0D:83D9`, an action reads.
-pub(super) const ACTION_BYTE_KEYS: [u32; 2] = [0x05_B2BE, 0x05_BC5F];
+/// `05:B573`, `05:B587`: the `AND #$7F` of the unit whose kind (`0D:8200`) an action reads, before its `TAX`.
+pub(super) const KIND_KEYS: [u32; 2] = [0x05_B573, 0x05_B587];
+/// `05:B2BE`: the `TAX` of the unit whose byte of `0D:8370` an action reads; `05:85E3`: the `AND #$7F` of the unit whose
+/// byte of `0D:83D9` `05:BC5B` reads.
+pub(super) const ACTION_BYTE_KEYS: [u32; 2] = [0x05_B2BE, 0x05_85E3];
+/// `01:E896`: the `TAX` of 2 x the unit of the enemy the scouter reads (`01:E88F`, `Y` the enemy's offset), doubled in 8 bits,
+/// about to index the words that place the reading (`01:E918`, and `01:E9BE` for the slots from `$60` up).
+pub(super) const SCOUTER_PLACE_KEY: u32 = 0x01_E896;
 /// `05:B152`: the `LDA $2F` that begins the pick of a battle's drops, and `05:B19C`, the routine's `RTL`.
 pub(super) const DROPS_KEY: u32 = 0x05_B152;
 const DROPS_DONE: u32 = 0x05_B19C;
@@ -289,10 +300,10 @@ pub(super) fn hook_entries() -> Vec<HookEntry> {
         patch("mod_move_pattern", MOVE_PATTERN_KEY, move_pattern_wrapper),
         patch("mod_special_move", SPECIAL_MOVE_KEY, special_move_wrapper),
         patch("mod_action_bits", ACTION_BITS_KEY, picture_wrapper::<ACTION_BITS_KEY>),
-        patch("mod_kind", KIND_KEYS[0], picture_wrapper::<0x05_B579>),
-        patch("mod_kind_flag", KIND_KEYS[1], picture_wrapper::<0x05_B589>),
+        patch("mod_kind", KIND_KEYS[0], picture_wrapper::<0x05_B573>),
+        patch("mod_kind_flag", KIND_KEYS[1], picture_wrapper::<0x05_B587>),
         patch("mod_action_byte", ACTION_BYTE_KEYS[0], picture_wrapper::<0x05_B2BE>),
-        patch("mod_action_jump", ACTION_BYTE_KEYS[1], picture_wrapper::<0x05_BC5F>),
+        patch("mod_action_jump", ACTION_BYTE_KEYS[1], picture_wrapper::<0x05_85E3>),
         patch("mod_group_drops", DROPS_KEY, drops_wrapper),
         patch("mod_side_anchor", SIDE_ANCHOR_KEY, side_anchor_wrapper),
         patch("mod_drawn_turn", DRAWN_AS_KEYS[0], picture_wrapper::<0x05_8FFC>),
@@ -324,6 +335,7 @@ pub(super) fn hook_entries() -> Vec<HookEntry> {
         patch("mod_unit_defence_join", DEFENCE_JOIN_KEY, defence_join_wrapper),
         patch("mod_unit_exp_low", EXP_LOW_KEY, exp_low_wrapper),
         patch("mod_unit_exp_high", EXP_HIGH_KEY, exp_high_wrapper),
+        patch("mod_scouter_place", SCOUTER_PLACE_KEY, scouter_place_wrapper),
     ]
 }
 
@@ -337,7 +349,11 @@ fn store_pointer(ctx: &mut Ctx<'_>, offset: u16, address: u32) {
 /// unit has one. `$18` holds `2 x unit id` (`03:8752`'s `ASL`).
 fn command_list_wrapper(ctx: &mut Ctx<'_>) {
     let unit = ctx.peek_dp16(0x18) / 2;
-    if let Some(address) = overlay(ctx, Family::CommandList, unit) {
+    // A fighter's list with the card of his open form (`forms`), else the pack's list.
+    let form = u8::try_from(unit)
+        .ok()
+        .and_then(|unit| super::forms::command_list(&super::scene_ext::Cpu(&mut *ctx), unit));
+    if let Some(address) = form.or_else(|| overlay(ctx, Family::CommandList, unit)) {
         store_pointer(ctx, 0x1A, address);
         ctx.set_a(address as u16);
     }
@@ -438,10 +454,19 @@ fn sprite_wrapper<const KEY: u32>(ctx: &mut Ctx<'_>) {
     ctx.resume_at(KEY);
 }
 
-/// `01:FA32`: the anchor of an enemy's picture, for the position setup of the slots below `$60` (`01:FA1A`). A unit that
-/// borrows a sprite takes its `sprite_like`'s anchor, as it takes the pose set in [`sprite_wrapper`]. `X` is 2 x the unit id.
+/// The unit whose anchor word the reader at `key` loads with `X`: at [`BACK_ANCHOR_KEY`] `X` is 2 x the unit id, doubled in
+/// 16 bits (`01:F9E4`); at [`UNIT_ANCHOR_KEY`] it was doubled in 8 bits (`01:FA2A`), which loses bit 7 of a unit from 128
+/// up, so the unit is the one of the record (`record_unit`, `+01`), which `01:FA27` loaded.
+fn anchored_unit(key: u32, x: u16, record_unit: u8) -> u16 {
+    if key == UNIT_ANCHOR_KEY { u16::from(record_unit) } else { x / 2 }
+}
+
+/// `01:FA32`: the anchor of an enemy's picture, for the position setup of the slots below `$60` (`01:FA1A`), and `01:F9EA`,
+/// for the slots from `$60` up. A unit that borrows a sprite takes its `sprite_like`'s anchor, as it takes the pose set in
+/// [`sprite_wrapper`]. `Y` is the slot's offset; `X` is 2 x the unit id ([`anchored_unit`]).
 fn unit_anchor_wrapper<const KEY: u32>(ctx: &mut Ctx<'_>) {
-    let unit = ctx.x() / 2;
+    let record_unit = ctx.peek_db8(ENEMY_RECORDS.wrapping_add(ctx.y()).wrapping_add(1));
+    let unit = anchored_unit(KEY, ctx.x(), record_unit);
     if let Some(item) = overlay(ctx, Family::Unit, unit) {
         let sprite = ctx.peek8(item + UNIT_SPRITE_AT);
         if sprite != NO_SPRITE {
@@ -543,6 +568,26 @@ fn side_anchor_wrapper(ctx: &mut Ctx<'_>) {
         }
     }
     ctx.resume_at(SIDE_ANCHOR_KEY);
+}
+
+/// The index `01:E896` takes the scouter's place by: `a`, the unit doubled in 8 bits, or for a pack unit that borrows a
+/// sprite (`sprite`, its byte) 2 x that sprite, as for its other pictures' tables.
+fn scouter_index(a: u16, sprite: Option<u8>) -> u16 {
+    match sprite {
+        Some(sprite) if sprite != NO_SPRITE => 2 * u16::from(sprite),
+        _ => a,
+    }
+}
+
+/// [`SCOUTER_PLACE_KEY`]: the scouter's reading over a pack unit is placed as over its `sprite_like`. The unit is the
+/// record's (`+01` at `Y`): the doubled byte in A has lost bit 7 of a unit from 128 up.
+fn scouter_place_wrapper(ctx: &mut Ctx<'_>) {
+    let unit = ctx.peek_db8(ENEMY_RECORDS.wrapping_add(ctx.y()).wrapping_add(1));
+    let sprite =
+        overlay(ctx, Family::Unit, u16::from(unit)).map(|item| ctx.peek8(item + UNIT_SPRITE_AT));
+    let index = scouter_index(ctx.a(), sprite);
+    ctx.set_a(index);
+    ctx.resume_at(SCOUTER_PLACE_KEY);
 }
 
 /// `01:F99B`: the piece list of an enemy, for the sprite staging of the slots below `$60` (`01:F983`, with `Y` the slot's
@@ -849,6 +894,23 @@ fn party_stats_wrapper(ctx: &mut Ctx<'_>) {
 mod tests {
     use super::*;
 
+    /// `01:FA2A` doubles the unit id in 8 bits, so `X` names the unit 128 below one from 128 up; `01:F9E4` doubles it in 16.
+    /// `01:E895` doubles the unit in 8 bits; a pack unit is placed as its `sprite_like`, from its whole id.
+    #[test]
+    fn the_scouter_places_its_reading_by_the_sprite_like_of_a_pack_unit() {
+        assert_eq!(scouter_index(0x00, Some(56)), 112, "unit 128 that borrows 56");
+        assert_eq!(scouter_index(0x2A, None), 0x2A, "an original unit");
+        assert_eq!(scouter_index(0x2A, Some(NO_SPRITE)), 0x2A, "a pack row without a sprite");
+    }
+
+    #[test]
+    fn the_anchor_of_an_enemy_is_found_by_its_whole_unit_id() {
+        assert_eq!(anchored_unit(UNIT_ANCHOR_KEY, 0x00, 128), 128);
+        assert_eq!(anchored_unit(UNIT_ANCHOR_KEY, 0x02, 129), 129);
+        assert_eq!(anchored_unit(UNIT_ANCHOR_KEY, 0xD2, 105), 105);
+        assert_eq!(anchored_unit(BACK_ANCHOR_KEY, 0x1FC, 0), 254);
+    }
+
     #[test]
     fn the_keys_are_the_instructions_named_in_the_documentation() {
         assert_eq!(COMMAND_LIST_KEY, 0x03_8769);
@@ -867,10 +929,10 @@ mod tests {
         assert_eq!(SIDE_ANCHOR_KEY, 0x05_C353);
         assert_eq!(BACK_PIECES_KEY, 0x01_F4F5);
         assert_eq!((DROPS_KEY, DROPS_DONE), (0x05_B152, 0x05_B19C));
-        assert_eq!(ACTION_BYTE_KEYS, [0x05_B2BE, 0x05_BC5F]);
+        assert_eq!(ACTION_BYTE_KEYS, [0x05_B2BE, 0x05_85E3]);
         assert_eq!((ACTION_SCRIPT_KEY, NO_ACTION_SCRIPT), (0x05_88AE, 0x05_88BF));
         assert_eq!(ATTACK_FLAGS_KEY, 0x05_BDB8);
-        assert_eq!(KIND_KEYS, [0x05_B579, 0x05_B589]);
+        assert_eq!(KIND_KEYS, [0x05_B573, 0x05_B587]);
         assert_eq!(ACTION_BITS_KEY, 0x05_9F50);
         assert_eq!((MOVE_PATTERN_KEY, MOVE_CHOSEN), (0x03_8F1B, 0x03_8F4D));
         assert_eq!((SPECIAL_MOVE_KEY, SPECIAL_MOVE_DONE), (0x03_89F2, 0x03_8A07));

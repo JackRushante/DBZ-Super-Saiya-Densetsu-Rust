@@ -207,3 +207,123 @@ hd = "tiles/cavelab/steel_top.hd.png"
 row = 2
 walk = ["wall wall", "wall wall"]
 ground = "plain"
+
+[[stamp]]
+name = "door_w"
+picture = "tiles/cavelab/door_w.png"
+hd = "tiles/cavelab/door_w.hd.png"
+row = [2, 2, 2, 2, 5, 5, 2, 2, 5, 2, 2, 4, 5, 2, 4, 4, 5, 2, 2, 2, 5, 5, 2, 2]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "door_n"
+picture = "tiles/cavelab/door_n.png"
+hd = "tiles/cavelab/door_n.hd.png"
+row = [5, 5, 5, 5, 5, 2, 5, 2, 2, 2, 5, 5, 5, 5, 2, 2, 2, 5, 2, 2, 2, 2, 5, 2, 2, 5, 2, 2, 2, 2, 5, 2, 2, 5, 2, 2, 2, 2, 5, 2, 2, 5, 5, 2, 2, 5, 5, 2]
+walk = ["wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall", "wall wall free free free free wall wall", "wall wall free free free free wall wall", "wall wall free free free free wall wall", "wall wall free free free free wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "door_s"
+picture = "tiles/cavelab/door_s.png"
+hd = "tiles/cavelab/door_s.hd.png"
+row = [2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 2, 5, 5, 5, 5, 2, 2, 2, 2, 5, 2, 2, 5, 2, 2, 2, 2, 5, 2, 2, 5, 2, 2]
+walk = ["free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "free free free free free free free free", "wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "stair_down"
+picture = "tiles/cavelab/stair_down.png"
+hd = "tiles/cavelab/stair_down.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 5, 2, 2, 5, 5, 2]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "stair_up_w"
+picture = "tiles/cavelab/stair_up_w.png"
+hd = "tiles/cavelab/stair_up_w.hd.png"
+row = 2
+walk = ["free free free free", "free free free free", "free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "wall_cap_a"
+picture = "tiles/cavelab/wall_cap_a.png"
+hd = "tiles/cavelab/wall_cap_a.hd.png"
+row = [5, 2, 2, 2]
+walk = ["wall wall", "wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "wall_cap_b"
+picture = "tiles/cavelab/wall_cap_b.png"
+hd = "tiles/cavelab/wall_cap_b.hd.png"
+row = [2, 5, 2, 2]
+walk = ["wall wall", "wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "wall_face_low_a"
+picture = "tiles/cavelab/wall_face_low_a.png"
+hd = "tiles/cavelab/wall_face_low_a.hd.png"
+row = 2
+walk = ["wall wall", "wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "wall_face_low_b"
+picture = "tiles/cavelab/wall_face_low_b.png"
+hd = "tiles/cavelab/wall_face_low_b.hd.png"
+row = [2, 5, 2, 2]
+walk = ["wall wall", "wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "wall_face_a"
+picture = "tiles/cavelab/wall_face_a.png"
+hd = "tiles/cavelab/wall_face_a.hd.png"
+row = [5, 2, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall", "wall wall", "wall wall", "wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "wall_face_b"
+picture = "tiles/cavelab/wall_face_b.png"
+hd = "tiles/cavelab/wall_face_b.hd.png"
+row = [2, 5, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall", "wall wall", "wall wall", "wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "wall_face_lamp"
+picture = "tiles/cavelab/wall_face_lamp.png"
+hd = "tiles/cavelab/wall_face_lamp.hd.png"
+row = [2, 4, 4, 2, 2, 4, 4, 2, 2, 3, 3, 2, 2, 2, 2, 2]
+walk = ["wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "wall_face_vent"
+picture = "tiles/cavelab/wall_face_vent.png"
+hd = "tiles/cavelab/wall_face_vent.hd.png"
+row = [5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "wall_end_l"
+picture = "tiles/cavelab/wall_end_l.png"
+hd = "tiles/cavelab/wall_end_l.hd.png"
+row = [5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+walk = ["wall wall", "wall wall", "wall wall", "wall wall", "wall wall", "wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "wall_end_r"
+picture = "tiles/cavelab/wall_end_r.png"
+hd = "tiles/cavelab/wall_end_r.hd.png"
+row = 2
+walk = ["wall wall", "wall wall", "wall wall", "wall wall", "wall wall", "wall wall"]
+ground = "plain"

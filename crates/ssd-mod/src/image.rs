@@ -27,9 +27,12 @@ const FIRST_BANK: u8 = 0x20;
 /// The last bank of a 2 MiB image (`$3F`) and of a 4 MiB one (`$7D`: `$7E` and `$7F` are work RAM).
 const LAST_BANK_2_MIB: u8 = 0x3F;
 const LAST_BANK_4_MIB: u8 = 0x7D;
-/// The directory at `$20:8000`, 8 192 bytes (1 360 entries); the data starts after it, at `$20:A000`.
+/// The directory at `$20:8000`; the data starts after it. It takes 8 192 bytes (data from `$20:A000`) when the session's
+/// entries fit them, else the next multiple of that up to [`DIRECTORY_MAX`] (about 4 000 entries): only the host reads it,
+/// by its family descriptors, so the image of a set that fits the first step does not depend on the larger ones.
 pub(crate) const DIRECTORY_BUS: u32 = 0x20_8000;
-pub(crate) const DIRECTORY_LEN: usize = 0x2000;
+pub(crate) const DIRECTORY_STEP: usize = 0x2000;
+pub(crate) const DIRECTORY_MAX: usize = 0x6000;
 /// The directory's header (`SSDP`, the version, the family count, two zero bytes), a family's
 /// descriptor, and an entry (`u16` id, `u24` address, a zero byte).
 pub(crate) const HEADER_LEN: usize = 8;
@@ -101,6 +104,8 @@ pub struct PackCommands {
     pub lists: Vec<(u16, Vec<u8>)>,
     /// The shops' data item (`docs/mods/shops.md`), empty without a shop: the HD shop reads their prices from it.
     pub shops: Vec<u8>,
+    /// The item of the shops' own lines ([`crate::shop_lines`]), empty without one.
+    pub shop_lines: Vec<u8>,
     /// A unit's name ([`Family::UnitName`]): its length in tiles, then the tiles.
     pub units: Vec<(u16, Vec<u8>)>,
 }
@@ -119,10 +124,13 @@ impl Image {
                 .collect()
         };
         let shops = slots(Family::Triggers).into_iter().find(|(id, _)| *id == SHOPS_SLOT);
+        let shop_lines =
+            slots(Family::Triggers).into_iter().find(|(id, _)| *id == crate::shop_lines::SLOT);
         PackCommands {
             attacks: slots(Family::Attack),
             lists: slots(Family::CommandList),
             shops: shops.map_or_else(Vec::new, |(_, item)| item),
+            shop_lines: shop_lines.map_or_else(Vec::new, |(_, item)| item),
             units: slots(Family::UnitName),
         }
     }
@@ -602,12 +610,26 @@ fn map_arts(
     arts
 }
 
-/// The props of the pack maps of `packs` in the session of `chapter` (the checks refuse a condition that does not read).
+/// The ids of the pack maps of `packs` in the session of `chapter`.
+pub(crate) fn session_map_ids(
+    packs: &[Pack],
+    chapter: Option<&str>,
+) -> std::collections::BTreeSet<u8> {
+    let maps = packs.iter().flat_map(|pack| pack.manifest.map.iter());
+    maps.filter(|entry| applies(&entry.chapters, chapter)).map(|entry| entry.id).collect()
+}
+
+/// The props of the pack maps of `packs` in the session of `chapter` (the checks refuse a condition that does not read). A
+/// prop of a map the session does not have is left out.
 fn map_props(packs: &[Pack], chapter: Option<&str>) -> Vec<MapProp> {
+    let maps = session_map_ids(packs, chapter);
     let mut props = Vec::new();
     for pack in packs {
         let entries = pack.manifest.map_prop.iter();
-        for entry in entries.filter(|entry| applies(&entry.chapters, chapter)) {
+        let here = |entry: &&crate::manifest::MapPropEntry| {
+            applies(&entry.chapters, chapter) && maps.contains(&entry.map)
+        };
+        for entry in entries.filter(here) {
             let Ok(when) = crate::trigger::flag_conditions(&entry.when) else { continue };
             props.push(MapProp {
                 pack: pack.manifest.pack.id.clone(),
@@ -621,21 +643,31 @@ fn map_props(packs: &[Pack], chapter: Option<&str>) -> Vec<MapProp> {
     props
 }
 
-/// The battle backgrounds of `packs` in the session of `chapter`.
+/// The battle backgrounds of `packs` in the session of `chapter`, each with the maps of it that the session has (an entry
+/// none of whose maps it has is left out).
 fn battle_art(packs: &[Pack], chapter: Option<&str>) -> Vec<BattleArt> {
+    let session = session_map_ids(packs, chapter);
     packs
         .iter()
         .flat_map(|pack| {
             let entries = pack.manifest.battle_background.iter();
+            let session = &session;
             // An entry with `like` names no layer: it is in the map's header ([`battle_like`]).
-            entries.filter(move |entry| applies(&entry.chapters, chapter)).filter_map(|entry| {
-                Some(BattleArt {
-                    pack: pack.manifest.pack.id.clone(),
-                    maps: entry.maps.clone(),
-                    replaces: entry.replaces.clone()?,
-                    file: entry.file.clone(),
-                })
-            })
+            entries.filter(move |entry| applies(&entry.chapters, chapter)).filter_map(
+                move |entry| {
+                    let maps: Vec<u8> =
+                        entry.maps.iter().copied().filter(|map| session.contains(map)).collect();
+                    if maps.is_empty() {
+                        return None;
+                    }
+                    Some(BattleArt {
+                        pack: pack.manifest.pack.id.clone(),
+                        maps,
+                        replaces: entry.replaces.clone()?,
+                        file: entry.file.clone(),
+                    })
+                },
+            )
         })
         .collect()
 }
@@ -682,7 +714,7 @@ pub(crate) fn fits(rom: &[u8], packs: &[Pack], chapter: Option<&str>) -> Result<
     };
     match items(rom, packs, &faces, &objects, chapter) {
         Ok(items) => layout(&items).map(|_| ()),
-        Err(error @ PackError::DoesNotFit { .. }) => Err(error),
+        Err(error @ (PackError::DoesNotFit { .. } | PackError::Form { .. })) => Err(error),
         Err(_) => Ok(()),
     }
 }
@@ -703,10 +735,12 @@ fn items<'a>(
     chapter: Option<&str>,
 ) -> Result<Vec<Item<'a>>, PackError> {
     let mut items: Vec<Item<'_>> = Vec::new();
-    // The field sets the maps name, numbered in the order of the packs.
+    // The `[[form]]` rows of the session's tables: the session's table of forms is built from them below.
+    let mut forms: Vec<crate::forms::Given> = Vec::new();
+    // The field sets the session's maps name, numbered in the order of the packs.
     let mut set_number = 1_u16;
     for pack in packs {
-        let (found, used) = field_set_items(rom, pack, set_number)?;
+        let (found, used) = field_set_items(rom, pack, set_number, chapter)?;
         items.extend(found);
         set_number += used;
     }
@@ -734,7 +768,8 @@ fn items<'a>(
                 });
             }
         }
-        for entry in &pack.manifest.scene {
+        let scenes = pack.manifest.scene.iter();
+        for entry in scenes.filter(|entry| applies(&entry.chapters, chapter)) {
             let Some(script) = pack.scene(entry)? else { continue };
             if script.bytes.len() <= MAX_FILE_LEN {
                 items.push(Item {
@@ -754,16 +789,36 @@ fn items<'a>(
                 if slot.family == Family::ObjectPortrait {
                     continue;
                 }
+                if slot.family == Family::Form {
+                    forms.push(crate::forms::Given {
+                        pack: pack.manifest.pack.id.clone(),
+                        file: entry.file.clone(),
+                        row: slot,
+                    });
+                    continue;
+                }
                 if slot.family == Family::CommandAppend {
-                    slot.bytes = crate::tables::appended_command_list(rom, slot.id, &slot.bytes).ok_or_else(|| {
-                        PackError::Manifest {
-                            path: pack.manifest.pack.id.clone(),
-                            message: format!(
-                                "unit {}: its original command list cannot be read, or the joined list is too long",
-                                slot.id
-                            ),
-                        }
-                    })?;
+                    let refused = || PackError::Manifest {
+                        path: pack.manifest.pack.id.clone(),
+                        message: format!(
+                            "unit {}: its command list cannot be read, or the joined list is too long",
+                            slot.id
+                        ),
+                    };
+                    if i64::from(slot.id) >= crate::tables::ORIGINAL_UNITS {
+                        // A unit of the pack: the slots go after the list an earlier file gave it.
+                        let given = items
+                            .iter_mut()
+                            .find(|item| item.family == Family::CommandList && item.id == slot.id)
+                            .ok_or_else(refused)?;
+                        let list = crate::tables::command_list_commands(&given.data)
+                            .and_then(|list| crate::tables::joined_command_list(list, &slot.bytes))
+                            .ok_or_else(refused)?;
+                        given.data = Cow::Owned(list);
+                        continue;
+                    }
+                    slot.bytes = crate::tables::appended_command_list(rom, slot.id, &slot.bytes)
+                        .ok_or_else(refused)?;
                     slot.family = Family::CommandList;
                 }
                 items.push(Item {
@@ -786,7 +841,8 @@ fn items<'a>(
                 align: 1,
             });
         }
-        for entry in &pack.manifest.map {
+        let maps = pack.manifest.map.iter();
+        for entry in maps.filter(|entry| applies(&entry.chapters, chapter)) {
             let Some(map) = pack.map(entry)? else { continue };
             let refused = |error| PackError::Map {
                 pack: pack.manifest.pack.id.clone(),
@@ -869,12 +925,28 @@ fn items<'a>(
             align: 1,
         }));
     }
-    items.extend(trigger_item(packs)?);
-    items.extend(door_item(packs)?);
-    items.extend(shop_item(packs)?);
-    items.extend(gravity_item(packs)?);
-    items.extend(cue_item(packs)?);
+    items.extend(trigger_item(packs, chapter)?);
+    items.extend(door_item(packs, chapter)?);
+    items.extend(shop_item(packs, chapter)?);
+    items.extend(shop_lines_item(packs, chapter)?);
+    items.extend(gravity_item(packs, chapter)?);
+    items.extend(ladder_items(packs, chapter)?);
+    items.extend(cue_items(packs, chapter)?);
     items.extend(text_items(packs, chapter)?);
+    let have = |family: Family, id: u16| {
+        items
+            .iter()
+            .find(|item| item.family == family && item.id == id)
+            .map(|item| item.data.to_vec())
+    };
+    let form_items = crate::forms::session(rom, have, forms)?;
+    items.extend(form_items.into_iter().map(|item| Item {
+        family: item.family,
+        id: item.id,
+        data: Cow::Owned(item.bytes),
+        relocs: Vec::new(),
+        align: 1,
+    }));
     for face in faces {
         items.push(Item {
             family: Family::Face,
@@ -899,19 +971,19 @@ fn items<'a>(
     Ok(items)
 }
 
-/// The item of the triggers of `packs`: the triggers of every pack, in the order of the packs' ids (so the numbers of a set do
+/// The item of the triggers of `packs` in the session of `chapter`: the triggers of every pack, in the order of the packs' ids (so the numbers of a set do
 /// not depend on the order it is loaded in), compiled by [`trigger::encode`] (sorted by map id). It is slot 0 of
 /// `Family::Triggers`; a set without triggers has no item.
 ///
 /// # Errors
 ///
 /// [`PackError::DoesNotFit`] for more triggers than a set holds, or an item larger than a bank.
-fn trigger_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
+fn trigger_item(packs: &[Pack], chapter: Option<&str>) -> Result<Option<Item<'static>>, PackError> {
     let mut by_id: Vec<&Pack> = packs.iter().collect();
     by_id.sort_by(|a, b| a.manifest.pack.id.cmp(&b.manifest.pack.id));
     let mut triggers = Vec::new();
     for pack in by_id {
-        triggers.extend(pack.compiled_triggers()?);
+        triggers.extend(pack.compiled_triggers(chapter)?);
     }
     if triggers.is_empty() {
         return Ok(None);
@@ -932,18 +1004,18 @@ fn trigger_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
     }))
 }
 
-/// The item of the doors of `packs`, slot 1 of `Family::Triggers`: the doors of every pack in the order of the packs' ids,
+/// The item of the doors of `packs` in the session of `chapter`, slot 1 of `Family::Triggers`: the doors of every pack in the order of the packs' ids,
 /// compiled by [`crate::door::encode`] (sorted by map id). A set without doors has no item.
 ///
 /// # Errors
 ///
 /// [`PackError::DoesNotFit`] for more doors than a set holds, or an item larger than a bank.
-fn door_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
+fn door_item(packs: &[Pack], chapter: Option<&str>) -> Result<Option<Item<'static>>, PackError> {
     let mut by_id: Vec<&Pack> = packs.iter().collect();
     by_id.sort_by(|a, b| a.manifest.pack.id.cmp(&b.manifest.pack.id));
     let mut doors = Vec::new();
     for pack in by_id {
-        doors.extend(pack.compiled_doors()?);
+        doors.extend(pack.compiled_doors(chapter)?);
     }
     if doors.is_empty() {
         return Ok(None);
@@ -967,18 +1039,18 @@ fn door_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
 /// The slot of the shops' item in `Family::Triggers`.
 const SHOPS_SLOT: u16 = 2;
 
-/// The item of the shops of `packs`, slot 2 of `Family::Triggers`: the shops of every pack in the order of the packs' ids,
+/// The item of the shops of `packs` in the session of `chapter`, slot 2 of `Family::Triggers`: the shops of every pack in the order of the packs' ids,
 /// compiled by [`crate::shop::encode`] (sorted by map id). A set without shops has no item.
 ///
 /// # Errors
 ///
 /// [`PackError::DoesNotFit`] for more shops than a set holds.
-fn shop_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
+fn shop_item(packs: &[Pack], chapter: Option<&str>) -> Result<Option<Item<'static>>, PackError> {
     let mut by_id: Vec<&Pack> = packs.iter().collect();
     by_id.sort_by(|a, b| a.manifest.pack.id.cmp(&b.manifest.pack.id));
     let mut shops = Vec::new();
     for pack in by_id {
-        shops.extend(pack.compiled_shops()?);
+        shops.extend(pack.compiled_shops(chapter)?);
     }
     if shops.is_empty() {
         return Ok(None);
@@ -994,18 +1066,64 @@ fn shop_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
     }))
 }
 
-/// The item of the gravity capsule of `packs`, slot 4 of `Family::Triggers`: the machines and gravities of every pack in the
+/// The item of the own lines and the keeperless shops of the session of `chapter` (see [`crate::shop_lines`]), made only
+/// when a shop of the session has either. A line whose message the session does not have is left to the original.
+///
+/// # Errors
+///
+/// As [`items`]; [`PackError::DoesNotFit`] for a message that does not fit its line.
+fn shop_lines_item(
+    packs: &[Pack],
+    chapter: Option<&str>,
+) -> Result<Option<Item<'static>>, PackError> {
+    let mut by_id: Vec<&Pack> = packs.iter().collect();
+    by_id.sort_by(|a, b| a.manifest.pack.id.cmp(&b.manifest.pack.id));
+    let mut built = Vec::new();
+    for pack in by_id {
+        let shops = pack.compiled_shops(chapter)?;
+        if shops.iter().all(|shop| shop.own == crate::shop::Own::default()) {
+            continue;
+        }
+        let messages = pack.compiled_messages(chapter)?;
+        for shop in shops.iter().filter(|shop| shop.own != crate::shop::Own::default()) {
+            let mut lines = Vec::new();
+            for &(kind, id) in &shop.own.lines {
+                let Some(message) = messages.iter().find(|message| message.id == id) else {
+                    continue;
+                };
+                let string = crate::shop_lines::string(kind, &message.string, !shop.own.keeperless)
+                    .map_err(|detail| PackError::DoesNotFit { detail })?;
+                lines.push((kind, string));
+            }
+            built.push(crate::shop_lines::Built {
+                map: shop.map,
+                object: shop.object,
+                keeperless: shop.own.keeperless,
+                lines,
+            });
+        }
+    }
+    Ok((!built.is_empty()).then(|| Item {
+        family: Family::Triggers,
+        id: crate::shop_lines::SLOT,
+        data: Cow::Owned(crate::shop_lines::encode(&built)),
+        relocs: Vec::new(),
+        align: 1,
+    }))
+}
+
+/// The item of the gravity capsule of `packs` in the session of `chapter`, slot 4 of `Family::Triggers`: the machines and gravities of every pack in the
 /// order of the packs' ids, compiled by [`crate::gravity::encode`]. A set without either has no item.
 ///
 /// # Errors
 ///
 /// [`PackError::DoesNotFit`] for more machines or gravities than a set holds, or two gravities with one label.
-fn gravity_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
+fn gravity_item(packs: &[Pack], chapter: Option<&str>) -> Result<Option<Item<'static>>, PackError> {
     let mut by_id: Vec<&Pack> = packs.iter().collect();
     by_id.sort_by(|a, b| a.manifest.pack.id.cmp(&b.manifest.pack.id));
     let mut all = crate::gravity::Capsule::default();
     for pack in by_id {
-        let capsule = pack.compiled_capsule()?;
+        let capsule = pack.compiled_capsule(chapter)?;
         all.machines.extend(capsule.machines);
         all.gravities.extend(capsule.gravities);
     }
@@ -1023,33 +1141,67 @@ fn gravity_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
     }))
 }
 
-/// The item of the music cues of `packs` ([`crate::music`]), slot [`crate::music::SLOT`] of `Family::Triggers`. A set
-/// without cues has no item. The tracks of a music pack are not here: the host plays them.
+/// The items of the ladders of `packs` in the session of `chapter` ([`crate::ladder`]): one slot of `Family::Ladder` a
+/// ladder, by its number. A set without ladders has none.
+///
+/// # Errors
+///
+/// [`PackError::Ladder`] for a refused ladder, or a number that two ladders of the session have.
+fn ladder_items(packs: &[Pack], chapter: Option<&str>) -> Result<Vec<Item<'static>>, PackError> {
+    let mut by_id: Vec<&Pack> = packs.iter().collect();
+    by_id.sort_by(|a, b| a.manifest.pack.id.cmp(&b.manifest.pack.id));
+    let mut all = Vec::new();
+    let mut items = Vec::new();
+    for pack in by_id {
+        for (file, ladder) in pack.compiled_ladders(chapter)? {
+            all.push(ladder.clone());
+            crate::ladder::distinct(&all).map_err(|error| PackError::Ladder {
+                pack: pack.manifest.pack.id.clone(),
+                file,
+                error,
+            })?;
+            items.push(Item {
+                family: Family::Ladder,
+                id: u16::from(ladder.id),
+                data: Cow::Owned(crate::ladder::encode(&ladder)),
+                relocs: Vec::new(),
+                align: 1,
+            });
+        }
+    }
+    Ok(items)
+}
+
+/// The items of the music cues of `packs` in the session of `chapter` ([`crate::music`]), slots [`crate::music::SLOT`] and, for fallbacks of the
+/// later themes, [`crate::music::MORE_SLOT`] of `Family::Triggers`. A set without cues has none. The tracks of a music pack are not here: the host plays them.
 ///
 /// # Errors
 ///
 /// [`PackError::DoesNotFit`] for cues two packs give differently, or more than the item holds.
-fn cue_item(packs: &[Pack]) -> Result<Option<Item<'static>>, PackError> {
+fn cue_items(packs: &[Pack], chapter: Option<&str>) -> Result<Vec<Item<'static>>, PackError> {
     let mut by_id: Vec<&Pack> = packs.iter().collect();
     by_id.sort_by(|a, b| a.manifest.pack.id.cmp(&b.manifest.pack.id));
     let mut all = crate::music::Cues::default();
     for pack in by_id {
-        let cues = pack.compiled_cues()?;
+        let cues = pack.compiled_cues(chapter)?;
         all.merge(&cues).map_err(|detail| PackError::DoesNotFit {
             detail: format!("pack `{}`: {detail}", pack.manifest.pack.id),
         })?;
     }
+    all.stand_ins().map_err(|detail| PackError::DoesNotFit { detail })?;
     if all.is_empty() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     let data = all.encode().map_err(|detail| PackError::DoesNotFit { detail })?;
-    Ok(Some(Item {
+    let item = |id, data| Item {
         family: Family::Triggers,
-        id: crate::music::SLOT,
+        id,
         data: Cow::Owned(data),
         relocs: Vec::new(),
         align: 1,
-    }))
+    };
+    let more = all.encode_more().map(|data| item(crate::music::MORE_SLOT, data));
+    Ok(std::iter::once(item(crate::music::SLOT, data)).chain(more).collect())
 }
 
 /// The items of the messages of `packs`: each message's list (family `message`, its id) and its string (the
@@ -1104,9 +1256,10 @@ fn text_items(packs: &[Pack], chapter: Option<&str>) -> Result<Vec<Item<'static>
     Ok(items)
 }
 
-/// The items of the field sets of `pack` that its maps name (see [`crate::field_set`]): for each such set, numbered from
-/// `first`, its tiles, metatile table, walk table, ground table and palette; for each map that names one, the set's number.
-/// Also the number of sets built. A set no map names is read (it must be valid) and not built.
+/// The items of the field sets of `pack` that its maps in the session of `chapter` name (see [`crate::field_set`]): for
+/// each such set, numbered from `first`, its tiles, metatile table, walk table, ground table and palette; for each map that
+/// names one, the set's number. Also the number of sets built. A set no map of the session names is read (it must be
+/// valid) and not built.
 ///
 /// # Errors
 ///
@@ -1115,11 +1268,13 @@ pub(crate) fn field_set_items(
     rom: &[u8],
     pack: &Pack,
     first: u16,
+    chapter: Option<&str>,
 ) -> Result<(Vec<Item<'static>>, u16), PackError> {
     let id = pack.manifest.pack.id.clone();
     let sets = pack.field_sets()?;
     let mut maps = Vec::new();
-    for entry in &pack.manifest.map {
+    let in_session = pack.manifest.map.iter().filter(|entry| applies(&entry.chapters, chapter));
+    for entry in in_session {
         if let Some(map) = pack.map(entry)? {
             maps.push((entry.id, map));
         }
@@ -1127,12 +1282,8 @@ pub(crate) fn field_set_items(
     for (map_id, map) in &maps {
         let named = map.field_set.as_deref();
         if let Some(name) = named.filter(|name| !sets.iter().any(|set| set.id == *name)) {
-            let file = pack
-                .manifest
-                .map
-                .iter()
-                .find(|e| e.id == *map_id)
-                .map_or_else(String::new, |e| e.file.clone());
+            let file =
+                pack.session_map(*map_id, chapter).map_or_else(String::new, |e| e.file.clone());
             return Err(PackError::FieldSet {
                 pack: id,
                 file,
@@ -1187,8 +1338,8 @@ pub(crate) fn field_set_items(
 }
 
 /// The walk table of each map of `pack` that names a field set, by map id, as the image holds it
-/// ([`crate::field_set::Built::walk`]): what the game reads for the map's collision. Used to judge a chapter's save against a
-/// map ([`crate::home::bring_home`]).
+/// ([`crate::field_set::Built::walk`]): what the game reads for the map's collision. Every `[[map]]` entry counts, whatever
+/// its scope: for a pack whose chapters give one map id twice, [`session_field_set_walks`] gives a session's.
 ///
 /// # Errors
 ///
@@ -1197,10 +1348,34 @@ pub fn field_set_walks(
     rom: &[u8],
     pack: &Pack,
 ) -> Result<std::collections::BTreeMap<u8, Vec<u8>>, PackError> {
+    walks_where(rom, pack, |_| true)
+}
+
+/// The walk table of each map of `pack` in the session of `chapter` (see [`crate::applies`]) that names a field set, by map
+/// id, as that session's image holds it: what the game reads for the map's collision. Used to judge a chapter's save
+/// against a map ([`crate::home::bring_home`]).
+///
+/// # Errors
+///
+/// [`PackError::FieldSet`] for a set that is refused.
+pub fn session_field_set_walks(
+    rom: &[u8],
+    pack: &Pack,
+    chapter: Option<&str>,
+) -> Result<std::collections::BTreeMap<u8, Vec<u8>>, PackError> {
+    walks_where(rom, pack, |scope| applies(scope, chapter))
+}
+
+/// The walk tables of the maps of `pack` whose scope `keep` takes, by map id.
+fn walks_where(
+    rom: &[u8],
+    pack: &Pack,
+    keep: impl Fn(&[String]) -> bool,
+) -> Result<std::collections::BTreeMap<u8, Vec<u8>>, PackError> {
     let id = pack.manifest.pack.id.clone();
     let sets = pack.field_sets()?;
     let mut maps = Vec::new();
-    for entry in &pack.manifest.map {
+    for entry in pack.manifest.map.iter().filter(|entry| keep(&entry.chapters)) {
         if let Some(map) = pack.map(entry)? {
             maps.push((entry.id, map));
         }
@@ -1231,19 +1406,81 @@ pub fn field_set_walks(
     Ok(walks)
 }
 
+/// The families `items` have.
+fn family_count(items: &[Item<'_>]) -> usize {
+    items.iter().map(|item| item.family).collect::<std::collections::BTreeSet<_>>().len()
+}
+
+/// The bytes the directory of `items` needs.
+fn directory_needs(items: &[Item<'_>]) -> usize {
+    HEADER_LEN + DESCRIPTOR_LEN * family_count(items) + ENTRY_LEN * items.len()
+}
+
+/// The bytes the image keeps for the directory of `items`.
+fn directory_len(items: &[Item<'_>]) -> usize {
+    directory_needs(items).next_multiple_of(DIRECTORY_STEP)
+}
+
+/// What a session uses of what an image holds (see [`stats`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stats {
+    /// The directory's entries, and the most it holds with the session's families.
+    pub entries: usize,
+    pub entries_max: usize,
+    /// The strings the packs add to table 2 (dialogue) and table 3 (narration).
+    pub dialogue: usize,
+    pub narration: usize,
+    pub triggers: usize,
+    pub doors: usize,
+    pub shops: usize,
+    pub scenes: usize,
+    pub maps: usize,
+    /// The image's length in bytes.
+    pub image_len: usize,
+}
+
+/// What the data of `packs` uses in the session of `chapter` (`None`: the main story).
+///
+/// # Errors
+///
+/// As [`build`].
+pub fn stats(rom: &[u8], packs: &[Pack], chapter: Option<&str>) -> Result<Stats, PackError> {
+    let faces = faces(rom, packs, |scope| applies(scope, chapter))?;
+    let objects = object_art(rom, packs, |scope| applies(scope, chapter))?;
+    let items = items(rom, packs, &faces, &objects, chapter)?;
+    let (image_len, _) = layout(&items)?;
+    let count = |family: Family| items.iter().filter(|item| item.family == family).count();
+    // The triggers, the doors and the shops are one item each, whose first byte is their number.
+    let listed = |slot: u16| {
+        let item = items.iter().find(|item| item.family == Family::Triggers && item.id == slot);
+        item.and_then(|item| item.data.first()).map_or(0, |&number| usize::from(number))
+    };
+    Ok(Stats {
+        entries: items.len(),
+        entries_max: (DIRECTORY_MAX - HEADER_LEN - DESCRIPTOR_LEN * family_count(&items))
+            / ENTRY_LEN,
+        dialogue: count(Family::String2),
+        narration: count(Family::String3),
+        triggers: listed(0),
+        doors: listed(1),
+        shops: listed(SHOPS_SLOT),
+        scenes: count(Family::Script),
+        maps: count(Family::MapHeader),
+        image_len,
+    })
+}
+
 /// The image length and the address of each item (in `items` order).
 fn layout(items: &[Item<'_>]) -> Result<(usize, Vec<u32>), PackError> {
     if items.is_empty() {
         return Ok((0x20_0000, Vec::new()));
     }
-    let families: std::collections::BTreeSet<Family> =
-        items.iter().map(|item| item.family).collect();
-    let directory = HEADER_LEN + DESCRIPTOR_LEN * families.len() + ENTRY_LEN * items.len();
-    if directory > DIRECTORY_LEN {
+    let directory = directory_needs(items);
+    if directory > DIRECTORY_MAX {
         return Err(PackError::DoesNotFit {
             detail: format!(
                 "the directory of {} entries needs {directory} bytes, the directory holds \
-                 {DIRECTORY_LEN}",
+                 {DIRECTORY_MAX}",
                 items.len()
             ),
         });
@@ -1267,7 +1504,7 @@ fn layout(items: &[Item<'_>]) -> Result<(usize, Vec<u32>), PackError> {
 fn place(items: &[Item<'_>], last: u8) -> Option<Vec<u32>> {
     let banks = usize::from(last - FIRST_BANK) + 1;
     let mut used = vec![0_usize; banks];
-    used[0] = DIRECTORY_LEN;
+    used[0] = directory_len(items);
     let mut addresses = Vec::with_capacity(items.len());
     for item in items {
         let len = item.data.len();
@@ -1289,7 +1526,7 @@ fn write_directory(bytes: &mut [u8], items: &[Item<'_>], addresses: &[u32]) {
         families.entry(item.family).or_default().push((item.id, address));
     }
     let base = file_offset(DIRECTORY_BUS);
-    bytes[base..base + DIRECTORY_LEN].fill(0);
+    bytes[base..base + directory_len(items)].fill(0);
     bytes[base..base + 4].copy_from_slice(DIRECTORY_MAGIC);
     bytes[base + 4] = DIRECTORY_VERSION;
     bytes[base + 5] = families.len() as u8;
@@ -1595,8 +1832,176 @@ factor = 4
         assert_eq!(build(&rom, &[], None).unwrap().commands(), PackCommands::default());
     }
 
+    #[test]
+    fn commands_append_joins_the_list_a_unit_of_the_pack_was_given_by_an_earlier_file() {
+        let rom = rom();
+        let row = "[[unit]]
+id = 121
+name = \"Guard\"
+class = 1
+level = 5
+hp = 300
+bp = 100
+ki = 50
+                   defence = 30
+tie = 7
+exp = 1
+sprite_like = 4
+[[unit.command]]
+id = 0
+attr = 16
+factor = 4
+";
+        let more = "[[unit]]
+id = 121
+commands_append = true
+[[unit.command]]
+id = 9
+attr = 14
+factor = 40
+";
+        let with = |files: &[&str]| {
+            let mut tables = pack("tables.pack", "1.0.0", &[]);
+            for (n, text) in files.iter().enumerate() {
+                let file = format!("t{n}.toml");
+                tables.files.insert(file.clone(), text.as_bytes().to_vec());
+                tables.manifest.tables.push(crate::TablesEntry { file, chapters: Vec::new() });
+            }
+            tables
+        };
+        let image = build(&rom, &[with(&[row, more])], None).unwrap();
+        assert_eq!(image.commands().lists, [(121, vec![2, 0, 9, 16, 14, 4, 0, 40, 0])]);
+        assert!(build(&rom, &[with(&[more])], None).is_err(), "no list to add to");
+    }
+
+    #[test]
+    fn the_form_rows_of_a_session_are_its_table_and_the_lists_of_their_cards() {
+        let rom = rom();
+        let with = |text: &str| {
+            let mut tables = pack("forms.pack", "1.0.0", &[]);
+            tables
+                .manifest
+                .tables
+                .push(crate::TablesEntry { file: "t.toml".into(), chapters: Vec::new() });
+            tables.files.insert("t.toml".into(), text.as_bytes().to_vec());
+            tables
+        };
+        let row = "[[unit]]
+id = 80
+commands_only = true
+[[unit.command]]
+id = 0
+attr = 16
+factor = 4
+[[form]]
+id = 4
+fighter = \"vegeta\"
+attack = 30
+unit = 59
+bp_percent = 250
+ki_cost = 20
+open = 220
+";
+        let image = build(&rom, &[with(row)], None).unwrap();
+        let place = |family: Family, id: u16| {
+            image.placements.iter().find(|p| p.family == family && p.id == id)
+        };
+        let table = place(Family::Form, 0).expect("the session's table");
+        assert_eq!(table.len, 1 + crate::forms::ROW_LEN as u32, "a count and one row");
+        assert_eq!(at(&image.bytes, table.address, 4), [1, 7, 30, 59]);
+        assert!(place(Family::Form, 4).is_none(), "the file's slot is not placed");
+        let card = place(Family::FormList, crate::forms::list_slot(1, 80))
+            .expect("Vegeta's list with the card");
+        assert_eq!(
+            at(&image.bytes, card.address, 9),
+            [2, 0, 30, 16, 16, 4, 0, 14, 0],
+            "the card at its end"
+        );
+        let elsewhere = row.replace("\"vegeta\"", "9");
+        assert!(matches!(build(&rom, &[with(&elsewhere)], None), Err(PackError::Form { .. })));
+        assert!(
+            matches!(fits(&rom, &[with(&elsewhere)], None), Err(PackError::Form { .. })),
+            "the checks say it"
+        );
+    }
+
     fn message(id: u16, window: &str, line: &str) -> String {
         format!("[[message]]\nid = {id}\nwindow = \"{window}\"\npages = [[\"{line}\"]]\n")
+    }
+
+    /// `count` dialogue messages of one short line, from id 400 on.
+    fn many_messages(count: u16) -> String {
+        (0..count).map(|k| message(400 + k, "dialogue", "ok.")).collect()
+    }
+
+    #[test]
+    fn a_chapter_of_nine_hundred_messages_fits() {
+        let rom = rom();
+        let mut pack = messages_pack("long.pack", "1.0.0", &many_messages(900));
+        pack.manifest.messages[0].chapters = vec!["cell".to_owned()];
+        let packs = [pack];
+        let image = build(&rom, &packs, Some("cell")).unwrap();
+        // The game's own reader finds the first and the last message and the last string.
+        let read = |bus: u32| image.bytes[file_offset(bus)];
+        for id in [400, 1299] {
+            let list = crate::find(read, Family::Message, id).expect("the message is found");
+            assert_eq!(at(&image.bytes, list, 2), [0x02, 0xD0], "message {id}");
+        }
+        assert!(crate::find(read, Family::String2, 366 + 899).is_some());
+        // No data lies in the directory, which is larger than the usual one.
+        assert!(image.placements.iter().all(|p| p.address >= 0x20_C000), "after the directory");
+    }
+
+    #[test]
+    fn a_directory_that_fits_8192_bytes_keeps_that_size() {
+        let image = build(&rom(), &sample_packs(), None).unwrap();
+        assert_eq!(image.placements.iter().map(|p| p.address).min(), Some(0x20_A000));
+    }
+
+    #[test]
+    fn a_directory_past_its_largest_size_says_the_size() {
+        // 2 100 messages are 4 200 entries: 8 + 2 * 8 + 6 * 4200 = 25224 bytes.
+        let packs = [messages_pack("huge.pack", "1.0.0", &many_messages(2100))];
+        let error = build(&rom(), &packs, None).unwrap_err().to_string();
+        assert!(
+            error.contains(
+                "the directory of 4200 entries needs 25224 bytes, the directory holds 24576"
+            ),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn the_stats_count_what_a_session_uses() {
+        let rom = rom();
+        let narration = message(500, "narration", "ok.");
+        let pack =
+            messages_pack("stats.pack", "1.0.0", &format!("{}{narration}", many_messages(3)));
+        let triggers = triggers_pack(
+            "other.pack",
+            "1.0.0",
+            "[[trigger]]
+map = 1
+rect = [0, 0, 16, 16]
+scene = 1
+",
+        );
+        let found = stats(&rom, &[pack, triggers], None).unwrap();
+        assert_eq!(
+            found,
+            Stats {
+                entries: 9,
+                entries_max: (DIRECTORY_MAX - HEADER_LEN - 4 * DESCRIPTOR_LEN) / ENTRY_LEN,
+                dialogue: 3,
+                narration: 1,
+                triggers: 1,
+                doors: 0,
+                shops: 0,
+                scenes: 0,
+                maps: 0,
+                image_len: 0x20_0000,
+            }
+        );
     }
 
     #[test]
@@ -1980,6 +2385,30 @@ exp = 100
     }
 
     #[test]
+    fn each_ladder_of_a_set_is_an_item_of_its_number_and_a_number_is_had_once() {
+        let rom = crate::testing::rom();
+        let ladder = |pack: &str, id: u8| {
+            triggers_pack(
+                pack,
+                "1.0.0",
+                &format!(
+                    "[[ladder]]\nid = {id}\n[[ladder.trial]]\ngroup = 8\nlevel = 0\nhp = 100\nexp = 100\nlevels = 1\n"
+                ),
+            )
+        };
+        let image = build(&rom, &[ladder("a.room", 3), ladder("b.room", 1)], None).unwrap();
+        let ids: Vec<u16> =
+            image.placements.iter().filter(|p| p.family == Family::Ladder).map(|p| p.id).collect();
+        assert_eq!(ids.len(), 2);
+        assert!(ids.contains(&1) && ids.contains(&3));
+        assert!(
+            image.placements.iter().all(|p| p.family != Family::Triggers),
+            "a file of a ladder alone has no triggers item"
+        );
+        assert!(build(&rom, &[ladder("a.room", 1), ladder("b.room", 1)], None).is_err());
+    }
+
+    #[test]
     fn the_doors_of_a_set_are_one_item_in_slot_1_and_a_file_of_doors_alone_has_no_triggers_item() {
         let rom = crate::testing::rom();
         let one = triggers_pack(
@@ -2053,6 +2482,39 @@ back = true
         );
         let image = build(&rom, &[none], None).unwrap();
         assert!(image.placements.iter().all(|p| !(p.family == Family::Triggers && p.id == 2)));
+    }
+
+    #[test]
+    fn the_own_lines_of_a_shop_are_an_item_of_their_own() {
+        let rom = crate::testing::rom();
+        let shop = "[[shop]]\nmap = 66\nobject = 1\nsells = [{ object = 1, price = 7 }]\n";
+        let own = format!("{shop}keeper = false\n[shop.lines]\nbye = 400\n");
+        let pack = |triggers: &str| {
+            let mut pack = triggers_pack("a.shop", "1.0.0", triggers);
+            let entry = crate::MessagesEntry { file: "m.toml".into(), chapters: Vec::new() };
+            pack.manifest.messages.push(entry);
+            let text = "[[message]]\nid = 400\nwindow = \"dialogue\"\npages = [[\"Bye\"]]\n";
+            pack.files.insert("m.toml".into(), text.into());
+            pack
+        };
+        let item = |image: &Image, slot: u16| {
+            let found =
+                image.placements.iter().find(|p| p.family == Family::Triggers && p.id == slot);
+            found.map(|p| at(&image.bytes, p.address, p.len as usize).to_vec())
+        };
+        let plain = build(&rom, &[pack(shop)], None).unwrap();
+        assert_eq!(item(&plain, crate::shop_lines::SLOT), None, "no item without lines");
+        let image = build(&rom, &[pack(&own)], None).unwrap();
+        assert_eq!(item(&image, 2), item(&plain, 2), "the shops' item is the same");
+        let lines = item(&image, crate::shop_lines::SLOT).expect("the lines' item");
+        assert_eq!(image.commands().shop_lines, lines);
+        let records =
+            crate::shop_lines::records(|a| lines.get(a as usize).copied().unwrap_or(0), 0);
+        assert_eq!((records[0].map, records[0].object, records[0].keeperless), (66, 1, true));
+        let [(kind, start, len)] = records[0].lines[..] else { panic!("one line") };
+        assert_eq!(kind, crate::shop_lines::LineKind::Bye);
+        assert_eq!(start as usize + usize::from(len), lines.len());
+        assert_eq!(lines[lines.len() - 2..], [0xFF, 0xFF]);
     }
 
     #[test]
@@ -2489,5 +2951,253 @@ exp = {{ a = -1, b = 1, c = 1 }}
         assert_eq!(read(Family::LevelRows, 9).map(|rows| rows.len()), Some(100 * 11));
         let [one] = image.cast.as_slice() else { panic!("one cast slot in the image") };
         assert_eq!((one.slot.slot, one.slot.face, one.class), (9, 80, None));
+    }
+
+    /// A pack that offers the chapters `c1` and `c2` and has no entry yet.
+    fn chapters_pack() -> Pack {
+        with_chapters(pack("scoped.pack", "1.0.0", &[]), &["c1", "c2"])
+    }
+
+    /// Adds a `[[scene]]` of `id` holding `text`, limited to `chapters`.
+    fn add_scene(pack: &mut Pack, id: u16, text: &str, chapters: &[&str]) {
+        let file = format!("scenes/{id}-{}.scene", pack.manifest.scene.len());
+        pack.manifest.scene.push(crate::SceneEntry {
+            id,
+            file: file.clone(),
+            chapters: scope(chapters),
+        });
+        pack.files.insert(file, text.as_bytes().to_vec());
+    }
+
+    /// Adds a `[[map]]` of `id` holding `text`, limited to `chapters`.
+    fn add_map(pack: &mut Pack, id: u8, text: &str, chapters: &[&str]) {
+        let file = format!("maps/{id}-{}.tmj", pack.manifest.map.len());
+        pack.manifest.map.push(crate::MapEntry {
+            id,
+            file: file.clone(),
+            chapters: scope(chapters),
+        });
+        pack.files.insert(file, text.as_bytes().to_vec());
+    }
+
+    /// Adds a `[[triggers]]` file holding `text`, limited to `chapters`.
+    fn add_triggers(pack: &mut Pack, text: &str, chapters: &[&str]) {
+        let file = format!("triggers-{}.toml", pack.manifest.triggers.len());
+        pack.manifest
+            .triggers
+            .push(crate::TriggersEntry { file: file.clone(), chapters: scope(chapters) });
+        pack.files.insert(file, text.as_bytes().to_vec());
+    }
+
+    /// [`tiny_map`] one block wide: the new block alone.
+    fn narrow_map() -> String {
+        tiny_map()
+            .replace(
+                r#""width": 2, "height": 1, "tilewidth""#,
+                r#""width": 1, "height": 1, "tilewidth""#,
+            )
+            .replace(
+                r#""width": 2, "height": 1, "data": [1, 121]"#,
+                r#""width": 1, "height": 1, "data": [121]"#,
+            )
+            .replace(r#""x": 256, "y": 128"#, r#""x": 128, "y": 128"#)
+    }
+
+    /// The bytes of the slot of `family` and `id` in `image`, if it is placed.
+    fn slot_bytes(image: &Image, family: Family, id: u16) -> Option<Vec<u8>> {
+        let slot = image.placements.iter().find(|p| p.family == family && p.id == id)?;
+        let offset = file_offset(slot.address);
+        Some(image.bytes[offset..offset + slot.len as usize].to_vec())
+    }
+
+    /// A trigger on map `map` that starts scene `scene`, and a door of that map to the original map 5.
+    fn trigger_and_door(map: u8, scene: u8) -> String {
+        format!(
+            "[[trigger]]\nmap = {map}\nrect = [0, 0, 8, 8]\nscene = {scene}\n\
+             [[door]]\nmap = {map}\nrect = [16, 0, 8, 8]\nto = 5\nx = 1\ny = 1\n"
+        )
+    }
+
+    #[test]
+    fn a_scoped_scene_map_and_trigger_file_are_only_in_their_chapter() {
+        let rom = rom();
+        let mut found = chapters_pack();
+        add_scene(&mut found, 83, "scene s:\n    end\n", &["c1"]);
+        add_map(&mut found, 64, &tiny_map(), &["c1"]);
+        add_triggers(&mut found, &trigger_and_door(64, 83), &["c1"]);
+        let packs = [found];
+        assert_eq!(crate::check_set(&rom, &packs, local()), Ok(()));
+        let families = |session: Option<&str>| {
+            let image = build(&rom, &packs, session).unwrap();
+            image.placements.iter().map(|p| (p.family, p.id)).collect::<Vec<_>>()
+        };
+        for session in [None, Some("c2")] {
+            let placed = families(session);
+            for family in [Family::Script, Family::MapHeader, Family::MapBlocks, Family::Triggers] {
+                assert!(placed.iter().all(|(f, _)| *f != family), "{session:?}: {placed:?}");
+            }
+        }
+        let placed = families(Some("c1"));
+        for slot in [
+            (Family::Script, 83),
+            (Family::MapHeader, 64),
+            (Family::MapBlocks, 64),
+            (Family::MapObjects, 64),
+            (Family::MapZones, 64),
+            (Family::Triggers, 0),
+            (Family::Triggers, 1),
+        ] {
+            assert!(placed.contains(&slot), "{slot:?} in {placed:?}");
+        }
+        // An unscoped entry is in every session, as before.
+        let mut plain = chapters_pack();
+        add_scene(&mut plain, 83, "scene s:\n    end\n", &[]);
+        add_map(&mut plain, 64, &tiny_map(), &[]);
+        add_triggers(&mut plain, &trigger_and_door(64, 83), &[]);
+        for session in [None, Some("c1"), Some("c2")] {
+            let image = build(&rom, std::slice::from_ref(&plain), session).unwrap();
+            for slot in [(Family::Script, 83), (Family::MapHeader, 64), (Family::Triggers, 1)] {
+                assert!(slot_bytes(&image, slot.0, slot.1).is_some(), "{session:?} {slot:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn two_chapters_may_give_the_same_scene_id_and_the_same_map_id() {
+        let rom = rom();
+        let mut found = chapters_pack();
+        add_scene(&mut found, 83, "scene s:\n    end\n", &["c1"]);
+        add_scene(&mut found, 83, "scene s:\n    end\n    end\n", &["c2"]);
+        add_map(&mut found, 64, &tiny_map(), &["c1"]);
+        add_map(&mut found, 64, &narrow_map(), &["c2"]);
+        assert_eq!(crate::check_set(&rom, std::slice::from_ref(&found), local()), Ok(()));
+        let scripts: Vec<Vec<u8>> = found
+            .manifest
+            .scene
+            .iter()
+            .map(|entry| found.scene(entry).unwrap().unwrap().bytes)
+            .collect();
+        assert_ne!(scripts[0], scripts[1]);
+        let packs = [found];
+        for (session, k, width) in [("c1", 0, 2), ("c2", 1, 1)] {
+            let image = build(&rom, &packs, Some(session)).unwrap();
+            assert_eq!(
+                slot_bytes(&image, Family::Script, 83),
+                Some(scripts[k].clone()),
+                "{session}"
+            );
+            let header = slot_bytes(&image, Family::MapHeader, 64).unwrap();
+            assert_eq!(header[0], width, "{session}: the map of the session");
+            let headers = image.placements.iter().filter(|p| p.family == Family::MapHeader);
+            assert_eq!(headers.count(), 1, "{session}: one map 64");
+        }
+        let main = build(&rom, &packs, None).unwrap();
+        assert_eq!(slot_bytes(&main, Family::Script, 83), None);
+        assert_eq!(slot_bytes(&main, Family::MapHeader, 64), None);
+    }
+
+    #[test]
+    fn overlapping_scopes_of_one_scene_id_collide() {
+        let rom = rom();
+        let cases: [(&[&str], &[&str]); 3] =
+            [(&[], &["c1"]), (&["c1", "c2"], &["c2"]), (&["c1"], &["c1"])];
+        for (first, second) in cases {
+            let mut scenes = chapters_pack();
+            add_scene(&mut scenes, 83, "scene s:\n    end\n", first);
+            add_scene(&mut scenes, 83, "scene t:\n    end\n", second);
+            let errors = crate::check_set(&rom, &[scenes], local()).unwrap_err();
+            assert!(
+                errors.iter().any(|e| matches!(
+                    e,
+                    PackError::DuplicateEntry { family: Family::Script, id: 83, .. }
+                )),
+                "{first:?} {second:?}: {errors:?}"
+            );
+            let mut maps = chapters_pack();
+            add_map(&mut maps, 64, &tiny_map(), first);
+            add_map(&mut maps, 64, &narrow_map(), second);
+            let errors = crate::check_set(&rom, &[maps], local()).unwrap_err();
+            assert!(
+                errors.iter().any(|e| matches!(
+                    e,
+                    PackError::DuplicateEntry { family: Family::MapHeader, id: 64, .. }
+                )),
+                "{first:?} {second:?}: {errors:?}"
+            );
+        }
+        // Two packs: a collision.
+        let mut first = chapters_pack();
+        add_scene(&mut first, 83, "scene s:\n    end\n", &["c1"]);
+        let mut second = pack("other.pack", "1.0.0", &[]);
+        add_scene(&mut second, 83, "scene s:\n    end\n", &["c2"]);
+        assert_eq!(crate::check_set(&rom, &[first.clone(), second.clone()], local()), Ok(()));
+        second.manifest.scene[0].chapters = scope(&["c1"]);
+        let errors = crate::check_set(&rom, &[first, second], local()).unwrap_err();
+        assert!(
+            errors.iter().any(|e| matches!(e, PackError::Collision { id: 83, .. })),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn a_map_art_follows_the_map_of_its_session() {
+        let rom = rom();
+        let mut found = chapters_pack();
+        add_map(&mut found, 64, &tiny_map(), &["c1"]);
+        add_map(&mut found, 64, &narrow_map(), &["c2"]);
+        for (tiles, chapters) in [("c1/t{x}_{y}.png", ["c1"]), ("c2/t{x}_{y}.png", ["c2"])] {
+            found.manifest.map_art.push(crate::MapArtEntry {
+                map: 64,
+                tiles: tiles.into(),
+                chapters: scope(&chapters),
+            });
+        }
+        assert_eq!(found.map_art_tiles(&found.manifest.map_art[0]).map(|t| t.len()), Some(2));
+        assert_eq!(found.map_art_tiles(&found.manifest.map_art[1]).map(|t| t.len()), Some(1));
+        let packs = [found];
+        for (session, tiles, blocks) in
+            [("c1", "c1/t{x}_{y}.png", (2, 1)), ("c2", "c2/t{x}_{y}.png", (1, 1))]
+        {
+            let image = build(&rom, &packs, Some(session)).unwrap();
+            let grid = image
+                .placements
+                .iter()
+                .find(|p| p.family == Family::MapBlocks && p.id == 64)
+                .unwrap()
+                .address;
+            let [art] = image.map_art.as_slice() else { panic!("{session}: {:?}", image.map_art) };
+            assert_eq!(
+                (art.tiles.as_str(), art.blocks, art.grid),
+                (tiles, blocks, grid),
+                "{session}"
+            );
+        }
+        assert_eq!(build(&rom, &packs, None).unwrap().map_art, [], "no map 64 in the main story");
+    }
+
+    #[test]
+    fn the_trigger_limit_counts_one_session() {
+        let rom = rom();
+        let many = |count: usize| {
+            let one = "[[trigger]]\nmap = 5\nrect = [0, 0, 8, 8]\nscene = 1\n";
+            one.repeat(count)
+        };
+        let mut found = chapters_pack();
+        add_triggers(&mut found, &many(200), &["c1"]);
+        add_triggers(&mut found, &many(200), &["c2"]);
+        let packs = [found];
+        for session in [None, Some("c1"), Some("c2")] {
+            assert!(build(&rom, &packs, session).is_ok(), "{session:?}");
+            let options = crate::CheckOptions { chapter: session.map(str::to_owned), ..local() };
+            assert_eq!(crate::check_set(&rom, &packs, options), Ok(()), "{session:?}");
+        }
+        let mut crowded = packs[0].clone();
+        add_triggers(&mut crowded, &many(100), &[]);
+        assert!(build(&rom, std::slice::from_ref(&crowded), None).is_ok(), "100 in the main story");
+        let refused = build(&rom, std::slice::from_ref(&crowded), Some("c1"));
+        assert!(matches!(refused, Err(PackError::DoesNotFit { .. })), "{refused:?}");
+        let options = crate::CheckOptions { chapter: Some("c1".into()), ..local() };
+        let errors = crate::check_set(&rom, &[crowded], options).unwrap_err();
+        assert!(errors.iter().any(|e| matches!(e, PackError::DoesNotFit { .. })), "{errors:?}");
     }
 }

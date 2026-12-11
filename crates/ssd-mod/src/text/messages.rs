@@ -205,6 +205,9 @@ pub fn compile(text: &str) -> Result<Vec<Compiled>, MessageError> {
     file.message.iter().map(compile_message).collect()
 }
 
+/// The token that ends a message which closes no window of its own.
+const AUTO: &str = "{auto}";
+
 /// One message: its pages, each with its portrait and its lines, and the terminators between them.
 fn compile_message(spec: &Spec) -> Result<Compiled, MessageError> {
     let id = spec.id;
@@ -229,6 +232,12 @@ fn compile_message(spec: &Spec) -> Result<Compiled, MessageError> {
         }
         for (at, text) in lines.iter().enumerate() {
             let line = at + 1;
+            // `{auto}` at the end of a message: it does not wait for a button, and its list goes on (a `choose`'s).
+            let last = at + 1 == lines.len() && index + 1 == spec.pages.len();
+            let (text, auto) = match text.strip_suffix(AUTO) {
+                Some(text) if last => (text, true),
+                _ => (text.as_str(), false),
+            };
             let mut pieces =
                 encode::line(text).map_err(|error| line_error(id, page, line, error))?;
             // The first line of a dialogue page starts where the portrait puts it; the others start with a space.
@@ -246,6 +255,8 @@ fn compile_message(spec: &Spec) -> Result<Compiled, MessageError> {
                 string.extend([0xFF]);
             } else if index + 1 < spec.pages.len() {
                 string.extend([0xFE, 0xFF]);
+            } else if auto {
+                string.extend([0xFD, 0xFF, 0xFF]);
             } else {
                 string.extend([0xFF, 0xFF]);
             }
@@ -268,6 +279,24 @@ fn line_error(id: u16, page: usize, line: usize, error: LineError) -> MessageErr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_whose_last_line_ends_in_auto_does_not_wait_to_be_closed() {
+        let file = |last: &str| {
+            format!(
+                "[[message]]
+id = 2410
+window = \"narration\"
+pages = [[\"Where\", \"{last}\"]]
+"
+            )
+        };
+        let waits = compile(&file("Choice")).unwrap().remove(0).string;
+        let auto = compile(&file("Choice{auto}")).unwrap().remove(0).string;
+        // The same tiles, then the code that goes on to the list's next word before the end.
+        let tiles = &waits[..waits.len() - 2];
+        assert_eq!(auto, [tiles, &[0xFD, 0xFF, 0xFF][..]].concat());
+    }
 
     /// The message of the example: a portrait and two pages of our own words.
     const TWO_PAGES: &str = r#"

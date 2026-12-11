@@ -531,6 +531,7 @@ fn a_write_rekeys_every_sidecar_to_the_new_checksum_and_drops_the_wide_bp_of_the
             high: Some(high),
             levels: None,
             door: None,
+            party: None,
         },
     );
     let mut options = SlotOptions::empty();
@@ -587,6 +588,7 @@ fn a_slot_that_moves_to_a_new_checksum_takes_its_sidecar_entries_unchanged() {
         high: Some(vec![5; HIGH_BYTES]),
         levels: None,
         door: None,
+        party: None,
     };
     mods.store(1, 7, state.clone());
     let mut options = SlotOptions::empty();

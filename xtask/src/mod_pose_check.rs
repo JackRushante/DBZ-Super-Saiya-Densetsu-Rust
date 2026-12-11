@@ -4,6 +4,10 @@
 //! pose's), or when a unit with pose variants of its own is drawn as the unit it borrows its picture from
 //! (`docs/mods/art.md`, "Poses without art").
 //!
+//! A unit that borrows its picture and has pose variants of its own can show every frame of the borrowed set, not only
+//! the poses the scripts are seen to load: all of them are looked up, and each needs a drawing (or a stand-in), or an
+//! exception with its reason in the pack's [`EXCEPTIONS`].
+//!
 //! The units of a chapter: those of its groups and unit tables, the units its party and cast are, and those its pose
 //! variants name. A close-up alone does not give a unit poses of its own.
 
@@ -18,6 +22,42 @@ use std::sync::OnceLock;
 /// The unit of each character (12 bytes).
 const PARTY_UNIT_IDS: u32 = 0x00_8AE5;
 
+/// The frames of a borrowed set the check lets be without a drawing, in the data pack's folder:
+/// `[[exception]]` tables of `sprite` (the borrowed unit), `poses` and `reason`.
+pub const EXCEPTIONS: &str = "pose-exceptions.toml";
+
+/// Why each excepted frame is: by borrowed unit and pose.
+pub type Exceptions = BTreeMap<(u8, usize), String>;
+
+/// The frames the [`EXCEPTIONS`] file `text` names.
+///
+/// # Errors
+///
+/// A file that is not such a list, a reason that says nothing, or a frame named twice.
+pub fn exceptions(text: &str) -> anyhow::Result<Exceptions> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Entry {
+        sprite: u8,
+        poses: Vec<usize>,
+        reason: String,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct File {
+        exception: Vec<Entry>,
+    }
+    let mut found = Exceptions::new();
+    for entry in toml::from_str::<File>(text)?.exception {
+        anyhow::ensure!(!entry.reason.trim().is_empty(), "sprite {}: no reason", entry.sprite);
+        for pose in entry.poses {
+            let twice = found.insert((entry.sprite, pose), entry.reason.clone()).is_some();
+            anyhow::ensure!(!twice, "sprite {} pose {pose}: named twice", entry.sprite);
+        }
+    }
+    Ok(found)
+}
+
 /// What the files of a pack say about the units of one chapter.
 #[derive(Debug, Default)]
 struct Cast {
@@ -31,10 +71,37 @@ pub struct Findings {
     pub poses: usize,
     pub original: Vec<usize>,
     pub borrowed: Vec<usize>,
+    /// Frames of a borrowed set that cannot be read whole from the ROM, so nothing is known of them.
+    pub unreadable: Vec<usize>,
+    /// How many frames an exception lets be.
+    pub excepted: usize,
+}
+
+impl Findings {
+    /// Takes out the frames `excepted` names for the borrowed unit `sprite`, adding them to `used`.
+    fn except(&mut self, sprite: u8, excepted: &Exceptions, used: &mut BTreeSet<(u8, usize)>) {
+        for list in [&mut self.original, &mut self.borrowed, &mut self.unreadable] {
+            list.retain(|&pose| {
+                let named = excepted.contains_key(&(sprite, pose));
+                if named {
+                    used.insert((sprite, pose));
+                    self.excepted += 1;
+                }
+                !named
+            });
+        }
+    }
 }
 
 /// For each chapter, the findings of each unit by unit and side (`party` or `enemy`).
-pub type Report = BTreeMap<String, BTreeMap<(u8, &'static str), Findings>>;
+pub type Chapters = BTreeMap<String, BTreeMap<(u8, &'static str), Findings>>;
+
+#[derive(Debug, Default)]
+pub struct Report {
+    pub chapters: Chapters,
+    /// The exceptions no unit of any chapter needed: `(sprite, pose)`.
+    pub unneeded: Vec<(u8, usize)>,
+}
 
 fn number(table: &toml::Value, key: &str) -> Option<u8> {
     table.get(key)?.as_integer().and_then(|n| u8::try_from(n).ok())
@@ -126,6 +193,12 @@ pub fn run(rom: &[u8], dir: &Path, hd: &Path) -> anyhow::Result<Report> {
         }
     }
 
+    let excepted = match std::fs::read_to_string(dir.join(EXCEPTIONS)) {
+        Ok(text) => exceptions(&text).context(EXCEPTIONS)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Exceptions::new(),
+        Err(error) => return Err(error).context(EXCEPTIONS),
+    };
+    let mut needed = BTreeSet::new();
     let mut report = BTreeMap::new();
     for entry in &manifest.chapters {
         for chapter in tables(&read(&dir.join(&entry.file))?, "chapter") {
@@ -202,14 +275,24 @@ pub fn run(rom: &[u8], dir: &Path, hd: &Path) -> anyhow::Result<Report> {
                 let resolver = Resolver::new(&art.art, borrowed == 59, &sizes);
                 let has_own = own.iter().any(|&(u, _)| u == unit);
                 let mut found = Findings::default();
-                for &pose in used.poses.keys() {
-                    let pose = usize::from(pose);
-                    if pose >= decode::pose_count(view, row.poseset) {
-                        continue;
-                    }
+                // A unit with art of its own over a borrowed set: every frame of the set
+                let whole_set = borrowed != unit && has_own;
+                let count = decode::pose_count(view, row.poseset);
+                let poses: Vec<usize> = if whole_set {
+                    (0..count).collect()
+                } else {
+                    used.poses.keys().map(|&p| usize::from(p)).filter(|&p| p < count).collect()
+                };
+                for pose in poses {
                     let Ok(decoded) = decode::decode_pose(view, row.poseset, pose) else {
+                        if whole_set {
+                            found.unreadable.push(pose);
+                        }
                         continue;
                     };
+                    if whole_set && decoded.short_tiles && decoded.shape.is_some() {
+                        found.unreadable.push(pose);
+                    }
                     let Some(shape) = decoded.shape.filter(|_| !decoded.short_tiles) else {
                         continue;
                     };
@@ -220,8 +303,8 @@ pub fn run(rom: &[u8], dir: &Path, hd: &Path) -> anyhow::Result<Report> {
                         let owner = resolver.unit_for(wanted, &colours);
                         resolver.exact_art(wanted, &colours, owner.as_ref()).0
                     };
-                    // As the renderer does: a stand-in for this unit, the pose's own art, the pose the pack names
-                    // for a pose without art, then the art of the same shape
+                    // As the renderer does: the unit's own drawing of the pose, a stand-in for this unit, the pose's own
+                    // art, the pose the pack names for a pose without art, then the art of the same shape
                     let named = |when: Option<&str>| {
                         stand_ins.iter().find_map(|&([of, draw, mirrored], condition)| {
                             let other = if of == key {
@@ -239,8 +322,12 @@ pub fn run(rom: &[u8], dir: &Path, hd: &Path) -> anyhow::Result<Report> {
                         })
                     };
                     let condition = format!("unit {unit}");
-                    let at = named(Some(&condition))
-                        .and_then(|other| exact(&other))
+                    let drawn = |at: &u32| {
+                        own.contains(&(unit, art.art.objects()[*at as usize].id.as_str()))
+                    };
+                    let at = exact(&wanted)
+                        .filter(drawn)
+                        .or_else(|| named(Some(&condition)).and_then(|other| exact(&other)))
                         .or_else(|| exact(&wanted))
                         .or_else(|| named(None).and_then(|other| exact(&other)));
                     let at = at.or_else(|| resolver.shaped(&shape.arr, shape.w, shape.h, false));
@@ -257,16 +344,44 @@ pub fn run(rom: &[u8], dir: &Path, hd: &Path) -> anyhow::Result<Report> {
                         found.borrowed.push(pose);
                     }
                 }
+                found.except(borrowed, &excepted, &mut needed);
                 units.insert((unit, side), found);
             }
             report.insert(id.to_owned(), units);
         }
     }
-    Ok(report)
+    let unneeded = excepted.keys().filter(|key| !needed.contains(key)).copied().collect();
+    Ok(Report { chapters: report, unneeded })
 }
 
 #[cfg(test)]
 mod tests {
+    use super::{Exceptions, Findings, exceptions};
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn an_exception_needs_a_reason_and_names_a_frame_once() {
+        let read =
+            exceptions("[[exception]]\nsprite = 48\nposes = [1, 28]\nreason = \"never drawn\"\n")
+                .unwrap();
+        assert_eq!(read.keys().copied().collect::<Vec<_>>(), [(48, 1), (48, 28)]);
+        assert!(exceptions("[[exception]]\nsprite = 48\nposes = [1]\nreason = \" \"\n").is_err());
+        assert!(
+            exceptions("[[exception]]\nsprite = 48\nposes = [1, 1]\nreason = \"x\"\n").is_err()
+        );
+    }
+
+    #[test]
+    fn excepted_frames_of_the_sprite_are_no_findings() {
+        let excepted: Exceptions = [((48, 1), "x".to_owned()), ((5, 2), "y".to_owned())].into();
+        let mut found =
+            Findings { original: vec![1, 2], unreadable: vec![1], ..Findings::default() };
+        let mut needed = BTreeSet::new();
+        found.except(48, &excepted, &mut needed);
+        assert_eq!((found.original, found.unreadable, found.excepted), (vec![2], vec![], 2));
+        assert_eq!(needed.into_iter().collect::<Vec<_>>(), [(48, 1)]);
+    }
+
     #[test]
     fn a_variants_picture_is_the_box_grown_by_the_margin_on_each_side() {
         assert_eq!(super::variant_size((16, 24), 0), (64, 96));

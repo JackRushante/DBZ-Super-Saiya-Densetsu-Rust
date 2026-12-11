@@ -1,0 +1,96 @@
+# "Perfect Cell", the places of the second part (maps 99 to 105): their ways in and out and what there is to look at.
+# Extended flags 230 to 236. Scenes 180 to 188. The flights to the outdoor maps are the story's: no trigger here lies on a
+# take-off place.
+
+# The Lookout (104) and the entrance of the Room (99).
+[[door]]
+map = 104
+rect = [688, 128, 16, 32]
+to = 99
+x = 264
+y = 328
+facing = "up"
+
+[[door]]
+map = 99
+rect = [240, 336, 32, 32]
+to = 104
+x = 696
+y = 184
+facing = "down"
+
+# The entrance (99) and the white void (100).
+[[door]]
+map = 99
+rect = [240, 160, 32, 16]
+to = 100
+x = 392
+y = 328
+facing = "down"
+
+[[door]]
+map = 100
+rect = [368, 272, 32, 32]
+to = 99
+x = 264
+y = 200
+facing = "down"
+
+# What there is to look at; Mr. Popo and Master Roshi speak each time the party comes up to them.
+[[trigger]]
+map = 99
+rect = [128, 240, 80, 16]
+when = ["not flagx 230"]
+scene = 180
+
+[[trigger]]
+map = 99
+rect = [208, 240, 32, 16]
+when = ["not flagx 231"]
+scene = 181
+
+[[trigger]]
+map = 99
+rect = [272, 240, 32, 16]
+when = ["not flagx 231"]
+scene = 181
+
+[[trigger]]
+map = 99
+rect = [320, 224, 64, 16]
+when = ["not flagx 232"]
+scene = 182
+
+[[trigger]]
+map = 104
+rect = [624, 160, 32, 16]
+scene = 183
+
+[[trigger]]
+map = 105
+rect = [288, 272, 32, 16]
+scene = 184
+
+[[trigger]]
+map = 100
+rect = [96, 384, 32, 48]
+when = ["not flagx 233"]
+scene = 185
+
+[[trigger]]
+map = 101
+rect = [128, 192, 32, 32]
+when = ["not flagx 234"]
+scene = 186
+
+[[trigger]]
+map = 102
+rect = [624, 640, 32, 32]
+when = ["not flagx 235"]
+scene = 187
+
+[[trigger]]
+map = 103
+rect = [576, 160, 32, 32]
+when = ["not flagx 236"]
+scene = 188

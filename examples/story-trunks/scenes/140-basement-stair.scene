@@ -1,0 +1,7 @@
+# "Perfect Cell", the way down under Gero's lab (map 94): the first steps. Flag 170.
+scene basement_stair:
+    flagx.set 170
+    text 2900
+    text 2901
+    text 2902
+    end

@@ -11,7 +11,16 @@ pack map their own messages. The scenes are written in the scene language (`scen
 file = "triggers.toml"
 ```
 
-A pack may name several triggers files. The triggers of all the packs of a set are used together.
+A pack may name several triggers files. The triggers of all the packs of a set are used together. A `[[triggers]]` entry may
+be limited to chapters with `chapters` (`README.md`, "Chapter scope"): the whole file, its triggers, doors, shops and gravity
+capsule, is then in their sessions only, and the limits below count one session. A file of a session that names a pack map
+the session does not have is refused.
+
+```toml
+[[triggers]]
+file = "triggers-cell.toml"
+chapters = ["cell"]
+```
 
 ## The triggers file
 
@@ -99,7 +108,7 @@ back = true
 | `locked_scene` | no | the scene to start when the rectangle holds the leader and the conditions do not |
 
 A door needs `to`, `x` and `y`, or `back = true`, or both. Any other key is an error, and an error names the door by its number
-among the doors of the file, counted from 1. A set holds at most 255 doors.
+among the doors of the file, counted from 1. A session holds at most 255 doors.
 
 **The rectangle of a way into a building** ends where the doorway ends, not on the ground in front of it. The leader's
 position is a point, and the walking figure is drawn round it (8 pixels to each side and about as much above and below).
@@ -110,8 +119,8 @@ as the drawn door and let it reach 8 pixels below the wall, so that a party walk
 original's entrances on the world map have a box of 12 or 16 pixels to each side.) Nobody may be set down inside a door by a
 start, a `gomap` or a door's own `to`: such an arrival goes through the door at once.
 
-**A way in** keeps where the party goes in from: the map, the leader's exact position, its facing and the door's number. This
-return point is part of the mod state, so a save made inside the house keeps it (it is written to the save's `ssd.mods`
+**A way in** keeps where the party goes in from: the map, the leader's exact position, its facing and the door's number (the
+number is kept and never read, see below). This return point is part of the mod state, so a save made inside the house keeps it (it is written to the save's `ssd.mods`
 sidecar with the extended flags) and a load brings it back. One return point is kept: a way in taken from inside an interior
 replaces it, so interiors do not nest.
 
@@ -130,13 +139,19 @@ the map is loaded.
 **One door at a time.** The first door of the map, in the order of the set, whose rectangle holds the leader and whose
 conditions hold, acts. A door whose conditions do not hold is skipped, so two doors on the same rectangle can lead to different
 places by a flag (`when = ["flag 5"]` and `when = ["not flag 5"]`). A door does not act again while the party stands in the
-rectangle it last acted in: a way out that returns the party into the rectangle of the way in does not send it back in. It can
-act again once the party has left the rectangle and comes back. This stay is not saved.
+rectangle it last acted in: a way out that returns the party into the rectangle of the way in does not send it back in (after
+a way out the stay is the first door of that map whose rectangle holds the place the party returns to, so a save made with
+the doors numbered otherwise, in an older pack or before a pack limited its triggers files to chapters, goes on). Two ways in
+of a map may overlap at that place: the party stands in every way in whose rectangle holds it, so none acts until the leader
+has left all of them. A door can act again once the party has left the rectangle and comes back. This stay is not saved.
 
 **A locked door.** When the leader is in the rectangle and the conditions do not hold, a door with a `locked_scene` starts that
 scene once, until the party leaves the rectangle. The scene is an ordinary pack scene, so the message is `text N` and `end`
 (`scenes.md`); it may set a flag, or give an item. A door without a `locked_scene` is just not there while its conditions do not
 hold.
+
+**Encounters and scenes.** In a set with triggers or doors, no random battle starts while a scene is on: the encounter
+timer stays reloaded, also on the frame a trigger starts its scene.
 
 **Encounters.** A door changes nothing about them: a map has random battles only where its zones say so (`maps.md`, "Zones"),
 so an interior with no zone has none.
@@ -181,7 +196,8 @@ The field's walking figure is Goku, Gohan or Piccolo. A map loads its own (a pac
 The picture changes when a map loads, not at the `poke`: a scene that must show the change at once goes on with a `gomap`
 to the place the party is at. The byte is part of the save, so the figure stays after a Save and a Continue until a
 scene writes the byte again (the original's own scenes write it too). It changes the figure alone, not the objects'
-sprites, and not the party or its leader.
+sprites, and not the party or its leader. A pack with the feature `leader_walks` (`features.md`) chooses the figure from
+the party's first fighter at every map load, over this byte.
 
 ## Talk on pack maps
 
@@ -192,7 +208,7 @@ On a pack map, an object speaks the message its record gives it: the `message` p
 
 | What | Limit |
 |---|---|
-| triggers in a set (all the packs together) | 255 |
+| triggers in a session (all the packs together) | 255 |
 | conditions of one trigger | 255 |
 | map | `0` to `127` |
 | scene | `0` to `255` |
@@ -200,7 +216,7 @@ On a pack map, an object speaks the message its record gives it: the `message` p
 
 A triggers file that is refused stops the pack from loading, and the checks say why. A `[[trigger]]` file may also hold `[[door]]`
 tables, and the doors have their own error numbers, `[[shop]]` tables (`shops.md`), and the `[[machine]]` and `[[gravity]]`
-tables of the gravity capsule (`gravity.md`).
+tables of the gravity capsule (`gravity.md`), and `[[ladder]]` tables (`trials.md`).
 
 ## What this version does not do
 

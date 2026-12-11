@@ -1,0 +1,8 @@
+# A capsule in a dead end (map 94, the storeroom: an Armor). Flag 176.
+scene capsule_store:
+    item.room 1, full
+    item.give 42
+    flagx.set 176
+    text 2962
+full:
+    end

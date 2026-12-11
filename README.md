@@ -40,7 +40,8 @@ HD text, new menus, a 60-slot bag, cheats, fast-forward and save states.
 ## Contents
 
 [Story chapters](#story-chapters) ([The Boy from the Future](#the-boy-from-the-future) -
-[The Androids](#the-androids) - [Playing a chapter](#playing-a-chapter)) - [Help wanted](#help-wanted-try-it-and-tell-us) -
+[The Androids](#the-androids) - [Perfect Cell](#perfect-cell) - [Playing a chapter](#playing-a-chapter)) -
+[Help wanted](#help-wanted-try-it-and-tell-us) -
 [Features](#features) - [Comparison gallery](#comparison-gallery) - [The new menus](#the-new-menus) -
 [Getting started](#getting-started) - [Building from source](#building-from-source) - [How it works](#how-it-works) -
 [Testing](#testing) - [Known bugs](#known-bugs) - [Roadmap](#roadmap) - [FAQ](#faq) - [Credits](#credits) -
@@ -52,8 +53,8 @@ The original game ends after Namek. **Story chapters** carry the story on from t
 reached. Each chapter is a data pack for the Remastered mode with its own maps, towns, shops, people, enemies, story fights,
 dialogue, drawn story pictures and saves. Classic is never changed, and a chapter **only ever reads your main-story saves**.
 
-Both chapters come in one file, **`story-trunks.ssdpack`**, on the [Releases](../../releases) page. You do **not** need to
-finish the game, and each chapter can be played without the other.
+All three chapters come in one file, **`story-trunks.ssdpack`**, on the [Releases](../../releases) page. You do **not**
+need to finish the game, and each chapter can be played without the others.
 
 ### The Boy from the Future
 
@@ -102,6 +103,36 @@ machine in the woods.
 - Vegeta and Trunks join on the way. After the end the party stays on the field and can walk every map again.
 - Nobody starts below **level 60**: start fresh, or bring the levels of a main save or of your first chapter's save.
 
+### Perfect Cell
+
+<p align="center">
+  <img src="docs/media/cell-01-gingertown.png" alt="Gingertown, emptied" width="49%">
+  <img src="docs/media/cell-02-embryo.png" alt="The embryo under Doctor Gero's lab: a story picture with its dialogue" width="49%">
+  <img src="docs/media/cell-03-basement.png" alt="The basement of Doctor Gero's lab" width="49%">
+  <img src="docs/media/cell-04-room.png" alt="The Room of Spirit and Time" width="49%">
+  <img src="docs/media/cell-05-trial.png" alt="A trial in the Room: Vegeta against a phantom of Android 19" width="49%">
+  <img src="docs/media/cell-06-super-vegeta.png" alt="Super Vegeta" width="49%">
+  <img src="docs/media/cell-07-final-flash.png" alt="Super Vegeta's Final Flash against Cell" width="49%">
+  <img src="docs/media/cell-08-perfect.png" alt="The perfect Cell" width="49%">
+</p>
+
+Four days after the Androids woke, something else is hunting. Whole towns are found empty, with the clothes left on the
+ground. The story follows the series: Piccolo against Cell in Gingertown, the embryo under Doctor Gero's lab, Vegeta in the
+storm, the airfield town, the Room of Spirit and Time, Android 17 and Android 16 on the islands, Super Vegeta's pride, and
+the perfect Cell, who announces his tournament.
+
+- **New places**: Gingertown, Gero's basement, a canyon in the storm, the airfield town, the Room and the white void
+  around it, the islands and the rocky coast. The Lookout is larger.
+- **Cell in his three forms**: he changes form in the middle of a battle, his tail takes HP and KI, and his Solar Flare
+  costs the party a turn. The story plays scenes inside the fights.
+- **You play the Room**: Vegeta and Trunks go in as a pair, for a ladder of trials against phantoms of old enemies, and
+  come out with new cards, **Super Vegeta** and **Ultra Trunks**.
+- **The party of the moment**: the story hands you its fighters. Piccolo alone, **Android 16** against Cell, Tien and his
+  Kikoho, Vegeta alone.
+- **New moves**: Final Flash, Big Bang Attack, Kikoho, Hellzone, Hell's Flash.
+- **Drawn story pictures** at the key moments, with the dialogue over them.
+- Nobody starts below **level 72**, and no chapter has a level cap. After the end the party stays on the field.
+
 ### Playing a chapter
 
 You need the Remastered mode, [`hd-pack.zip`](#getting-started) installed, and **`story-trunks.ssdpack`** (do not unzip it;
@@ -113,7 +144,7 @@ gamepad works too (SNES layout by position).
 
 <p align="center">
   <img src="docs/media/dp-01-title.png" alt="The title: Y opens Data packs" width="32%">
-  <img src="docs/media/dp-02-list.png" alt="The Data packs screen with the two chapters" width="32%">
+  <img src="docs/media/dp-02-list.png" alt="The Data packs screen with the three chapters" width="32%">
   <img src="docs/media/dp-03-start.png" alt="Start this chapter?" width="32%">
 </p>
 
@@ -124,13 +155,14 @@ gamepad works too (SNES layout by position).
 2. The cursor is on **Install a pack...**: press **A** and pick `story-trunks.ssdpack`. On Windows pick it in the file
    window; on Android pick it from **Download** in the system's file picker. If you had an older copy of the pack, this
    replaces it.
-3. The pack comes switched on. Under **Chapters**, move to the chapter you want (**The Boy from the Future** or
-   **The Androids**) and press **A**.
+3. The pack comes switched on. Under **Chapters**, move to the chapter you want (**The Boy from the Future**,
+   **The Androids** or **Perfect Cell**) and press **A**.
 4. *Start this chapter?* asks where the levels come from:
-   - **New start** (**A**): the party at the chapter's level (48, or 60 for The Androids). No save is read.
-   - **From a saved game** (**Right**, then **A**): pick one of your main saves, or for The Androids also your first
-     chapter's save. Each fighter takes their levels, EXP and battle power from it, raised to the chapter's level where they
-     are lower. Items and money are the chapter's own. The save is only read.
+   - **New start** (**A**): the party at the chapter's level (48, 60 for The Androids, 72 for Perfect Cell). No save is
+     read.
+   - **From a saved game** (**Right**, then **A**): pick one of your main saves, or the save of another chapter. Each
+     fighter takes their levels, EXP and battle power from it, raised to the chapter's level where they are lower. Items
+     and money are the chapter's own. The save is only read.
 
 The game restarts once, straight into the story. Press **A** to read.
 
@@ -144,8 +176,8 @@ once, **A**; on Android tap **MENU**, then **Data packs**), choose **Main game**
 once (from *Cancel* to *Go*), then **A**: the game restarts at the main story's title.
 
 **The end.** When **The Boy from the Future** ends, the game goes back to the chapter's last save and shows *Chapter
-completed!*. When **The Androids** ends, the party stays on the field: save to keep the finished story. A finished chapter
-has a tick in the list.
+completed!*. When **The Androids** or **Perfect Cell** ends, the party stays on the field: save to keep the finished
+story. A finished chapter has a tick in the list.
 
 Each chapter keeps its battery save, save states and per-slot options and cheats in its own folder
 (`saves\chapters\<chapter>\`). Your main-story saves are never touched.
@@ -426,8 +458,9 @@ Besides the [story chapters](#story-chapters), four mods come with this release:
   follows your party's level: random battles are made for 3 levels below it and story and boss battles for 3 levels above
   it (the `random_offset` and `boss_offset` lines of the `pack.toml` inside the `.ssdpack`, which is a zip, from -10 to 10;
   a pack with a `difficulty` of `easy`, `normal` or `hard` instead still works). The balance of the scaled bosses has not been
-  played end to end yet: save often. Its 0.4.0 also raises the level cap to 999 (the party's EXP, BP, HP and KI go on past the game's
-  table on the same curves, and the Super Saiyan Goku follows his level).
+  played end to end yet: save often. It also raises the level cap to 999 (the party's EXP, BP, HP and KI go on past the
+  game's table on the same curves, and the Super Saiyan Goku follows his level). It is for the main story: the story
+  chapters have no level cap by themselves and keep their own level rules.
 - **Party-wide boosts** (not canon): in a battle, the Guru object (BP +50 percent), Porunga's second wish (+1 level) and
   the Launch object (when it works: it makes the fighter's attacks favourites) work on the whole party instead of the one
   fighter chosen. The object is used up once, and each fighter gets what the game gives a single use (its level cap, its
@@ -607,12 +640,12 @@ The plan from here is new content. Dates are not promised; each milestone ships 
 
 New story chapters after the Frieza saga, faithful to the anime, English only.
 
-- Done: [The Boy from the Future](#the-boy-from-the-future) (0.4.0) and [The Androids](#the-androids) (0.5.0), with the
-  engine they needed: towns, interiors, shops, people, capsules, story pictures, chapter music, the gravity room, a fusion,
-  Super Saiyan turns, battle power past 24 bits.
-- Next: **The Boy from the Future, bigger**: an evacuated town, a cave, the crater where Goku lands, Bulma's arrival and the
-  three hours' wait, new story pictures and free roaming after the end.
-- Then **Cell**: Cell in his forms, the towns he empties, the **Hyperbolic Time Chamber** and the **Cell Games arena**.
+- Done: [The Boy from the Future](#the-boy-from-the-future) (0.4.0), [The Androids](#the-androids) (0.5.0) and
+  [Perfect Cell](#perfect-cell) (0.7.0), with the engine they needed: towns, interiors, shops, people, capsules, story
+  pictures, chapter music, the gravity room, a fusion, Super Saiyan turns, battle power past 24 bits, levels with no cap,
+  enemies that change form, form cards, ladders of trials, a party of the moment and scenes inside a battle.
+- Next: **The Cell Games**: the ten days before the tournament, the Dragon Balls, the arena and the final against the
+  perfect Cell.
 
 ### M12: The Majin Buu arc
 

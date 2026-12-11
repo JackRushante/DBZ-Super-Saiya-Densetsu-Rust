@@ -6,3 +6,5 @@ art/hd/variants/
 art/hd/faces/
 art/hd/objects/
 art/hd/props/
+# The walking figures of the fighters who lead (`story-art.py`, `WALKERS`).
+art/hd/walkers/

@@ -153,6 +153,18 @@ Spirit Bomb (`$35`): KI must be at least 30 (`01:A046`, `01:A057`), a charge cou
   `level-1` (`03:85C7`): Goku's row 48 is BP 4 999 999, HP 800, KI 189; the defence factor comes from the unit row.
   Back in `03:86C1..86E7`: class `+1B = 6`, the new BP is saved to `$7E:4C00` (so the victory restore keeps it), the flag
   bits `$26` of `+00` are cleared and **`$0C36` and `$0C37` are cleared**.
+- **The cry for the fallen** (SEEN, and run headless with a pack's card): the phase `$1A` handler (`05:92C9`, in the
+  phase table at `05:834E`) plays battle animation `$68` for side A. Its script (in bank `$1E`, interpreted by `05:CA90`)
+  says battle line 285, then line 286, then its instruction `$62` (handler `05:D444`) goes back to line 286 while `$14D2`
+  is non-zero and steps on when it is zero. Line 286 is the cry with the fallen friends' names: the battle's message
+  routine, for that line only (`05:943F..9474`), takes the lowest one or two set bits of `$14D2`, writes those friends'
+  names (category from `05:AA0B`) into the message's name slots and clears their bits (`05:9491`). So in the story the
+  cry repeats until every fallen friend has been named, and the transformation goes on. Besides, `$14D2` is cleared
+  whole only at `05:9726` (among other battle bytes cleared in a row), set by the KO routine and read by the trigger
+  (`05:8798`): nothing else clears it.
+  A transformation that leaves line 286 out (`super_saiyan_card` and the packs' forms skip the story's lines) must also
+  step past `05:D444`, or with a member of the party down the script waits for ever on phase `$1A`
+  (`mod_super_saiyan_fallen`).
 - **"Kaioken and Genki Dama disabled"**: there is no explicit check. (a) The SSJ list (unit `$3B`) has no `$33/$34/$35`.
   (b) the builder clears the state. (c) `lookup_id_category[$3B] = 0` still, so the Kaioken code paths (`05:AB40`,
   `05:8AF1`, `01:9984`) would accept `$3B` if the list had `$33`.

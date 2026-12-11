@@ -1,0 +1,61 @@
+# The music of "The Androids" (docs/mods/music.md); the fallbacks are in themes.toml.
+
+# Walking outdoors: the island city (65), the ruins (66), the mountains (67), the mountain road (70), the countryside (71),
+# the old town (72), the Lookout (76), the villages (79, 80), Kame House's island (81), Karin's foot (83) and the woods
+# (85). The houses, rooms, shops and the clinic (73 to 75, 82, 84, 120 to 126) have the same theme, so the track goes on
+# through a door and does not start again on the way out.
+[[map]]
+maps = [65, 66, 67, 70, 71, 72, 73, 74, 75, 76, 79, 80, 81, 82, 83, 84, 85, 120, 121, 122, 123, 124, 125, 126]
+theme = "field"
+
+# Gero's cave and lab, its floors (77, 78) too.
+[[map]]
+maps = [68, 69, 77, 78]
+theme = "tension"
+
+# The chapter's opening three years later (88), and the countryside three days on (103).
+[[scene]]
+scenes = [88, 103]
+theme = "recap"
+
+# The enemy shows itself: the chase and the road (96, 97), Seventeen (107).
+[[scene]]
+scenes = [96, 97, 107]
+theme = "tension"
+
+# The villains' scenes: the Androids in the city (89, 90), Goku struck by the virus and carried home (93), Gero wakes
+# Seventeen and Eighteen (98), the lab blows up (99), the Androids fight (100, 101), the torn old town (105).
+[[scene]]
+scenes = [89, 90, 93, 98, 99, 100, 101, 105]
+theme = "menace"
+
+# Long talks: Yajirobe (102), the Lookout (106), the market town (118).
+[[scene]]
+scenes = [102, 106, 118]
+theme = "story"
+
+# The turns for the better: Vegeta is a Super Saiyan, he arrives (91) and destroys Nineteen (92); Goku recovers (104).
+[[scene]]
+scenes = [91, 92, 104]
+theme = "hype"
+
+# The bosses: Android 19 (123), Doctor Gero (124), Eighteen (125), Seventeen and Sixteen (126), Piccolo against Seventeen
+# (130), the Proto Android (155). Every other battle is a `battle`.
+[[battle]]
+groups = [123, 124, 125, 126, 130, 155]
+theme = "boss"
+
+# The extension: the hangar and the lab's boss, the villages' fights (108, 117, 119, 122, 129).
+[[scene]]
+scenes = [108, 117, 119, 122, 129]
+theme = "tension"
+
+# Its twists: the empty time machine (127) and the lab's computer (128).
+[[scene]]
+scenes = [127, 128]
+theme = "tension"
+
+# Its long talks: Goku's house and Kame House (114, 115), the radio's calls (121, 126) and Karin (125).
+[[scene]]
+scenes = [114, 115, 121, 125, 126]
+theme = "story"

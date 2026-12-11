@@ -61,8 +61,9 @@ A command with which the player turns a fighter into a Super Saiyan. The origina
 last fight of the story, and Super Saiyan Vegeta is only an enemy. The pack puts an attack in the fighter's command list
 (`tables.md`, `commands_append`) and names it here. When the fighter's turn comes with that command, **the turn is the
 transformation**: the original's own animation of Goku's Super Saiyan (the flashes, the close-up of the hair turning
-gold, the aura, "I have become a Super Saiyan!"; the story's other lines are left out, and for Vegeta his own pictures
-are drawn), with no attack and no damage. When it ends he is the Super Saiyan, with full HP and KI and his battle power
+gold, the aura, "I have become a Super Saiyan!"; the story's other lines are left out, the cry for the party's fallen
+friends too, so the turn is the same with members of the party down, and for Vegeta his own pictures are drawn), with
+no attack and no damage. When it ends he is the Super Saiyan, with full HP and KI and his battle power
 times `bp_percent`. His other commands and his picture are those of the Super Saiyan's unit from then on. The card's own
 animation and factor in the command list are not used by a turn that transforms. Over 16 777 215 the battle power needs
 the packs' wide battle power; without it, it stops there.
@@ -114,7 +115,7 @@ The second names the characters and gives the form a KI cost. It has `attack` an
 [[feature]]
 name = "super_saiyan_card"
 attack = 74
-bp_percent = 150
+bp_percent = 200
 ki_cost = 10
 goku = "always"
 vegeta = 20                   # from the scene of his reveal on: flagx.set 20
@@ -132,8 +133,12 @@ of their own. The menu's "Not enough Ki" check counts the extra too: a move of a
 extra (the card of a character who is not transformed yet needs the extra, as the transforming turn pays it and not the
 attack's own cost). A Super Saiyan whose KI is not above the cost of his move with the extra **turns back to normal** after
 the move, as the Kaioken ends: the unit he had before the transformation (remembered when he turned; Goku's with the Kaioken learned, or Vegeta's, if
-none was) and the BP he had before the turn. A unit with endless KI neither pays nor turns back. With `ssj_kaioken`, a Super Saiyan Goku who has the Kaioken on pays
+none was) and the BP he had before the turn. A charged move ([tables.md](tables.md), "Attack rules") pays its KI and the
+extra once, on the turn it gathers (and he turns back there if the KI does not cover them), and nothing at the blow. A unit with endless KI neither pays nor turns back. With `ssj_kaioken`, a Super Saiyan Goku who has the Kaioken on pays
 both.
+
+Other forms, of any fighter of the party and with their own numbers and drawbacks, are rows of the tables:
+[forms.md](forms.md). A row's card may take the place of this feature's card.
 
 ### `ssj_kaioken`
 
@@ -256,6 +261,10 @@ moves the story. `docs/re/data/free-progression.md` lists every place the story 
 |---|---|---|
 | `ginyu_arrival` | 0 to 3 | Goku's arrival in the Ginyu squad's chapter: `0` is the original's rule (his level decides), `1` the first fight (Recoome and Guldo), `2` the second (Jeice and Burter), `3` the last (Captain Ginyu, with Goku's landing). |
 | `level_cap` | 48 to 999, optional | The highest level a character with a level table reaches. Absent, the game's own caps stay (47 or 48). The party's EXP, BP, HP and KI go on past the table on its own curves, Goku's Super Saiyan follows his level, and the enemies follow the party's wide level (`free-progression.md`, "The level cap"). HP and KI go up to 65,535, and every screen shows levels, HP, KI, BP and EXP whole (`free-progression.md`, "The displays"). Stored as two bytes after a prefix, so a slot of a pack that does not give it is the old one byte. |
+| `exp_at_48` | 1 to 10 000 000, optional | In a chapter's session, the EXP level 48 begins at on one curve for every member (`chapters.md`, "From level 48 on"). Without it each character keeps its own. |
+| `gohan_bp_percent`, `krillin_bp_percent`, `tien_bp_percent`, `yamcha_bp_percent`, `chiaotzu_bp_percent` | 100 to 1000, optional | With `exp_at_48`: in a chapter's session, the character's battle power from level 48 in percent of its curve's (100 changes nothing). |
+
+The six last keys go together, and with `level_cap`: a feature that gives one of them gives them all.
 
 The feature is for the Enhanced mode only. The example pack `examples/free-progression` (`pack.toml`) enables it with
 `ginyu_arrival = 3` and, from the pack 0.4.0, `level_cap = 999`. It does not change the enemies, their stats or their rewards: a party that reaches a forced fight early meets it
@@ -312,3 +321,35 @@ guru = 1
 porunga_level = 1
 lunch = 1
 ```
+
+### `leader_walks`
+
+The figure that walks the maps is the party's first fighter. Without the feature each map names it ("Field figures",
+`art.md`): Goku, Gohan or Piccolo, whoever leads.
+
+```toml
+[[feature]]
+name = "leader_walks"
+goku = "goku"
+gohan = "gohan"
+piccolo = "piccolo"
+krillin = "gohan"
+tien = "gohan"
+chiaotzu = "gohan"
+yamcha = "goku"
+vegeta = "gohan"
+android16 = "piccolo"
+trunks = "goku"
+```
+
+- The game has three walking figures. Each of the ten characters names the one that stands for him while he leads
+  (`"goku"`, `"gohan"` or `"piccolo"`), all ten are required.
+- A character without a figure of the game gets his look from the pack's art: a pose variant of the frames of the figure
+  with `when = "leader N"` (`N` the character's number, `art.md`, "Field figures").
+- The figure is chosen at every map load, from the first record of the party, in place of the map's choice and of a
+  scene's `poke $01d4`. It follows the first record on the free field too: after the Order screen, or after a scene's
+  `join`, `leave`, `party.set` or `party.back`, the new first fighter's figure is loaded as soon as the party is free
+  again (the game stands still for a few frames while it is read, and its tiles go to the screen over a few frames
+  more). The pictures of `leader N` follow the first record at once.
+- Redraw Gohan's figure (14 frames, flight and lying included) or Goku's (more). Piccolo's has 6 walking frames and
+  none of the flight, which the Enhanced picture then draws with the console's sprite.

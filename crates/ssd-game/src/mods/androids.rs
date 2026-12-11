@@ -153,6 +153,9 @@ fn names_wrapper(ctx: &mut Ctx<'_>) {
         for (k, tile) in (0..).zip(number_tiles(u32::from(ctx.peek16(DAMAGE)))) {
             ctx.write8(NUMBER + k, tile);
         }
+    } else {
+        // The same message for a pack's attack that drains, which names the actor first.
+        super::cell::names(&mut super::scene_ext::Cpu(&mut *ctx));
     }
     ctx.resume_at(NAMES_KEY);
 }
@@ -161,6 +164,12 @@ fn names_wrapper(ctx: &mut Ctx<'_>) {
 fn pay_wrapper(ctx: &mut Ctx<'_>) {
     let record = side_record(ctx.y() == 0x1440);
     let endless = has_rule(ctx, ctx.peek8(record + UNIT), UNIT_ENDLESS_KI);
+    if !endless {
+        // The blow of a charged move was paid when it was gathered (`moves`), a special attack's too.
+        let mut bus = super::scene_ext::Cpu(&mut *ctx);
+        let command = super::moves::paid_command(&bus, record != side_record(false));
+        super::moves::discount(&mut bus, command);
+    }
     ctx.resume_at(if endless { PAID } else { PAY_KEY });
 }
 

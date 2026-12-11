@@ -1,0 +1,58 @@
+# The set of one place of "Perfect Cell" (tools/mods/cell-place-maps.py writes this file).
+palette = "tiles/roomout/roomout.pal.toml"
+
+[[stamp]]
+name = "ground0"
+picture = "tiles/roomout/ground0.png"
+hd = "tiles/roomout/ground0.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground1"
+picture = "tiles/roomout/ground1.png"
+hd = "tiles/roomout/ground1.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "ground_s"
+picture = "tiles/roomout/ground_s.png"
+hd = "tiles/roomout/ground_s.hd.png"
+row = [3, 3, 3, 3]
+walk = ["free free", "free free"]
+ground = "plain"
+
+[[stamp]]
+name = "void"
+picture = "tiles/roomout/void.png"
+hd = "tiles/roomout/void.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "void_s"
+picture = "tiles/roomout/void_s.png"
+hd = "tiles/roomout/void_s.hd.png"
+row = [3, 3, 3, 3]
+walk = ["wall wall", "wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "lab_house_solid"
+picture = "tiles/roomout/lab_house_solid.png"
+hd = "tiles/roomout/lab_house_solid.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 5, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 5, 3, 3, 3, 5, 5, 5, 2, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 5, 2, 3, 3, 2, 5, 5, 2, 3, 3, 5, 5, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 5, 4, 3, 3, 2, 2, 5, 5, 5, 2, 4, 5, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 5, 5, 5, 5, 3, 3, 2, 5, 5, 5, 5, 5, 4, 5, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 5, 2, 5, 5, 3, 3, 5, 2, 5, 5, 4, 4, 5, 5, 4, 2, 2, 2, 2, 5, 5, 4, 4, 4, 5, 5, 5, 5, 3, 3, 2, 5, 5, 2, 5, 5, 5, 5, 4, 2, 2, 2, 2, 2, 5, 4, 4, 4, 5, 2, 5, 5, 3, 3, 5, 5, 5, 5, 2, 2, 5, 5, 4, 2, 2, 2, 2, 5, 5, 4, 4, 4, 5, 5, 5, 5, 3, 5, 5, 5, 5, 4, 2, 2, 5, 5, 4, 2, 2, 5, 2, 5, 5, 4, 4, 4, 5, 5, 5, 4, 5, 2, 5, 2, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 4, 4, 2, 2, 4, 4, 3, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 3]
+walk = ["free free free free free free free free free free free free free free free free free free free free free free free free", "free free free free free free free free free free free free free free free free free free free free free free free free", "free free free free free free free free free free free free free free free free free free free free free free free free", "free free free free free free free free free free free free free free free free free free free free free free free free", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "lab_house"
+picture = "tiles/roomout/lab_house.png"
+hd = "tiles/roomout/lab_house.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 5, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 5, 3, 3, 3, 5, 5, 5, 2, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 5, 2, 3, 3, 2, 5, 5, 2, 3, 3, 5, 5, 4, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 5, 5, 5, 5, 5, 5, 5, 4, 3, 3, 2, 2, 5, 5, 5, 2, 4, 5, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 5, 5, 5, 5, 3, 3, 2, 5, 5, 5, 5, 5, 4, 5, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 5, 2, 5, 5, 3, 3, 5, 2, 5, 5, 4, 4, 5, 5, 4, 2, 2, 2, 2, 5, 5, 4, 4, 4, 5, 5, 5, 5, 3, 3, 2, 5, 5, 2, 5, 5, 5, 5, 4, 2, 2, 2, 2, 2, 5, 4, 4, 4, 5, 2, 5, 5, 3, 3, 5, 5, 5, 5, 2, 2, 5, 5, 4, 2, 2, 2, 2, 5, 5, 4, 4, 4, 5, 5, 5, 5, 3, 5, 5, 5, 5, 4, 2, 2, 5, 5, 4, 2, 2, 5, 2, 5, 5, 4, 4, 4, 5, 5, 5, 4, 5, 2, 5, 2, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 4, 4, 2, 2, 4, 4, 3, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 3]
+walk = ["free free free free free free free free free free free free free free free free free free free free free free free free", "free free free free free free free free free free free free free free free free free free free free free free free free", "free free free free free free free free free free free free free free free free free free free free free free free free", "free free free free free free free free free free free free free free free free free free free free free free free free", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall free free free free wall wall wall wall wall wall wall wall wall wall", "wall wall wall wall wall wall wall wall wall wall free free free free wall wall wall wall wall wall wall wall wall wall"]
+ground = "plain"

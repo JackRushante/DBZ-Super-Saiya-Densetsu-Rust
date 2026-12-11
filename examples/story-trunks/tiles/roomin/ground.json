@@ -1,0 +1,51 @@
+{
+ "classes": {
+  "floor": {
+   "stamps": [
+    "floor0",
+    "floor_s"
+   ],
+   "file": "X-room-floor.png",
+   "wrap": true,
+   "period": 12
+  },
+  "void": {
+   "stamps": [
+    "void",
+    "void_s"
+   ],
+   "file": "X-room-void.png",
+   "scale": 0.5,
+   "period": 8,
+   "contrast": 0.3
+  }
+ },
+ "props": {
+  "bed": {
+   "mode": "key"
+  },
+  "larder_shelf": {
+   "mode": "key"
+  },
+  "larder_box": {
+   "mode": "key"
+  },
+  "larder_sacks": {
+   "mode": "key"
+  },
+  "hourglass": {
+   "mode": "key"
+  },
+  "lab_exit_w": {
+   "mode": "key"
+  },
+  "larder_table": {
+   "mode": "key"
+  }
+ },
+ "blend": {
+  "sigma": 2,
+  "noise": 0.0,
+  "sharp": 40
+ }
+}

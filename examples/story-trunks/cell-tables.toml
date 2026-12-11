@@ -1,0 +1,999 @@
+# "Perfect Cell": the fighters of its own, for its session alone (pack.toml). The chapter has the tables of "The Androids"
+# too (androids-tables.toml: Trunks, Piccolo with Kami, the Saiyans' transformations and the moves), so ids here start
+# past theirs: unit 125 up.
+
+# Android 16 in the party: the unit of the cast's slot 8 (chapters.toml). The cast gives his levels; the row gives his class,
+# his defence factor, his moves (three of the enemy Sixteen's, unit 120, and Hell's Flash) and his battle pictures.
+[[unit]]
+id = 125
+name = "Android 16"
+class = 3
+level = 72
+hp = 1518
+bp = 10200000
+ki = 328
+defence = 30
+tie = 3
+exp = 0
+sprite_like = 48
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 8
+
+[[unit.command]]
+id = 79
+attr = 16
+factor = 20
+
+[[unit.command]]
+id = 82
+attr = 14
+factor = 32
+
+[[unit.command]]
+id = 124
+attr = 14
+factor = 40
+
+# Slice 1: Gingertown, Gero's basement, the canyon and the airfield town. Every enemy row is made for level 72, the
+# chapter's base level, and moves with the party as the rows of "The Androids" do (random battles 3 levels below it, every
+# other battle 3 above). Attacks 84 up, groups 159 up, object 47.
+
+# Cell's tail takes HP and KI; his Solar Flare blinds the whole side; the winged insect's sting feeds it a little.
+
+[[attack]]
+id = 84
+name = "Tail"
+ki = 0                      # a blow
+animation_like = 0
+drain_hp = 50
+drain_ki = 30
+
+[[attack]]
+id = 85
+name = "Solar Flare"
+ki = 30
+animation_like = 4          # the original's Solar Flare, on a whole side
+stun = true
+
+[[attack]]
+id = 86
+name = "Sting"
+ki = 0
+animation_like = 0
+drain_hp = 25
+
+# The first Cell: one row for both of his fights in this slice. Piccolo alone (about 25 million BP) takes little more from
+# him in a round than the 1 percent he regains; the party at the airfield has to bring him to 60 percent, about seven
+# rounds. The party of level 72
+# has from 3 (Gohan) to 25 million BP, so his numbers are low beside a boss row of "The Androids" and his rules make him
+# hard. His moves go in turn: the blow, the Tail, the Solar Flare and then the Kamehameha (the original's attack 5) on
+# whoever the flare held.
+[[unit]]
+id = 126
+name = "Cell"
+class = 3
+level = 72
+hp = 5000
+bp = 14000000
+ki = 1500
+defence = 30
+tie = 8
+exp = 70000
+sprite_like = 55
+regenerates = 1
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 11
+
+[[unit.command]]
+id = 84
+attr = 16
+factor = 22
+
+[[unit.command]]
+id = 85
+attr = 15
+factor = 1
+
+[[unit.command]]
+id = 5
+attr = 14
+factor = 40
+
+# The random enemies of the lab's route and of the basement. A random battle uses slot 0 alone.
+# The larva: weak, in numbers.
+[[unit]]
+id = 127
+name = "Larva"
+class = 3
+level = 72
+hp = 55
+bp = 4600000
+ki = 200
+defence = 12
+tie = 5
+exp = 1600
+sprite_like = 29
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 4
+
+# The chrysalis: a hard shell, slow, a weak blow.
+[[unit]]
+id = 128
+name = "Chrysalis"
+class = 3
+level = 72
+hp = 110
+bp = 5500000
+ki = 200
+defence = 40
+tie = 2
+exp = 2600
+sprite_like = 3
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 3
+
+# The winged insect: fast, the hardest hitter, and its sting is its plain attack.
+[[unit]]
+id = 129
+name = "Winged Insect"
+class = 3
+level = 72
+hp = 85
+bp = 6800000
+ki = 300
+defence = 18
+tie = 11
+exp = 3200
+sprite_like = 56
+
+[[unit.command]]
+id = 86
+attr = 16
+factor = 10
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 7
+
+# The guard of the embryo's tank: the Proto Android of "The Androids" (its unit 123, which is not in this session)
+# raised to level 72, with its pictures. An ordinary battle: a loss is a Game Over.
+[[unit]]
+id = 130
+name = "Failed Proto"
+class = 3
+level = 72
+hp = 570
+bp = 7000000
+ki = 830
+defence = 30
+tie = 6
+exp = 42000
+sprite_like = 14
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 8
+
+[[unit.command]]
+id = 76
+attr = 14
+factor = 26
+
+[[unit.command]]
+id = 79
+attr = 16
+factor = 20
+
+# Vegeta of the sparring in the canyon, a Super Saiyan far above Trunks alone: the fight ends at half of his HP or when
+# Trunks falls. His blows, the Galick Ho and the Final Crash (the original's attacks 28 and 29).
+[[unit]]
+id = 131
+name = "Vegeta"
+class = 3
+level = 72
+hp = 2100
+bp = 16500000
+ki = 2000
+defence = 25
+tie = 10
+exp = 0
+sprite_like = 75
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 20
+
+[[unit.command]]
+id = 28
+attr = 14
+factor = 34
+
+[[unit.command]]
+id = 29
+attr = 14
+factor = 42
+
+# The story's fights: 159 Cell, 160 the guard of the tank between two chrysalides, 161 Vegeta.
+
+[[group]]
+id = 159
+units = [126]
+
+[[group]]
+id = 160
+units = [130, 128, 128]
+
+[[group]]
+id = 161
+units = [131]
+
+# The random battles. A zone picks among eight groups of one to five enemies, in the original's shares: 162 to 169 are the
+# lab's route, 170 to 177 the basement, where the winged insects are many.
+# The winged insect's wide poses are drawn only in the centre of a formation: it is the first unit of a group of one,
+# three or five, and never a second one (anywhere else the game shows another picture in its place, or none). The basement
+# has it in each of those picks, with more chrysalides in the others.
+
+[[group]]
+id = 162
+units = [127]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 163
+units = [127, 127]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 164
+units = [128, 127]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 165
+units = [127, 128, 127]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 166
+units = [129, 127, 127]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 167
+units = [127, 127, 128, 127]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 168
+units = [128, 127, 128, 127]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 169
+units = [127, 127, 127, 127, 127]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 170
+units = [129]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 171
+units = [128, 127]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 172
+units = [128, 128]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 173
+units = [129, 127, 127]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 174
+units = [129, 128, 128]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 175
+units = [128, 127, 128, 127]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 176
+units = [128, 128, 128, 128]
+normal_attacks = true
+loot = 60
+
+[[group]]
+id = 177
+units = [129, 127, 128, 127, 128]
+normal_attacks = true
+loot = 60
+
+# Gero's plans, taken in the basement: a story object, never used from the menu, never thrown away, without a price. It is
+# here and not in objects.toml so that no other chapter's item list changes.
+[[object]]
+id = 47
+name = "Plans"
+attributes = 0x24
+help = ["Doctor Gero's", "plans of a", "creature."]
+portrait = "art/hd/objects/plans.png"
+effect_like = 32
+
+# The zones are in the maps' files (docs/mods/maps.md, "Zones"), which come with the maps. For the `zones` layer:
+#   the lab's route (maps 67, 68, 69, 77, 78):  groups = "162,163,164,165,166,167,168,169"
+#   Gero's basement (map 94):                   groups = "170,171,172,173,174,175,176,177"
+#   the canyon (map 95):                       groups = "166,167,168,169,170,171,172,174"
+# Gingertown and the airfield town have none.
+
+# Slice 2's forms (docs/mods/forms.md), placed here so that the format is proved in the chapter: no scene sets their flags
+# yet. Vegeta's card becomes "Super Vegeta" from flag 220 on (in place of his Super Saiyan card); the Super Saiyan Trunks
+# (form 2, androids-tables.toml) gets "Ultra" from flag 221 on, a form over his Super Saiyan, strong and slow: it hits once
+# in seven and acts after everyone of both sides.
+
+[[attack]]
+id = 110
+name = "Super Vegeta"
+ki = 20
+animation_like = 0          # not shown: a turn that transforms plays the transformation
+
+[[attack]]
+id = 111
+name = "Ultra"
+ki = 25
+animation_like = 0
+
+# The forms' units: their pictures are those of the fighter who turns (Vegeta's and Trunks' set, unit 80's); the numbers
+# that count in a battle are the fighter's own, with the row's share of his BP (Ultra Trunks: 300 percent of the Super
+# Saiyan's, who has 200 percent of the base form's).
+
+[[unit]]
+id = 132
+name = "Super Vegeta"
+class = 3
+level = 72
+hp = 1700
+bp = 15000000
+ki = 700
+defence = 30
+tie = 7
+exp = 0
+sprite_like = 80
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 10
+
+[[unit.command]]
+id = 1
+attr = 15
+factor = 10
+
+[[unit.command]]
+id = 28
+attr = 14
+factor = 36
+
+[[unit.command]]
+id = 121
+attr = 14
+factor = 64
+
+[[unit.command]]
+id = 122
+attr = 14
+factor = 48
+
+[[unit]]
+id = 133
+name = "Ultra Trunks"
+class = 3
+level = 72
+hp = 1800
+bp = 16000000
+ki = 700
+defence = 30
+tie = 9
+exp = 0
+sprite_like = 80
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 12
+
+[[unit.command]]
+id = 69
+attr = 16
+factor = 34
+
+[[unit.command]]
+id = 127
+attr = 14
+factor = 45
+
+[[form]]
+id = 0
+fighter = "vegeta"
+attack = 110
+unit = 132
+bp_percent = 250
+ki_cost = 20
+open = 220
+line = 3300
+
+[[form]]
+id = 1
+fighter = 9
+attack = 111
+unit = 133
+bp_percent = 300
+ki_cost = 25
+open = 221
+accuracy = 15
+acts_last = true
+line = 3301
+over = 2
+
+# Slice 2, the Room of Spirit and Time (triggers-cell-room.toml): the phantoms of past enemies, made for level 72 and
+# each a little stronger than the one before, and their groups (170 on). Their attacks are the original's and those of
+# androids-tables.toml. Battle power rises from trial to trial and HP are set so that the pair needs about five to seven
+# rounds for each, a little more for each later one (a blow does less against a stronger phantom). The phantom of
+# Android 19 does not absorb ki as the real one does: Auto picks ki moves, and against the absorption a pair could not
+# finish him.
+
+[[unit]]
+id = 134
+name = "Frieza"
+class = 3
+level = 72
+hp = 4000
+bp = 10000000
+ki = 800
+defence = 30
+tie = 3
+exp = 40000
+sprite_like = 56
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 8
+
+[[unit.command]]
+id = 57
+attr = 14
+factor = 18
+
+[[unit.command]]
+id = 83
+attr = 14
+factor = 28
+
+[[unit]]
+id = 135
+name = "King Cold"
+class = 3
+level = 72
+hp = 3300
+bp = 10800000
+ki = 850
+defence = 30
+tie = 3
+exp = 40000
+sprite_like = 54
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 8
+
+[[unit.command]]
+id = 57
+attr = 14
+factor = 20
+
+[[unit.command]]
+id = 82
+attr = 14
+factor = 30
+
+[[unit]]
+id = 136
+name = "Android 19"
+class = 3
+level = 72
+hp = 2100
+bp = 11400000
+ki = 700
+defence = 30
+tie = 6
+exp = 40000
+sprite_like = 27
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 9
+
+[[unit.command]]
+id = 77
+attr = 16
+factor = 16
+
+[[unit.command]]
+id = 76
+attr = 14
+factor = 28
+
+[[unit]]
+id = 137
+name = "Android 18"
+class = 3
+level = 72
+hp = 1600
+bp = 12200000
+ki = 900
+defence = 30
+tie = 8
+exp = 40000
+sprite_like = 27
+endless_ki = true
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 10
+
+[[unit.command]]
+id = 81
+attr = 16
+factor = 20
+
+[[unit.command]]
+id = 76
+attr = 14
+factor = 30
+
+[[group]]
+id = 180
+units = [134]
+
+[[group]]
+id = 181
+units = [135]
+
+[[group]]
+id = 182
+units = [136]
+
+[[group]]
+id = 183
+units = [137]
+
+# Slice 2's moves with rules of their own (docs/mods/tables.md, "Attack rules"): the Final Flash and the Big Bang Attack
+# are Super Vegeta's, the Kikoho is Tien's (below).
+[[attack]]
+id = 120
+name = "Kikoho"
+ki = 30
+animation_like = 20         # the original's Tri Beam, which is the Kikoho
+announce = 3346
+hp_cost = 15
+stun = true
+first = true                # Tien shoots before Cell can move
+
+[[attack]]
+id = 121
+name = "Final Flash"
+ki = 60
+animation_like = 28         # Galick Ho
+announce = 3341
+charge = true
+charge_message = 3340
+
+[[attack]]
+id = 122
+name = "Big Bang Attack"
+ki = 15
+animation_like = 2          # Energy Wave
+announce = 3342
+first = true
+
+# Slice 2, the islands, Super Vegeta and the perfect Cell. Rows made for level 72 as slice 1's, moved with the party by the
+# chapter's enemy scaling (a story battle is 3 levels above it). Attacks 123 to 126, units 138 to 144, groups 184 to 193.
+# What a fighter knows from the chapter's start, since nothing can give a move at a point of the story: Tien's Kikoho,
+# Piccolo's Hellzone, Android 16's Hell's Flash (Trunks' Burning Attack and 16's Rocket Punch are his own already). The
+# Final Flash and the Big Bang Attack come with Super Vegeta's card.
+
+[[attack]]
+id = 123
+name = "Hellzone"           # Piccolo's Hellzone Grenade
+ki = 40
+animation_like = 7          # Light Grenade
+announce = 3343
+
+[[attack]]
+id = 124
+name = "Hell's Flash"
+ki = 45
+animation_like = 28         # Galick Ho
+announce = 3344
+
+# Ultra Trunks' and the sparring Trunks' own Burning Attack: attack 70 is "The Androids"'s row, which says the borrowed
+# move's name. Cell's Kamehameha and Destructo Disk borrow another animation: his pictures (units 138, 139) have no frames
+# for the charge of the original attacks 5 and 19, and the game drew pieces of other pictures there.
+[[attack]]
+id = 127
+name = "Burning Attack"
+ki = 40
+animation_like = 28
+announce = 3347
+
+[[attack]]
+id = 128
+name = "Kamehameha"
+ki = 30
+animation_like = 2          # the KI Beam
+announce = 3348
+
+[[attack]]
+id = 129
+name = "Destructo Disk"
+ki = 30
+animation_like = 25         # the Dodon Ray
+announce = 3349
+
+# Cell's copies of the heroes' moves. His Kikoho costs him no HP and blinds as Tien's does; the Kamehameha and the
+# Destructo Disk are the rows 128 and 129 above.
+[[attack]]
+id = 125
+name = "Special Beam"       # the Special Beam Cannon
+ki = 40
+animation_like = 25         # Dodon Ray
+announce = 3345
+
+[[attack]]
+id = 126
+name = "Kikoho"
+ki = 30
+animation_like = 28         # Galick Ho
+announce = 3346
+stun = true
+
+[[unit]]
+id = 11
+commands_append = true
+
+[[unit.command]]
+id = 120
+attr = 14
+factor = 120
+
+[[unit]]
+id = 121
+commands_append = true
+
+[[unit.command]]
+id = 123
+attr = 14
+factor = 40
+
+# The second Cell: the tail still drains and he regenerates; Tien can only hold him with the Kikoho, and Super Vegeta
+# with Trunks and Krillin beats him in about eight rounds. His blows leave Android 16 standing for four rounds at least.
+[[unit]]
+id = 138
+name = "Cell"
+class = 3
+level = 72
+hp = 4500
+bp = 14000000
+ki = 3000
+defence = 30
+tie = 8
+exp = 90000
+sprite_like = 43
+regenerates = 1
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 7
+
+[[unit.command]]
+id = 84
+attr = 16
+factor = 11
+
+[[unit.command]]
+id = 128
+attr = 14
+factor = 20
+
+[[unit.command]]
+id = 129
+attr = 14
+factor = 15
+
+# The perfect Cell: no fighter alone wears him down faster than he regenerates (the story's fights against him end by
+# their scenes). Both of its groups, Vegeta's and Trunks', use this one row.
+[[unit]]
+id = 139
+name = "Cell"
+class = 3
+level = 72
+hp = 30000
+bp = 16700000
+ki = 60000
+defence = 30
+tie = 9
+exp = 200000
+sprite_like = 30
+regenerates = 8
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 60
+
+[[unit.command]]
+id = 128
+attr = 14
+factor = 130
+
+[[unit.command]]
+id = 129
+attr = 14
+factor = 100
+
+[[unit.command]]
+id = 125
+attr = 14
+factor = 150
+
+[[unit.command]]
+id = 126
+attr = 14
+factor = 90
+
+# The opponents of the Room's last trials: Trunks for Vegeta, with the pictures of the party's Trunks, and Vegeta for
+# Trunks, with those of the sparring in the canyon.
+[[unit]]
+id = 140
+name = "Trunks"
+class = 3
+level = 72
+hp = 820
+bp = 13000000
+ki = 2000
+defence = 30
+tie = 9
+exp = 50000
+sprite_like = 75
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 7
+
+[[unit.command]]
+id = 69
+attr = 16
+factor = 18
+
+[[unit.command]]
+id = 127
+attr = 14
+factor = 24
+
+[[unit]]
+id = 141
+name = "Vegeta"
+class = 3
+level = 72
+hp = 950
+bp = 12000000
+ki = 2000
+defence = 30
+tie = 10
+exp = 50000
+sprite_like = 75
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 6
+
+[[unit.command]]
+id = 28
+attr = 14
+factor = 18
+
+[[unit.command]]
+id = 29
+attr = 14
+factor = 26
+
+# The second Cell as Tien meets him (187): the Kikoho has to land, so this row's battle power is about Tien's own (a
+# blow of a far stronger enemy is dodged and answered). His blows wear Tien down but leave him standing through the four
+# rounds he holds, with the Kikoho or without. The other rules are 138's.
+[[unit]]
+id = 144
+name = "Cell"
+class = 3
+level = 72
+hp = 20000
+bp = 5900000
+ki = 3000
+defence = 30
+tie = 8
+exp = 90000
+sprite_like = 43
+regenerates = 5
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 11
+
+[[unit.command]]
+id = 84
+attr = 16
+factor = 17
+
+[[unit.command]]
+id = 128
+attr = 14
+factor = 28
+
+# The first Cell on the islands, grown on the towns he emptied: Piccolo and Android 16 cannot beat him. Unit 142 is
+# Piccolo's fight. Unit 143 is 16's: he becomes the second Cell in the battle, by an interlude's `battle.form` or by
+# himself at half of his HP.
+[[unit]]
+id = 142
+name = "Cell"
+class = 3
+level = 72
+hp = 6000
+bp = 16700000
+ki = 3000
+defence = 30
+tie = 8
+exp = 90000
+sprite_like = 55
+regenerates = 5
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 34
+
+[[unit.command]]
+id = 84
+attr = 16
+factor = 52
+
+[[unit.command]]
+id = 85
+attr = 15
+factor = 1
+
+[[unit.command]]
+id = 5
+attr = 14
+factor = 94
+
+[[unit]]
+id = 143
+name = "Cell"
+class = 3
+level = 72
+hp = 6000
+bp = 16700000
+ki = 3000
+defence = 30
+tie = 8
+exp = 90000
+sprite_like = 55
+regenerates = 5
+next_form = 138
+form_at = 50
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 16
+
+[[unit.command]]
+id = 84
+attr = 16
+factor = 24
+
+[[unit.command]]
+id = 85
+attr = 15
+factor = 1
+
+[[unit.command]]
+id = 5
+attr = 14
+factor = 45
+
+# The groups: 184 Android 17 (the unit of "The Androids") against Piccolo, 185 and 186 the first Cell against Piccolo
+# and against 16, 187 the second Cell against Tien and 188 against Vegeta, Trunks and Krillin, 189 and 190 the perfect
+# Cell against Vegeta and against Trunks, 191 Vegeta and 192 Trunks as the Room's last trial, 193 the first Cell that
+# changes by himself (186's, for a scene that wants another group).
+[[group]]
+id = 184
+units = [118]
+
+[[group]]
+id = 185
+units = [142]
+
+[[group]]
+id = 186
+units = [143]
+
+[[group]]
+id = 187
+units = [144]
+
+[[group]]
+id = 188
+units = [138]
+
+[[group]]
+id = 189
+units = [139]
+
+[[group]]
+id = 190
+units = [139]
+
+[[group]]
+id = 191
+units = [141]
+
+[[group]]
+id = 192
+units = [140]
+
+[[group]]
+id = 193
+units = [143]

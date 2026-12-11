@@ -1,0 +1,41 @@
+# The take-off of the Lookout (map 104): where to fly. While the pair trains in the Room (flag 106 and not 107) nobody
+# leaves; after the islands (flag 108) the coast is open until the chapter's end (109).
+scene cell_leave_lookout:
+    flagx.if 107, out
+    flagx.if 106, inside
+    jump out
+inside:
+    text 3625
+    end
+out:
+    flagx.if 109, free
+    flagx.if 108, coast
+free:
+    choose 3624, 2
+    jump go_kame
+    jump stay
+coast:
+    choose 3623, 3
+    jump go_coast
+    jump go_kame
+    jump stay
+stay:
+    end
+go_kame:
+    call take_off
+    scene 210
+    end
+go_coast:
+    call take_off
+    scene 226
+    end
+take_off:
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 40, 336
+    sound $88
+    effect $0a
+    fade $8f
+    wait $10
+    return

@@ -1,0 +1,952 @@
+# "Perfect Cell", slice 2: the story (scenes 210 to 249). Ids 3600 to 3999.
+
+[[message]]
+id = 3600
+window = "narration"
+pages = [["Bulma has called. She has", "finished something for", "the party."]]
+
+[[message]]
+id = 3601
+window = "narration"
+pages = [["Bulma waits on the beach", "with two cases in her", "arms."]]
+
+[[message]]
+id = 3602
+window = "narration"
+pages = [["\"I read Gero's plans all", "night,\" says Bulma.", "\"Eighteen has an off"], ["switch.\""]]
+
+[[message]]
+id = 3603
+window = "narration"
+pages = [["Bulma holds up a small", "remote. \"One press and", "she stops. Krillin, keep"], ["it safe.\""]]
+
+[[message]]
+id = 3604
+window = "dialogue"
+portrait = 10
+pages = [["\"Me? ... All right.", "I will not let it", "out of my hand.\""]]
+
+[[message]]
+id = 3605
+window = "narration"
+pages = [["\"And these are for Vegeta", "and Trunks. Armour that", "takes a beating,\" says"], ["Bulma."]]
+
+[[message]]
+id = 3606
+window = "dialogue"
+portrait = 150
+pages = [["\"Thank you, Bulma. I", "will wear it well.\""]]
+
+[[message]]
+id = 3607
+window = "dialogue"
+portrait = 80
+pages = [["\"Hmph. Armour from a", "woman. Give it", "here. It will do.\""]]
+
+[[message]]
+id = 3608
+window = "dialogue"
+portrait = 0
+pages = [["\"Cell grows with", "every town he eats.", "We cannot wait for", "him to come.\""]]
+
+[[message]]
+id = 3609
+window = "dialogue"
+portrait = 167
+pages = [["\"Kami says there is", "a place for it. A", "room outside of", "time, up at the", "Lookout.\""]]
+
+[[message]]
+id = 3610
+window = "dialogue"
+portrait = 0
+pages = [["\"That is it!", "Everybody, hold on", "to me. We go to the", "Lookout.\""]]
+
+[[message]]
+id = 3611
+window = "narration"
+pages = [["1 Lookout   2 Airfield", "3 Stay here", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 3612
+window = "dialogue"
+portrait = 180
+pages = [["\"Welcome back.", "Kami's house is", "yours, as ever.\""]]
+
+[[message]]
+id = 3613
+window = "dialogue"
+portrait = 0
+pages = [["\"Popo, we need the", "Room. Cell is too", "strong for us as we", "are.\""]]
+
+[[message]]
+id = 3614
+window = "dialogue"
+portrait = 180
+pages = [["\"It is ready. A day", "outside is a year", "inside. But only", "two may enter at a", "time.\""]]
+
+[[message]]
+id = 3615
+window = "dialogue"
+portrait = 9
+pages = [["\"A year in a day?", "Then Dad and I", "could be ready by", "tomorrow!\""]]
+
+[[message]]
+id = 3616
+window = "dialogue"
+portrait = 80
+pages = [["\"Out of my way. I go", "first. Cell is", "mine.\""]]
+
+[[message]]
+id = 3617
+window = "dialogue"
+portrait = 0
+pages = [["\"Vegeta, take Trunks", "with you. Two", "Saiyans will push", "each other", "further.\""]]
+
+[[message]]
+id = 3618
+window = "dialogue"
+portrait = 150
+pages = [["\"Father... I am", "ready. I will not", "slow you down.\""]]
+
+[[message]]
+id = 3619
+window = "dialogue"
+portrait = 80
+pages = [["\"Hmph. Just keep", "up.\""]]
+
+[[message]]
+id = 3620
+window = "narration"
+pages = [["Mr. Popo opens the door.", "White light spills out."]]
+
+[[message]]
+id = 3621
+window = "narration"
+pages = [["Vegeta and Trunks step", "into the Room of Spirit", "and Time."]]
+
+[[message]]
+id = 3622
+window = "dialogue"
+portrait = 0
+pages = [["\"We will watch the", "world while you", "train. Come out", "strong!\""]]
+
+[[message]]
+id = 3623
+window = "narration"
+pages = [["1 Coast      2 Kame House", "3 Stay here", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 3624
+window = "narration"
+pages = [["1 Kame House", "2 Stay here", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 3625
+window = "narration"
+pages = [["The Room is still closed.", "Vegeta and Trunks have a", "year to live through"], ["first."]]
+
+[[message]]
+id = 3626
+window = "narration"
+pages = [["White ground, white sky,", "and the little house the", "only thing left to see."]]
+
+[[message]]
+id = 3627
+window = "dialogue"
+portrait = 150
+pages = [["\"The air is thin and", "heavy. I can feel", "it dragging at my", "ki.\""]]
+
+[[message]]
+id = 3628
+window = "dialogue"
+portrait = 80
+pages = [["\"Good. A year of", "this will make us", "what we need to", "be.\""]]
+
+[[message]]
+id = 3629
+window = "dialogue"
+portrait = 150
+pages = [["\"Look. Something is", "rising from the", "ground.\""]]
+
+[[message]]
+id = 3630
+window = "narration"
+pages = [["Where the ground is", "whitest, a shape gathers.", "A cold light, a cold"], ["smile."]]
+
+[[message]]
+id = 3631
+window = "dialogue"
+portrait = 80
+pages = [["\"Frieza. The room", "remembers him. Then", "I will beat him", "again.\""]]
+
+[[message]]
+id = 3632
+window = "narration"
+pages = [["They wake at the little", "house, whole again. The", "year is not over."]]
+
+[[message]]
+id = 3633
+window = "dialogue"
+portrait = 150
+pages = [["\"Again. This time we", "watch each other's", "backs.\""]]
+
+[[message]]
+id = 3634
+window = "narration"
+pages = [["Months pass in a breath.", "Vegeta and Trunks grow", "stronger."]]
+
+[[message]]
+id = 3635
+window = "narration"
+pages = [["The ground gathers again.", "A huge shape, a crown of", "horns."]]
+
+[[message]]
+id = 3636
+window = "dialogue"
+portrait = 150
+pages = [["\"King Cold. Frieza's", "own father.\""]]
+
+[[message]]
+id = 3637
+window = "narration"
+pages = [["Beaten, they rest and", "heal in the little house."]]
+
+[[message]]
+id = 3638
+window = "dialogue"
+portrait = 80
+pages = [["\"Hmph. Get up. We go", "again.\""]]
+
+[[message]]
+id = 3639
+window = "narration"
+pages = [["A second year goes by.", "Their blows come faster."]]
+
+[[message]]
+id = 3640
+window = "narration"
+pages = [["A machine rises, grey and", "sneering. Then its", "sister."]]
+
+[[message]]
+id = 3641
+window = "dialogue"
+portrait = 80
+pages = [["\"Nineteen. Of all", "the junk Gero", "built. Do not waste", "my time.\""]]
+
+[[message]]
+id = 3642
+window = "narration"
+pages = [["They drag themselves back", "to the house. The thin", "air steals more than"], ["blows."]]
+
+[[message]]
+id = 3643
+window = "dialogue"
+portrait = 150
+pages = [["\"They drain our ki.", "We must end them", "faster.\""]]
+
+[[message]]
+id = 3644
+window = "narration"
+pages = [["The third year ends. They", "can feel their power", "doubling."]]
+
+[[message]]
+id = 3645
+window = "narration"
+pages = [["A blonde woman steps out", "of the white, hands in", "her pockets."]]
+
+[[message]]
+id = 3646
+window = "dialogue"
+portrait = 150
+pages = [["\"Eighteen. She hits", "harder than", "anything we have", "met.\""]]
+
+[[message]]
+id = 3647
+window = "narration"
+pages = [["They sink to the floor.", "Nothing hurts like", "missing a fourth year."]]
+
+[[message]]
+id = 3648
+window = "dialogue"
+portrait = 80
+pages = [["\"Hmph. Rest. Then we", "try again. I do not", "lose to a phantom.\""]]
+
+[[message]]
+id = 3649
+window = "narration"
+pages = [["The fourth year goes by.", "The phantoms are done."]]
+
+[[message]]
+id = 3650
+window = "dialogue"
+portrait = 80
+pages = [["\"Only one is left", "worth fighting.", "You, boy. Show me", "what a year has", "made of you.\""]]
+
+[[message]]
+id = 3651
+window = "dialogue"
+portrait = 150
+pages = [["\"I will not hold", "back, Father.\""]]
+
+[[message]]
+id = 3652
+window = "dialogue"
+portrait = 80
+pages = [["\"Is that all? On", "your feet. Again.\""]]
+
+[[message]]
+id = 3653
+window = "dialogue"
+portrait = 80
+pages = [["\"Good. A lucky hand,", "perhaps. Now it is", "my turn.\""]]
+
+[[message]]
+id = 3654
+window = "dialogue"
+portrait = 150
+pages = [["\"I will take what I", "can from you,", "Father.\""]]
+
+[[message]]
+id = 3655
+window = "dialogue"
+portrait = 150
+pages = [["\"Father! Get up. We", "can go again.\""]]
+
+[[message]]
+id = 3656
+window = "narration"
+pages = [["A flash of gold lights", "the white void."]]
+
+[[message]]
+id = 3657
+window = "dialogue"
+portrait = 80
+pages = [["\"I feel it. Power I", "never knew I had. I", "am far past what I", "was.\""]]
+
+[[message]]
+id = 3658
+window = "dialogue"
+portrait = 150
+pages = [["\"Mine too! My arms", "feel as heavy as", "boulders... but so", "strong!\""]]
+
+[[message]]
+id = 3659
+window = "narration"
+pages = [["Vegeta's aura burns.", "Trunks swells with a", "heavy power."]]
+
+[[message]]
+id = 3660
+window = "narration"
+pages = [["The door of the Room", "opens at last. A whole", "year is gone, but only"], ["one day."]]
+
+[[message]]
+id = 3661
+window = "narration"
+pages = [["Far to the south, an", "island rises from the", "sea."]]
+
+[[message]]
+id = 3662
+window = "dialogue"
+portrait = 167
+pages = [["\"Seventeen. This ki", "is not hard to", "find. You sit there", "as if you owned the", "sea.\""]]
+
+[[message]]
+id = 3663
+window = "dialogue"
+portrait = 118
+pages = [["\"Piccolo, is it?", "Fused with the old", "man, I hear. Nice.", "I was getting", "bored.\""]]
+
+[[message]]
+id = 3664
+window = "dialogue"
+portrait = 167
+pages = [["\"No more talk. Cell", "is hunting you, and", "I mean to find out", "why.\""]]
+
+[[message]]
+id = 3665
+window = "dialogue"
+portrait = 118
+pages = [["\"Cell? Funny. I am", "looking for him", "too. But first, a", "little fun.\""]]
+
+[[message]]
+id = 3666
+window = "dialogue"
+portrait = 118
+pages = [["\"You are better than", "you look. I was", "careless. Never", "again.\""]]
+
+[[message]]
+id = 3667
+window = "dialogue"
+portrait = 118
+pages = [["\"Not bad. You almost", "made me sweat. That", "is enough for", "today.\""]]
+
+[[message]]
+id = 3668
+window = "narration"
+pages = [["The air turns cold.", "Something enormous is", "landing on the island."]]
+
+[[message]]
+id = 3669
+window = "dialogue"
+portrait = 187
+pages = [["\"Seventeen. At last!", "I have come so far", "to find you.\""]]
+
+[[message]]
+id = 3670
+window = "dialogue"
+portrait = 118
+pages = [["\"Cell? Not a step", "closer. I do not", "know you, and I do", "not like your", "smell.\""]]
+
+[[message]]
+id = 3671
+window = "dialogue"
+portrait = 167
+pages = [["\"So that is Cell.", "Stay behind me,", "Seventeen. I will", "deal with him.\""]]
+
+[[message]]
+id = 3672
+window = "dialogue"
+portrait = 186
+pages = [["\"Piccolo. We met", "once. I let you", "walk away. I will", "not do it again.\""]]
+
+[[message]]
+id = 3673
+window = "dialogue"
+portrait = 186
+pages = [["\"A good fight. But", "the tail drinks,", "and I am not done.\""]]
+
+[[message]]
+id = 3674
+window = "dialogue"
+portrait = 186
+pages = [["\"Rest, Namekian. You", "fed me well.\""]]
+
+[[message]]
+id = 3675
+window = "narration"
+pages = [["A shadow crosses the", "sand. A tall figure walks", "out of the trees."]]
+
+[[message]]
+id = 3676
+window = "dialogue"
+portrait = 120
+pages = [["\"Seventeen, stay", "back. This one is", "not an enemy of", "yours alone. I will", "deal with him.\""]]
+
+[[message]]
+id = 3677
+window = "dialogue"
+portrait = 118
+pages = [["\"Sixteen? You? Fine.", "Do as you like.\""]]
+
+[[message]]
+id = 3678
+window = "dialogue"
+portrait = 120
+pages = [["\"Cell. You do not", "belong in this", "world. I was made", "to destroy, but I", "will not let you.\""]]
+
+[[message]]
+id = 3679
+window = "dialogue"
+portrait = 192
+pages = [["\"Sixteen... You are", "made well. But now", "I am more.\""]]
+
+[[message]]
+id = 3680
+window = "dialogue"
+portrait = 120
+pages = [["\"His power... is too", "great... Seventeen,", "run.\""]]
+
+[[message]]
+id = 3681
+window = "narration"
+pages = [["Sixteen lies broken in", "the sand. Seventeen is", "gone, and Cell is bigger"], ["and brighter."]]
+
+[[message]]
+id = 3682
+window = "dialogue"
+portrait = 192
+pages = [["\"Delicious. And", "there is more to", "eat, over the", "water.\""]]
+
+[[message]]
+id = 3683
+window = "dialogue"
+portrait = 11
+pages = [["\"Cell! You will not", "go one step", "further.\""]]
+
+[[message]]
+id = 3684
+window = "dialogue"
+portrait = 11
+pages = [["\"Piccolo is down.", "Sixteen is down.", "Then it is up to", "me.\""]]
+
+[[message]]
+id = 3685
+window = "narration"
+pages = [["Cell's tail lashes out", "and catches Seventeen."]]
+
+[[message]]
+id = 3686
+window = "narration"
+pages = [["Seventeen screams. The", "tail swallows him whole."]]
+
+[[message]]
+id = 3687
+window = "narration"
+pages = [["Cell stands taller. Wings", "fold behind his back. He", "smiles."]]
+
+[[message]]
+id = 3688
+window = "narration"
+pages = [["Sixteen stares,", "horrified, then charges", "the new Cell."]]
+
+[[message]]
+id = 3689
+window = "dialogue"
+portrait = 192
+pages = [["\"A three-eyed man.", "He is the last to", "stand. I will take", "him next.\""]]
+
+[[message]]
+id = 3690
+window = "dialogue"
+portrait = 11
+pages = [["\"I will pay for this", "with my life.", "Kikoho!\""]]
+
+[[message]]
+id = 3691
+window = "narration"
+pages = [["Tien lifts his hands.", "Every shot of the Kikoho", "takes a piece of his"], ["strength."]]
+
+[[message]]
+id = 3692
+window = "dialogue"
+portrait = 192
+pages = [["\"You have burned", "yourself out... for", "nothing.\""]]
+
+[[message]]
+id = 3693
+window = "dialogue"
+portrait = 192
+pages = [["\"Fools... I cannot", "move! Nothing", "breaks this grip.\""]]
+
+[[message]]
+id = 3694
+window = "narration"
+pages = [["Tien falls to his knees.", "The Kikoho goes out.", "Cell's grin returns."]]
+
+[[message]]
+id = 3695
+window = "dialogue"
+portrait = 192
+pages = [["\"What a waste. I", "will finish you", "now.\""]]
+
+[[message]]
+id = 3696
+window = "dialogue"
+portrait = 0
+pages = [["\"Not today, Cell.\""]]
+
+[[message]]
+id = 3697
+window = "narration"
+pages = [["A flash of gold. Goku", "stands in front of Tien", "and Piccolo, a hand at"], ["his brow."]]
+
+[[message]]
+id = 3698
+window = "dialogue"
+portrait = 0
+pages = [["\"Hold on, you two. I", "will take you", "home.\""]]
+
+[[message]]
+id = 3699
+window = "dialogue"
+portrait = 192
+pages = [["\"Goku? Where did", "you...!\""]]
+
+[[message]]
+id = 3700
+window = "narration"
+pages = [["The air folds. Goku, Tien", "and Piccolo are gone."]]
+
+[[message]]
+id = 3701
+window = "dialogue"
+portrait = 167
+pages = [["\"Goku. You came just", "in time. That Cell", "has grown into", "something worse.\""]]
+
+[[message]]
+id = 3702
+window = "dialogue"
+portrait = 11
+pages = [["\"He took Seventeen.", "Sixteen is beaten.", "And he is not", "done.\""]]
+
+[[message]]
+id = 3703
+window = "dialogue"
+portrait = 0
+pages = [["\"Rest, both of you.", "Popo has a bed for", "each.\""]]
+
+[[message]]
+id = 3704
+window = "dialogue"
+portrait = 150
+pages = [["\"A huge ki, in the", "south-east. By the", "shore. It is Cell.\""]]
+
+[[message]]
+id = 3705
+window = "dialogue"
+portrait = 80
+pages = [["\"Good. Now he is", "mine. Trunks,", "Krillin. You come", "with me.\""]]
+
+[[message]]
+id = 3706
+window = "dialogue"
+portrait = 10
+pages = [["\"Me? Yes. Bulma gave", "me the remote. I", "should be there.\""]]
+
+[[message]]
+id = 3707
+window = "dialogue"
+portrait = 0
+pages = [["\"Be careful, Vegeta.", "He is not the Cell", "you remember.\""]]
+
+[[message]]
+id = 3708
+window = "dialogue"
+portrait = 80
+pages = [["\"Neither am I.\""]]
+
+[[message]]
+id = 3709
+window = "narration"
+pages = [["Not yet. Cell is still", "somewhere on these", "islands."]]
+
+[[message]]
+id = 3710
+window = "narration"
+pages = [["1 Lookout", "2 Stay here", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 3711
+window = "narration"
+pages = [["Not yet. Cell is still", "somewhere on these", "islands."]]
+
+[[message]]
+id = 3712
+window = "narration"
+pages = [["1 Lookout", "2 Stay here", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 3713
+window = "narration"
+pages = [["Not now. Cell is close,", "and Vegeta will not turn", "back."]]
+
+[[message]]
+id = 3714
+window = "narration"
+pages = [["1 Lookout", "2 Stay here", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 3715
+window = "dialogue"
+portrait = 192
+pages = [["\"Another one. Three.", "And one of you", "glows like a star.\""]]
+
+[[message]]
+id = 3716
+window = "dialogue"
+portrait = 194
+pages = [["\"I am Vegeta. Prince", "of all Saiyans.", "Look at me well,", "insect.\""]]
+
+[[message]]
+id = 3717
+window = "dialogue"
+portrait = 150
+pages = [["\"Father, we should", "fight him", "together.\""]]
+
+[[message]]
+id = 3718
+window = "dialogue"
+portrait = 194
+pages = [["\"Stay back, boy.", "Watch what a year", "can do.\""]]
+
+[[message]]
+id = 3719
+window = "dialogue"
+portrait = 194
+pages = [["\"Impossible... Not", "even a chance?", "Enough. I will", "handle you myself.\""]]
+
+[[message]]
+id = 3720
+window = "dialogue"
+portrait = 192
+pages = [["\"Impossible. A mere", "Saiyan. I must be", "more... much more.\""]]
+
+[[message]]
+id = 3721
+window = "dialogue"
+portrait = 192
+pages = [["\"I can still feel", "her. Eighteen. She", "is close. With her", "I will be perfect.\""]]
+
+[[message]]
+id = 3722
+window = "dialogue"
+portrait = 10
+pages = [["\"Vegeta, stop him!", "Do not let him go", "to her!\""]]
+
+[[message]]
+id = 3723
+window = "dialogue"
+portrait = 194
+pages = [["\"No. Let him go. I", "want to see this", "perfect Cell for", "myself.\""]]
+
+[[message]]
+id = 3724
+window = "dialogue"
+portrait = 150
+pages = [["\"Father! Why would", "you...?\""]]
+
+[[message]]
+id = 3725
+window = "dialogue"
+portrait = 194
+pages = [["\"Because I am a", "Saiyan. I do not", "beat the weak. I", "beat the best.\""]]
+
+[[message]]
+id = 3726
+window = "narration"
+pages = [["Cell smiles. His wings", "flutter open. He is gone", "across the water."]]
+
+[[message]]
+id = 3727
+window = "dialogue"
+portrait = 10
+pages = [["\"I cannot stand it.", "I will find her", "first. Bulma's", "remote... I can", "stop her before he"], ["does.\""]]
+
+[[message]]
+id = 3728
+window = "narration"
+pages = [["Eighteen stands on the", "rocks above the sea,", "watching the sky."]]
+
+[[message]]
+id = 3729
+window = "dialogue"
+portrait = 119
+pages = [["\"Krillin. You came.", "Is that it? In your", "hand?\""]]
+
+[[message]]
+id = 3730
+window = "dialogue"
+portrait = 10
+pages = [["\"It shuts you down.", "Cell cannot... No.", "It would not be", "right.\""]]
+
+[[message]]
+id = 3731
+window = "narration"
+pages = [["Krillin holds the remote", "up. His thumb is shaking."]]
+
+[[message]]
+id = 3732
+window = "narration"
+pages = [["1 Press it", "2 Do not press it", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 3733
+window = "narration"
+pages = [["The remote screams,", "sparks and dies in his", "hand. Gero's lock was"], ["stronger than Bulma's", "code."]]
+
+[[message]]
+id = 3734
+window = "narration"
+pages = [["Krillin cannot do it. He", "crushes the remote in his", "fist."]]
+
+[[message]]
+id = 3735
+window = "dialogue"
+portrait = 119
+pages = [["\"Krillin... why?\""]]
+
+[[message]]
+id = 3736
+window = "dialogue"
+portrait = 10
+pages = [["\"I could not. Not to", "a person. I am", "sorry.\""]]
+
+[[message]]
+id = 3737
+window = "dialogue"
+portrait = 192
+pages = [["\"Thank you, little", "man. That was my", "last worry.\""]]
+
+[[message]]
+id = 3738
+window = "narration"
+pages = [["Cell's tail swoops down", "on Eighteen. She screams", "as it takes her whole."]]
+
+[[message]]
+id = 3739
+window = "narration"
+pages = [["A flash of light. Cell", "grows, smooths, and", "stands in a perfect"], ["shell."]]
+
+[[message]]
+id = 3740
+window = "dialogue"
+portrait = 193
+pages = [["\"Hm. How wonderful.", "So that is what it", "feels like to be", "perfect.\""]]
+
+[[message]]
+id = 3741
+window = "dialogue"
+portrait = 194
+pages = [["\"Hmph. Now we shall", "see. I have a score", "to settle, Cell.\""]]
+
+[[message]]
+id = 3742
+window = "narration"
+pages = [["Vegeta's arms cross in", "front of him. A flare of", "light grows in his palms."]]
+
+[[message]]
+id = 3743
+window = "narration"
+pages = [["FINAL FLASH! The beam", "tears half of Cell away."]]
+
+[[message]]
+id = 3744
+window = "narration"
+pages = [["Cell stands still. His", "body knits back together,", "cell by cell."]]
+
+[[message]]
+id = 3745
+window = "dialogue"
+portrait = 193
+pages = [["\"You look impatient,", "Prince. Come. Let", "me see how strong", "you have become.\""]]
+
+[[message]]
+id = 3746
+window = "dialogue"
+portrait = 193
+pages = [["\"Well done. Almost", "impressive.", "Almost.\""]]
+
+[[message]]
+id = 3747
+window = "dialogue"
+portrait = 194
+pages = [["\"Impossible... not", "even my Final", "Flash...\""]]
+
+[[message]]
+id = 3748
+window = "dialogue"
+portrait = 193
+pages = [["\"Sit down, Vegeta.", "Your pride is", "spent.\""]]
+
+[[message]]
+id = 3749
+window = "dialogue"
+portrait = 150
+pages = [["\"Father! Cell, you", "will pay for that.\""]]
+
+[[message]]
+id = 3750
+window = "dialogue"
+portrait = 193
+pages = [["\"The boy, too? You", "still have a score", "to settle. Come.\""]]
+
+[[message]]
+id = 3751
+window = "narration"
+pages = [["Trunks' body swells. The", "armour strains. Every", "muscle is huge."]]
+
+[[message]]
+id = 3752
+window = "dialogue"
+portrait = 193
+pages = [["\"An odd fight. You", "hit... nothing.\""]]
+
+[[message]]
+id = 3753
+window = "dialogue"
+portrait = 150
+pages = [["\"I cannot hit him!", "Why can I not hit", "him?\""]]
+
+[[message]]
+id = 3754
+window = "dialogue"
+portrait = 193
+pages = [["\"Because power is", "not enough. All", "that muscle makes", "you slow. Your", "blows have no"], ["chance.\""]]
+
+[[message]]
+id = 3755
+window = "dialogue"
+portrait = 193
+pages = [["\"It was a good try,", "boy. But it was a", "trap you walked", "into.\""]]
+
+[[message]]
+id = 3756
+window = "dialogue"
+portrait = 10
+pages = [["\"Stop! Please...", "leave them alone.\""]]
+
+[[message]]
+id = 3757
+window = "dialogue"
+portrait = 193
+pages = [["\"Do not worry,", "little man. I will", "let you all live. I", "am done with this", "island.\""]]
+
+[[message]]
+id = 3758
+window = "narration"
+pages = [["Every screen on Earth", "turns on. Cell's face", "fills it."]]
+
+[[message]]
+id = 3759
+window = "dialogue"
+portrait = 193
+pages = [["\"People of Earth. In", "ten days I will", "hold a great", "tournament, the", "Cell Games.\""]]
+
+[[message]]
+id = 3760
+window = "dialogue"
+portrait = 193
+pages = [["\"Bring your", "fighters. Whoever", "stands against me", "gets a fair chance.", "If none comes, I"], ["will destroy it", "all.\""]]
+
+[[message]]
+id = 3761
+window = "dialogue"
+portrait = 194
+pages = [["\"Ten days. Hmph.", "That is all he has", "left.\""]]
+
+[[message]]
+id = 3762
+window = "dialogue"
+portrait = 150
+pages = [["\"Father, we must", "tell the others.", "And Goku and Gohan", "are still in the", "Room.\""]]
+
+[[message]]
+id = 3763
+window = "narration"
+pages = [["1 Gero's lab 2 Canyon", "3 Airfield 4 Kame 5 Stay", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 3764
+window = "narration"
+pages = [["1 Gingertown 2 Canyon", "3 Airfield 4 Kame 5 Stay", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 3765
+window = "narration"
+pages = [["1 Gingertown 2 Gero's lab", "3 Airfield 4 Kame 5 Stay", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 3766
+window = "narration"
+pages = [["1 Gingertown 2 Gero's lab", "3 Canyon 4 Kame 5 Stay", "Choice   {number:1}{auto}"]]
+
+# The rests that heal the party before the fights of the second part (scenes/211, 220).
+[[message]]
+id = 3790
+window = "narration"
+pages = [["They eat and sleep at", "Kame House. By morning", "every wound has closed."]]
+
+[[message]]
+id = 3791
+window = "narration"
+pages = [["Piccolo breathes deep.", "His wounds close. A", "Namekian heals fast."]]

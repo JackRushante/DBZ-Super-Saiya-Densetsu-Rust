@@ -1,0 +1,57 @@
+# Slice 2, the Room of Spirit and Time (docs/mods/trials.md): the ladder "room", number 1, the first visit. Four phantoms
+# of past enemies in thin air; each win is a part of the year in there. No scene runs it yet; the fifth trial, against the
+# partner, joins the ladder with the partner's unit.
+
+[[ladder]]
+id = 1
+ki_per_round = 3
+
+[[ladder.trial]]
+group = 180
+level = 0
+hp = 100
+exp = 10
+levels = 5
+flag = 225
+
+[[ladder.trial]]
+group = 181
+level = 1
+hp = 100
+exp = 10
+levels = 5
+flag = 226
+
+[[ladder.trial]]
+group = 182
+level = 2
+hp = 100
+exp = 10
+levels = 6
+flag = 227
+
+[[ladder.trial]]
+group = 183
+level = 3
+hp = 100
+exp = 10
+levels = 6
+flag = 228
+
+# The fifth and sixth trials, the partners: Trunks alone against Vegeta (group 191), then Vegeta alone against Trunks (group
+# 192). The scene puts each one alone in the party first (scenes/217-room-trials.scene), as the story's visit of the pair.
+
+[[ladder.trial]]
+group = 191
+level = 3
+hp = 100
+exp = 10
+levels = 6
+flag = 229
+
+[[ladder.trial]]
+group = 192
+level = 3
+hp = 100
+exp = 10
+levels = 6

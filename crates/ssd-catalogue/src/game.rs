@@ -8,7 +8,7 @@
 use crate::characters::LEVEL_ROW;
 use crate::{Catalogue, Character, Enemy, LevelRow, RomView};
 use anyhow::{Context, bail};
-use ssd_menus::levels::{Anchor, RECORD_LEVEL_MAX};
+use ssd_menus::levels::{Anchor, CHAPTER_LEVEL, ChapterLevels, Point, RECORD_LEVEL_MAX, curve_exp};
 use ssd_menus::saveedit::Wide;
 use ssd_mod::Family;
 use ssd_mod::chapter::{Floor, Grown, Tables};
@@ -32,6 +32,10 @@ pub struct Game {
     /// The level a chapter's party starts at, when the image is a chapter's session: with the level cap, the curve of a
     /// character capped below it goes on from the row of that level.
     chapter_start: Option<u8>,
+    /// The caps past 100 of the packs' level rows, by character.
+    wide_caps: BTreeMap<u8, u16>,
+    /// The rules of the chapter's levels from 48 on, when its `free_progression` gives them.
+    rules: Option<ChapterLevels>,
 }
 
 impl Game {
@@ -45,6 +49,8 @@ impl Game {
             pack_rows: BTreeSet::new(),
             level_cap: None,
             chapter_start: None,
+            wide_caps: BTreeMap::new(),
+            rules: None,
         }
     }
 
@@ -67,10 +73,15 @@ impl Game {
             if let Some(cap) = ssd_mod::find(read, Family::LevelCap, id) {
                 character.level_cap = read(cap);
             }
+            if let Some(at) = ssd_mod::find(read, Family::LevelCapWide, id) {
+                let cap = u16::from_le_bytes([read(at), read(at + 1)]);
+                self.wide_caps.insert(character.id, cap);
+            }
             self.pack_rows.insert(character.id);
         }
         self.level_cap = ssd_game::mods::level_cap_in(read);
         self.chapter_start = ssd_mod::find(read, Family::ChapterStart, 0).map(read);
+        self.rules = ssd_game::mods::chapter_levels_in(read);
         self
     }
 
@@ -307,21 +318,35 @@ fn anchor_of(character: &Character, from: u8) -> anyhow::Result<Anchor> {
 /// A member past the game's own table, as the game's level-up hooks build one with `level_cap` (`ssd_menus::levels`): the values
 /// of the curve from the game's cap of the character, the record's level byte stopping at 99. With `from`, a chapter's curve
 /// ([`Game::chapter_curve`]): the BP, HP, KI and byte `$0E` go on from the row of that level, and the EXP stays the cap's
+/// curve's. With a chapter's `rules` the battle power of that curve is the character's share, and the EXP is the one
 /// curve's.
 fn extended_record(
     character: &Character,
     level: u16,
     from: Option<u8>,
+    rules: Option<ChapterLevels>,
     join_order: u8,
 ) -> anyhow::Result<Grown> {
     let own = anchor_of(character, character.level_cap)?;
-    let mut point = match from {
-        Some(from) => anchor_of(character, from)?.at(level),
-        None => own.at(level),
+    let mut base = match from {
+        Some(from) => anchor_of(character, from)?,
+        None => own,
     };
-    point.exp = own.at(level).exp;
-    let mut record = new_record(character, character.level_cap, join_order)?;
-    let byte = level.min(u16::from(RECORD_LEVEL_MAX)) as u8;
+    if let Some(rules) = rules {
+        base = base.with_bp_percent(rules.bp_percent_of(character.id));
+    }
+    let mut point = base.at(level);
+    point.exp = match rules {
+        Some(rules) => curve_exp(rules.exp_at_48, level),
+        None => own.at(level).exp,
+    };
+    let record = new_record(character, character.level_cap, join_order)?;
+    Ok(at_point(record, point))
+}
+
+/// `record` with the values of `point`, the level's byte stopping at 99 and what the record cannot hold in the wide parts.
+fn at_point(mut record: Record, point: Point) -> Grown {
+    let byte = point.level.min(u16::from(RECORD_LEVEL_MAX)) as u8;
     let ki = u16::try_from(point.ki).unwrap_or(u16::MAX);
     record.set_level(byte);
     record.set_bp((point.bp & 0xFF_FFFF) as u32);
@@ -329,14 +354,21 @@ fn extended_record(
     record.set_hp(point.max_hp);
     record.set_max_ki(ki);
     record.set_ki(ki);
-    record.set_exp((point.exp & 0xFF_FFFF) as u32);
     record.set_byte_0e(point.byte_0e);
     let wide = Wide {
-        level: if level > u16::from(byte) { level } else { 0 },
-        exp_high: u8::try_from(point.exp >> 24).unwrap_or(u8::MAX),
+        level: if point.level > u16::from(byte) { point.level } else { 0 },
+        exp_high: 0,
         bp_high: u16::try_from(point.bp >> 24).unwrap_or(u16::MAX),
     };
-    Ok(Grown { record, wide })
+    Grown { record, wide }.with_exp(point.exp)
+}
+
+/// The anchor of all of `character`'s rows: what a pack's table with a cap past it goes on from.
+fn rows_anchor(character: &Character) -> Option<Anchor> {
+    Anchor::of_rows(character.levels.iter().map(|row| {
+        let (bp, exp) = (u64::from(row.bp_gain), u64::from(row.exp_start));
+        (bp, exp, row.max_hp, u64::from(row.ki_gain), row.unknown_0a)
+    }))
 }
 
 impl Tables for Game {
@@ -352,9 +384,11 @@ impl Tables for Game {
         let rows = u16::try_from(character.levels.len()).unwrap_or(u16::MAX);
         let highest = match self.extension(character) {
             Some(cap) => cap,
-            None if self.pack_rows.contains(&character.id) => {
-                rows.min(u16::from(character.level_cap))
-            }
+            None if self.pack_rows.contains(&character.id) => self
+                .wide_caps
+                .get(&character.id)
+                .copied()
+                .unwrap_or_else(|| rows.min(u16::from(character.level_cap))),
             None => rows,
         };
         Ok((1, highest))
@@ -377,34 +411,74 @@ impl Tables for Game {
             }
             return Ok(own(record));
         }
+        let over = |cap: u16| {
+            format!("{}: level {level} is over the level cap {cap}", character.name.trimmed())
+        };
+        let on_curve = self.rules.filter(|_| level >= CHAPTER_LEVEL);
         if let Some(cap) = self.extension(character)
-            && level > u16::from(character.level_cap)
+            && (level > u16::from(character.level_cap) || on_curve.is_some())
         {
             if level > cap {
-                return Err(format!(
-                    "{}: level {level} is over the level cap {cap}",
-                    character.name.trimmed()
-                ));
+                return Err(over(cap));
             }
-            let from = self.chapter_curve(character).filter(|&from| level >= u16::from(from));
-            return extended_record(character, level, from, join_order)
+            let from = self
+                .chapter_curve(character)
+                .filter(|&from| level >= u16::from(from))
+                .or_else(|| on_curve.map(|_| CHAPTER_LEVEL as u8));
+            return extended_record(character, level, from, on_curve, join_order)
                 .map_err(|error| format!("{error:#}"));
         }
-        new_record(character, u8::try_from(level).unwrap_or(u8::MAX), join_order)
-            .map(own)
-            .map_err(|error| format!("{error:#}"))
+        let wide = self.wide_caps.get(&character.id).copied();
+        if let Some(cap) = wide
+            && level > cap
+        {
+            return Err(over(cap));
+        }
+        // A pack's table with a cap past its rows: past the last row its law, and the byte stops at 99.
+        let grown = match wide.filter(|_| level > u16::from(RECORD_LEVEL_MAX)) {
+            Some(_) => {
+                let rows = u16::try_from(character.levels.len()).unwrap_or(u16::MAX);
+                let last = u8::try_from(level.min(rows)).unwrap_or(u8::MAX);
+                let record = new_record(character, last, join_order)
+                    .map_err(|error| format!("{error:#}"))?;
+                let point = if level > rows {
+                    rows_anchor(character).ok_or_else(|| over(rows))?.at(level)
+                } else {
+                    let stats = anchor_of(character, last).map_err(|error| format!("{error:#}"))?;
+                    stats.at(level)
+                };
+                at_point(record, point)
+            }
+            None => new_record(character, u8::try_from(level).unwrap_or(u8::MAX), join_order)
+                .map(own)
+                .map_err(|error| format!("{error:#}"))?,
+        };
+        Ok(match self.exp_start(level) {
+            Some(exp) => grown.with_exp(exp),
+            None => grown,
+        })
     }
 
     fn floor(&self, character: u8, level: u16) -> Result<Option<Floor>, String> {
         let found = self.character(&character.to_string()).map_err(|error| format!("{error:#}"))?;
-        if self.chapter_curve(found).is_none_or(|from| level < u16::from(from)) {
+        let curve = self.chapter_curve(found).is_some_and(|from| level >= u16::from(from));
+        // A character with a share of the battle power: that much of it at least, its HP and KI as they are.
+        let share = self.rules.is_some_and(|rules| rules.bp_percent_of(found.id) != 100)
+            && self.extension(found).is_some()
+            && level >= CHAPTER_LEVEL;
+        if !curve && !share {
             return Ok(None);
         }
         // The chapter's curve at the level: what a new start there gives.
         let grown = Tables::record(self, character, level, 1)?;
         let bp = u64::from(grown.wide.bp_high) << 24 | u64::from(grown.record.bp());
-        let (max_hp, max_ki) = (grown.record.max_hp(), grown.record.max_ki());
+        let (max_hp, max_ki) =
+            if curve { (grown.record.max_hp(), grown.record.max_ki()) } else { (0, 0) };
         Ok(Some(Floor { bp, max_hp, max_ki }))
+    }
+
+    fn exp_start(&self, level: u16) -> Option<u64> {
+        self.rules.filter(|_| level >= CHAPTER_LEVEL).map(|rules| curve_exp(rules.exp_at_48, level))
     }
 
     fn item_attribute(&self, object: u8) -> Result<u8, String> {
@@ -536,6 +610,109 @@ mod tests {
         game.level_cap = None;
         game.catalogue.characters[0].level_cap = 47;
         assert_eq!(Tables::floor(&game, 0, 48), Ok(None), "no level cap: the table ends at 48");
+    }
+
+    /// The image of a chapter's session whose pack gives its `free_progression` the rules of the levels: level 48 begins at
+    /// 400 000 EXP, and character 1 (the second of the tests) has 250 percent of its battle power.
+    fn chapter_image() -> Vec<u8> {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = "[pack]
+id = \"test.curve\"
+name = \"Curve\"
+version = \"1.0.0\"
+game = \"A8CF4F2A\"
+            [[chapters]]
+file = \"chapters.toml\"
+[[feature]]
+name = \"free_progression\"
+ginyu_arrival = 0
+            level_cap = 999
+exp_at_48 = 400000
+gohan_bp_percent = 250
+krillin_bp_percent = 100
+            tien_bp_percent = 100
+yamcha_bp_percent = 100
+chiaotzu_bp_percent = 100
+chapters = [\"c\"]
+";
+        let chapters = "[[chapter]]
+id = \"c\"
+name = \"x\"
+map = 0
+leader = [1, 1]
+follower = [1, 1]
+            party = [{ character = 1 }]
+";
+        std::fs::write(dir.path().join("pack.toml"), manifest).unwrap();
+        std::fs::write(dir.path().join("chapters.toml"), chapters).unwrap();
+        let pack = ssd_mod::Pack::open(dir.path()).unwrap();
+        ssd_mod::build(&vec![0; ssd_mod::ROM_LEN], &[pack], Some("c")).unwrap().bytes
+    }
+
+    /// Characters 0 and 1 with the same table of 48 rows, capped at 47 and at 48.
+    fn forms_and_five() -> Game {
+        let mut game = two_characters();
+        let mut second = game.catalogue.characters[0].clone();
+        (second.id, second.level_cap) = (1, 48);
+        game.catalogue.characters[1] = second;
+        game
+    }
+
+    fn whole(grown: &Grown) -> (u64, u64) {
+        let bp = u64::from(grown.wide.bp_high) << 24 | u64::from(grown.record.bp());
+        let exp = u64::from(grown.wide.exp_high) << 24 | u64::from(grown.record.exp());
+        (bp, exp)
+    }
+
+    #[test]
+    fn a_chapters_level_rules_give_one_exp_curve_and_a_share_of_battle_power_from_48() {
+        let game = forms_and_five().with_image(&chapter_image());
+        // Rows: 100 BP, 4 KI a level; 48 levels are 4 800 BP.
+        let row_48 = Anchor { level: 48, bp: 4_800, ki: 192, max_hp: 98, exp: 480, byte_0e: 1 };
+        for level in [48_u16, 60, 100, 999] {
+            let exp = curve_exp(400_000, level);
+            assert_eq!(game.exp_start(level), Some(exp));
+            let (plain, five) = (
+                Tables::record(&game, 0, level, 1).unwrap(),
+                Tables::record(&game, 1, level, 1).unwrap(),
+            );
+            assert_eq!(whole(&plain), (row_48.at(level).bp, exp), "level {level}");
+            assert_eq!(whole(&five), (row_48.with_bp_percent(250).at(level).bp, exp));
+            assert_eq!(plain.record.max_hp(), five.record.max_hp(), "battle power alone");
+            assert_eq!(plain.record.max_ki(), five.record.max_ki());
+        }
+        assert_eq!(game.exp_start(47), None, "below 48 the rows stand");
+        let below = Tables::record(&game, 1, 47, 1).unwrap();
+        assert_eq!(whole(&below), (4_700, 470));
+        // A start from a save raises the battle power to the chapter's curve, and nothing else for the five.
+        let floor = Floor { bp: row_48.with_bp_percent(250).at(60).bp, max_hp: 0, max_ki: 0 };
+        assert_eq!(Tables::floor(&game, 1, 60), Ok(Some(floor)));
+        assert_eq!(Tables::floor(&game, 1, 47), Ok(None));
+    }
+
+    #[test]
+    fn a_packs_rows_with_a_cap_past_100_go_on_past_their_last_row() {
+        let text = "[[character]]
+id = 0
+cap = 999
+[character.curve]
+hp = { a = 80, b = 10, c = 1 }
+                    ki = { a = 4, b = 0, c = 1 }
+bp = { a = 0, b = 100, c = 1 }
+exp = { a = -10, b = 10, c = 1 }
+";
+        let game = two_characters().with_image(&image_of("tables", "file = \"tables.toml\"", text));
+        assert_eq!(Tables::levels(&game, 0), Ok((1, 999)));
+        let row_100 =
+            Anchor { level: 100, bp: 505_000, ki: 400, max_hp: 1_080, exp: 990, byte_0e: 0 };
+        for level in [100, 101, 500] {
+            let grown = Tables::record(&game, 0, level, 1).unwrap();
+            let point = row_100.at(level);
+            assert_eq!((grown.level(), grown.record.level()), (level, 99));
+            assert_eq!(whole(&grown), (point.bp, point.exp), "level {level}");
+            assert_eq!(grown.record.max_hp(), point.max_hp);
+        }
+        assert!(Tables::record(&game, 0, 1000, 1).is_err());
     }
 
     #[test]

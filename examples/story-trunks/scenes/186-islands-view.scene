@@ -1,0 +1,6 @@
+# The western islands: the view from the north islet. Flag 234.
+scene islands_view:
+    flagx.set 234
+    text 3430
+    text 3431
+    end

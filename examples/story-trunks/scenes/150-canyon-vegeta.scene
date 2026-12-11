@@ -1,0 +1,42 @@
+# The canyon in the storm (map 95, still 48): Vegeta trains alone, and Trunks asks to train with him. The sparring is Trunks
+# alone against him (group 161), over at half of Vegeta's HP or lost: either way he comes along. Flag 103.
+const storm = 48
+const sparring = 161
+const trunks = 9
+const vegeta = 7
+
+scene canyon_vegeta:
+    still storm, top
+    wait $40
+    text 2930
+    text 2931
+    still.off
+    wait $30
+    text 2932
+    text 2933
+    text 2934
+    text 2935
+    text 2936
+    text 2937
+    text 2938
+    # Six rounds at the most: Vegeta has seen enough.
+    battle.hold 6
+    battle.until 50
+    battle.with.lose trunks, sparring, won, lost
+    end
+won:
+    party.restore
+    text 2939
+    text 2940
+    jump joins
+lost:
+    text 2941
+    text 2942
+joins:
+    text 2943
+    text 2944
+    join vegeta
+    flagx.set 103
+    text 2945
+    text 2946
+    end

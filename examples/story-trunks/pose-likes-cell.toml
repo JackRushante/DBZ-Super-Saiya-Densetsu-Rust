@@ -1,0 +1,249 @@
+# The poses of "Perfect Cell" drawn as another pose's variant, as pose-likes.toml does for the other chapters. A file of
+# its own: `mod-pose-cuts --likes` refuses a like whose variant its art folder does not have.
+#   cargo run --release -p xtask -- mod-pose-cuts <cell folder> --pack <installed HD pack> #       --likes examples/story-trunks/pose-likes-cell.toml
+
+[[like]]
+pose = "gallery-enemy-frieza-u100-069"
+of = "battle-frieza3-012"
+when = "unit 126"
+at = [0, 1]
+
+[[like]]
+pose = "gallery-enemy-frieza-u100-071"
+of = "battle-frieza3-012"
+when = "unit 126"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-dodoria-u27-040"
+of = "battle-dodoria-019"
+when = "unit 127"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-dodoria-u27-048"
+of = "battle-dodoria-019"
+when = "unit 127"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-dren-u28-044"
+of = "battle-dodoria-019"
+when = "unit 127"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-dren-u28-052"
+of = "battle-dodoria-019"
+when = "unit 127"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-bobo-u29-070"
+of = "battle-dodoria-019"
+when = "unit 127"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-bobo-u29-083"
+of = "battle-dodoria-019"
+when = "unit 127"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-bobo-u29-062"
+of = "battle-dodoria-014"
+when = "unit 127"
+at = [0, 1]
+
+[[like]]
+pose = "battle-jsaibaman-024"
+of = "battle-saimen-015"
+when = "unit 128"
+at = [2, 14]
+
+[[like]]
+pose = "battle-jsaibaman-025"
+of = "battle-saibaman-008"
+when = "unit 128"
+at = [-4, 4]
+
+[[like]]
+pose = "battle-saimen-010"
+of = "battle-saibaman-014"
+when = "unit 128"
+at = [1, 5]
+
+[[like]]
+pose = "battle-saimen-011"
+of = "battle-saibaman-008"
+when = "unit 128"
+at = [-4, 4]
+
+[[like]]
+pose = "battle-frieza4-034"
+of = "battle-frieza4-025"
+when = "unit 129"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-frieza-u56-003"
+of = "gallery-enemy-frieza-u104-075"
+when = "unit 129"
+at = [2, -5]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-063"
+of = "gallery-enemy-frieza-u104-042"
+when = "unit 129"
+at = [16, 0]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-055"
+of = "gallery-enemy-frieza-u104-042"
+when = "unit 129"
+at = [0, -2]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-045"
+of = "gallery-enemy-frieza-u104-042"
+when = "unit 129"
+at = [0, -2]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-022"
+of = "gallery-enemy-frieza-u104-042"
+when = "unit 129"
+at = [32, 5]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-024"
+of = "gallery-enemy-frieza-u104-042"
+when = "unit 129"
+at = [8, 0]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-003"
+of = "gallery-enemy-frieza-u104-042"
+when = "unit 129"
+at = [32, 5]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-015"
+of = "gallery-enemy-frieza-u104-042"
+when = "unit 129"
+at = [24, 0]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-021"
+of = "gallery-enemy-frieza-u104-042"
+when = "unit 129"
+at = [40, 13]
+
+[[like]]
+pose = "gallery-enemy-frieza-u104-073"
+of = "gallery-enemy-frieza-u104-042"
+when = "unit 129"
+at = [32, 5]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-006"
+of = "battle-super-vegeta-002"
+when = "unit 131"
+at = [-6, 1]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-056"
+of = "battle-vegeta-032"
+when = "unit 131"
+at = [0, -1]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-087"
+of = "battle-vegeta-032"
+when = "unit 131"
+at = [1, -1]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-093"
+of = "battle-super-vegeta-017"
+when = "unit 131"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-099"
+of = "battle-super-vegeta-017"
+when = "unit 131"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-012"
+of = "battle-super-vegeta-003"
+when = "unit 131"
+at = [15, -1]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-035"
+of = "battle-super-vegeta-024"
+when = "unit 131"
+at = [0, -1]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-048"
+of = "battle-super-vegeta-023"
+when = "unit 131"
+at = [1, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-089"
+of = "battle-super-vegeta-013"
+when = "unit 131"
+at = [0, -1]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-013"
+of = "gallery-party-vegeta-u75-022"
+when = "unit 131"
+at = [6, -1]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-078"
+of = "gallery-enemy-vegeta-u75-008"
+when = "unit 131"
+at = [26, -1]
+
+[[like]]
+pose = "gallery-party-vegeta-u75-006"
+of = "gallery-party-vegeta-u75-022"
+when = "unit 131"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-party-vegeta-u75-008"
+of = "gallery-party-vegeta-u75-022"
+when = "unit 131"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-party-vegeta-u75-016"
+of = "gallery-party-vegeta-u75-022"
+when = "unit 131"
+at = [8, 0]
+
+[[like]]
+pose = "gallery-party-vegeta-u75-033"
+of = "battle-super-vegeta-023"
+when = "unit 131"
+at = [3, 7]
+
+[[like]]
+pose = "gallery-party-vegeta-u75-041"
+of = "battle-super-vegeta-024"
+when = "unit 131"
+at = [4, 3]
+
+[[like]]
+pose = "gallery-party-vegeta-u74-003"
+of = "battle-super-vegeta-024"
+when = "unit 131"
+at = [10, 22]

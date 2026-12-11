@@ -143,6 +143,9 @@ pub struct StatusLabels {
     /// The pack's `level_cap` (above the game's 48) when a pack with it is enabled: the levels past the game's own table, which
     /// [`Growth::stats_at`] extends, are reached up to it. Set by the application from the image the game runs.
     pub level_cap: Option<u16>,
+    /// The EXP level 48 begins at in a chapter with one EXP curve for everyone: from there on the curve, not
+    /// [`Self::levels`], says where a level begins. Set by the application from the image the game runs.
+    pub curve: Option<u32>,
 }
 
 /// A command (a technique) of the unit tables: its name and its KI cost.

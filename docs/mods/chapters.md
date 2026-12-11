@@ -74,7 +74,7 @@ The **levels the set has** for a character are those of the image the chapter's 
 | The set | The levels |
 |---|---|
 | nothing about the character | `1` to the end of the game's level table (48; 3 for Dende) |
-| a `[[character]]` row (`tables.md`) | `1` to its `cap`, on its rows |
+| a `[[character]]` row (`tables.md`) | `1` to its `cap`, on its rows (past the 100th, by the law of `tables.md`) |
 | `free_progression` with a `level_cap` | for Goku to Vegeta, `1` to the cap: the game's rows up to the character's own cap (47 or 48), and past it the curve of the level cap (`free-progression.md`) |
 | a character whose stats come from a unit row | the unit's level alone |
 
@@ -98,7 +98,8 @@ The **levels the set has** for a character are those of the image the chapter's 
   cap is 47) goes on from level 47, while their row of level 48 is a form's and far stronger; it is what a new start
   without a level cap gives them. So **in a chapter** their curve of battle power, HP, KI and the byte `$0E` goes on from
   the row of 48: at level `L` each is the row's value times the curve's law from 48 (`free-progression.md`, "The
-  extension", with 48 as the anchor). The EXP a level begins at stays the main story's. It is the law the chapter's
+  extension", with 48 as the anchor). The EXP a level begins at stays the main story's, unless the chapter gives one curve
+  ("From level 48 on"). It is the law the chapter's
   enemies follow, so a party of level 48 and one of a higher level get the same kind of fight: at 90 Goku has about
   30 000 000 BP (5 300 000 at 48), where the main story's curve gives 1 600 000. It holds for a new start (at 48, the row
   itself), for the levels from a save (a battle power, maximum HP or maximum KI below the chapter's curve is raised to
@@ -107,13 +108,53 @@ The **levels the set has** for a character are those of the image the chapter's 
 - **A slot of the cast** (but for one a chapter's save gives, above) starts at the highest level of the rest of the party,
   up to the cast's cap, with the cast's own table. In a party of the cast alone it starts at its `level` (the floor without
   one, and from a saved game).
-  Porunga's cards raise a slot of the cast up to the cast's cap (a level and its EXP, as the original gives below its
-  own cap).
+  Porunga's cards and level wish raise a slot of the cast up to the cast's cap. A slot with a cap up to 100 in a chapter
+  without one EXP curve is given a level and its EXP, as the original gives below its own cap; the others get the level's
+  BP, HP and KI too, from the original's cap up.
 
 What a record cannot hold (a level over 99, EXP and BP past 24 bits) goes to the chapter's `ssd.mods`, as the game's own
 saves keep it: the high part of a party member's BP by its place in the party, and of a `roster` member's as its
-character's snapshot (`state.md`), which a scene's `join` gives its slot. A cast slot's level-up carries past 24 bits
-into the high part too. A chapter's save made without these parts is read as before.
+character's snapshot (`state.md`), which a scene's `join` gives its slot. A level's BP carries past 24 bits into the high
+part for every member. A chapter's save made without these parts is read as before.
+
+## From level 48 on
+
+A chapter's party starts at level 48, and a chapter can give it level rules of its own from there, as keys of its
+`free_progression` (`features.md`) with the chapter's scope:
+
+```toml
+[[feature]]
+name = "free_progression"
+chapters = ["trunks", "androids", "cell"]
+ginyu_arrival = 3
+level_cap = 999
+exp_at_48 = 400000              # one EXP curve for every member
+gohan_bp_percent = 250          # a share of battle power, one character at a time
+krillin_bp_percent = 250
+tien_bp_percent = 250
+yamcha_bp_percent = 250
+chiaotzu_bp_percent = 250
+```
+
+- **One EXP curve.** Level `L`, from 48 up, begins at `exp_at_48 * ((L + 5) / 53)^2`, rounded, for every member, the cast
+  included: the same EXP is the same level. With 400 000, level 60 begins at 601 638, 72 at 844 286 and 100 at 1 569 954.
+  Below 48 the rows are the game's or the cast's.
+- **A share of battle power.** The battle power of a character with a percentage is its row of 48 (all the levels up to
+  it) times the percentage, and from there the law of the chapter's curve. HP and KI are not changed. Goku, Piccolo (and
+  the unit he fuses into), Vegeta and the cast have no percentage.
+- **Where they hold.** A new start, a start from a saved game (a battle power under the curve is raised to it), a `join`,
+  the level-up after a fight, a trial's levels, Porunga's card and level wish. Continuing a chapter's save raises nothing:
+  its battle power is the save's, and the levels gained from then on bring the curve's.
+- **Several levels at once.** The level-up check after a fight gives every level the EXP has reached, up to the cap. A
+  member saved with the EXP of a steeper curve gets them in one fight: a Trunks of level 100 with 3 899 610 EXP is at 160
+  after it.
+- **No pay for an empty enemy slot.** A move of the game can stand a member of the party in the fifth enemy slot; knocked
+  out there with no enemy in that slot since the battle began, the original pays about 1.5 million EXP (the reward of a
+  unit that does not exist), unseen under a cap of 48. With these rules that knock-out pays nothing, as in any session whose
+  level cap is raised (`free-progression.md`, "Rewards").
+
+The six keys go together (`100` for a character that gets no more). Without them every character keeps its own EXP and
+battle power, as in the main story.
 
 ## Money and items from a save
 
@@ -166,7 +207,7 @@ exp = { a = -10, b = 10, c = 2.0 }
 | `name` | yes | plain text of the game's font, 1 to 15 tiles |
 | `face` | yes | `0` to `255`: the face drawn for the slot (a `[[face]]` of the chapter, or an original face) |
 | `unit` | yes | `0` to `127`, not `74` (the story's temporary record, which earns no EXP); each once in a cast. A fighter's portrait in a battle keeps only 7 bits of the unit id (`1D:85D1`), so a unit from `128` up would show another face. It is the unit id of the slot's record: its commands, its class and defence factor and, by the unit's `sprite_like`, its battle picture (`tables.md`) |
-| `cap` | yes | the level cap, `1` to `100`; a party member of the slot cannot start over it |
+| `cap` | yes | the level cap, `1` to `999`; a party member of the slot cannot start over it. Past 100 the table has no rows: the values go on by its law (`tables.md`, "Characters: levels and caps") and the record's level byte stops at 99 (`state.md`, "Wide levels") |
 | `curve` or `row` | yes | the level table, in the forms of a `[[character]]` (`tables.md`, "Characters: levels and caps"): `[chapter.cast.curve]` with optional `[[chapter.cast.row_override]]`, or 100 `[[chapter.cast.row]]` |
 
 The rules the pack is checked for:
@@ -184,8 +225,8 @@ In a session of the chapter:
   the cast's rows. The slots 8 to 10 are not given the stats of a unit row, as the original gives them, and slot 11 is not
   held to Dende's three levels.
 - The slot gains levels after a fight like any character, also in the slots 8 to 10, which the original leaves out, up to
-  the cast's cap. It counts in the party's level the enemies follow (`enemy_scaling`). The `level_cap` of
-  `free_progression` does not extend a cast slot: its table and cap are the cast's.
+  the cast's cap, which is its own whatever `free_progression` says. It counts in the party's level the enemies follow
+  (`enemy_scaling`).
 - The portrait the game draws for the face index `unit` (the party's corner portraits go by the record's unit id, and a
   message's `{portrait N}` with the same number) is the face `face`. In a battle (its command window and its actions),
   and for a message's portrait, a `[[face]]` of the set at the id `unit` itself is shown instead (`art.md`, "Faces"), so a
@@ -210,12 +251,22 @@ the next. A new chapter takes its characters from this table and adds to it.
 | 0 | Goku | Goku |
 | 1 | Gohan | Gohan |
 | 2 to 7 | Piccolo to Vegeta | as in the original |
-| 8 | Nail | free |
+| 8 | Nail | **Android 16** (`cell`) |
 | 9 | Tsumuri | **Trunks** |
 | 10 | Maima | free (reserved: Goten) |
 | 11 | Dende | free |
 
 A new look of the same character (clothes, an older Gohan) is art, not a cast change.
+
+### Guests
+
+A character of the cast who is not a member yet (Android 16 in `cell`) can still play: list him in the chapter's `roster`,
+so that the slot holds his record from the start. A scene then gives him to the player as the party of the moment
+(`party.set`, `scenes.md`, "The party of the moment"), where he comes at the level a `join` would bring him to, or lists
+him among the fighters of a `battle.with`, where he fights with his record as it is. What he gains stays in his record,
+for when he joins. A fighter who never joins (a champion for one fight) is no cast slot: he is a unit of the pack, given
+to one battle by `battle.guest` (`scenes.md`, "Guests"), with the level and the stats of the unit's row, and he gains
+nothing.
 
 ## Props on the map: `[[map_prop]]`
 

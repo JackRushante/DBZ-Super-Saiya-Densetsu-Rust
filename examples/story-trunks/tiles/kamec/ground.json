@@ -1,0 +1,83 @@
+{
+ "classes": {
+  "sea": {
+   "stamps": [
+    "sea0",
+    "sea1",
+    "sea2"
+   ],
+   "tex": [
+    "sea0",
+    "sea1"
+   ],
+   "period": 6
+  },
+  "sand": {
+   "stamps": [
+    "sand0",
+    "sand1",
+    "sand_s"
+   ],
+   "tex": [
+    "sand0",
+    "sand1"
+   ],
+   "period": 6
+  }
+ },
+ "props": {
+  "kamehouse": {
+   "mode": "key",
+   "ground": "sand"
+  },
+  "palm": {
+   "mode": "key",
+   "ground": "sand"
+  },
+  "palms": {
+   "mode": "key",
+   "ground": "sand"
+  },
+  "umbrella": {
+   "mode": "key",
+   "ground": "sand"
+  },
+  "shells": {
+   "mode": "key",
+   "ground": "sand",
+   "shadow": 0.0
+  },
+  "tuft": {
+   "mode": "key",
+   "ground": "sand"
+  },
+  "searock": {
+   "mode": "key",
+   "ground": "sea",
+   "shadow": 0.0,
+   "fade": 3
+  },
+  "searock_b": {
+   "mode": "key",
+   "ground": "sea",
+   "shadow": 0.0,
+   "fade": 3
+  },
+  "pier": {
+   "mode": "key",
+   "ground": "sea"
+  },
+  "roshi": {
+   "mode": "key",
+   "ground": "sand"
+  }
+ },
+ "foam": {
+  "water": "sea"
+ },
+ "blend": {
+  "sigma": 20,
+  "noise": 0.2,
+  "sharp": 12
+ }
+}

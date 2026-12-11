@@ -8,8 +8,10 @@
 //! EXP is 24 bits in the record (`+0F..+11`) and its bits 24 to 31 are in the state (`state::exp_high_at`): the EXP of level 999
 //! is 63 million. The BP is the wide BP of `state` (24 bits in the record, 16 in the block).
 //!
-//! **Hooks** (all `Patch`, all decline without the pack parameter, and for the characters that have no level table of the
-//! game's, a slot a chapter casts included):
+//! **Who.** A character with a table of the game's, with the level cap; and a pack's slot with a cap past 100, or a cast slot
+//! on a chapter's one EXP curve, on its own rows ([`super::level_sheet`]). Anyone else is the original's.
+//!
+//! **Hooks** (all `Patch`, all decline for whoever is the original's):
 //! - `03:841E`, the level-up check after a fight: replaced; it raises the character while its EXP reaches the next level's
 //!   start, with the rows of the game up to the character's own cap (47 or 48) and the extension beyond;
 //! - `03:851B`, the raise by a number of levels (floors, gifts, the Porunga card): replaced, with the original's rule
@@ -27,9 +29,17 @@
 //! - `03:CD87`, the EXP the gravity trials' last stage pays: its carry past 24 bits goes to the EXP's high byte;
 //! - `05:C8D5`, the Porunga card: its own cap (47, 48 for Gohan) gives way to the level cap, and a level comes with the EXP of the
 //!   next level on the extended rows and the level-up check.
-//!   A slot a chapter casts takes the cast's own cap (`cast_card_cap`), whether or not the level cap is on.
+//!   A slot a chapter casts takes the cast's own cap (`cast_card_cap`), whether or not the level cap is on;
+//! - `03:8570`, after the 24-bit BP add of the original's raise: the carry goes to the high part of the wide BP;
+//! - `01:A8EA`, the EXP still needed for the next level that a screen shows: on a chapter's curve and on a pack's rows, from
+//!   the rows the level-up follows;
+//! - `05:A9B9`, the knock-out's call of the EXP award: wherever the level cap is raised (a chapter's curve included) an
+//!   enemy slot empty at the battle's start pays nothing (see [`knock_out_award`]).
 
 use super::cast::is_cast;
+use super::level_sheet::{
+    Sheet, card_threshold, chapter_levels, raising_sheet, sheet, wish_threshold,
+};
 use super::progression::level_cap;
 use super::redirect::overlay;
 use super::scaling::{Fighter, party_sixths};
@@ -38,7 +48,9 @@ use super::state::{
     SCRATCH_END, exp_high_at, level_agreeing, party_record, snapshot_at, snapshot_high,
     wide_level_at,
 };
-use ssd_menus::levels::{Anchor, HP_KI_MAX, RECORD_LEVEL_MAX};
+use ssd_menus::levels::{
+    Anchor, CHAPTER_LEVEL, ChapterLevels, HP_KI_MAX, RECORD_LEVEL_MAX, curve_exp,
+};
 use ssd_menus::mods_state::LEVEL_BYTES;
 use ssd_mod::Family;
 use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind, RoutineFn};
@@ -49,6 +61,16 @@ pub(super) const LEVEL_UP_KEY: u32 = 0x03_841E;
 pub(super) const RAISE_KEY: u32 = 0x03_851B;
 /// `05:8FDD`: the `JSL $03841E` of the award loop, after the 24-bit EXP add; the carry is the add's.
 pub(super) const EXP_CARRY_KEY: u32 = 0x05_8FDD;
+/// `05:A9B9`: the `JSL $1D8C33` of the knock-out routine, the EXP award for the enemy slot of `$14C5`.
+pub(super) const AWARD_CALL_KEY: u32 = 0x05_A9B9;
+/// The instruction after that call.
+const AWARD_CALLED: u32 = AWARD_CALL_KEY + 4;
+/// `battle_enemy_offset` (`$20` a slot) and the unit of each of the five enemy slots as the award reads it, `$FF` where no
+/// enemy stood at the battle's start.
+const ENEMY_OFFSET: u32 = 0x7E_14C5;
+const AWARD_UNITS: u32 = 0x7E_17C1;
+const ENEMY_SLOTS: u16 = 5;
+const NO_UNIT: u8 = 0xFF;
 /// `03:85F0`: the builder of a form (entry, `A` the character id: the record is the party's of that character). It sets the unit
 /// from a table, the level (48 for Piccolo, the character's cap plus one for Goku) and BP, HP and KI from the character's row 48.
 pub(super) const FORM_KEY: u32 = 0x03_85F0;
@@ -74,11 +96,18 @@ pub(super) const TRIAL_EXP_KEY: u32 = 0x03_CD87;
 /// `05:C8D5`: the Porunga card, after the target is chosen and its cap is in `$00` (47, 48 for the category 9). The original refuses
 /// a member whose level byte reaches `$00`, else raises it by `05:C93A` (the EXP of the next table row, then the byte plus one).
 pub(super) const CARD_KEY: u32 = 0x05_C8D5;
+/// `03:8570`: the `JSL` after the original raise's 24-bit BP add (`03:855E` to `03:856D`), the carry still the add's, `X` the
+/// record's offset.
+pub(super) const RAISE_CARRY_KEY: u32 = 0x03_8570;
+/// `01:A8EA`: the EXP still needed for the next level is in `$00..$02` and about to be turned into digits; the member's
+/// record offset is at `$7E:0C20`.
+pub(super) const EXP_NEXT_KEY: u32 = 0x01_A8EA;
+const SHOWN_MEMBER: u32 = 0x7E_0C20;
 /// `05:C8E9`: the card's `JSL $1C8044`, which turns the 24-bit number in `$00` (the new level) into the message's digits.
 const CARD_MESSAGE: u32 = 0x05_C8E9;
 
 /// `03:850E`: the game's cap of each character (47 or 48 for the eight that have a table).
-const GAME_CAPS: u32 = 0x03_850E;
+pub(super) const GAME_CAPS: u32 = 0x03_850E;
 /// `02:C13B`: a word per character, the pointer of its level table in bank 2; the table is 48 rows of 11 bytes.
 const LEVEL_POINTERS: u32 = 0x02_C13B;
 const ROW_LEN: u32 = 11;
@@ -159,7 +188,7 @@ fn game_row(ctx: &Ctx<'_>, id: u8, level: u16) -> Row {
 }
 
 /// The row of `level` of the table of 11-byte rows at `at` (the game's, or a pack's level rows).
-fn table_row(ctx: &Ctx<'_>, at: u32, level: u16) -> Row {
+pub(super) fn table_row(ctx: &Ctx<'_>, at: u32, level: u16) -> Row {
     let row = at + ROW_LEN * (u32::from(level) - 1);
     let u24 = |at: u32| u64::from(ctx.peek16(at)) | u64::from(ctx.peek8(at + 2)) << 16;
     Row {
@@ -204,9 +233,36 @@ fn chapter_anchor(ctx: &Ctx<'_>, id: u8) -> Option<Anchor> {
     (cap < start && start <= TABLE_ROWS).then(|| anchor_at(ctx, id, start))
 }
 
-/// The row of `id` at `level`: the game's own up to its cap, the extension beyond it. The EXP a level begins at is always
-/// the curve's from the cap; in a chapter the rest may go on from the row of the chapter's start ([`chapter_anchor`]).
+/// From 48 on in a chapter with the one curve: the EXP is the curve's, and the battle power is the character's share of its
+/// row of 48 and of the law from it.
+fn chapter_row(ctx: &Ctx<'_>, id: u8, level: u16, rules: ChapterLevels) -> Row {
+    let exp_start = curve_exp(rules.exp_at_48, level);
+    let own = anchor_at(ctx, id, CHAPTER_LEVEL);
+    let base = own.with_bp_percent(rules.bp_percent_of(id));
+    if level == CHAPTER_LEVEL {
+        let row = game_row(ctx, id, level);
+        let below = own.bp - row.bp_gain;
+        return Row { bp_gain: base.bp - below, exp_start, ..row };
+    }
+    let point = base.at(level);
+    Row {
+        bp_gain: base.bp_gain(level),
+        exp_start,
+        max_hp: point.max_hp,
+        ki_gain: base.ki_gain(level) as u32,
+        byte_0e: point.byte_0e,
+    }
+}
+
+/// The row of `id` at `level`: the game's own up to its cap, the extension beyond it. The EXP a level begins at is the
+/// curve's from the cap; in a chapter the rest may go on from the row of the chapter's start ([`chapter_anchor`]), and a
+/// chapter with the one curve gives its own from 48 ([`chapter_row`]).
 pub(super) fn row_at(ctx: &Ctx<'_>, id: u8, level: u16) -> Row {
+    if level >= CHAPTER_LEVEL
+        && let Some(rules) = chapter_levels(ctx)
+    {
+        return chapter_row(ctx, id, level, rules);
+    }
     let cap = u16::from(ctx.peek8(GAME_CAPS + u32::from(id)));
     if level <= cap {
         return game_row(ctx, id, level);
@@ -346,16 +402,15 @@ pub(super) fn set_wide_bp(ctx: &mut Ctx<'_>, record: u32, bp: u64) {
     set_bp(ctx, record, bp);
 }
 
-/// The bus address of the party record at offset `offset`, for a character with a table of the game's (`None` for any
-/// other record). A slot a chapter casts is none of them: its table and cap are the cast's, which the original's routines
-/// read through the redirectors.
-fn record_of(ctx: &Ctx<'_>, offset: u16) -> Option<(u32, u8)> {
+/// The party record at offset `offset` when the hooks level its character: the record's bus address, the character and the
+/// rows it levels on ([`sheet`]).
+fn member_of(ctx: &Ctx<'_>, offset: u16) -> Option<(u32, u8, Sheet)> {
     if u32::from(offset) >= 0x20 * PARTY_SLOTS || !offset.is_multiple_of(0x20) {
         return None;
     }
     let record = party_record(0) + u32::from(offset);
     let id = ctx.peek8(record + CHARACTER);
-    (id < WITH_TABLE && !is_cast(ctx, id)).then_some((record, id))
+    sheet(ctx, id).map(|sheet| (record, id, sheet))
 }
 
 /// The maximum HP a gained level leaves: the row's, or the record's own when that is higher (a fused fighter, a join or a
@@ -376,8 +431,9 @@ fn apply_row(ctx: &mut Ctx<'_>, record: u32, row: &Row) {
 }
 
 /// The loop of the level-up check on `record` of character `id`: while the EXP reaches the next level's start and the level is
-/// below `cap`, the level goes up with the row's BP, HP, KI and byte `$0E`, HP and KI refilled, bit 7 of `$1F` set.
-fn level_up_record(ctx: &mut Ctx<'_>, record: u32, id: u8, cap: u16) {
+/// below the sheet's cap, the level goes up with the row's BP, HP, KI and byte `$0E`, HP and KI refilled, bit 7 of `$1F` set.
+fn level_up_record(ctx: &mut Ctx<'_>, record: u32, id: u8, sheet: Sheet) {
+    let cap = sheet.cap();
     let mut level = effective_level(ctx, record);
     if level >= cap {
         return;
@@ -385,10 +441,11 @@ fn level_up_record(ctx: &mut Ctx<'_>, record: u32, id: u8, cap: u16) {
     ctx.write_dp8(GAINED, 0);
     if ctx.peek8(record + FLAGS) & IN_PARTY != 0 {
         let exp = exp_of(ctx, record, id);
-        while level < cap && exp >= row_at(ctx, id, level + 1).exp_start {
+        while level < cap && exp >= sheet.row(ctx, id, level + 1).exp_start {
             level += 1;
             set_level(ctx, record, id, level);
-            apply_row(ctx, record, &row_at(ctx, id, level));
+            let row = sheet.row(ctx, id, level);
+            apply_row(ctx, record, &row);
             let (max_hp, max_ki) = (ctx.peek16(record + MAX_HP), ctx.peek16(record + MAX_KI));
             ctx.write16(record + HP, max_hp);
             ctx.write16(record + KI, max_ki);
@@ -397,20 +454,16 @@ fn level_up_record(ctx: &mut Ctx<'_>, record: u32, id: u8, cap: u16) {
     }
 }
 
-/// `03:841E`: the level-up check of one party member. With the cap, for a character that has a table: the original's rules (a
+/// `03:841E`: the level-up check of one party member. For a member the hooks level ([`member_of`]): the original's rules (a
 /// member in the party, not at its cap) and its loop (the next level's start reached: the level, the row's BP, HP, KI and byte
-/// `$0E`, HP and KI full, bit 7 of `$1F`), with the rows of [`row_at`]. Anything else is the original's.
+/// `$0E`, HP and KI full, bit 7 of `$1F`), with the rows of its sheet. Anything else is the original's.
 fn level_up_check(ctx: &mut Ctx<'_>) {
-    let Some(cap) = level_cap(ctx) else {
-        ctx.resume_at(LEVEL_UP_KEY);
-        return;
-    };
     let y = ctx.y();
-    let Some((record, id)) = record_of(ctx, y) else {
+    let Some((record, id, sheet)) = member_of(ctx, y) else {
         ctx.resume_at(LEVEL_UP_KEY);
         return;
     };
-    level_up_record(ctx, record, id, cap);
+    level_up_record(ctx, record, id, sheet);
     ctx.set_x(y);
     ctx.set_cost(0);
 }
@@ -469,6 +522,18 @@ fn joining_level(own: u16, highest: u16, below: u16, floor: u16, cap: u16) -> u1
 /// fighter joins at"): the fighter is raised to [`joining_level`] on its own rows (a pack's, a cast's among them, else
 /// the game's and the level cap's), HP and KI full. A fighter without rows (a unit's stats) stays as it is.
 pub(super) fn join_raise(ctx: &mut Ctx<'_>, slot: u32) {
+    let highest = (0..PARTY_SLOTS)
+        .filter(|&other| other != slot)
+        .map(party_record)
+        .filter(|&other| ctx.peek8(other + FLAGS) >= 0xC0)
+        .map(|other| effective_level(ctx, other))
+        .max();
+    raise_joined(ctx, slot, highest);
+}
+
+/// The raise of [`join_raise`] for the fighter in party slot `slot`, against the level `highest` (none: no raise). A
+/// `party.set` gives the highest level of the party it puts aside (`scene_ext::moment`).
+pub(super) fn raise_joined(ctx: &mut Ctx<'_>, slot: u32, highest: Option<u16>) {
     let Some(item) = overlay(ctx, Family::ChapterStart, 0) else { return };
     let (rule, floor) = (u16::from(ctx.peek8(item + 1)), u16::from(ctx.peek8(item + 2)));
     if rule == 0 || slot >= PARTY_SLOTS {
@@ -476,49 +541,46 @@ pub(super) fn join_raise(ctx: &mut Ctx<'_>, slot: u32) {
     }
     let record = party_record(slot);
     let id = ctx.peek8(record + CHARACTER);
-    let highest = (0..PARTY_SLOTS)
-        .filter(|&other| other != slot)
-        .map(party_record)
-        .filter(|&other| ctx.peek8(other + FLAGS) >= 0xC0)
-        .map(|other| effective_level(ctx, other))
-        .max();
     let Some(highest) = highest else { return };
     let own = effective_level(ctx, record);
-    let rows = overlay(ctx, Family::LevelRows, u16::from(id));
-    let cap = if rows.is_some() {
-        overlay(ctx, Family::LevelCap, u16::from(id)).map(|at| u16::from(ctx.peek8(at)))
-    } else if id < WITH_TABLE {
-        level_cap(ctx).or_else(|| Some(u16::from(ctx.peek8(GAME_CAPS + u32::from(id)))))
-    } else {
-        None
-    };
-    let Some(cap) = cap else { return };
-    let target = joining_level(own, highest, rule - 1, floor, cap);
+    let Some(sheet) = raising_sheet(ctx, id) else { return };
+    let target = joining_level(own, highest, rule - 1, floor, sheet.cap());
     if target > own {
-        raise_on(ctx, record, id, (own, target), |ctx, level| match rows {
-            Some(at) => table_row(ctx, at, level),
-            None => row_at(ctx, id, level),
-        });
+        raise_on(ctx, record, id, (own, target), |ctx, level| sheet.row(ctx, id, level));
     }
 }
 
-/// `03:851B`: the raise of a party member by `$10` levels (`X` its record's offset). Replaced with the cap, for a character that
-/// has a table: see [`raise_levels`].
+/// Readies the level-up check to give the fighter of `record` `gain` levels (a ladder's trial): his EXP is raised to the
+/// start of the level `gain` above, at most his cap. False for one who can gain none.
+pub(super) fn train(ctx: &mut Ctx<'_>, record: u32, gain: u8) -> bool {
+    let id = ctx.peek8(record + CHARACTER);
+    let Some(sheet) = raising_sheet(ctx, id) else { return false };
+    let level = effective_level(ctx, record);
+    if level >= sheet.cap() {
+        return false;
+    }
+    let target = (level + u16::from(gain)).min(sheet.cap());
+    let start = sheet.row(ctx, id, target).exp_start;
+    if exp_of(ctx, record, id) < start {
+        set_exp(ctx, record, id, start);
+    }
+    true
+}
+
+/// `03:851B`: the raise of a party member by `$10` levels (`X` its record's offset). Replaced for a member the hooks level
+/// ([`member_of`]): see [`raise_levels`].
 fn raise(ctx: &mut Ctx<'_>) {
-    let Some(cap) = level_cap(ctx) else {
-        ctx.resume_at(RAISE_KEY);
-        return;
-    };
     let x = ctx.x();
-    let Some((record, id)) = record_of(ctx, x) else {
+    let Some((record, id, sheet)) = member_of(ctx, x) else {
         ctx.resume_at(RAISE_KEY);
         return;
     };
+    let cap = sheet.cap();
     let before = effective_level(ctx, record);
     if before < cap {
         let delta = ctx.peek_dp8(RAISE_PARAMETER);
         let after = raised_level(ctx.peek8(record + LEVEL), before, delta, cap);
-        raise_levels(ctx, record, id, before, after);
+        raise_on(ctx, record, id, (before, after), |ctx, level| sheet.row(ctx, id, level));
     }
     ctx.set_x(x);
     ctx.set_cost(0);
@@ -531,11 +593,9 @@ fn carry_to_high_byte(ctx: &mut Ctx<'_>, offset: u16) {
     }
 }
 
-/// A 24-bit EXP add to the record at `offset` has carried: the carry goes to the EXP's high byte of a character with a level cap.
+/// A 24-bit EXP add to the record at `offset` has carried: the carry goes to the EXP's high byte of a member the hooks level.
 pub(super) fn carry_exp(ctx: &mut Ctx<'_>, offset: u16) {
-    if level_cap(ctx).is_some()
-        && let Some((_, id)) = record_of(ctx, offset)
-    {
+    if let Some((_, id, _)) = member_of(ctx, offset) {
         make_levels_live(ctx);
         let high = ctx.peek8(exp_high_at(id)).saturating_add(1);
         ctx.write8(exp_high_at(id), high);
@@ -558,18 +618,17 @@ fn trial_exp_carry(ctx: &mut Ctx<'_>) {
 /// `05:8E3F`: a gravity trial is won. The original gives the first record the EXP that begins the level two above (reading the
 /// table row of each level, which has none past the 48th: the EXP became whatever bytes follow the table and the level never went
 /// on) and raises it by the level-up check. With the cap: the EXP of the level two above on the extended rows (at most the cap),
-/// then the check; the level byte is left alone (the original lowers it by two after raising it by two). A first record that is
-/// not a character with a table, and no cap, are the original's.
+/// then the check; the level byte is left alone (the original lowers it by two after raising it by two). A first record the
+/// hooks do not level is the original's.
 fn trial_win(ctx: &mut Ctx<'_>) {
-    if let Some(cap) = level_cap(ctx)
-        && let Some((record, id)) = record_of(ctx, 0)
-    {
+    if let Some((record, id, sheet)) = member_of(ctx, 0) {
         let level = effective_level(ctx, record);
-        if level < cap {
-            let target = (level + 2).min(cap);
-            set_exp(ctx, record, id, row_at(ctx, id, target).exp_start);
+        if level < sheet.cap() {
+            let target = (level + 2).min(sheet.cap());
+            let start = sheet.row(ctx, id, target).exp_start;
+            set_exp(ctx, record, id, start);
         }
-        level_up_record(ctx, record, id, cap);
+        level_up_record(ctx, record, id, sheet);
         ctx.set_x(0);
         ctx.set_y(0);
         ctx.resume_at(TRIAL_WIN_DONE);
@@ -578,20 +637,20 @@ fn trial_win(ctx: &mut Ctx<'_>) {
     ctx.resume_at(TRIAL_WIN_KEY);
 }
 
-/// `05:C8D5`: the Porunga card is used on the party record at `Y`, with the card's own cap in `$00`. With the cap, for a character
-/// that has a table, from the card's own cap up (the levels the original refuses): a member below the level cap gets one level, on
-/// the extended rows: the EXP is the start of the next level, then the level-up check runs (BP, HP, KI and byte `$0E` follow), and
-/// the message shows the real level (the record's byte stops at 99); a member at the level cap is refused as before. Below the
-/// card's cap, and for any other record, the original runs (a level and its EXP, no stats).
+/// `05:C8D5`: the Porunga card is used on the party record at `Y`, with the card's own cap in `$00`. For a member the hooks level,
+/// from the card's own cap up (the levels the original refuses; from 47 on a chapter's curve): a member below its cap gets one
+/// level on its rows: the EXP is the start of the next level, then the level-up check runs (BP, HP, KI and byte `$0E` follow), and
+/// the message shows the real level (the record's byte stops at 99); a member at its cap is refused as before. Below that level,
+/// and for any other record, the original runs (a level and its EXP, no stats).
 fn porunga_card(ctx: &mut Ctx<'_>) {
-    cast_card_cap(ctx);
-    if let Some(cap) = level_cap(ctx)
-        && let Some((record, id)) = record_of(ctx, ctx.y())
-    {
+    if let Some((record, id, sheet)) = member_of(ctx, ctx.y()) {
         let level = effective_level(ctx, record);
-        if level >= u16::from(ctx.peek_dp8(0)) && level < cap {
-            set_exp(ctx, record, id, row_at(ctx, id, level + 1).exp_start);
-            level_up_record(ctx, record, id, cap);
+        let own = u16::from(ctx.peek_dp8(0));
+        let curve = chapter_levels(ctx).is_some();
+        if level >= card_threshold(own, curve) && level < sheet.cap() {
+            let start = sheet.row(ctx, id, level + 1).exp_start;
+            set_exp(ctx, record, id, start);
+            level_up_record(ctx, record, id, sheet);
             let shown = effective_level(ctx, record);
             ctx.write_dp8(0, shown as u8);
             ctx.write_dp8(1, (shown >> 8) as u8);
@@ -599,6 +658,12 @@ fn porunga_card(ctx: &mut Ctx<'_>) {
             ctx.resume_at(CARD_MESSAGE);
             return;
         }
+        // Pack rows: the card stops at their cap, whatever its own is.
+        if let Sheet::Pack { cap, .. } = sheet {
+            ctx.write_dp8(0, own.min(cap) as u8);
+        }
+    } else {
+        cast_card_cap(ctx);
     }
     ctx.resume_at(CARD_KEY);
 }
@@ -664,7 +729,7 @@ fn form_builder(ctx: &mut Ctx<'_>) {
     ctx.mark_gated();
     let id = ctx.a() as u8;
     let Some(cap) = level_cap(ctx) else {
-        ctx.resume_at(FORM_KEY);
+        form_without_cap(ctx, id);
         return;
     };
     let Some(record) =
@@ -700,6 +765,56 @@ fn form_builder(ctx: &mut Ctx<'_>) {
     }
     set_level(ctx, record, id, level.max(FORM_LEVEL));
     ctx.set_cost(0);
+}
+
+/// The builder of a form without the level cap: the original's, which assigns the 24 bits of the row's BP. A character whose
+/// BP is already past them keeps the larger of the two, and not the row's with the old high part on top.
+fn form_without_cap(ctx: &mut Ctx<'_>, id: u8) {
+    let wide = (id == SUPER_SAIYAN_ID || id == PICCOLO_ID)
+        .then(|| party_member(ctx, id))
+        .flatten()
+        .map(|record| (record, bp_of(ctx, record)))
+        .filter(|&(_, bp)| bp > 0xFF_FFFF);
+    let Some((record, before)) = wide else {
+        ctx.resume_at(FORM_KEY);
+        return;
+    };
+    if ctx.call_original(FORM_KEY, ReturnKind::Rtl).is_err() {
+        return;
+    }
+    let row = u64::from(peek24(ctx, record + BP));
+    set_bp(ctx, record, row.max(before));
+    ctx.set_cost(0);
+}
+
+/// `03:8570`: the original's raise has added a level's BP to the 24 bits of the record at `X`; the carry goes to the high part.
+fn raise_bp_carry(ctx: &mut Ctx<'_>) {
+    let offset = ctx.x();
+    if ctx.c() && u32::from(offset) < 0x20 * PARTY_SLOTS && offset.is_multiple_of(0x20) {
+        let record = party_record(0) + u32::from(offset);
+        let bp = bp_of(ctx, record) + (1 << 24);
+        set_bp(ctx, record, bp);
+    }
+    ctx.resume_at(RAISE_CARRY_KEY);
+}
+
+/// `01:A8EA`: the EXP still needed for the next level of the member shown. On a chapter's curve and on a pack's rows it is
+/// taken from the rows the level-up follows (0 at the cap); anyone else's is the original's.
+fn exp_to_next(ctx: &mut Ctx<'_>) {
+    let offset = ctx.peek16(SHOWN_MEMBER);
+    if let Some((record, id, sheet)) = member_of(ctx, offset)
+        && (matches!(sheet, Sheet::Pack { .. }) || chapter_levels(ctx).is_some())
+    {
+        let level = effective_level(ctx, record);
+        let left = if level < sheet.cap() {
+            let start = sheet.row(ctx, id, level + 1).exp_start;
+            start.saturating_sub(exp_of(ctx, record, id)).min(0xFF_FFFF)
+        } else {
+            0
+        };
+        write24(ctx, 0x7E_0000, left as u32);
+    }
+    ctx.resume_at(EXP_NEXT_KEY);
 }
 
 /// The levels a story gift of `gained` levels is worth to a character at `level` when the story gives it at `reference`: the same
@@ -864,15 +979,15 @@ pub(super) struct Wish {
     pub(super) bp: u64,
 }
 
-/// Whether Porunga's level wish gives the party record `record` a level the game's own check refuses: a character with a table
-/// whose level is at the game's cap (47, 48) or above it and below the pack's cap.
+/// Whether Porunga's level wish on the party record `record` is the hooks': a member they level ([`sheet`]) at or above
+/// [`wish_threshold`] (the game's cap, 47 or 48, which the game's own check refuses) and below its cap.
 #[must_use]
 pub(super) fn wish_past_cap_ok(ctx: &Ctx<'_>, record: u32) -> bool {
-    let Some(cap) = level_cap(ctx) else { return false };
     let id = ctx.peek8(record + CHARACTER);
-    id < WITH_TABLE
-        && effective_level(ctx, record) >= u16::from(ctx.peek8(GAME_CAPS + u32::from(id)))
-        && effective_level(ctx, record) < cap
+    sheet(ctx, id).is_some_and(|sheet| {
+        let level = effective_level(ctx, record);
+        level >= wish_threshold(ctx, id, sheet) && level < sheet.cap()
+    })
 }
 
 /// Adds `gain` to the BP snapshot of character `id` (`$7E:4C00 + 3 * id`, 24 bits, and its high part in the block): the wish adds
@@ -900,7 +1015,7 @@ pub(super) fn wish_past_cap(ctx: &mut Ctx<'_>, record: u32) -> Option<Wish> {
     }
     let id = ctx.peek8(record + CHARACTER);
     let level = effective_level(ctx, record) + 1;
-    let row = row_at(ctx, id, level);
+    let row = sheet(ctx, id)?.row(ctx, id, level);
     set_level(ctx, record, id, level);
     set_exp(ctx, record, id, row.exp_start);
     let bp = bp_of(ctx, record) + row.bp_gain;
@@ -929,10 +1044,7 @@ const KAIOKEN: u32 = 0x7E_0C36;
 fn wish_step(ctx: &mut Ctx<'_>) {
     ctx.mark_gated();
     let offset = ctx.peek16(EFFECT_TARGET);
-    let at_cap = level_cap(ctx).is_some()
-        && u32::from(offset) < 0x20 * PARTY_SLOTS
-        && offset.is_multiple_of(0x20);
-    if at_cap {
+    if u32::from(offset) < 0x20 * PARTY_SLOTS && offset.is_multiple_of(0x20) {
         let record = party_record(0) + u32::from(offset);
         let refused = ctx.peek8(record + FLAGS) & 0x22 != 0
             || (ctx.peek8(record + CHARACTER) == 0 && ctx.peek8(KAIOKEN) & 0x80 != 0);
@@ -996,6 +1108,20 @@ fn patch(name: &str, key: u32, func: RoutineFn) -> HookEntry {
     }
 }
 
+/// `05:A9B9`: a fighter of the side that is struck is knocked out and the enemy slot of `$14C5` is paid for. A move can
+/// stand a member of the party in the fifth slot; when no enemy stood there at the start, the original pays the "reward" of
+/// unit `$FF`, which no row describes: 1.5 million EXP, unseen under a cap of 48 and dozens of levels without one. Wherever the
+/// level cap is raised (the main story with the pack's cap, a chapter's curve) the call is passed over.
+fn knock_out_award(ctx: &mut Ctx<'_>) {
+    let slot = ctx.peek16(ENEMY_OFFSET) / 0x20;
+    let empty = slot < ENEMY_SLOTS && ctx.peek8(AWARD_UNITS + u32::from(slot)) == NO_UNIT;
+    if empty && level_cap(ctx).is_some() {
+        ctx.resume_at(AWARD_CALLED);
+    } else {
+        ctx.resume_at(AWARD_CALL_KEY);
+    }
+}
+
 /// The hooks of the level cap.
 pub(super) fn hooks() -> Vec<HookEntry> {
     vec![
@@ -1011,6 +1137,9 @@ pub(super) fn hooks() -> Vec<HookEntry> {
         patch("mod_fp_porunga_wish", WISH_KEY, wish_step),
         patch("mod_fp_porunga_level", WISH_LEVEL_KEY, wish_level),
         patch("mod_fp_kaioken_level", KAIOKEN_LEVEL_KEY, kaioken_level),
+        patch("mod_fp_raise_bp_carry", RAISE_CARRY_KEY, raise_bp_carry),
+        patch("mod_fp_exp_to_next", EXP_NEXT_KEY, exp_to_next),
+        patch("mod_fp_knock_out_award", AWARD_CALL_KEY, knock_out_award),
     ]
 }
 
@@ -1136,7 +1265,8 @@ mod tests {
             keys,
             [
                 0x03_841E, 0x03_851B, 0x05_8FDD, 0x03_85F0, 0x03_C64A, 0x03_C845, 0x05_8E3F,
-                0x03_CD87, 0x05_C8D5, 0x01_E3FC, 0x01_E42A, 0x05_AB83
+                0x03_CD87, 0x05_C8D5, 0x01_E3FC, 0x01_E42A, 0x05_AB83, 0x03_8570, 0x01_A8EA,
+                0x05_A9B9
             ]
         );
         let cheats = crate::cheats::entry_points();

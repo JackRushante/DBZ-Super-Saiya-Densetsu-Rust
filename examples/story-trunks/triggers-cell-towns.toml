@@ -1,0 +1,299 @@
+# "Perfect Cell": Gingertown (91, its shop 92 and house 93) and the airfield town (96, its terminal 97 and shop 98).
+# A rectangle holds the leader's position, in pixels. The flags are in scenes/100-*.scene to 111-*.scene.
+
+# The arrival: a band across the whole town above the way in, which nobody walks round.
+[[trigger]]
+map = 91
+rect = [64, 528, 640, 32]
+when = ["flagx 100", "not flagx 120", "not flagx 101"]
+scene = 100
+
+# The clothes in the street.
+[[trigger]]
+map = 91
+rect = [128, 464, 80, 48]
+when = ["flagx 120", "not flagx 121"]
+scene = 101
+
+# The square at the far end, where Cell is.
+[[trigger]]
+map = 91
+rect = [432, 80, 272, 192]
+when = ["flagx 120", "not flagx 101"]
+scene = 105
+
+# The capsule of the hedge.
+[[trigger]]
+map = 91
+rect = [72, 88, 32, 32]
+when = ["not flagx 122"]
+scene = 102
+
+# The capsule of the lane.
+[[trigger]]
+map = 91
+rect = [376, 168, 32, 32]
+when = ["not flagx 123"]
+scene = 103
+
+# The capsule of the garden.
+[[trigger]]
+map = 91
+rect = [664, 648, 32, 32]
+when = ["not flagx 124"]
+scene = 104
+
+# The house: the laid table, the television and the shelf.
+[[trigger]]
+map = 93
+rect = [288, 272, 16, 64]
+when = ["not flagx 125"]
+scene = 106
+
+[[trigger]]
+map = 93
+rect = [160, 240, 32, 32]
+when = ["not flagx 126"]
+scene = 107
+
+[[trigger]]
+map = 93
+rect = [192, 176, 32, 16]
+when = ["not flagx 127"]
+scene = 108
+
+# The airfield town's arrival.
+[[trigger]]
+map = 96
+rect = [64, 528, 608, 32]
+when = ["flagx 102", "flagx 103", "not flagx 128", "not flagx 104"]
+scene = 110
+
+# Cell on the runway: touching him starts the fight.
+[[trigger]]
+map = 96
+rect = [544, 168, 96, 72]
+when = ["flagx 128", "not flagx 104"]
+scene = 111
+
+# The doors. A way in covers the opening that is drawn; a way out leads back to where the party went in.
+
+[[door]]
+map = 91
+rect = [240, 352, 32, 32]
+to = 92
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 91
+rect = [256, 544, 16, 32]
+to = 93
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 96
+rect = [352, 192, 32, 32]
+to = 97
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 96
+rect = [240, 352, 32, 32]
+to = 98
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 92
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+[[door]]
+map = 93
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+[[door]]
+map = 97
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+[[door]]
+map = 98
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+# The shop with nobody in it: the note on the counter (object 0 of map 92), the party helps itself.
+[[shop]]
+map = 92
+object = 0
+keeper = false
+sells = [
+    { object = 41, price = 30 },
+    { object = 42, price = 50 },
+    { object = 2, price = 3 },
+    { object = 1, price = 6 },
+    { object = 0, price = 10 },
+    { object = 4, price = 4 },
+    { object = 3, price = 10 },
+    { object = 8, price = 20 },
+    { object = 13, price = 4 },
+    { object = 22, price = 15 },
+    { object = 21, price = 10 },
+    { object = 25, price = 6 },
+]
+[shop.lines]
+greeting = 2601
+buy = 2602
+sell = 2603
+price = 2604
+bought = 2605
+more = 2606
+sold = 2606
+no_money = 2607
+full = 2608
+nothing = 2609
+refused = 2610
+bye = 2611
+
+# The shop of the airfield town, whose keeper stayed. It sells a Senzu, which Gingertown's does not.
+[[shop]]
+map = 98
+object = 0
+portrait = 190
+name = "Clerk"
+sells = [
+    { object = 41, price = 30 },
+    { object = 42, price = 50 },
+    { object = 2, price = 3 },
+    { object = 1, price = 6 },
+    { object = 0, price = 10 },
+    { object = 4, price = 4 },
+    { object = 3, price = 10 },
+    { object = 8, price = 20 },
+    { object = 13, price = 4 },
+    { object = 22, price = 15 },
+    { object = 21, price = 10 },
+    { object = 25, price = 6 },
+    { object = 40, price = 150 },
+]
+
+# Gingertown's emptied homes: what is left to look at (scenes 112 to 119, extended flags 190 to 197).
+
+[[trigger]]
+map = 106
+rect = [280, 296, 16, 32]
+when = ["not flagx 190"]
+scene = 112
+
+[[trigger]]
+map = 106
+rect = [264, 232, 16, 32]
+when = ["not flagx 191"]
+scene = 113
+
+[[trigger]]
+map = 107
+rect = [296, 304, 16, 32]
+when = ["not flagx 192"]
+scene = 114
+
+[[trigger]]
+map = 107
+rect = [288, 200, 16, 32]
+when = ["not flagx 193"]
+scene = 115
+
+[[trigger]]
+map = 108
+rect = [336, 232, 16, 16]
+when = ["not flagx 194"]
+scene = 116
+
+[[trigger]]
+map = 108
+rect = [192, 200, 16, 32]
+when = ["not flagx 195"]
+scene = 117
+
+[[trigger]]
+map = 109
+rect = [288, 288, 16, 32]
+when = ["not flagx 196"]
+scene = 118
+
+[[trigger]]
+map = 109
+rect = [200, 232, 16, 16]
+when = ["not flagx 197"]
+scene = 119
+
+# Their doors. The yellow dome opens onto the lawn under it, the white dome after Cell's scene in its square.
+
+[[door]]
+map = 91
+rect = [304, 656, 16, 32]
+to = 106
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 91
+rect = [560, 144, 16, 32]
+when = ["flagx 101"]
+to = 107
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 91
+rect = [480, 544, 16, 32]
+to = 108
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 91
+rect = [272, 192, 16, 32]
+to = 109
+x = 256
+y = 328
+facing = "up"
+
+[[door]]
+map = 106
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+[[door]]
+map = 107
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+[[door]]
+map = 108
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"
+
+[[door]]
+map = 109
+rect = [240, 352, 32, 32]
+back = true
+facing = "down"

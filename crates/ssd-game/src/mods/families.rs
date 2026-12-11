@@ -84,12 +84,30 @@ pub(super) fn message_wrapper(ctx: &mut Ctx<'_>) {
 pub(super) fn string_wrapper(ctx: &mut Ctx<'_>) {
     let table = ctx.peek8(d::MESSAGE_TABLE);
     let string = ctx.peek16(d::MESSAGE_STRING);
+    // A fighter who gathers power says his move's words in the battle's window (`moves`).
+    if let Some(address) = super::moves::line(&super::scene_ext::Cpu(&mut *ctx), table, string) {
+        store_pointer(ctx, address);
+        ctx.resume_at(STRING_KEY);
+        return;
+    }
     let family = if item_help(table, ctx.peek8(MESSAGE_STATE), string, ctx.peek8(d::MENU_ITEM_ID)) {
         Some(Family::ObjectHelp)
     } else {
         string_family(table)
     };
-    if let Some(address) = family.and_then(|family| overlay(ctx, family, string)) {
+    if let Some(address) = super::forms::line(&super::scene_ext::Cpu(&mut *ctx), table, string) {
+        // A form's line in place of the original's Super Saiyan line (`forms`).
+        store_pointer(ctx, address);
+    } else if let Some(address) = family.and_then(|family| overlay(ctx, family, string)) {
+        store_pointer(ctx, address);
+    } else if let Some(address) = super::shops::string(ctx, table, string, pointer_at(ctx)) {
+        // A pack shop's own line, or the original's without its keeper (`shops`).
+        store_pointer(ctx, address);
+    } else if let Some(address) = super::interludes::redirect(ctx) {
+        // A page of the text of a scene played inside a battle (`interludes`).
+        store_pointer(ctx, address);
+    } else if let Some(address) = super::unit_form::redirect(ctx, pointer_at(ctx)) {
+        // The hit on an enemy that changes form, with the pages of the change (`unit_form`).
         store_pointer(ctx, address);
     } else if let Some(address) = battle_money::redirect(ctx, pointer_at(ctx)) {
         // The victory's message with the money the battle paid (`battle_money`).

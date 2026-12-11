@@ -43,7 +43,5 @@ scene goku_pod:
     text 443
     text 444
     join 0
-    # Goku walks from here on: the map's next load shows him, and takes his figure away.
-    poke $01d4, $80
     scene 85
     end

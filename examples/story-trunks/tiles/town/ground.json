@@ -1,0 +1,245 @@
+{
+ "classes": {
+  "sea": {
+   "stamps": [
+    "sea0",
+    "sea1"
+   ],
+   "tex": [
+    "sea0",
+    "sea1"
+   ]
+  },
+  "sand": {
+   "stamps": [
+    "sand0",
+    "sand1",
+    "sand_s"
+   ],
+   "tex": [
+    "sand0",
+    "sand1"
+   ]
+  },
+  "grass": {
+   "stamps": [
+    "grass0",
+    "grass1",
+    "grass2",
+    "grass_s"
+   ],
+   "tex": [
+    "grass0",
+    "grass1",
+    "grass2"
+   ]
+  },
+  "pave": {
+   "stamps": [
+    "pave0",
+    "pave1",
+    "pave2",
+    "pave_s",
+    "bus_bay"
+   ],
+   "file": "X-town-sidewalk.png",
+   "scale": 0.5,
+   "calm": 4,
+   "period": 8
+  },
+  "asphalt": {
+   "stamps": [
+    "asphalt0"
+   ],
+   "file": "X-gingertown-street.png",
+   "scale": 0.5,
+   "period": 8
+  },
+  "runway": {
+   "stamps": [
+    "runway0"
+   ],
+   "file": "X-runway.png",
+   "scale": 0.5,
+   "period": 8
+  },
+  "field": {
+   "stamps": [
+    "field0"
+   ],
+   "file": "X-airfield-grass.png",
+   "scale": 0.4,
+   "period": 8
+  }
+ },
+ "props": {
+  "sky_white": {
+   "mode": "key"
+  },
+  "sky_green": {
+   "mode": "key"
+  },
+  "sky_blue": {
+   "mode": "key"
+  },
+  "sky_orange": {
+   "mode": "key"
+  },
+  "sky_office": {
+   "mode": "key"
+  },
+  "sky_twin": {
+   "mode": "key"
+  },
+  "glass_tower": {
+   "mode": "key"
+  },
+  "house_red": {
+   "mode": "key"
+  },
+  "dome": {
+   "mode": "key"
+  },
+  "apartments": {
+   "mode": "key"
+  },
+  "dome_yellow": {
+   "mode": "key"
+  },
+  "diner": {
+   "mode": "key"
+  },
+  "gas": {
+   "mode": "key"
+  },
+  "bungalow": {
+   "mode": "key"
+  },
+  "clinic": {
+   "mode": "key"
+  },
+  "shop": {
+   "mode": "key"
+  },
+  "townhouses": {
+   "mode": "key"
+  },
+  "ship": {
+   "mode": "key"
+  },
+  "park": {
+   "mode": "key"
+  },
+  "bushes": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "bushes_f": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "bushes_g": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "palm": {
+   "mode": "key"
+  },
+  "pier": {
+   "mode": "key"
+  },
+  "kiosk": {
+   "mode": "key"
+  },
+  "lifeguard": {
+   "mode": "key"
+  },
+  "lamp": {
+   "mode": "key"
+  },
+  "bench": {
+   "mode": "key"
+  },
+  "planter": {
+   "mode": "key"
+  },
+  "hydrant": {
+   "mode": "key"
+  },
+  "umbrella_blue": {
+   "mode": "key"
+  },
+  "umbrella_red": {
+   "mode": "key"
+  },
+  "beach_kiosk": {
+   "mode": "key"
+  },
+  "hedge_1x5": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "hedge_2x5": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "hedge_3x5": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "hedge_4x1": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "hedge_4x2": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "hedge_4x3": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "hedge_4x4": {
+   "mode": "key",
+   "ground": "grass"
+  },
+  "stalled_v_a": {
+   "mode": "key"
+  },
+  "stalled_h_b": {
+   "mode": "key"
+  },
+  "car_a": {
+   "mode": "key"
+  },
+  "car_b": {
+   "mode": "key"
+  },
+  "plane": {
+   "mode": "key"
+  },
+  "terminal": {
+   "mode": "key"
+  },
+  "fence_h": {
+   "mode": "key"
+  },
+  "fence_v": {
+   "mode": "key"
+  },
+  "dash": {
+   "mode": "key"
+  }
+ },
+ "roads": {
+  "verge": "grass",
+  "hard": [
+   "pave"
+  ]
+ },
+ "blend": {
+  "sigma": 12,
+  "noise": 0.22,
+  "sharp": 12
+ }
+}

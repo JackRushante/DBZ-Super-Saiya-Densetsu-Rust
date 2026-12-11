@@ -14,8 +14,8 @@
 //!   character id in A and is about to compare it with 11, the character it leaves alone. A cast slot is given 11, so its
 //!   record keeps what its level rows made.
 //! - `00:8A22` (M8 X16): `00:8A07`, a level's gains in the level-up check, has added the row's BP to the 24 bits of the
-//!   record at `X`. A cast slot's BP may be past 24 bits (`state`, the wide BP): the carry goes to its high part. (The
-//!   characters of the game's tables are levelled by the level cap's own check, `levels`.)
+//!   record at `X`. A member's BP may cross 24 bits (`state`, the wide BP): the carry goes to its high part, for any
+//!   record. (A member `levels` levels itself does not come here.)
 //! - `03:8429` (M8 X16): the level-up check `03:841E` has loaded the record's character id in A and is about to leave out
 //!   the characters 8, 9, 10 and 12. A cast slot is given 0, so it is checked like any character; A is loaded anew after.
 //! - `01:C99B` (M8 X16): the portrait routine has loaded the face index of a request in A, which it is about to keep in
@@ -49,6 +49,7 @@
 //!   row its tiles are derived in ([`ssd_mod::derive::FACE_PALETTE_OBJECT`]'s), another face its word of the table.
 
 use super::redirect::overlay;
+use super::scene_ext::moment::GUEST_CHARACTER;
 use super::shops;
 use ssd_mod::Family;
 use ssd_mod::tables::{NO_SPRITE, UNIT_SPRITE_AT};
@@ -119,6 +120,8 @@ const BATTLE_REQUEST: u8 = 0x20;
 /// The character the override of `00:8A69` leaves alone, and one the level-up check's compares let through.
 const OWN_TABLE: u8 = 11;
 const LEVELLING: u8 = 0;
+/// A character id the level-up check leaves out (`03:8435`).
+const LEFT_OUT: u8 = 0x0C;
 
 /// The hook entries of the cast: all `Patch`.
 pub(super) fn hook_entries() -> Vec<HookEntry> {
@@ -205,12 +208,19 @@ fn override_wrapper(ctx: &mut Ctx<'_>) {
     ctx.resume_at(OVERRIDE_KEY);
 }
 
-/// [`LEVEL_UP_KEY`]: a cast slot is not left out of the level-up check.
+/// [`LEVEL_UP_KEY`]: a cast slot is not left out of the level-up check, and a guest of a battle (`battle.guest`) is.
 fn level_up_wrapper(ctx: &mut Ctx<'_>) {
-    if is_cast(ctx, record_character(ctx)) {
-        ctx.set_al(LEVELLING);
+    let character = record_character(ctx);
+    if let Some(id) = level_up_id(character, is_cast(ctx, character)) {
+        ctx.set_al(id);
     }
     ctx.resume_at(LEVEL_UP_KEY);
+}
+
+/// The character id the level-up check compares in place of `character`'s: one it levels for a cast slot, one it leaves
+/// out ([`LEFT_OUT`], as the original's 12) for a guest, whose id is past every table; `None` keeps the id.
+fn level_up_id(character: u8, cast: bool) -> Option<u8> {
+    if character == GUEST_CHARACTER { Some(LEFT_OUT) } else { cast.then_some(LEVELLING) }
 }
 
 /// [`BATTLE_FACE_KEY`]: the portrait of a new unit with a face of its own is asked for by its own id.
@@ -229,15 +239,13 @@ fn battle_face_wrapper(ctx: &mut Ctx<'_>) {
     }
 }
 
-/// [`BP_CARRY_KEY`]: the carry of a cast slot's level BP goes to the high part of its wide BP.
+/// [`BP_CARRY_KEY`]: the carry of a level's BP goes to the high part of the member's wide BP.
 fn bp_carry_wrapper(ctx: &mut Ctx<'_>) {
     let offset = ctx.x();
     if ctx.c() && offset < PARTY_LEN {
         let record = 0x7E_0000 | u32::from(PARTY_RECORDS.wrapping_add(offset));
-        if is_cast(ctx, ctx.peek8(record + u32::from(RECORD_CHARACTER))) {
-            let bp = super::levels::wide_bp(ctx, record) + (1 << 24);
-            super::levels::set_wide_bp(ctx, record, bp);
-        }
+        let bp = super::levels::wide_bp(ctx, record) + (1 << 24);
+        super::levels::set_wide_bp(ctx, record, bp);
     }
     ctx.resume_at(BP_CARRY_KEY);
 }
@@ -369,6 +377,14 @@ fn borrowed_face(ctx: &Ctx<'_>, index: u16) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_guest_is_left_out_of_the_level_up_and_a_cast_slot_is_not() {
+        assert_eq!(level_up_id(GUEST_CHARACTER, false), Some(LEFT_OUT));
+        assert_eq!(level_up_id(9, true), Some(LEVELLING));
+        assert_eq!(level_up_id(9, false), None);
+        assert_eq!(level_up_id(0, false), None);
+    }
 
     #[test]
     fn the_keys_are_the_instructions_named_in_the_documentation() {

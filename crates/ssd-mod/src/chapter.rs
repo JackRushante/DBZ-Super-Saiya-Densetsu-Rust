@@ -26,7 +26,7 @@
 //! name = "Trunks"                 # plain text, at most 15 tiles
 //! face = 107                      # the face index that portrays the slot, 0 to 255
 //! unit = 107                      # the slot's unit id in the chapter, 0 to 127 but 74, each once
-//! cap = 100                       # the level cap, 1 to 100
+//! cap = 100                       # the level cap, 1 to 999 (past the table's 100 rows its law goes on)
 //! [chapter.cast.curve]            # the level table: the curve, or 100 `[[chapter.cast.row]]`, as in a `[[character]]`
 //! hp = { a = 80, b = 12, c = 1.0 }
 //! ki = { a = 4, b = 0, c = 1.0 }
@@ -52,6 +52,7 @@ use crate::Family;
 use crate::tables::{self, CharacterLevels, Compiled, CurveDef, OverrideDef, RowDef};
 use serde::Deserialize;
 use ssd_menus::bag::{self, Bag, Class, Rules};
+use ssd_menus::levels::{Point, RECORD_LEVEL_MAX};
 use ssd_menus::mods_state::{HIGH_BYTES, LEVEL_BYTES, ModState, ModsSidecar, SNAPSHOT_HIGH_AT};
 use ssd_menus::saveedit::{self, Wide};
 use ssd_save::{
@@ -101,8 +102,8 @@ pub struct CastSlot {
     pub unit: u8,
     /// The level table of the slot.
     pub levels: CharacterLevels,
-    /// The level cap, 1 to 100.
-    pub cap: u8,
+    /// The level cap, 1 to 999.
+    pub cap: u16,
 }
 
 impl CastSlot {
@@ -116,7 +117,7 @@ impl CastSlot {
         let name = tables::name_bytes(&format!("cast slot {}", self.slot), &self.name)
             .map_err(|error| error.to_string())?;
         let id = u16::from(self.slot);
-        let mut items: Vec<Compiled> = tables::level_slots(id, &self.levels, self.cap).into();
+        let mut items: Vec<Compiled> = tables::level_slots(id, &self.levels, self.cap);
         let mut cast = vec![self.unit];
         cast.extend(name);
         items.push(Compiled { family: Family::Cast, id, bytes: cast });
@@ -126,21 +127,36 @@ impl CastSlot {
     }
 
     /// The party record of the slot at `level`, as the records of `save-edit` are made (the BP and KI of the rows up to the
-    /// level added, the rest from the level's row), for a member who joins as `join_order`. A battle power past the record's
-    /// 24 bits has its high part in the [`Grown::wide`].
+    /// level added, the rest from the level's row; past the table's last row the law of the level cap from that row,
+    /// `ssd_menus::levels`), for a member who joins as `join_order`. A battle power or an EXP past the record's 24 bits has
+    /// its high part in the [`Grown::wide`], and so has the level of a slot whose cap is over 100, whose record's byte stops
+    /// at 99.
     ///
     /// # Errors
     ///
     /// A level that is not 1 to the slot's cap.
-    pub fn record(&self, level: u8, join_order: u8) -> Result<Grown, String> {
-        let row =
-            (level <= self.cap).then(|| self.levels.row(level)).flatten().ok_or_else(|| {
-                format!("cast slot {}: level {level} is not 1 to its cap {}", self.slot, self.cap)
-            })?;
-        let rows = &self.levels.rows()[..usize::from(level)];
-        let bp: u64 = rows.iter().map(|row| u64::from(row.bp)).sum();
-        let ki: u32 = rows.iter().map(|row| u32::from(row.ki)).sum();
-        let ki = u16::try_from(ki).unwrap_or(u16::MAX);
+    pub fn record(&self, level: u16, join_order: u8) -> Result<Grown, String> {
+        let refused =
+            || format!("cast slot {}: level {level} is not 1 to its cap {}", self.slot, self.cap);
+        if !(1..=self.cap).contains(&level) {
+            return Err(refused());
+        }
+        let rows = self.levels.rows();
+        let point = if usize::from(level) <= rows.len() {
+            let upto = &rows[..usize::from(level)];
+            let row = upto[upto.len() - 1];
+            Point {
+                level,
+                bp: upto.iter().map(|row| u64::from(row.bp)).sum(),
+                ki: upto.iter().map(|row| u64::from(row.ki)).sum(),
+                max_hp: row.hp,
+                exp: u64::from(row.exp),
+                byte_0e: row.tie,
+            }
+        } else {
+            self.levels.anchor().ok_or_else(refused)?.at(level)
+        };
+        let ki = u16::try_from(point.ki).unwrap_or(u16::MAX);
         let mut record = Record::blank();
         record.set_flags(0xC0);
         record.set_unit_id(self.unit);
@@ -148,16 +164,23 @@ impl CastSlot {
         // The two bytes the game sets that are not decoded, as `ssd_catalogue::game::new_record` sets them.
         record.0[0x17] = 0x1E;
         record.0[0x1B] = join_order;
-        record.set_level(level);
-        record.set_bp((bp & 0xFF_FFFF) as u32);
-        record.set_hp(row.hp);
-        record.set_max_hp(row.hp);
+        // A cap the record's byte holds keeps the level there; a higher one stops the byte at 99, as the game does.
+        let most =
+            if usize::from(self.cap) > rows.len() { u16::from(RECORD_LEVEL_MAX) } else { self.cap };
+        let byte = level.min(most);
+        record.set_level(byte as u8);
+        record.set_bp((point.bp & 0xFF_FFFF) as u32);
+        record.set_hp(point.max_hp);
+        record.set_max_hp(point.max_hp);
         record.set_ki(ki);
         record.set_max_ki(ki);
-        record.set_exp(row.exp);
-        record.set_byte_0e(row.tie);
-        let bp_high = u16::try_from(bp >> 24).unwrap_or(u16::MAX);
-        Ok(Grown { record, wide: Wide { bp_high, ..Wide::default() } })
+        record.set_byte_0e(point.byte_0e);
+        let wide = Wide {
+            level: if level > byte { level } else { 0 },
+            bp_high: u16::try_from(point.bp >> 24).unwrap_or(u16::MAX),
+            ..Wide::default()
+        };
+        Ok(Grown { record, wide }.with_exp(point.exp))
     }
 }
 
@@ -251,6 +274,13 @@ pub trait Tables {
         Ok(None)
     }
 
+    /// The EXP `level` begins at on the one curve the set gives every member of the chapter, `None` when each character
+    /// keeps its own table's.
+    fn exp_start(&self, level: u16) -> Option<u64> {
+        let _ = level;
+        None
+    }
+
     /// The attribute byte the game keeps for the object `object` of the item list.
     ///
     /// # Errors
@@ -293,6 +323,14 @@ impl Grown {
             self.record.set_max_ki(floor.max_ki);
             self.record.set_ki(floor.max_ki);
         }
+        self
+    }
+
+    /// The member with `exp` experience, its part past the record's 24 bits in the [`Grown::wide`].
+    #[must_use]
+    pub fn with_exp(mut self, exp: u64) -> Self {
+        self.record.set_exp((exp & 0xFF_FFFF) as u32);
+        self.wide.exp_high = u8::try_from(exp >> 24).unwrap_or(u8::MAX);
         self
     }
 
@@ -530,6 +568,7 @@ impl Synthesized {
             high: self.high.clone(),
             levels: self.levels.clone(),
             door: None,
+            party: None,
         };
         if state.is_empty() {
             return None;
@@ -794,7 +833,7 @@ fn parse_chapter(index: usize, value: &toml::Value) -> Result<Chapter, ChapterEr
     for member in &party {
         if let Some(slot) = cast.iter().find(|slot| slot.slot == member.character)
             && let Some(level) = member.level
-            && level > slot.cap
+            && u16::from(level) > slot.cap
         {
             return Err(fail(format!(
                 "character {}: level {level} is over the cap {} of its cast slot",
@@ -862,7 +901,8 @@ fn parse_cast(raw: &[RawCast]) -> Result<Vec<CastSlot>, String> {
         if cast.iter().any(|earlier| earlier.unit == unit) {
             return Err(format!("{what}: unit {unit} is in the cast twice"));
         }
-        let cap = bounded(&format!("{what}: cap"), one.cap, 1, i64::from(MAX_LEVEL))? as u8;
+        let most = i64::from(ssd_menus::levels::LEVEL_MAX);
+        let cap = bounded(&format!("{what}: cap"), one.cap, 1, most)? as u16;
         tables::name_bytes(&what, &one.name).map_err(|error| error.to_string())?;
         let levels = tables::character_levels(
             &what,
@@ -905,12 +945,13 @@ fn position(what: &str, values: &[i64]) -> Result<Position, String> {
 }
 
 /// The refusals of the chapters of a set: an id that two chapters of the set give, and a map that is neither an original map
-/// nor a pack map of the set. `chapters` are the chapters with the id of their pack and the file they are in, `maps` the ids of
-/// the set's `[[map]]` entries. Each refusal names the pack and the file of the chapter it is about.
+/// nor a pack map of the chapter's own session. `chapters` are the chapters with the id of their pack and the file they are
+/// in, `maps` the ids of the set's `[[map]]` entries with their scopes. Each refusal names the pack and the file of the
+/// chapter it is about.
 #[must_use]
 pub fn set_refusals(
     chapters: &[(String, String, Chapter)],
-    maps: &[u8],
+    maps: &[(u8, &[String])],
 ) -> Vec<(String, String, ChapterError)> {
     let mut refusals = Vec::new();
     for (at, (pack, file, chapter)) in chapters.iter().enumerate() {
@@ -927,7 +968,10 @@ pub fn set_refusals(
                 },
             ));
         }
-        if chapter.map >= ORIGINAL_MAPS && !maps.contains(&chapter.map) {
+        let in_session = |&(id, scope): &(u8, &[String])| {
+            id == chapter.map && crate::applies(scope, Some(&chapter.id))
+        };
+        if chapter.map >= ORIGINAL_MAPS && !maps.iter().any(in_session) {
             refusals.push((
                 pack.clone(),
                 file.clone(),
@@ -1020,34 +1064,49 @@ fn party_records(
             (Some(grown), _) => Ok(grown),
             (None, Some(slot)) => {
                 if let Some(kept) = saved.and_then(|saved| saved.cast_member(slot)) {
-                    return carried(slot, kept, chapter.level_floor, join_order(index));
+                    return carried(tables, slot, kept, chapter.level_floor, join_order(index));
                 }
                 // A party of the cast alone has no other level to take.
                 let own = match saved {
                     Some(_) => None,
                     None => member.level.map(u16::from),
                 };
-                let level = highest.or(own).unwrap_or(chapter.level_floor).min(u16::from(slot.cap));
-                // The cast's record is the cast's own: the game's tables know the slot as the original character.
-                slot.record(level as u8, join_order(index))
+                let level = highest.or(own).unwrap_or(chapter.level_floor).min(slot.cap);
+                cast_record(tables, slot, level, join_order(index))
             }
             (None, None) => Err(format!("character {} has no record", member.character)),
         })
         .collect()
 }
 
+/// The record of the cast slot `cast` at `level`: the cast's own (the game's tables know the slot as the original
+/// character), on the set's EXP curve when it has one.
+fn cast_record(
+    tables: &dyn Tables,
+    cast: &CastSlot,
+    level: u16,
+    join_order: u8,
+) -> Result<Grown, String> {
+    let grown = cast.record(level, join_order)?;
+    Ok(match tables.exp_start(level) {
+        Some(exp) => grown.with_exp(exp),
+        None => grown,
+    })
+}
+
 /// The cast member `cast` with the levels a chapter's save has for it (`kept`): from `level_floor` to its cap the save's
 /// values on the cast's record; below or above, the cast's record at that end.
 fn carried(
+    tables: &dyn Tables,
     cast: &CastSlot,
     kept: Grown,
     level_floor: u16,
     join_order: u8,
 ) -> Result<Grown, String> {
-    let cap = u16::from(cast.cap);
+    let cap = cast.cap;
     let floor = level_floor.min(cap);
     let level = kept.level();
-    let base = cast.record(level.clamp(floor, cap) as u8, join_order)?;
+    let base = cast_record(tables, cast, level.clamp(floor, cap), join_order)?;
     Ok(if (floor..=cap).contains(&level) { copied(base.record, kept) } else { base })
 }
 
@@ -1218,6 +1277,7 @@ fn wide_parts(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ssd_menus::levels::Anchor;
     use ssd_save::{MARK, MARK_OFFSET};
 
     /// The example of the module documentation, with a second chapter that has the optional keys left out.
@@ -1467,7 +1527,7 @@ party = [{ character = 2, level = 1 }]
             ("b.pack", "androids", 0),
             ("b.pack", "other", 65),
         ]);
-        let refusals = set_refusals(&set, &[64]);
+        let refusals = set_refusals(&set, &[(64, &[][..])]);
         assert_eq!(refusals.len(), 2, "{refusals:?}");
         assert_eq!(
             refusals[0],
@@ -1489,7 +1549,7 @@ party = [{ character = 2, level = 1 }]
                 ChapterError::MissingMap { id: "other".into(), map: 65 }
             )
         );
-        assert_eq!(set_refusals(&set_of(&[("a.pack", "x", 64)]), &[64]), Vec::new());
+        assert_eq!(set_refusals(&set_of(&[("a.pack", "x", 64)]), &[(64, &[][..])]), Vec::new());
         assert_eq!(
             set_refusals(&set_of(&[("a.pack", "x", 47)]), &[]),
             Vec::new(),
@@ -1599,7 +1659,7 @@ party = [{ character = 2, level = 1 }]
     }
 
     /// A `[[chapter.cast]]` on slot `slot` with unit `unit`, face `face`, cap `cap` and the extra lines `extra`.
-    fn cast(slot: u8, name: &str, face: u8, unit: u8, cap: u8, extra: &str) -> String {
+    fn cast(slot: u8, name: &str, face: u8, unit: u8, cap: u16, extra: &str) -> String {
         format!(
             "[[chapter.cast]]\nslot = {slot}\nname = \"{name}\"\nface = {face}\nunit = {unit}\ncap = {cap}\n{extra}"
         )
@@ -1651,7 +1711,7 @@ party = [{ character = 2, level = 1 }]
             (one(cast(9, "T", 1, 255, 48, CURVE)), "unit is 255, it must be 0 to 127"),
             (one(cast(9, "T", 1, 128, 48, CURVE)), "unit is 128, it must be 0 to 127"),
             (one(cast(9, "T", 1, 74, 48, CURVE)), "unit 74 is the temporary"),
-            (one(cast(9, "T", 1, 107, 101, CURVE)), "cap is 101, it must be 1 to 100"),
+            (one(cast(9, "T", 1, 107, 1000, CURVE)), "cap is 1000, it must be 1 to 999"),
             (one(cast(9, "T", 1, 107, 48, "")), "cast slot 9: give its level rows"),
             (one(cast(9, "T", 1, 107, 2, CURVE)), "level 3 is over the cap 2 of its cast slot"),
         ];
@@ -1886,6 +1946,77 @@ items = [{ object = 1, count = 2 }]
         let capped = parse(&text).unwrap().remove(0);
         let synthesized = synthesize(&CAPPED_999, &capped, &source).unwrap();
         assert_eq!(level_of(&synthesized, 9), 55);
+    }
+
+    #[test]
+    fn a_casts_cap_goes_up_to_999_and_past_row_100_the_law_goes_on() {
+        let one = |cap| {
+            let text = with_cast(TRUNKS_AT_3, &[cast(9, "Trunks", 107, 107, cap, CURVE)]);
+            parse(&text).unwrap().remove(0).cast.remove(0)
+        };
+        let slot = one(999);
+        assert_eq!(slot.cap, 999);
+        // CURVE: HP 80 + 10 L, 4 KI and 100 L BP a level, EXP 10 L - 10, tie 7.
+        let row_100 =
+            Anchor { level: 100, bp: 505_000, ki: 400, max_hp: 1_080, exp: 990, byte_0e: 7 };
+        for level in [100, 101, 247, 999] {
+            let grown = slot.record(level, 1).unwrap();
+            let point = row_100.at(level);
+            let record = grown.record;
+            assert_eq!((grown.level(), record.level()), (level, 99), "the byte stops at 99");
+            let bp = u64::from(grown.wide.bp_high) << 24 | u64::from(record.bp());
+            let exp = u64::from(grown.wide.exp_high) << 24 | u64::from(record.exp());
+            assert_eq!((bp, exp), (point.bp, point.exp), "level {level}");
+            assert_eq!((record.max_hp(), u64::from(record.max_ki())), (point.max_hp, point.ki));
+            assert_eq!(record.byte_0e(), point.byte_0e);
+        }
+        assert!(slot.record(1000, 1).is_err());
+        // A cap of 100 or less keeps the level in the record's byte, as before.
+        let narrow = one(100).record(100, 1).unwrap();
+        assert_eq!((narrow.record.level(), narrow.wide.level), (100, 0));
+    }
+
+    /// [`CAPPED_999`] on a chapter's one EXP curve: a level from 48 on begins at `level` million.
+    struct Curved;
+
+    impl Tables for Curved {
+        fn levels(&self, character: u8) -> Result<(u16, u16), String> {
+            CAPPED_999.levels(character)
+        }
+
+        fn record(&self, character: u8, level: u16, join_order: u8) -> Result<Grown, String> {
+            CAPPED_999.record(character, level, join_order)
+        }
+
+        fn exp_start(&self, level: u16) -> Option<u64> {
+            (level >= 48).then(|| u64::from(level) * 1_000_000)
+        }
+
+        fn item_attribute(&self, object: u8) -> Result<u8, String> {
+            CAPPED_999.item_attribute(object)
+        }
+    }
+
+    #[test]
+    fn a_cast_slot_starts_on_the_chapters_exp_curve_and_at_the_partys_wide_level() {
+        let text = with_cast(
+            "[{ character = 9 }, { character = 2 }]",
+            &[cast(9, "Trunks", 107, 107, 999, CURVE)],
+        );
+        let chapter = parse(&text).unwrap().remove(0);
+        let fresh = synthesize(&Curved, &chapter, &Source::Fresh).unwrap();
+        let record = fresh.save.slot(0).unwrap().record(9).unwrap();
+        // 48 million is two high bytes past the record's 24 bits.
+        assert_eq!((record.level(), record.exp()), (48, 48_000_000 - (2 << 24)));
+        let source = main_save(&[(2, 99, 247)], true);
+        let saved = synthesize(&Curved, &chapter, &source).unwrap();
+        assert_eq!(level_of(&saved, 9), 99);
+        let bytes = saved.sidecar().expect("a sidecar");
+        let sidecar = ModsSidecar::from_bytes(&bytes).unwrap();
+        let state = sidecar.entry_for(0, checksum_of(saved.save.as_bytes(), 0)).unwrap();
+        let levels = state.levels.as_ref().unwrap();
+        assert_eq!(&levels[18..20], 247_u16.to_le_bytes(), "slot 9's wide level");
+        assert_eq!(levels[24 + 9], (247_000_000 >> 24) as u8, "slot 9's EXP high byte");
     }
 
     #[test]

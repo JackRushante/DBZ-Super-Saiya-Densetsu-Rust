@@ -1,0 +1,6 @@
+# The silent hangar (map 77). Flag 179.
+scene lab_hangar_quiet:
+    flagx.set 179
+    text 2952
+    text 2953
+    end

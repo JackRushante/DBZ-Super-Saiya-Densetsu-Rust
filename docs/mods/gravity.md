@@ -95,7 +95,7 @@ lost:
 2. **The trial.** The window closes, and the gravity's group fights as a story battle: its enemies are made for the party's
    level plus the row's `level`, with the row's `hp` and `exp`. A fight that the pack's scene starts cannot be fled.
 3. **The end.** A win takes `<won>`, with the EXP paid and the level-ups as after any fight. A loss takes `<lost>` with no Game
-   Over, as `battle.lose` does: the party stands up with full HP and KI, and the EXP of the enemies that fell is paid
+   Over, as `battle.lose` does: the party stands up with full HP and KI, those who fell too, and the EXP of the enemies that fell is paid
    (`scenes.md`, "Story battles"). A set without a gravity goes to `<lost>` at once.
 
 The original's trial gives Goku two levels on a win. A pack's trial gives only what the fight pays: the gravity's EXP is the
@@ -107,6 +107,10 @@ reward, and the numbers of the table make the top gravities worth it.
   of the original runs only while a pack's `gravity` command has it open.
 - The androids' heal (`tables.md`) does not show its message in the original's trials; it is not changed here.
 - No trial is saved: a save taken during the selector or the fight has no trial in it, and a reset forgets one.
+
+## Ladders of trials
+
+Trials played in a set order, with levels as their prize and no selector, are ladders (`trials.md`).
 
 ## For the engine
 

@@ -1,0 +1,6 @@
+# The television, still on.
+scene house_television:
+    text 2531
+    text 2532
+    flagx.set 126
+    end

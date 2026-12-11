@@ -85,6 +85,25 @@ fn in_battle(mode: u8) -> bool {
     matches!(mode & 0x7F, 0x02 | 0x04 | 0x0C)
 }
 
+/// Filming a play: with `SSD_FILM_EVERY=<n>` and `SSD_PLAY_STATES=<dir>`, the machine's state every `n` frames, as
+/// `film@<frame>.state`, so that a moment can be drawn again (`xtask shots --state-in`).
+pub fn film(machine: &Machine) {
+    static FILM: std::sync::OnceLock<Option<(u64, PathBuf)>> = std::sync::OnceLock::new();
+    let film = FILM.get_or_init(|| {
+        let every = std::env::var("SSD_FILM_EVERY").ok()?.parse().ok()?;
+        let dir = PathBuf::from(std::env::var_os("SSD_PLAY_STATES")?);
+        std::fs::create_dir_all(&dir).unwrap();
+        Some((every, dir))
+    });
+    if let Some((every, dir)) = film {
+        let frame = machine.frame_count();
+        if frame.is_multiple_of(*every) {
+            std::fs::write(dir.join(format!("film@{frame:07}.state")), machine.save_state())
+                .unwrap();
+        }
+    }
+}
+
 /// What the frames before the last one showed, to see the events.
 #[derive(Default)]
 struct Seen {
@@ -205,6 +224,12 @@ impl Look {
             count: 0,
             failures: Vec::new(),
         })
+    }
+
+    /// A capture a play asks for itself, of the next frame that shows something.
+    #[allow(dead_code)]
+    pub fn sample(&mut self, event: &str) {
+        self.ask(0, event);
     }
 
     fn ask(&mut self, wait: u32, event: impl Into<String>) {
@@ -505,10 +530,11 @@ impl Look {
                 found.push(format!("E4 portrait: {why}"));
             }
         }
-        // The battle's first frame is still the field's picture while the battle's own is loaded.
+        // The battle's first frame is still the field's picture while the battle's own is loaded, and an attack's first
+        // frame is the wipe from one picture to the other, line by line.
         if bright(log)
             && in_battle(wram[GAME_MODE])
-            && !events.iter().any(|e| e == "battle-first-frame")
+            && !events.iter().any(|e| e == "battle-first-frame" || e == "attack-first-frame")
         {
             found.extend(self.background_faults(wram[MAP_ID], shown, &picture));
         }
@@ -790,4 +816,25 @@ fn installed_pack(rom_crc32: u32) -> Pack {
     });
     Pack::find(&data.join("cache"), rom_crc32)
         .expect("a converted HD pack (the game's, or SSD_HD_PACK)")
+}
+
+/// A run that draws the Enhanced picture of `image` (the build of the pack in `pack_dir` over `rom`) as [`Look`] does,
+/// for a test that films frames itself; with `tally` it counts what each pixel is drawn from instead
+/// ([`WideRun::set_tally`]).
+pub fn art_run(
+    rom: &[u8],
+    image: &ssd_mod::Image,
+    pack_dir: &std::path::Path,
+    tally: bool,
+) -> (WideRun, Arc<Pack>) {
+    let pack = ssd_mod::Pack::open(pack_dir).expect("the pack opens");
+    let overlay = Overlay::of_pack(image, &pack.manifest.pack.id, pack_dir);
+    let art = Arc::new(installed_pack(ssd_rom::crc32(rom)).with_overlay(overlay.clone()));
+    let font = Font::standard_with_pack(rom, Some(&art.dir)).expect("the HD text font");
+    let mut run = WideRun::new(&image.bytes);
+    run.set_stills(Some(Arc::new(Stills::new(overlay.stills.iter().cloned()))));
+    run.set_art(Some(Arc::clone(&art)));
+    run.set_font(Some(Arc::new(font)));
+    run.set_tally(tally);
+    (run, art)
 }

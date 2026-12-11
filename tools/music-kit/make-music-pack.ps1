@@ -2,7 +2,7 @@
 # Runs on Windows PowerShell 5.1 and later. Nothing is installed and no admin rights are needed.
 $ErrorActionPreference = 'Stop'
 
-$themes = 'title', 'recap', 'story', 'field', 'battle', 'boss', 'tension', 'menace', 'hype', 'sad', 'victory'
+$themes = 'title', 'recap', 'story', 'field', 'battle', 'boss', 'tension', 'menace', 'hype', 'sad', 'victory', 'cell', 'room', 'games', 'awakening'
 $formats = '.ogg', '.mp3', '.wav', '.flac', '.m4a', '.opus'
 $here = $PSScriptRoot
 $tracks = Join-Path $here 'tracks'

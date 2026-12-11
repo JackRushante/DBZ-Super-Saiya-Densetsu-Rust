@@ -224,6 +224,17 @@ fn tie_wrapper<const K: usize>(ctx: &mut Ctx<'_>) {
     ctx.resume_at(TIE_NEXT[K]);
 }
 
+/// The tie-break byte of the party record at `offset` as the pick of who acts next reads it (`order`): the slowed one of a
+/// carrier.
+pub(super) fn tie_of(ctx: &Ctx<'_>, offset: u32) -> u8 {
+    let record = party_record(0) + offset;
+    let tie = ctx.peek8(record + RECORD_TIE);
+    match carried(ctx, ctx.peek8(record + RECORD_CHARACTER)) {
+        (_, 0) => tie,
+        (_, slow) => lowered(u32::from(tie), slow) as u8,
+    }
+}
+
 /// The hook entries, all `Patch`.
 pub(super) fn hook_entries() -> Vec<HookEntry> {
     let patch = |name: &str, key: u32, func: RoutineFn| HookEntry {

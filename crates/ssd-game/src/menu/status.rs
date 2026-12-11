@@ -10,6 +10,7 @@ use super::SCREEN_BATTLE_MENU;
 use super::presses::{Button, Step, Until};
 use super::{MenuProbe, RECORD_CHARACTER, RECORD_FLAGS, RECORD_IN_USE, RECORD_LENGTH, RECORDS};
 use crate::data as d;
+use ssd_menus::levels::{CHAPTER_LEVEL, curve_exp};
 use ssd_menus::screens::{StatusMember, StatusView, Technique};
 
 /// The characters the level cap extends: those with a level table of the game's (Goku to Vegeta).
@@ -71,7 +72,8 @@ impl MenuProbe<'_> {
             .get(usize::from(character))
             .and_then(|rows| rows.get(usize::from(level)))
             .map(|&start| u64::from(start))
-            .or_else(|| self.extended_start(character, level));
+            .or_else(|| self.extended_start(character, level))
+            .map(|start| curve_start(tables.curve, level).unwrap_or(start));
         let unit = self.byte(record + RECORD_UNIT)?;
         let techniques = tables
             .techniques
@@ -136,6 +138,13 @@ pub(super) const PAGE_STEP: u8 = 2;
 /// The original's Menu list screen.
 const MENU_SCREEN: u8 = 4;
 
+/// The EXP the level after `level` begins at on a chapter's one curve (`curve`, the EXP of level 48); `None` without one,
+/// and below 48.
+fn curve_start(curve: Option<u32>, level: u16) -> Option<u64> {
+    let next = level.saturating_add(1);
+    curve.filter(|_| next >= CHAPTER_LEVEL).map(|at_48| curve_exp(at_48, next))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,7 +202,7 @@ mod tests {
         ];
         Labels {
             characters,
-            status: StatusLabels { commands, techniques, levels, level_cap: None },
+            status: StatusLabels { commands, techniques, levels, level_cap: None, curve: None },
             ..Labels::default()
         }
     }
@@ -261,6 +270,23 @@ mod tests {
         let ram = self::ram(&[record(1, 0x09, 40, 2)], &[1]);
         let view = MenuProbe::new(&ram, &gap).status_view(0);
         assert_eq!(view.members[0].techniques.len(), 1, "command $F0 is not in the table");
+    }
+
+    #[test]
+    fn on_a_chapters_curve_the_next_level_from_48_is_the_curves() {
+        let mut labels = labels();
+        labels.status.curve = Some(400_000);
+        // Level 40: the table's own next level, as before.
+        let ram40 = ram(&[record(1, 0x09, 40, 2)], &[1]);
+        assert_eq!(MenuProbe::new(&ram40, &labels).status_view(0).members[0].to_next, 7750);
+        // Level 47: level 48 begins at the curve's 400 000, whatever the table says.
+        labels.status.levels[1] = (1..=60).map(|n| n * 10).collect();
+        let ram47 = ram(&[record(1, 0x09, 47, 2)], &[1]);
+        let to_next = MenuProbe::new(&ram47, &labels).status_view(0).members[0].to_next;
+        assert_eq!(to_next, 400_000 - 65_400);
+        // Past the top of a table there is still nothing to reach.
+        labels.status.levels[1].truncate(47);
+        assert_eq!(MenuProbe::new(&ram47, &labels).status_view(0).members[0].to_next, 0);
     }
 
     /// Goku with a 47-row table (BP `100 n`, HP `10 n`, KI `2 n`, EXP `10 n^2`), the extension's anchor, and the pack's cap.

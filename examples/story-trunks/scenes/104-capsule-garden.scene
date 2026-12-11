@@ -1,0 +1,9 @@
+# A capsule of Gingertown (extended flag 124; its picture is a prop in pack.toml), once.
+scene capsule_garden:
+    text 2522
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 41
+    flagx.set 124
+    end
+full:
+    end

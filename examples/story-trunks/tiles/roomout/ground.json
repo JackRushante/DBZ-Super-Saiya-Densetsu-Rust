@@ -1,0 +1,28 @@
+{
+ "classes": {
+  "ground": {
+   "stamps": [
+    "ground0",
+    "ground1",
+    "ground_s"
+   ],
+   "file": "X-room-void.png",
+   "scale": 0.6,
+   "period": 10
+  },
+  "void": {
+   "stamps": [
+    "void",
+    "void_s"
+   ],
+   "file": "X-room-void.png",
+   "scale": 0.6,
+   "period": 10
+  }
+ },
+ "props": {
+  "lab_house": {
+   "mode": "key"
+  }
+ }
+}

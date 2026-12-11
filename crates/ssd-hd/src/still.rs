@@ -101,6 +101,7 @@ fn view(pan: Pan, age: u16, picture: (usize, usize), screen: (usize, usize)) -> 
         Pan::Left => (1.0 - way, 0.5),
         Pan::Down => (0.5, way),
         Pan::Up => (0.5, 1.0 - way),
+        Pan::Top => (0.5, 0.0),
     };
     View { scale, left: spare_x * x, top: spare_y * y }
 }
@@ -136,7 +137,7 @@ fn portrait_sprites(log: &FrameLog) -> u128 {
 }
 
 /// Where the game's windows show on the 256 pixels of each line: the frame drawn again with BG1, BG3 and the
-/// portrait's objects alone (a Mode 7 plane is no window). `None` when the frame cannot be drawn so.
+/// portrait's objects alone (a Mode 7 plane is no window), and on the battle's screen of the actions its lower lines. `None` when the frame cannot be drawn so.
 fn windows(log: &FrameLog) -> Option<Vec<bool>> {
     let mut alone = log.clone();
     for entry in &mut alone.entries {
@@ -149,7 +150,25 @@ fn windows(log: &FrameLog) -> Option<Vec<bool>> {
     let mut renderer = Renderer::new();
     renderer.hidden_objects = !portrait_sprites(log);
     let frame = renderer.render_bound(&alone, &mut Binder::new(&none)).ok()?;
-    Some(frame.sources.iter().map(|source| *source != Source::Backdrop).collect())
+    let mut kept: Vec<bool> =
+        frame.sources.iter().map(|source| *source != Source::Backdrop).collect();
+    // The battle's screen of the actions (Mode 0) draws the fight with BG3 and BG4 on its upper lines and the window
+    // of its messages, the faces at its corners, with BG1 and the objects on the lower ones: the still covers the
+    // fight's lines whole and leaves the window's lines as they are.
+    let mut seen = vec![false; usize::from(log.height)];
+    for entry in &log.entries {
+        let line = usize::from(entry.scanline).checked_sub(1);
+        let Some(line) = line.filter(|&line| line < seen.len() && !seen[line]) else { continue };
+        seen[line] = true;
+        let regs = &entry.regs;
+        if regs.bg_mode == 0 {
+            let window = regs.main_bg[0] && !regs.main_bg[2] && !regs.main_bg[3];
+            if let Some(row) = kept.get_mut(line * WIDTH..(line + 1) * WIDTH) {
+                row.fill(window);
+            }
+        }
+    }
+    Some(kept)
 }
 
 /// The screen's brightness on each line of `log`, 0 (dark or forced blanking) to 15.
@@ -389,6 +408,34 @@ mod tests {
     }
 
     #[test]
+    fn in_a_battle_the_still_covers_the_fight_and_leaves_the_window_of_the_messages() {
+        let dir = tempfile::tempdir().unwrap();
+        let stills = stills(dir.path());
+        let mut battle = log(15);
+        for entry in &mut battle.entries {
+            entry.regs.bg_mode = 0;
+            entry.regs.main_bg = if entry.scanline > 168 {
+                [true, false, false, false]
+            } else {
+                [false, false, true, true]
+            };
+        }
+        let drawn = |state| {
+            let mut renderer = Renderer::new();
+            renderer.set_stills(Some(Arc::clone(&stills)));
+            renderer.set_conditions(conditions(state));
+            renderer.render_hd(&battle, OPTIONS).unwrap()
+        };
+        let (plain, shown) = (drawn(None), drawn(Some(full(1))));
+        for x in [0, 10, 255] {
+            assert_eq!(at(&shown, x, 40), PICTURE, "the fight, x {x}");
+            assert_eq!(at(&shown, x, 167), PICTURE, "its last line, x {x}");
+            assert_eq!(at(&shown, x, 168), at(&plain, x, 168), "the window's first line, x {x}");
+            assert_eq!(at(&shown, x, 200), at(&plain, x, 200), "the window, x {x}");
+        }
+    }
+
+    #[test]
     fn without_a_still_on_screen_the_picture_is_the_same_with_and_without_stills() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(drawn(Some(&stills(dir.path())), None, 15), drawn(None, None, 15));
@@ -460,6 +507,11 @@ mod tests {
                 assert_eq!(view.scale, 1.125, "{pan:?}");
                 assert_eq!((view.left, view.top), expected, "{pan:?} at {age}");
             }
+        }
+        // `top` rests on the picture's top from the first frame to the last, zoomed no more than to cover the screen.
+        for age in [0, PAN_FRAMES] {
+            let top = view(Pan::Top, age, (1024, 896), (1488, 896));
+            assert_eq!((top.scale, top.left, top.top), (1488.0 / 1024.0, 0.0, 0.0), "{age}");
         }
         // A picture wider than the pan needs is not zoomed: the pan crosses all of it.
         let wide = view(Pan::Right, PAN_FRAMES, (1792, 896), screen);

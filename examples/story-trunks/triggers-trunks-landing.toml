@@ -1,0 +1,37 @@
+# "The Boy from the Future": its story places on map 64. A rectangle holds the leader's position, in pixels. The flags: flagx 1 the intro
+# is done, 2 the vanguard is beaten, 3 Mecha Frieza and King Cold are beaten, 4 Goku's test is won.
+#
+# The map is one path: the start in the south-west, east along the south corridor, north through the pass at its east
+# end, then west along the north corridor. The enemies of a story place stand on the map (pack.toml, "Props") and its
+# trigger starts when the party walks into them. The vanguard's spans the pass from wall to wall, so the party cannot
+# walk past it. West of the landing site the path only ends.
+
+# The way in from the town, by the south-west passage: the party feels the ki. The leader arrives inside it (136, 616),
+# where the chapter once started.
+[[trigger]]
+map = 64
+rect = [112, 592, 48, 48]
+when = ["not flagx 1"]
+scene = 82
+
+# The vanguard holds the pass (row 4, from the central wall to the eastern one): its soldiers stand at y 1136.
+[[trigger]]
+map = 64
+rect = [720, 288, 64, 48]
+when = ["flagx 1", "not flagx 2"]
+scene = 83
+
+# The landing site: Mecha Frieza and King Cold by their ship, in the north corridor.
+[[trigger]]
+map = 64
+rect = [368, 208, 48, 48]
+when = ["flagx 2", "not flagx 3"]
+scene = 84
+
+# Goku's return follows the landing (scene 84 starts scene 85). A save made between the two, by an earlier version of the
+# pack, starts it anywhere in the north corridor.
+[[trigger]]
+map = 64
+rect = [64, 80, 896, 176]
+when = ["flagx 3", "not flagx 4"]
+scene = 85

@@ -68,6 +68,8 @@ pub(super) const TRIGGER_KEY: u32 = 0x03_F198;
 pub(super) const ENTRANCE_KEY: u32 = 0x03_92CF;
 /// `06:EC12`, the field's per-map list of the mode 0 init (a whole routine that returns with RTL).
 pub(super) const LIST_KEY: u32 = 0x06_EC12;
+/// `00:8CD3`, the `LDA #$08` after the map load copies the camera's spot (`$01A6`, `$01A8`) to the camera.
+pub(super) const CAMERA_KEY: u32 = 0x00_8CD3;
 
 /// Work RAM (`$7E:xxxx`).
 const MAP_ID: u32 = 0x7E_01A0;
@@ -96,6 +98,9 @@ const BLOCK_ID: u32 = 0x7E_0071;
 /// The camera's block coordinates (the high bytes of the camera, `$34` and `$36`).
 const CAMERA_X: u32 = 0x7E_0034;
 const CAMERA_Y: u32 = 0x7E_0036;
+/// The camera's words (`$33`, `$35`).
+const CAMERA_LEFT: u32 = 0x7E_0033;
+const CAMERA_TOP: u32 = 0x7E_0035;
 /// The game's state byte the zone test reads (`$28`: bit 7 stops the encounters).
 const STATE_28: u32 = 0x7E_0028;
 /// The encounter flags (`$01BC`: bit 0 flying, bit 6 the second bonus) and the forced-encounter counter (`$01BF`).
@@ -170,6 +175,31 @@ pub(super) fn header_wrapper(ctx: &mut Ctx<'_>) {
     let copy = ctx.peek8(MUSIC_BYTES + u32::from(music));
     ctx.write8(COPY_SELECT, copy);
     super::field_set::point_table(ctx, map);
+}
+
+/// The map load's camera (`00:8CD3`): the load takes the spot as it is, and only a step of the walk keeps it in the map, so
+/// an arrival nearer to an edge than half a screen showed what lies past it until the leader walked.
+pub(super) fn camera_wrapper(ctx: &mut Ctx<'_>) {
+    keep_camera_in_map(&mut Cpu(ctx));
+    ctx.resume_at(CAMERA_KEY);
+}
+
+/// Keeps the camera (`$33`, `$35`) at `0 ..= (blocks - 1) * 256` on each axis, as the walk does.
+fn keep_camera_in_map(bus: &mut impl Bus) {
+    for (at, blocks) in [(CAMERA_LEFT, MAP_WIDTH), (CAMERA_TOP, MAP_HEIGHT)] {
+        let camera = u16::from_le_bytes([bus.read(at), bus.read(at + 1)]);
+        let most = u16::from(bus.read(blocks).saturating_sub(1)) << 8;
+        let kept = bounded(camera, most);
+        for (k, byte) in kept.to_le_bytes().into_iter().enumerate() {
+            bus.write(at + k as u32, byte);
+        }
+    }
+}
+
+/// `camera` in `0 ..= most`. A spot left of or above the map has wrapped round the word: bit 15 means outside (as in
+/// `06:F089`), and a map is at most 128 blocks.
+fn bounded(camera: u16, most: u16) -> u16 {
+    if camera >= 0x8000 { 0 } else { camera.min(most) }
 }
 
 /// The block word of `06:F089` (`06:F0E6`): a block id of `$78` or more of a pack map takes the word of its definition in
@@ -349,6 +379,7 @@ pub(super) fn sprite_sets_wrapper(ctx: &mut Ctx<'_>) {
         let objects = ctx.peek8(row + 1);
         ctx.write8(OBJECT_SET, objects);
     }
+    super::walker::choose(ctx);
     ctx.resume_at(SPRITE_SETS_KEY);
 }
 
@@ -675,6 +706,30 @@ mod tests {
     }
 
     #[test]
+    fn the_camera_of_a_load_stays_in_the_map_on_every_edge() {
+        // A map of 3 x 2 blocks: the camera goes to 512 across and to 256 down.
+        for (spot, kept) in [
+            ((184, 567), (184, 256)),
+            ((600, 40), (512, 40)),
+            ((0xFFE0, 10), (0, 10)),
+            ((10, 0xFF38), (10, 0)),
+            ((512, 256), (512, 256)),
+        ] {
+            let mut memory = Memory::default();
+            memory.write(MAP_WIDTH, 3);
+            memory.write(MAP_HEIGHT, 2);
+            for (at, word) in [(CAMERA_LEFT, spot.0), (CAMERA_TOP, spot.1)] {
+                let [low, high] = u16::to_le_bytes(word);
+                memory.write(at, low);
+                memory.write(at + 1, high);
+            }
+            keep_camera_in_map(&mut memory);
+            let word = |at| u16::from_le_bytes([memory.read(at), memory.read(at + 1)]);
+            assert_eq!((word(CAMERA_LEFT), word(CAMERA_TOP)), kept, "{spot:?}");
+        }
+    }
+
+    #[test]
     fn the_keys_are_distinct_and_are_the_addresses_the_disassembly_gave() {
         let mut keys = vec![
             HEADER_KEY,
@@ -693,6 +748,7 @@ mod tests {
             BACKGROUND_KEYS[1],
             BACKGROUND_KEYS[2],
             PLACE_MAP_KEY,
+            CAMERA_KEY,
         ];
         keys.extend(PALETTE_KEYS);
         keys.extend(PLACE_KEYS);

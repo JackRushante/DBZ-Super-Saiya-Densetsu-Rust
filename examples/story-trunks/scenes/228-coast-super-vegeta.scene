@@ -1,0 +1,75 @@
+# The rocky coast (map 103, stills 55 to 59): Vegeta as Super Vegeta with Trunks and Krillin against the second Cell
+# (188, a fight the player wins); Vegeta lets him go for Eighteen; Krillin and the remote (the game asks whether to press
+# it, and either answer ends with it broken); Cell absorbs Eighteen. Extended flags 262 (the second Cell beaten), 263 (the
+# remote broken) and 264 (Eighteen absorbed).
+const vegeta = 7
+const super_vegeta = 55
+const remote = 56
+const broken = 57
+const absorb = 58
+const perfect = 59
+
+scene coast_vegeta:
+    theme cell
+    text 3715
+    still super_vegeta, top
+    wait $30
+    text 3716
+    text 3717
+    text 3718
+    still.off
+    wait $20
+    saiyan.next vegeta
+    battle.lose 188, $00, won_c, lost_c
+lost_c:
+    text 3719
+    jump finished
+won_c:
+finished:
+    flagx.set 262
+    party.restore
+    text 3720
+    text 3721
+    text 3722
+    text 3723
+    text 3724
+    text 3725
+    text 3726
+    text 3727
+    text 3728
+    text 3729
+    still remote, top
+    wait $20
+    text 3730
+    text 3731
+    choose 3732, 2
+    jump pressed
+    jump held
+pressed:
+    still broken, top
+    text 3733
+    jump broke
+held:
+    still broken, top
+    text 3734
+broke:
+    flagx.set 263
+    text 3735
+    text 3736
+    still.off
+    wait $20
+    text 3737
+    still absorb, none
+    wait $20
+    text 3738
+    still.off
+    wait $20
+    still perfect, top
+    wait $30
+    text 3739
+    text 3740
+    text 3741
+    still.off
+    wait $20
+    flagx.set 264
+    end

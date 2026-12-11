@@ -1,0 +1,163 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.10",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "compressionlevel": -1,
+ "width": 2,
+ "height": 2,
+ "tilewidth": 256,
+ "tileheight": 256,
+ "nextlayerid": 5,
+ "nextobjectid": 4,
+ "properties": [
+  {
+   "name": "field_set",
+   "type": "string",
+   "value": "room_capsule"
+  },
+  {
+   "name": "music_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "palette_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "sprites_like",
+   "type": "int",
+   "value": 9
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "blocks",
+   "image": "blocks.png",
+   "imagewidth": 3072,
+   "imageheight": 2560,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tilecount": 120,
+   "columns": 12,
+   "margin": 0,
+   "spacing": 0
+  },
+  {
+   "firstgid": 121,
+   "name": "new",
+   "tilecount": 4,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tiles": [
+    {
+     "id": 0,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:0, room:1, room:2, room:3, room:4, room:5, room:6, room:7, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:16, room:17, room:18, room:19, room:20, room:21, room:22, room:23, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:32, room:33, room:34, room:35, room:36, room:37, room:38, room:39, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:48, room:49, room:50, room:51, room:52, room:53, room:54, room:55, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:64, room:65, room:66, room:67, room:68, room:69, room:70, room:71, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:80, room:81, room:82, room:83, room:84, room:85, room:86, room:87, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:96, room:97, room:98, room:99, room:100, room:101, room:102, room:103, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:112, room:113, room:114, room:115, room:116, room:117, room:118, room:119"
+      }
+     ]
+    },
+    {
+     "id": 1,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:8, room:9, room:10, room:11, room:12, room:13, room:14, room:15, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:24, room:25, room:26, room:27, room:28, room:29, room:30, room:31, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:40, room:41, room:42, room:43, room:44, room:45, room:46, room:47, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:56, room:57, room:58, room:59, room:60, room:61, room:62, room:63, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:72, room:73, room:74, room:75, room:76, room:77, room:78, room:79, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:88, room:89, room:90, room:91, room:92, room:93, room:94, room:95, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:104, room:105, room:106, room:107, room:108, room:109, room:110, room:111, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:120, room:121, room:122, room:123, room:124, room:125, room:126, room:127, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:128, room:129, room:130, room:131, room:132, room:133, room:134, room:135, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:144, room:145, room:146, room:147, room:148, room:149, room:150, room:151, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:160, room:161, room:162, room:163, room:164, room:165, room:166, room:167, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:176, room:177, room:178, room:179, room:180, room:181, room:182, room:183, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:192, room:193, room:194, room:195, room:196, room:197, room:198, room:199, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:208, room:209, room:210, room:211, room:212, room:213, room:214, room:215, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:224, room:225, room:226, room:227, room:228, room:229, room:230, room:231, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:240, room:241, room:242, room:243, room:244, room:245, room:246, room:247, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "room:136, room:137, room:138, room:139, room:140, room:141, room:142, room:143, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:152, room:153, room:154, room:155, room:156, room:157, room:158, room:159, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:168, room:169, room:170, room:171, room:172, room:173, room:174, room:175, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:184, room:185, room:186, room:187, room:188, room:189, room:190, room:191, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:200, room:201, room:202, room:203, room:204, room:205, room:206, room:207, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:216, room:217, room:218, room:219, room:220, room:221, room:222, room:223, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:232, room:233, room:234, room:235, room:236, room:237, room:238, room:239, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, room:248, room:249, room:250, room:251, room:252, room:253, room:254, room:255, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0, void:0"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "blocks",
+   "type": "tilelayer",
+   "width": 2,
+   "height": 2,
+   "data": [
+    121,
+    122,
+    123,
+    124
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 2,
+   "name": "objects",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 3,
+   "name": "zones",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 4,
+   "name": "start",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 1,
+     "name": "",
+     "point": true,
+     "x": 256,
+     "y": 328,
+     "width": 0,
+     "height": 0
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ]
+}

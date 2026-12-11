@@ -73,8 +73,9 @@ pub enum Family {
     /// a character whose own cap is below it goes on from the row of that level (`docs/mods/chapters.md`, "Where the
     /// levels come from"). Written by the image build for the session of a chapter.
     ChapterStart = 25,
-    /// A unit's battle rules, one byte of flags (`crate::tables::UNIT_ABSORBS_KI`, `UNIT_ENDLESS_KI`). Written by
-    /// `[[tables]]` for a unit that has one.
+    /// A unit's battle rules and drop: the flags (`crate::tables::UNIT_ABSORBS_KI`, `UNIT_ENDLESS_KI`, `UNIT_REGENERATES`),
+    /// the object and chance of the drop, and with `UNIT_REGENERATES` a fourth byte, the percent. Written by `[[tables]]` for
+    /// a unit that has one.
     UnitRules = 26,
     /// The block definitions of a pack map past its first file's 63 (`crate::map::chunk_of`): chunk `c` of map `m` is slot
     /// `crate::map::chunk_slot(m, c)`, up to 63 definitions of 512 bytes, aligned to 256. Written by `[[map]]`.
@@ -99,6 +100,25 @@ pub enum Family {
     /// An encounter group's battle rules, one byte of flags (`crate::tables::GROUP_NORMAL_ATTACKS`). Written by `[[tables]]`
     /// for a group that has one.
     GroupRules = 34,
+    /// An attack's battle rules, five bytes: the flags (`crate::tables::ATTACK_STUN`, `ATTACK_CHARGE`, `ATTACK_FIRST`), the
+    /// percent of the damage drained as HP, the KI drained, the percent of maximum HP the move costs, and a zero; a charged
+    /// move has two more, the message of its first turn. Written by `[[tables]]` for an attack that has a rule.
+    AttackRules = 35,
+    /// The forms of the session (`crate::forms`), one item in slot 0: a count, then a row of `crate::forms::ROW_LEN` bytes a
+    /// form. Written by the image build from the `[[form]]` rows of the session's tables files.
+    Form = 36,
+    /// The command list of a fighter's unit while a form's card is his (`crate::forms`): slot `(k << 8) | unit`, `k` the
+    /// form's place in the table plus one, or 0 while none of his forms is open. Written by the image build.
+    FormList = 37,
+    /// A unit's next form in a battle (`next_form` of `[[unit]]`, `docs/mods/tables.md`): the unit it becomes, the HP floor in
+    /// percent of its maximum, the flags (`crate::tables::FORM_SKIPPABLE`, `FORM_LINE`) and the message of its line (16 bits,
+    /// 0 without one). Written by `[[tables]]` for a unit that has one.
+    UnitForm = 38,
+    /// A ladder of trials, by its number (`crate::ladder`). Written by the `[[ladder]]` tables of the triggers files.
+    Ladder = 40,
+    /// A level cap past 100, two bytes: a character's `[[character]]` or `[[chapter.cast]]` rows go on past their last one
+    /// up to it, and its [`Family::LevelCap`] byte is 99.
+    LevelCapWide = 41,
 }
 
 impl Family {
@@ -140,6 +160,12 @@ impl Family {
             Self::FieldSetPalette => "field_set_palette",
             Self::MapFieldSet => "map_field_set",
             Self::GroupRules => "group_rules",
+            Self::AttackRules => "attack_rules",
+            Self::Form => "form",
+            Self::FormList => "form_list",
+            Self::UnitForm => "unit_form",
+            Self::Ladder => "ladder",
+            Self::LevelCapWide => "level_cap_wide",
         }
     }
 

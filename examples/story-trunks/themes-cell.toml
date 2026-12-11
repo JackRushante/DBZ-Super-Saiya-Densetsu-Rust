@@ -1,0 +1,109 @@
+# The music of "Perfect Cell" (docs/mods/music.md); the fallbacks are in themes.toml.
+
+# Gingertown, where it starts, is walked.
+[[map]]
+maps = [91]
+theme = "field"
+
+# Its opening is a recap (82).
+[[scene]]
+scenes = [82]
+theme = "recap"
+
+# The lab, the basement and the canyon (the lab's route is walked in unease).
+
+[[map]]
+maps = [68, 69, 77, 78, 94, 95]
+theme = "tension"
+
+[[map]]
+maps = [67]
+theme = "field"
+
+[[scene]]
+scenes = [140, 142, 145, 160, 162, 163]
+theme = "tension"
+
+[[scene]]
+scenes = [141]
+theme = "menace"
+
+[[scene]]
+scenes = [150]
+theme = "story"
+
+[[battle]]
+groups = [160, 161]
+theme = "boss"
+
+# Task C1-T2, the towns: empty Gingertown (91 to 93), the airfield town (96 to 98).
+[[map]]
+maps = [92, 93, 106, 107, 108, 109]
+theme = "tension"
+
+[[map]]
+maps = [96, 97, 98]
+theme = "field"
+
+[[scene]]
+scenes = [100, 101]
+theme = "menace"
+
+[[scene]]
+scenes = [105, 111]
+theme = "cell"
+
+[[scene]]
+scenes = [110]
+theme = "tension"
+
+[[battle]]
+groups = [159]
+theme = "cell"
+
+# Task C1-T4: the end of the first part.
+[[scene]]
+scenes = [87]
+theme = "story"
+
+# Task C3-T2: the places of the second part.
+[[map]]
+maps = [99]
+theme = "story"
+
+[[map]]
+maps = [100, 101, 102, 103]
+theme = "tension"
+
+[[map]]
+maps = [104, 105]
+theme = "field"
+
+# Task C3-T3, the story of the second part.
+[[scene]]
+scenes = [210, 213, 226]
+theme = "field"
+
+[[scene]]
+scenes = [211, 214, 218, 219, 221]
+theme = "story"
+
+[[scene]]
+scenes = [216, 217]
+theme = "room"
+
+[[scene]]
+scenes = [220, 222, 223, 228, 230]
+theme = "cell"
+
+[[scene]]
+scenes = [229]
+theme = "awakening"
+
+[[battle]]
+groups = [184, 185, 186, 187, 188, 189, 190]
+theme = "cell"
+
+[[battle]]
+groups = [180, 181, 182, 183, 191, 192]
+theme = "room"

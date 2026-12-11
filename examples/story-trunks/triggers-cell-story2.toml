@@ -1,0 +1,83 @@
+# "Perfect Cell", the story of the second part (scenes 210 to 230). A rectangle holds the leader's position, in pixels.
+# Extended flags: 105 Kame House done, 106 the pair is in the Room, 107 the Room is done, 108 the islands are done, 109 the
+# coast is done (the chapter is complete); 260 the Room's void seen, 261 the western island done, 262 the second Cell
+# beaten, 263 the remote broken, 264 Eighteen absorbed, 265 Vegeta fell, 266 Trunks fell.
+
+# The take-off of each outdoor place of the second part: the way out at its south edge, as slice 1's.
+[[trigger]]
+map = 105
+rect = [368, 464, 32, 32]
+scene = 212
+
+[[trigger]]
+map = 104
+rect = [480, 336, 64, 32]
+scene = 215
+
+[[trigger]]
+map = 101
+rect = [336, 672, 64, 32]
+scene = 224
+
+[[trigger]]
+map = 102
+rect = [80, 512, 48, 48]
+scene = 225
+
+[[trigger]]
+map = 103
+rect = [144, 656, 96, 32]
+scene = 227
+
+# Kame House: Bulma, on the beach where the flight lands.
+[[trigger]]
+map = 105
+rect = [352, 368, 96, 64]
+when = ["flagx 104", "not flagx 105"]
+scene = 211
+
+# The Lookout: where the flight lands, Goku and the Room's door.
+[[trigger]]
+map = 104
+rect = [448, 264, 80, 64]
+when = ["flagx 105", "not flagx 106"]
+scene = 214
+
+# The Room: the white void, and the place of the ladder.
+[[trigger]]
+map = 100
+rect = [352, 320, 96, 48]
+when = ["flagx 106", "not flagx 260"]
+scene = 216
+
+[[trigger]]
+map = 100
+rect = [288, 416, 192, 128]
+when = ["flagx 106", "not flagx 107"]
+scene = 217
+
+# The islands: Piccolo's clearing in the west, Tien's in the east.
+[[trigger]]
+map = 101
+rect = [288, 240, 208, 144]
+when = ["flagx 107", "not flagx 261"]
+scene = 220
+
+[[trigger]]
+map = 102
+rect = [400, 320, 208, 144]
+when = ["flagx 261", "not flagx 108"]
+scene = 223
+
+# The coast: Super Vegeta's clearing, then the perfect Cell's.
+[[trigger]]
+map = 103
+rect = [192, 176, 208, 144]
+when = ["flagx 108", "not flagx 264"]
+scene = 228
+
+[[trigger]]
+map = 103
+rect = [352, 448, 208, 144]
+when = ["flagx 264", "not flagx 109"]
+scene = 230

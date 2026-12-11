@@ -347,7 +347,9 @@ impl Hd {
         let driver = driver.with_mods(read_mods_sidecar()?);
         // The data packs the Data packs screen lists (empty outside an Enhanced run).
         let driver = driver.with_packs(crate::packs::catalog());
-        let shops = ssd_game::mods::pack_shops(&crate::hd_art::pack_commands().shops);
+        let given = crate::hd_art::pack_commands();
+        let shops = ssd_game::mods::pack_shops(&given.shops);
+        let shops = ssd_game::mods::with_shop_lines(shops, &given.shop_lines);
         let driver = driver.with_shops(shops.clone());
         let driver =
             driver.with_options(crate::options::read_slots()?, crate::options::read_settings()?);
@@ -555,12 +557,18 @@ impl Hd {
     /// The words an HD screen over the original takes from the cartridge: the message the original shows, in the
     /// language of the text, and the name of a pack shop's keeper.
     fn skin_text(&self, wram: &[u8]) -> ssd_game::menu::skin::SkinText {
-        let message = ssd_catalogue::engine::page_text(&self.rom, wram, self.table.as_deref());
+        // A pack shop's own line is not a string of the cartridge: it is read from the shop.
+        let own = ssd_game::mods::own_line(wram, &self.shops).map(|(string, question)| {
+            ssd_catalogue::engine::own_page_text(&self.rom, wram, string, question)
+        });
+        let is_own = own.is_some();
+        let message = own
+            .or_else(|| ssd_catalogue::engine::page_text(&self.rom, wram, self.table.as_deref()));
         let keeper = ssd_game::mods::open_shop(wram, &self.shops).and_then(|shop| {
             let (length, tiles) = shop.name()?.split_first()?;
             Some(ssd_catalogue::engine::tile_text(tiles.get(..usize::from(*length))?))
         });
-        ssd_game::menu::skin::SkinText { message: message.unwrap_or_default(), keeper }
+        ssd_game::menu::skin::SkinText { message: message.unwrap_or_default(), keeper, own: is_own }
     }
 
     /// `list` with the menus' words in the language of the text, on the screen `context` (see [`UiText::get_in`]).
@@ -638,6 +646,12 @@ impl Hd {
     pub fn set_level_cap(&mut self, cap: Option<u16>) {
         self.level_cap = cap;
         self.driver.set_level_cap(cap);
+    }
+
+    /// Tells the HD screens the EXP curve of the chapter that runs (the EXP level 48 begins at;
+    /// `ssd_game::mods::chapter_levels_in` on the machine's image): the Status screen counts the next level on it.
+    pub fn set_level_curve(&mut self, at_48: Option<u32>) {
+        self.driver.set_level_curve(at_48);
     }
 
     /// The write the editor made, once: the host stores `commit.sram` in the machine's cartridge save (the editor's copy is
@@ -1856,7 +1870,8 @@ mod tests {
     /// The screens of the menus in their worst cases: every command and row, the longest names, a
     /// party of nine (the most the records hold), a full bag of 24 stacks, and each sheet.
     fn every_screen() -> Vec<DrawList> {
-        let plain = plain_screens();
+        let mut plain = plain_screens();
+        plain.extend(shop_screens());
         let styles = [
             Style { large_text: true, ..Style::default() },
             Style { contrast: true, safe_cursor: true, ..Style::default() },
@@ -1912,6 +1927,36 @@ mod tests {
     }
 
     /// The screens in the design as drawn: see [`every_screen`].
+    /// The shop with its keeper and with nobody in it, on its Buy list and at its first question.
+    fn shop_screens() -> Vec<DrawList> {
+        use ssd_menus::screens::shop::{Entry, Message, ShopView, Trade, shop_screen};
+        let entry =
+            |object, name: &str| Entry { object, name: name.into(), price: Some(30), units: None };
+        let entries: Vec<Entry> = (0..8).map(|k| entry(k, "Senzu Bean")).collect();
+        let view = |keeper: &str, face, list: Option<Trade>| ShopView {
+            keeper: keeper.into(),
+            face,
+            zeni: 999,
+            list,
+            entries: if list.is_some() { entries.clone() } else { Vec::new() },
+            cursor: 1,
+            help: vec!["Heals the party.".into()],
+            held: 2,
+            message: Message {
+                text: "Nobody is here. A note says to leave the money.".into(),
+                more: false,
+                question: list.is_none().then_some((["Buy", "Sell"], 0)),
+            },
+        };
+        let mut screens = Vec::new();
+        for (keeper, face) in [("Clerk", Some(1)), ("", None)] {
+            for list in [Some(Trade::Buy), None] {
+                screens.push(shop_screen(&view(keeper, face, list)));
+            }
+        }
+        screens
+    }
+
     fn plain_screens() -> Vec<DrawList> {
         use ssd_menus::cheats::{Cheats, Row, Setting, ZMode, ZTarget};
         use ssd_menus::view::{

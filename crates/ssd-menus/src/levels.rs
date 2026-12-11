@@ -72,6 +72,29 @@ impl Anchor {
         }
     }
 
+    /// The anchor of a level table given as its rows, level 1 first: `(BP the level gives, EXP it begins at, maximum HP, KI
+    /// it gives, byte $0E)`. The anchor is the last row's, with the sums of the BP and the KI; `None` for no rows.
+    #[must_use]
+    pub fn of_rows(rows: impl IntoIterator<Item = (u64, u64, u16, u64, u8)>) -> Option<Self> {
+        let mut anchor = Self { level: 0, bp: 0, ki: 0, max_hp: 0, exp: 0, byte_0e: 0 };
+        for (bp, exp, max_hp, ki, byte_0e) in rows {
+            anchor.level += 1;
+            anchor.bp += bp;
+            anchor.ki += ki;
+            (anchor.max_hp, anchor.exp, anchor.byte_0e) =
+                (u64::from(max_hp), exp, u64::from(byte_0e));
+        }
+        (anchor.level != 0).then_some(anchor)
+    }
+
+    /// The anchor with `percent` hundredths of its battle power (rounded, halves up): the curve from it is the same share
+    /// of the anchor's own at every level.
+    #[must_use]
+    pub fn with_bp_percent(self, percent: u16) -> Self {
+        let bp = (u128::from(self.bp) * u128::from(percent) + 50) / 100;
+        Self { bp: u64::try_from(bp).unwrap_or(u64::MAX), ..self }
+    }
+
     /// The BP the level gives (the difference of the totals of the level and the one below it), for a level above the anchor.
     #[must_use]
     pub fn bp_gain(&self, level: u16) -> u64 {
@@ -85,9 +108,72 @@ impl Anchor {
     }
 }
 
+/// The level from which the rules of a chapter ([`ChapterLevels`]) count: the one its party starts at.
+pub const CHAPTER_LEVEL: u16 = 48;
+
+/// The EXP level `level` begins at on a chapter's one curve, where level 48 begins at `at_48`:
+/// `at_48 * ((level + 5) / 53)^2`.
+#[must_use]
+pub fn curve_exp(at_48: u32, level: u16) -> u64 {
+    scaled(u64::from(at_48), u128::from(level) + SHIFT, u128::from(CHAPTER_LEVEL) + SHIFT, 2)
+}
+
+/// What a chapter's `free_progression` may add from level 48 on (`docs/mods/chapters.md`, "From level 48 on").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChapterLevels {
+    /// The EXP level 48 begins at, for every member ([`curve_exp`]).
+    pub exp_at_48: u32,
+    /// The battle power of each of the game's eight level tables, in hundredths of its own curve's (100: its own).
+    pub bp_percent: [u16; 8],
+}
+
+impl ChapterLevels {
+    /// The percentage of character `id` (100 for a slot that is none of the eight).
+    #[must_use]
+    pub fn bp_percent_of(&self, id: u8) -> u16 {
+        self.bp_percent.get(usize::from(id)).copied().unwrap_or(100)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_chapters_exp_curve_begins_level_48_at_its_number_and_grows_with_u_squared() {
+        for (level, exp) in
+            [(48, 400_000), (60, 601_638), (72, 844_286), (100, 1_569_954), (999, 143_540_904)]
+        {
+            assert_eq!(curve_exp(400_000, level), exp, "level {level}");
+        }
+    }
+
+    #[test]
+    fn a_curves_battle_power_can_be_a_percentage_of_the_rows() {
+        let row_48 =
+            Anchor { level: 48, bp: 953_653, ki: 279, max_hp: 650, exp: 400_000, byte_0e: 8 };
+        let boosted = row_48.with_bp_percent(250);
+        assert_eq!(boosted.bp, 2_384_133, "rounded, halves up");
+        assert_eq!((boosted.max_hp, boosted.ki, boosted.exp), (650, 279, 400_000), "BP alone");
+        assert_eq!(boosted.at(100).bp, scaled(2_384_133, 105, 53, 3), "then the law");
+        assert_eq!(row_48.with_bp_percent(100), row_48);
+    }
+
+    #[test]
+    fn the_rules_of_a_chapter_give_each_of_the_eight_its_own_percentage() {
+        let rules = ChapterLevels { exp_at_48: 1, bp_percent: [100, 250, 100, 1, 2, 3, 4, 100] };
+        assert_eq!((rules.bp_percent_of(1), rules.bp_percent_of(6)), (250, 4));
+        assert_eq!(rules.bp_percent_of(9), 100, "a slot past the eight");
+    }
+
+    #[test]
+    fn a_table_of_rows_is_anchored_at_its_last_row() {
+        // Three rows: (bp gain, exp, max hp, ki gain, byte 0e).
+        let rows = [(10, 0, 50, 4, 1), (20, 100, 60, 5, 2), (30, 300, 70, 6, 3)];
+        let anchor = Anchor::of_rows(rows).unwrap();
+        assert_eq!(anchor, Anchor { level: 3, bp: 60, ki: 15, max_hp: 70, exp: 300, byte_0e: 3 });
+        assert_eq!(Anchor::of_rows([]), None);
+    }
 
     /// A character like the game's Goku: 47 rows, BP total 260 090, KI 138, HP 745, EXP 170 000, byte 8.
     fn goku() -> Anchor {

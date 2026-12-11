@@ -8,9 +8,11 @@
 //! The result is the tiles of the pack's `[[map_art]]` entry, one a block, written where git ignores them.
 
 use crate::mod_map_art::{Tile, encode, read_tile, tracked_by_git};
+use crate::mod_map_scope;
 use crate::mod_tileset as tileset;
 use anyhow::{Context, bail};
 use serde::Deserialize;
+use ssd_mod::{MapArtEntry, MapEntry};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -31,6 +33,8 @@ pub struct Args {
     pub store: Option<PathBuf>,
     /// The WebP quality of the tiles (`--quality`, 1 to 100; 85 when not given).
     pub quality: Option<u8>,
+    /// The chapter whose map and art entry are meant (`--chapter`); `None`: every `[[map_art]]` entry of the map.
+    pub chapter: Option<String>,
 }
 
 /// The options of the composed form (`--composed` is the mark that selects it).
@@ -40,11 +44,13 @@ pub struct Args {
 /// An unknown or missing option, or a map number that is not one.
 pub fn parse_args(args: &[&str]) -> Result<Args, String> {
     let (mut pack, mut map, mut store, mut quality) = (None, None, None, None);
+    let mut chapter = None;
     let mut iter = args.iter();
     while let Some(&arg) = iter.next() {
         let mut value = || iter.next().copied().ok_or(format!("{arg}: a value is needed"));
         match arg {
             "--composed" => {}
+            "--chapter" => chapter = Some(value()?.to_owned()),
             "--map" => {
                 let text = value()?;
                 map = Some(text.parse().map_err(|_| format!("{arg}: bad map {text}"))?);
@@ -67,6 +73,7 @@ pub fn parse_args(args: &[&str]) -> Result<Args, String> {
         map: map.ok_or("--map is needed")?,
         store,
         quality,
+        chapter,
     })
 }
 
@@ -280,18 +287,26 @@ fn palette_of(
 /// cannot be read or written.
 pub fn run(rom: &[u8], args: &Args) -> anyhow::Result<Report> {
     let pack = ssd_mod::Pack::from_dir(&args.pack)?;
-    let entry = pack
-        .manifest
-        .map_art
-        .iter()
-        .find(|entry| entry.map == args.map)
-        .with_context(|| format!("the pack has no [[map_art]] entry of map {}", args.map))?;
-    let map = pack
-        .manifest
-        .map
-        .iter()
-        .find(|map| map.id == args.map)
-        .with_context(|| format!("the pack has no [[map]] {}", args.map))?;
+    let mut all = Report::default();
+    for (entry, map) in mod_map_scope::targets(&pack, args.map, args.chapter.as_deref())? {
+        let one = run_one(rom, args, &pack, entry, map)?;
+        all.tiles += one.tiles;
+        all.bytes += one.bytes;
+        all.from_stamps.extend(one.from_stamps);
+        all.from_store.extend(one.from_store);
+        all.scaled.extend(one.scaled);
+    }
+    Ok(all)
+}
+
+/// The tiles of one `[[map_art]]` entry, composed from its map.
+fn run_one(
+    rom: &[u8],
+    args: &Args,
+    pack: &ssd_mod::Pack,
+    entry: &MapArtEntry,
+    map: &MapEntry,
+) -> anyhow::Result<Report> {
     let map = pack.map(map)?.with_context(|| format!("the file of map {} is missing", args.map))?;
     let set_id = map.field_set.as_deref().with_context(|| {
         format!("map {} has no field set: use the other form of mod-map-art", args.map)
@@ -536,8 +551,11 @@ mod tests {
     #[test]
     fn a_map_of_stamps_with_hd_pictures_is_composed_into_the_tiles_its_entry_names() {
         let pack = pack_dir("composed-ok", true);
-        let report =
-            run(&[], &Args { pack: pack.clone(), map: 64, store: None, quality: None }).unwrap();
+        let report = run(
+            &[],
+            &Args { pack: pack.clone(), map: 64, store: None, quality: None, chapter: None },
+        )
+        .unwrap();
         assert_eq!(report.tiles, 1);
         assert_eq!(report.from_stamps, BTreeSet::from([336, 337]));
         assert!(report.scaled.is_empty() && report.from_store.is_empty());
@@ -557,8 +575,11 @@ mod tests {
         let pack = pack_dir("composed-rom", true);
         let map = std::fs::read_to_string(pack.join("maps/64.tmj")).unwrap();
         std::fs::write(pack.join("maps/64.tmj"), map.replace("[121]", "[1]")).unwrap();
-        let report =
-            run(&rom, &Args { pack: pack.clone(), map: 64, store: None, quality: None }).unwrap();
+        let report = run(
+            &rom,
+            &Args { pack: pack.clone(), map: 64, store: None, quality: None, chapter: None },
+        )
+        .unwrap();
         assert!(!report.scaled.is_empty() && report.from_store.is_empty());
         let tile = read_tile(&pack.join("art/t0_0.png")).unwrap();
         assert_eq!(tile.size, BLOCK);
@@ -568,11 +589,45 @@ mod tests {
     #[test]
     fn a_stamp_without_an_hd_picture_is_refused_before_anything_is_written() {
         let pack = pack_dir("composed-nohd", false);
-        let error = run(&[], &Args { pack: pack.clone(), map: 64, store: None, quality: None })
-            .unwrap_err()
-            .to_string();
+        let error = run(
+            &[],
+            &Args { pack: pack.clone(), map: 64, store: None, quality: None, chapter: None },
+        )
+        .unwrap_err()
+        .to_string();
         assert!(error.contains("road") && error.contains("hd"), "{error}");
         assert!(!pack.join("art").exists());
+        std::fs::remove_dir_all(&pack).unwrap();
+    }
+
+    /// Two chapters, each with its own map 64 and its own art of it: `--chapter` composes that session's alone, and a run
+    /// without it composes both.
+    #[test]
+    fn a_chapter_composes_its_own_map_of_an_id_two_chapters_give() {
+        let pack = pack_dir("composed-scope", true);
+        let manifest = std::fs::read_to_string(pack.join("pack.toml")).unwrap();
+        let (head, _) = manifest.split_once("[[map]]").unwrap();
+        let of = |chapter: &str| {
+            format!(
+                "[[map]]\nid = 64\nfile = \"maps/64.tmj\"\nchapters = [\"{chapter}\"]\n\
+                 [[map_art]]\nmap = 64\ntiles = \"art/{chapter}/t{{x}}_{{y}}.png\"\nchapters = [\"{chapter}\"]\n"
+            )
+        };
+        std::fs::write(pack.join("pack.toml"), format!("{head}{}{}", of("a"), of("b"))).unwrap();
+        let args = |chapter: Option<&str>| Args {
+            pack: pack.clone(),
+            map: 64,
+            store: None,
+            quality: None,
+            chapter: chapter.map(str::to_owned),
+        };
+        assert_eq!(run(&[], &args(Some("b"))).unwrap().tiles, 1);
+        assert!(pack.join("art/b/t0_0.png").is_file() && !pack.join("art/a").exists());
+        assert_eq!(run(&[], &args(None)).unwrap().tiles, 2);
+        assert!(pack.join("art/a/t0_0.png").is_file());
+        assert!(run(&[], &args(Some("c"))).is_err(), "no map 64 there");
+        let parsed = parse_args(&["pack", "--composed", "--map", "64", "--chapter", "b"]).unwrap();
+        assert_eq!(parsed.chapter.as_deref(), Some("b"));
         std::fs::remove_dir_all(&pack).unwrap();
     }
 
@@ -581,7 +636,13 @@ mod tests {
         let args = parse_args(&["pack", "--composed", "--map", "70", "--store", "s"]).unwrap();
         assert_eq!(
             args,
-            Args { pack: "pack".into(), map: 70, store: Some("s".into()), quality: None }
+            Args {
+                pack: "pack".into(),
+                map: 70,
+                store: Some("s".into()),
+                quality: None,
+                chapter: None
+            }
         );
         assert!(parse_args(&["--composed", "--map", "70"]).is_err());
         assert!(parse_args(&["pack", "--composed"]).is_err());

@@ -1,0 +1,17 @@
+# "Perfect Cell", the start (map 91, on the road into Gingertown): the story so far, then the party's first words.
+# Extended flag 100: the opening was seen.
+#
+# Piccolo is one with Kami from the first day (unit 121, androids-tables.toml). A start from a saved game builds him as
+# Piccolo with the save's numbers, so the fusion is made here for every start.
+
+const piccolo = 2
+
+scene intro:
+    flagx.set 100
+    unit.fuse piccolo, 121
+    wait $20
+    text 2400
+    wait $10
+    text 2401
+    text 2402
+    end

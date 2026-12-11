@@ -1,0 +1,14 @@
+# The flight into the eastern island (map 102): Tien follows Cell. Started by scene 220.
+scene to_islands_east:
+    gomap $80, 102, 40, 304
+    fade $0f
+    wait $08
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 40, 416
+    sound $88
+    effect $0a
+    gomap $80, 102, 40, 416
+    wait $08
+    end

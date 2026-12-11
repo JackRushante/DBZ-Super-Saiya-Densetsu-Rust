@@ -1,0 +1,26 @@
+# The take-off of Kame House (map 105): where to fly. The Lookout is open once Bulma has spoken (flag 105).
+scene cell_leave_kame:
+    choose 3611, 3
+    jump go_lookout
+    jump go_airfield
+    jump stay
+stay:
+    end
+go_lookout:
+    call take_off
+    scene 213
+    end
+go_airfield:
+    call take_off
+    scene 91
+    end
+take_off:
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 40, 336
+    sound $88
+    effect $0a
+    fade $8f
+    wait $10
+    return

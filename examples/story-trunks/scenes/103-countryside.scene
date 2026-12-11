@@ -18,9 +18,9 @@
 #       the news of Cell. Messages: 620 to 775 (text/androids.toml). Objects: 43 the heart medicine (Trunks gives it here), 45
 #       the robot parts, 46 the cape.
 #
-# The directory of the image holds 648 entries and the chapter is near it: every message costs two (its list and its string),
-# so lines of one speaker that follow each other are one message of several pages, and the objects that start a scene carry one
-# shared message (642).
+# Every message costs two entries of the image's directory (its list and its string; `xtask mod-check --stats`): lines of one
+# speaker that follow each other are one message of several pages, and the objects that start a scene carry one shared
+# message (642).
 #
 # The arrival: the party is on the farm road three days after the mountain road (scene 102 leads in, and a save made between
 # the two starts it anywhere on the map).

@@ -7,7 +7,9 @@
 //! ([`TRIGGER_KEY`], where the game looks for the story's Super Saiyan), the game's phase for it runs (`$AB = $1A`, battle
 //! animation [`ANIMATION`]: the flashes, the close-up of the hair turning gold and the aura): no attack, no damage. The
 //! story's lines of that animation are left out but the last, "I have become a Super Saiyan!" ([`LINE_KEY`]), and for
-//! Vegeta the units the animation draws are his own ([`DRAW_KEY`], [`FORM_KEY`], [`POSE_KEY`]). When the animation ends
+//! Vegeta the units the animation draws are his own ([`DRAW_KEY`], [`FORM_KEY`], [`POSE_KEY`]). The story's animation
+//! goes back to its cry for the party's fallen friends while one is left to name ([`FALLEN_KEY`]): the card's turn, which
+//! has no cry, goes on past it. When the animation ends
 //! ([`DONE_KEY`]) the fighter's record takes the Super Saiyan's unit, full HP and KI (less `ki_cost`), and the BP times
 //! `bp_percent` (40 bits where the mod state block is live); his turn is over.
 //!
@@ -43,6 +45,14 @@ const MARKED: u32 = 0x05_92ED;
 /// `05:D140`: the battle animation's instruction that starts the message in Y; `05:D144` is after the call.
 pub(super) const LINE_KEY: u32 = 0x05_D140;
 const LINE_DONE: u32 = 0x05_D144;
+/// `05:D444`: the battle animation's instruction that goes back to the cry for the fallen (`$14D2`, a bit a friend of the
+/// party who fell in the battle, which the cry clears as it names them) while one is left to name; `05:D449` is its way
+/// on when none is.
+pub(super) const FALLEN_KEY: u32 = 0x05_D444;
+const NONE_FALLEN: u32 = 0x05_D449;
+/// `$14D2`: the fallen friends' bits.
+#[cfg(test)]
+const FALLEN: u32 = 0x7E_14D2;
 /// `05:D7CE` and `05:D408`: the battle animation's instructions that draw a side as the unit in `$04`, `$05`.
 pub(super) const FORM_KEY: u32 = 0x05_D7CE;
 pub(super) const DRAW_KEY: u32 = 0x05_D408;
@@ -223,10 +233,12 @@ fn drawn_as(index: usize, unit: u8) -> u8 {
 
 /// The pose the animation holds in place of Goku's `pose`, for the fighter `index`.
 fn posed_as(index: usize, pose: u8) -> u8 {
-    VEGETA_POSES
-        .iter()
-        .find(|(goku, _)| index != 0 && *goku == pose)
-        .map_or(pose, |&(_, vegeta)| vegeta)
+    if index == 0 { pose } else { vegeta_pose(pose) }
+}
+
+/// Vegeta's pose in place of Goku's `pose` in the animation (`forms` too).
+pub(super) fn vegeta_pose(pose: u8) -> u8 {
+    VEGETA_POSES.iter().find(|(goku, _)| *goku == pose).map_or(pose, |&(_, vegeta)| vegeta)
 }
 
 /// [`DONE_KEY`] on a bus: the fighter whose animation has ended is the Super Saiyan, and his turn is over. Whether a
@@ -253,13 +265,19 @@ fn turn(bus: &mut impl Bus, params: u32) -> bool {
 /// The record of party `slot` takes the Super Saiyan's form: the unit (the one he had is remembered), full HP and KI and
 /// the BP times `bp_percent`.
 fn take_form(bus: &mut impl Bus, card: &Card, record: u32, slot: u32, fighter: &Fighter) {
+    take_unit(bus, card.bp_percent, record, slot, fighter.super_saiyan);
+}
+
+/// The record of party `slot` takes the form of `form`: that unit (the one he had is remembered), full HP and KI and the
+/// BP times `bp_percent` (`forms` too).
+pub(super) fn take_unit(bus: &mut impl Bus, bp_percent: u16, record: u32, slot: u32, form: u8) {
     let unit = bus.read(record + REC_UNIT);
     let wide = (0..4).all(|k| bus.read(state::MARKER_AT + k) == state::MARKER[k as usize]);
     let high_at = BLOCK + state::PARTY_HIGH as u32 + 2 * slot;
     let low =
         u32::from(word(bus, record + REC_BP)) | u32::from(bus.read(record + REC_BP + 2)) << 16;
     let high = if wide { word(bus, high_at) } else { 0 };
-    let boosted = super_saiyan_bp(state::wide(low, high), card.bp_percent, wide);
+    let boosted = super_saiyan_bp(state::wide(low, high), bp_percent, wide);
     let (low, high) = state::split(boosted);
     set_word(bus, record + REC_BP, low as u16);
     bus.write(record + REC_BP + 2, (low >> 16) as u8);
@@ -267,7 +285,7 @@ fn take_form(bus: &mut impl Bus, card: &Card, record: u32, slot: u32, fighter: &
         set_word(bus, high_at, high);
     }
     remember_unit(bus, record, unit);
-    bus.write(record + REC_UNIT, fighter.super_saiyan);
+    bus.write(record + REC_UNIT, form);
     // Full HP and KI, as the original's transformation gives: the maxima (`+0A`, `+0C`) over `+03`, `+05`.
     for k in 0..4 {
         let byte = bus.read(record + REC_MAXIMA + k);
@@ -277,6 +295,10 @@ fn take_form(bus: &mut impl Bus, card: &Card, record: u32, slot: u32, fighter: &
 
 /// The scene command `saiyan.next`: `character` starts the next battle as a Super Saiyan.
 pub(super) fn arrive_next(bus: &mut impl Bus, character: u8) {
+    // A character with an open form of the packs arrives in that form (`forms`).
+    if super::forms::arrive_next(bus, character) {
+        return;
+    }
     bus.write(ARRIVING_AT, ARRIVING);
     bus.write(ARRIVING_AT + 1, character);
 }
@@ -311,6 +333,7 @@ fn arrive(bus: &mut impl Bus, params: u32) {
 
 /// [`arrive`], with the feature on: the snapshot's save calls it.
 pub(super) fn battle_start(ctx: &mut Ctx<'_>) {
+    super::forms::battle_start(ctx);
     if let Some(at) = overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD) {
         arrive(&mut Cpu(&mut *ctx), at);
     }
@@ -341,13 +364,14 @@ fn end(bus: &mut impl Bus, params: u32) {
 
 /// The end of a battle, with the feature on.
 pub(super) fn battle_end(ctx: &mut Ctx<'_>) {
+    super::forms::battle_end(ctx);
     if let Some(at) = overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD) {
         end(&mut Cpu(&mut *ctx), at);
     }
 }
 
 /// Remembers the unit the record's character had before the transformation (the marker's first write clears the bytes).
-fn remember_unit(bus: &mut impl Bus, record: u32, unit: u8) {
+pub(super) fn remember_unit(bus: &mut impl Bus, record: u32, unit: u8) {
     let id = bus.read(record + REC_CHARACTER);
     if id >= state::CHARACTERS {
         return;
@@ -368,15 +392,20 @@ fn remember_unit(bus: &mut impl Bus, record: u32, unit: u8) {
 /// The unit the record's character turns back into: the one he had before the transformation, when it is one of the
 /// fighter's own and was remembered, else the fighter's normal unit.
 fn unit_before(bus: &impl Bus, record: u32, fighter: &Fighter) -> u8 {
+    remembered(bus, record, fighter.units, fighter.normal)
+}
+
+/// The unit the record's character had before a form, when it is one of `units` and was remembered, else `normal`.
+pub(super) fn remembered(bus: &impl Bus, record: u32, units: &[u8], normal: u8) -> u8 {
     let id = bus.read(record + REC_CHARACTER);
     let marked = (0..4)
         .all(|k| bus.read(state::BEFORE_UNIT_MARKER_AT + k) == state::BEFORE_UNIT_MARK[k as usize]);
     if id >= state::CHARACTERS || !marked {
-        return fighter.normal;
+        return normal;
     }
     match bus.read(state::before_unit_at(id)).checked_sub(1) {
-        Some(unit) if fighter.units.contains(&unit) => unit,
-        _ => fighter.normal,
+        Some(unit) if units.contains(&unit) => unit,
+        _ => normal,
     }
 }
 
@@ -393,6 +422,12 @@ fn transformed<'a>(card: &Card, unit: u8) -> Option<&'a Fighter> {
 /// where the mod state block is live: `high_at` is where the record's own is.
 fn turn_back_record(bus: &mut impl Bus, record: u32, fighter: &Fighter, high_at: u32) {
     let unit = unit_before(bus, record, fighter);
+    turn_back_to(bus, record, unit, high_at);
+}
+
+/// Gives the record at `record` the unit `unit` and the BP the snapshot holds for its character, with the high part at
+/// `high_at` where the mod state block is live (`forms` too).
+pub(super) fn turn_back_to(bus: &mut impl Bus, record: u32, unit: u8, high_at: u32) {
     bus.write(record + REC_UNIT, unit);
     let id = bus.read(record + REC_CHARACTER);
     if id >= state::CHARACTERS {
@@ -472,28 +507,43 @@ fn menu_cost(bus: &mut impl Bus, params: u32, offset: u32, endless: bool) {
 
 /// [`TRIGGER_KEY`]: [`trigger`], with the feature on.
 pub(super) fn trigger_wrapper(ctx: &mut Ctx<'_>) {
-    let turns = overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD)
-        .is_some_and(|at| trigger(&mut Cpu(&mut *ctx), at));
+    let turns = super::forms::trigger(&mut Cpu(&mut *ctx))
+        || overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD)
+            .is_some_and(|at| trigger(&mut Cpu(&mut *ctx), at));
     ctx.resume_at(if turns { TRANSFORM } else { TRIGGER_KEY });
 }
 
 /// [`CLEAR_KEY`]: Vegeta's transformation leaves Goku's Kaioken as it is.
 pub(super) fn clear_wrapper(ctx: &mut Ctx<'_>) {
-    let keep = turning(|at| ctx.peek8(at)).is_some_and(|index| index != 0);
+    let keep = turning(|at| ctx.peek8(at)).is_some_and(|index| index != 0)
+        || super::forms::keeps_kaioken(&Cpu(&mut *ctx));
     ctx.resume_at(if keep { CLEARED } else { CLEAR_KEY });
 }
 
 /// [`DONE_KEY`]: [`turn`], with the feature on.
 pub(super) fn done_wrapper(ctx: &mut Ctx<'_>) {
-    let turned = overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD)
-        .is_some_and(|at| turn(&mut Cpu(&mut *ctx), at));
+    let turned = super::forms::turn(&mut Cpu(&mut *ctx))
+        || overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD)
+            .is_some_and(|at| turn(&mut Cpu(&mut *ctx), at));
     ctx.resume_at(if turned { MARKED } else { DONE_KEY });
+}
+
+/// Whether the transformation under way is a card's (`super_saiyan_card`'s or a form's), not the story's.
+fn card_turn(bus: &impl Bus) -> bool {
+    turning(|at| bus.read(at)).is_some() || super::forms::turning(bus).is_some()
 }
 
 /// [`LINE_KEY`]: the story's lines are not said in the card's transformation.
 pub(super) fn line_wrapper(ctx: &mut Ctx<'_>) {
-    let skip = turning(|at| ctx.peek8(at)).is_some() && STORY_LINES.contains(&ctx.y());
+    let skip = card_turn(&Cpu(&mut *ctx)) && STORY_LINES.contains(&ctx.y());
     ctx.resume_at(if skip { LINE_DONE } else { LINE_KEY });
+}
+
+/// [`FALLEN_KEY`]: the card's transformation says no cry, so it does not wait for the cry to name the fallen; their bits
+/// stay for the story's own transformation.
+pub(super) fn fallen_wrapper(ctx: &mut Ctx<'_>) {
+    let on = card_turn(&Cpu(&mut *ctx));
+    ctx.resume_at(if on { NONE_FALLEN } else { FALLEN_KEY });
 }
 
 /// The unit in the direct page's byte `at` is drawn as the fighter's own while his transformation is under way.
@@ -501,6 +551,8 @@ fn redraw(ctx: &mut Ctx<'_>, at: u32) {
     if let Some(index) = turning(|a| ctx.peek8(a)) {
         let unit = ctx.peek8(at);
         Cpu(&mut *ctx).write(at, drawn_as(index, unit));
+    } else {
+        super::forms::redraw(&mut Cpu(&mut *ctx), at);
     }
 }
 
@@ -509,6 +561,8 @@ pub(super) fn pose_wrapper(ctx: &mut Ctx<'_>) {
     if let Some(index) = turning(|a| ctx.peek8(a)) {
         let pose = ctx.peek8(0x7E_0005);
         Cpu(&mut *ctx).write(0x7E_0005, posed_as(index, pose));
+    } else {
+        super::forms::repose(&mut Cpu(&mut *ctx), 0x7E_0005);
     }
     ctx.resume_at(POSE_KEY);
 }
@@ -525,22 +579,40 @@ pub(super) fn draw_wrapper(ctx: &mut Ctx<'_>) {
     ctx.resume_at(DRAW_KEY);
 }
 
-/// [`KI_KEY`]: [`charge`], with the feature on.
-pub(super) fn ki_wrapper(ctx: &mut Ctx<'_>) {
-    if let Some(at) = overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD) {
-        let unit = ctx.peek8(side_record(false) + REC_UNIT);
-        let endless = has_rule(ctx, unit, UNIT_ENDLESS_KI);
-        charge(&mut Cpu(&mut *ctx), at, endless);
+/// What a form of the packs or the Super Saiyan adds to the KI cost in `$00` of the party's move under way ([`charge`],
+/// with the feature on); the form ends when the KI does not cover it. Nothing at the blow of a charged move, which paid
+/// all of it when it gathered (`moves`).
+pub(super) fn form_cost(bus: &mut impl Bus) {
+    if super::moves::releasing(bus) {
+        return;
     }
+    let unit = u16::from(bus.read(side_record(false) + REC_UNIT));
+    let endless = ssd_mod::find(|at| bus.read(at), Family::UnitRules, unit)
+        .is_some_and(|at| bus.read(at) & UNIT_ENDLESS_KI != 0);
+    if super::forms::charge(bus, endless) {
+        return;
+    }
+    if let Some(at) = ssd_mod::find(|at| bus.read(at), Family::Feature, SUPER_SAIYAN_CARD) {
+        charge(bus, at, endless);
+    }
+}
+
+/// [`KI_KEY`]: [`form_cost`].
+pub(super) fn ki_wrapper(ctx: &mut Ctx<'_>) {
+    form_cost(&mut Cpu(&mut *ctx));
     ctx.resume_at(KI_KEY);
 }
 
 /// [`MENU_KEY`]: [`menu_cost`], with the feature on.
 pub(super) fn menu_wrapper(ctx: &mut Ctx<'_>) {
+    let offset = u32::from(ctx.y());
+    let unit = ctx.peek8(party_record(0) + offset + REC_UNIT);
+    let endless = has_rule(ctx, unit, UNIT_ENDLESS_KI);
+    if super::forms::menu_cost(&mut Cpu(&mut *ctx), offset, endless) {
+        ctx.resume_at(MENU_KEY);
+        return;
+    }
     if let Some(at) = overlay(ctx, Family::Feature, SUPER_SAIYAN_CARD) {
-        let offset = u32::from(ctx.y());
-        let unit = ctx.peek8(party_record(0) + offset + REC_UNIT);
-        let endless = has_rule(ctx, unit, UNIT_ENDLESS_KI);
         menu_cost(&mut Cpu(&mut *ctx), at, offset, endless);
     }
     ctx.resume_at(MENU_KEY);
@@ -671,6 +743,20 @@ mod tests {
             assert_eq!(turning(|at| memory.read(at)), None);
             assert!(!turn(&mut memory, PARAMS), "once");
         }
+    }
+
+    #[test]
+    fn a_cards_turn_goes_on_past_the_cry_for_the_fallen_and_keeps_their_names() {
+        let mut memory = vegeta_by_flag(10);
+        fighter(&mut memory, 0, 0x00, CARD);
+        memory.write(FALLEN, 0x04);
+        assert!(!card_turn(&memory), "the story's transformation cries for its fallen");
+        set_word(&mut memory, ACTOR, 0);
+        assert!(trigger(&mut memory, PARAMS));
+        assert!(card_turn(&memory), "the card's turn has no cry to wait for");
+        assert!(turn(&mut memory, PARAMS));
+        assert!(!card_turn(&memory));
+        assert_eq!(memory.read(FALLEN), 0x04, "the names stay for the story's own turn");
     }
 
     #[test]
@@ -1021,6 +1107,9 @@ mod tests {
         assert_eq!(rom[at(CLEAR_KEY)], 0x9C);
         assert_eq!(rom[at(DONE_KEY)], 0xA9);
         assert_eq!(rom[at(LINE_KEY)..at(LINE_KEY) + 4], [0x22, 0xA9, 0x93, 0x05]);
+        // The animation's test of the fallen (`LDA $14D2`), and the step past it (`LDA #`).
+        assert_eq!(rom[at(FALLEN_KEY)..at(FALLEN_KEY) + 3], [0xAD, 0xD2, 0x14]);
+        assert_eq!(rom[at(NONE_FALLEN)], 0xA9);
         assert_eq!(rom[at(FORM_KEY)], 0xA4);
         assert_eq!(rom[at(DRAW_KEY)], 0xA5);
         assert_eq!(rom[at(POSE_KEY)], 0xA4);

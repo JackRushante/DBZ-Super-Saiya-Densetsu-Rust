@@ -1,0 +1,6 @@
+# The Room: the beds. Flag 230.
+scene room_beds:
+    flagx.set 230
+    text 3410
+    text 3411
+    end

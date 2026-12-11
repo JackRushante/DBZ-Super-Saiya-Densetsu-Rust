@@ -27,6 +27,7 @@ Each table is numbered. An id inside the original range replaces that original r
 | `[[group]]` | 0 to 111 | the encounter group | 112 to 254 |
 | `[[character]]` | 0 to 11 | the character's levels and cap | (none) |
 | `[[object]]` | 0 to 39 | (none: an original object is not replaced) | 40 to 127 |
+| `[[form]]` | (none) | (none) | 0 to 63 ([forms.md](forms.md)) |
 
 A new unit needs a `sprite_like` and a command list. A replaced unit keeps its command list and its sprite unless the
 file gives them.
@@ -48,6 +49,7 @@ exp = 0            # the EXP the unit gives when it is beaten, 0 to 16777215
 sprite_like = 4    # an original unit (0 to 104) whose battle picture the unit uses
 absorbs_ki = false # a ki attack heals the unit instead of hurting it (default false)
 endless_ki = false # the unit's KI never runs out (default false)
+regenerates = 0    # percent of maximum HP gained at the end of every round, 0 to 100 (default 0)
 drop = 44          # an object, 0 to 127, the unit may leave after a won battle (default none)
 drop_chance = 30   # its chance in percent, 1 to 100 (default 100)
 
@@ -74,7 +76,9 @@ factor = 8
 
 To add moves after an original unit's own list, give `commands_append = true` and only the new slots: the game reads the
 unit's list from your ROM when the pack is loaded and adds them at the end, so the pack holds nothing of the original. The
-two keys cannot be given together.
+two keys cannot be given together. `commands_append` also takes a unit of the pack (105 and
+up) whose row, with its list, an earlier `[[tables]]` file of the session gives: the new slots go after that list. A
+chapter can so give a shared unit a move without changing it in the other chapters.
 
 ```toml
 [[unit]]
@@ -110,6 +114,23 @@ its own (in a battle too: `art.md`, "Faces"). Special behaviour that the game ti
 (105 and up) uses the moves of its command list in turn, slot 0 first, the blank lines left out, and a card gives it no
 special move; in a group with `normal_attacks` ("Encounter groups") it uses slot 0 alone.
 
+**A borrowed picture keeps the places the original draws it in.** Some original units are drawn right only in the
+centre of a formation, the first slot of a group of one, three or five, because the game only ever shows them there:
+Frieza's last form (`56`) is not drawn as the second unit of a group of two, and as the second unit of a group of three
+it stands at the top of the screen, cut off. A unit that borrows such a picture has the same limit, whatever its id: give
+it the first place of a group of one, three or five.
+
+To take moves out of an original unit's list, add `commands_drop` (command ids) next to `commands_append = true`: the
+list read from your ROM loses them, then the new slots, if any, go after it. For example, a chapter without the Kaioken
+(attack 51) for a Goku who learned it:
+
+```toml
+[[unit]]
+id = 57
+commands_append = true
+commands_drop = [51]
+```
+
 ### The androids' rules: `absorbs_ki` and `endless_ki`
 
 Two optional keys of a `[[unit]]` that gives all its stats (a new unit, or a replaced one). A unit with `commands_only` or
@@ -141,6 +162,66 @@ name = "Android 19"
 absorbs_ki = true
 ```
 
+### Regeneration: `regenerates`
+
+At the end of every round, a unit with `regenerates` that stands gains that percent of its maximum HP, never above the
+maximum, in every battle and with no message. A fighter at 0 HP is never brought back. A `battle.until` share is tested
+after an attack, so it counts the HP the unit has regained.
+
+### Next forms: `next_form`, `form_at`, `form_skippable` and `form_line`
+
+An enemy with `next_form` changes into that unit when its HP falls to a share of its maximum, in the battle under way:
+
+| Key | Range | What it does |
+|---|---|---|
+| `next_form` | `0` to `254` | the unit it becomes. Required for the other three keys |
+| `form_at` | `0` to `99` (default `0`) | the floor: the share of its maximum HP, in percent, at or under which it changes. `0` is the end of its HP: it changes instead of falling |
+| `form_skippable` | `true` or `false` (default) | a blow from above the floor that would knock it out knocks it out |
+| `form_line` | `368` to `16383` | a pack message ([`text.md`](text.md)) the enemy says as it changes |
+
+```toml
+[[unit]]
+id = 105
+name = "Brute"
+# ... the stats, `sprite_like` and the command list ...
+next_form = 106
+form_at = 50          # at half its HP
+form_line = 400       # "Not yet! You have seen nothing!"
+```
+
+The floor is the maximum HP times `form_at`, divided by 100 and rounded down (1000 HP at 50 is 500; 65535 at 99 is 64879).
+A hit that leaves the enemy at the floor or under keeps it standing with at least 1 HP. At the end of that attack:
+
+- The enemy becomes the next unit **in the same battle slot**, with that unit's full HP and KI, its level, class, BP, name,
+  pictures, commands and rules (its own `next_form` too: chains are allowed, and a form may be weaker than the one before).
+  The other enemies and the party are left as they are, and the battle goes on.
+- The change is shown as the game shows Frieza's: after the hit's message, the `form_line` (if any) and then the game's
+  own "... is transforming..." with the name of the form left behind. The line is laid out for the battle's window
+  (17 cells, 3 lines a page); a portrait and name or number slots in it are left out, and a line too long for the window's
+  string (128 bytes with the hit's message) is dropped.
+- The form left behind pays its EXP at once, into the battle's sum: the EXP at the end of a won battle, and that of a
+  story battle lost (`scenes.md`, "Story battles"), include every form left behind. For the money after a battle
+  ("Money after battles") each form left behind counts as an enemy beaten, with its level and class.
+- The new form's BP is made with the same `enemy_scaling` battle kind as the battle's start. A stun on the enemy is
+  cleared. A party member who is a Super Saiyan stays one.
+
+The rules around it:
+
+- **A one-blow KO** from above the floor still changes the enemy (it stays at 1 HP until the attack's end), unless
+  `form_skippable` is set. Several hits in one attack (a counter, a chase) all land on the form that stands; the change
+  comes once, at the attack's end.
+- **The floor is tested only at a hit** that takes HP from the enemy, a draining move (`drain_hp`) included. A heal does
+  not change it: `regenerates`, a draining move of its own, or a ki attack it absorbs (`absorbs_ki`).
+- **`battle.until`** counts the form that stands, and is tested before the change: an attack that reaches the objective
+  ends the fight as won with that form, with no change. **`battle.hold`** counts rounds through a change.
+- A **protected side** (a story fight the game scripts) never changes.
+- The next unit must be a unit: a number the game has, or one the pack's tables define. A chain that comes back to the
+  unit it started from is refused (such an enemy would never fall). `next_form` is refused on the four units the
+  original withdraws at a floor of their own (30, 53, 54 and 55), on a unit with `commands_only` or `commands_append`,
+  and pointing at the unit itself.
+
+A scene can change an enemy itself, with `battle.form` (`scenes.md`).
+
 ## Attacks
 
 ```toml
@@ -157,6 +238,79 @@ borrowed attack's; `0` acts as the plain attack does. The KI cost and the name a
 the battle's messages. The originals 65 to 68 cannot be borrowed from: the game's table of effects has entries for 0
 to 64 only, and a pack that names a later one is refused. Attack `0` (the plain
 attack) shows the name of attack `$44`, as the original does: to rename the plain attack, give a name to `68`.
+
+### Attack rules
+
+```toml
+[[attack]]
+id = 90
+name = "Tail"
+ki = 0
+animation_like = 3
+drain_hp = 50   # 0 to 100: the percent of the damage dealt that the user gains as HP, up to its maximum
+drain_ki = 30   # 0 to 255: KI taken from the target, at most what it has, and given to the user up to its maximum
+stun = true     # each fighter hit loses its next action (default false)
+```
+
+The rules work for both sides. A counter-attack is a plain blow and has none, and a side the story protects from damage
+is neither drained nor stunned.
+
+**The drain** follows the damage: a blow that is dodged, only grazes or deals no damage drains nothing. The damage dealt
+is at most the HP the target had. When the user gains HP and the target still stands, the battle says
+"... drained N HP from ...!" in place of the damage; otherwise it says what it says for any blow. An enemy that withdraws
+at a floor of HP (Zarbon's first form, Frieza's first three forms) is still standing when the message is chosen: the
+battle says the drain, and the enemy withdraws after it as it does after the original's "took N damage". A ki move on a unit
+that `absorbs_ki` is absorbed and drains nothing. A target with `endless_ki` keeps its KI, and the user still gains it.
+
+**`stun`** is the game's own paralysis: a hit that is not dodged, whatever its damage, makes the fighter's next turn say
+"... can't move!", this round if the turn is still to come, else the next. The fighter also neither dodges nor strikes
+back until then. A move that borrows the animation of an attack on a whole side stuns each fighter it hits. A stun on a
+fighter already stunned does not add a turn.
+
+```toml
+[[attack]]
+id = 121
+name = "Final Flash"
+ki = 60
+animation_like = 28
+hp_cost = 15          # 0 to 100: the percent of the user's maximum HP the move costs (default 0)
+charge = true         # the move takes two turns of its user (default false)
+charge_message = 3340 # with `charge`, and only with it: the pack's message of the first turn
+first = true          # the move is made before the others of its round (default false)
+```
+
+**`announce`.** A move that borrows an animation says the borrowed move's line in battle ("... Exploding Wave!").
+`announce = <message>` (368 to 16383) gives the move a line of its own in its place: a message of the pack in the
+narration window, `{name:1}` the user, with the move's name written out. It must end with `{auto}`, as the original's
+lines do: without it the battle stops there.
+
+The three combine with each other and with the drain and the stun, for both sides.
+
+**`hp_cost`** is paid when the user's turn with the move starts, whatever the move then does. It never knocks the user
+out: a user who has less is left with 1 HP, and the move is made. It is never refused, in the commands menu either. A
+fighter who cannot move pays nothing, and a move that hits a whole side is paid once. A drain of the same move gives HP
+back after the cost.
+
+**`charge`.** On the first turn the battle says the message of `charge_message`, and nothing else happens: the user pays
+the KI (and the `hp_cost`, and what a form of his adds to a move, [forms.md](forms.md)) here, and nothing at the blow, also when the game makes the blow a special attack. His next turn is the blow, at the target chosen on the first turn (the next one that
+stands, if it has fallen). He is not asked: the commands menu takes his card, whose values the blow has, and opens
+neither the list of moves nor the choice of a target; an enemy's choice is replaced. A fighter who is stunned or falls
+in between loses the charge, and what he paid. A charge ends with its battle. The blow has the attack's own power: give a
+charged move a high `factor`. At most seven fighters charge at one time; an eighth makes the move at once. The plain attack (0) cannot be charged.
+
+The message is a message of the pack (`charge_message` is 368 to 16383), shown in the battle's window, 17 cells a line.
+`{name:1}` is the user and `{name:3}` the move:
+
+```toml
+[[message]]
+id = 3340
+window = "narration"
+pages = [["{name:1}", "gathers power for", "{name:3}!"]]
+```
+
+**`first`.** In each round the fighters whose move of that turn is `first` act before all the others, whatever their
+cards; between two of them the cards decide, as always. Both turns of a charged move that is `first` come first. A fighter
+in a form that acts last ([forms.md](forms.md)) still acts after everyone.
 
 ## Encounter groups
 
@@ -193,7 +347,7 @@ for the enemies of such a group too.
 ```toml
 [[character]]
 id = 0           # 0 to 11
-cap = 100        # the level cap, 1 to 100
+cap = 100        # the level cap, 1 to 999
 
 [character.curve]
 hp = { a = 80, b = 12, c = 1.0 }     # the max HP at level L: a + b * L^c
@@ -217,6 +371,11 @@ rows cannot be given together, and `row_override` goes with the curve only.
 
 The BP and the KI of a level are added to the character's BP and KI when the level is reached; the HP is the maximum
 for the level; the EXP is the threshold of the level. A character with a cap below 100 never reads the rows above it.
+
+A table has 100 rows at most, and a cap may go up to **999**. Past the 100th level the values follow the law of the level
+cap (`free-progression.md`, "The extension") anchored at that last row: the battle power grows with the cube of
+`level + 5`, HP and KI in proportion to it up to their limits, the EXP with its square, and the tie-break byte with it up to
+100. The record's level byte stops at 99 and the level is kept whole in the mod state (`state.md`, "Wide levels").
 
 A chapter may give a character slot other levels, with a name, a unit and a face, for that chapter alone
 (`chapters.md`, "The cast"). A `[[character]]` row that applies in that chapter for the same id is refused.
@@ -371,13 +530,24 @@ When the game picks a card for a unit, the weights of the pick come from a secon
 original's 105 units only and which a pack row does not give. A new unit (105 and up) takes the weights of its `sprite_like`;
 an original unit keeps its own.
 
+## Units from 128 up
+
+A unit id is one byte, so a pack may use the ids 105 to 254 alike: a unit from 128 up is the same unit as it would be
+under 128, with the same row, commands, picture, rules and drops. The game doubles a unit id in one byte or masks it to
+seven bits in a few places (the place of an enemy's picture, the tables that choose a fighter's animations, the scouter's
+reading, the name a message writes); for a pack's unit those places read the whole id. A test plays the same battles
+against twin units, one under 128 and one from 128 up, and checks that every frame is the same: enemy groups of one to
+five in every slot, and a party member given the unit by `unit.set`. A fighter's portrait in a battle is the face of the
+unit it is drawn as, its `sprite_like`, or the face the pack gives at the unit's own id, which is read whole.
+
+Two limits stay: a chapter's cast slot takes a unit from 0 to 127 (`chapters.md`), and `255` is the empty slot of a
+group.
+
 ## What the tables do not change yet
 
 - the promotion of a character (its level is set to the cap plus one) reads the original cap and the original level rows
   for the values it copies;
 - an effect that adds one level to a character stops at 99;
-- a fighter's portrait in a battle is chosen by the low 7 bits of its unit id (`1D:85D1`): a unit from `128` up, on
-  either side, shows the portrait of the face 128 below it. A cast slot is held to units below 128 (`chapters.md`).
 
 A cheat that multiplies the enemies of a random encounter rebuilds them from the group's units, the pack's for a group a
 pack gives.

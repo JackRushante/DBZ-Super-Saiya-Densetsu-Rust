@@ -1,0 +1,18 @@
+# Gero's computer (map 94, still 45): what Cell is. Flag 171, which opens the sealed door.
+const computer = 45
+
+scene basement_computer:
+    text 2905
+    still computer, right
+    wait $30
+    text 2906
+    text 2907
+    text 2908
+    text 2909
+    text 2910
+    still.off
+    wait $30
+    text 2911
+    flagx.set 171
+    text 2912
+    end

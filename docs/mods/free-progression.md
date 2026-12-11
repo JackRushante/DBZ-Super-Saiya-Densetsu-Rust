@@ -168,6 +168,11 @@ equal. The game also reads the acting fighter's level to pick a band of attack a
 - **EXP** is scaled by `q^2` where the original adds it (`1D:8C33`, one defeated enemy, or one that withdraws at its floor of
   HP, below), from the unit's own row. A stronger enemy pays more, and a weaker one less, and the EXP cheat multiplies the
   scaled award afterwards.
+- **No EXP for an empty enemy slot** (with the level cap): a move of the game can stand a member of the party in the fifth
+  enemy slot, and knocked out there, with no enemy in the slot since the battle began, the original pays the "reward" of a
+  unit that does not exist, about 1.5 million EXP. The cap of 48 hides it; without it the party would jump dozens of levels
+  in one fight, so with a level cap that knock-out pays nothing (a chapter's curve included, `chapters.md`). The slot of a
+  real enemy pays as before.
 - **Zeni**: the original's battles pay none (`battle.md`: the story's events and the shops are the only writers), so there
   is nothing to scale. A pack's `battle_money` pays by the enemies' strength (`tables.md`, "Money after battles").
 - **Drops** are the original's.
@@ -210,7 +215,9 @@ The parameter `level_cap` (48 to 999, `features.md`) lifts the party's level cap
 table), and with `level_cap = 999` the party goes on to level 999 on the curves the game's own rows follow. The released pack
 (0.4.0) gives 999. A pack without the parameter keeps the game's caps, and is read exactly as before. It is for the characters
 that have a level table (Goku, Gohan, Piccolo, Krillin, Tien, Yamcha, Chiaotzu and Vegeta); Dende stops at level 3 and Nail,
-Tsumuri and Maima have no levels.
+Tsumuri and Maima have no levels. The released pack is for the main story; the chapters have their own: a chapter's
+`free_progression` replaces it while the chapter is played, and may give the party other level rules from 48
+(`chapters.md`, "From level 48 on").
 
 ### Storage
 
@@ -258,7 +265,8 @@ The game's own rows are used up to its cap (so levels up to 47 or 48 are the ori
 check and a floor on the original and on the pack and compares the record). For a character whose cap is 47 the row of 48 is not
 a level to reach in the original (it is the Super Saiyan's), and the extension begins at 48 from level 47's values. A
 chapter of a data pack is the exception: there the curve of those characters goes on from the row of 48
-(`chapters.md`, "Where the levels come from").
+(`chapters.md`, "Where the levels come from"), and the chapter may give its own EXP curve and battle power
+(`chapters.md`, "From level 48 on").
 
 ### Where it acts
 
@@ -270,15 +278,20 @@ chapter of a data pack is the exception: there the curve of those characters goe
 | `03:85F0` (entry) | the builder of a form (Goku's Super Saiyan, Piccolo's fusion with Dende): the character keeps his level, see "The forms and the story's gifts" below |
 | `03:C64A` (entry) | the level routine of the story: the gifts of Piccolo's fusions and of Guru are scaled with the level, and Goku's raise after the medical pod follows the party, see below; the floors are the original's |
 | `03:C845` | the end of the load of the last fight (effect `$3C`): Goku, built from the roster, is raised to the party's level, see below |
-| `01:E3FC` | the commit of Porunga's level wish on the chosen member (the Item effect): a member at the game's cap (47, 48) is given a level up to the level cap, on the extended rows (the party-wide wish of `party_boosts` does the same for the others) |
-| `01:E42A` | the same commit's store of the new level, which the original has just stopped at 99: a member the cap test let through at 99 or above (a cap over 99: a slot of the cast, a `[[character]]` row) gets level 100 and on |
+| `01:E3FC` | the commit of Porunga's level wish on the chosen member (the Item effect): a member at the game's cap (47, 48; 47 on a chapter's EXP curve) is given a level up to the level cap, on the extended rows (the party-wide wish of `party_boosts` does the same for the others) |
+| `01:E42A` | the same commit's store of the new level, which the original has just stopped at 99: a member the cap test let through at 99 (a cap of 100: a slot of the cast, a `[[character]]` row) gets level 100 |
 | `05:AB83` | the level the Kaioken's multiplier is looked up by (`1D:8E7B`, levels 11 to 48): a higher level takes the row of 48; the original would read past the table |
 | `05:8E3F` | the win of a gravity trial of the spaceship (a fight that ends with `$01D6` bit 7 set), which gives the first record two levels: the original sets its EXP to the start of the level two above by reading the table row of each level (`05:C93A`, twice) and lowers the level byte by two before the check; past the 48th row that is the bytes that follow the table, so the EXP became a few hundred and Goku stayed at 48. The hook sets the EXP to the start of the level two above on the extended rows (at most the cap), runs the level-up check and goes on after it |
 | `03:CD87` | the EXP the gravity trials' last stage pays (effect `$52`, the first record): the carry of its 24-bit add goes to the EXP's high byte |
-| `05:C8D5` | the Porunga card, after its target is chosen and its own cap is set (47, 48 for Gohan): the original refuses a member at that level, and below it gives one level by copying the EXP of the next table row (`05:C93A`, which reads past the 48th row). From the card's cap up, the hook gives one level up to the level cap: the EXP is the start of the next level on the extended rows, then the level-up check runs (BP, HP, KI follow) and the message shows the real level; a member at the level cap is refused. Below the card's cap the original runs (a level and its EXP, no stats) |
+| `05:C8D5` | the Porunga card, after its target is chosen and its own cap is set (47, 48 for Gohan): the original refuses a member at that level, and below it gives one level by copying the EXP of the next table row (`05:C93A`, which reads past the 48th row). From the card's cap up, the hook gives one level up to the level cap: the EXP is the start of the next level on the extended rows, then the level-up check runs (BP, HP, KI follow) and the message shows the real level; a member at the level cap is refused. Below the card's cap the original runs (a level and its EXP, no stats). On a chapter's EXP curve the hook gives the level from 47 |
+| `03:8570` | after the 24-bit BP add of the original's raise: the carry goes to the high part of the wide BP |
+| `01:A8EA` | the EXP still needed for the next level that a screen of the original shows: on a chapter's EXP curve and for a pack's rows past 100, from the rows the level-up follows |
+| `05:A9B9` | the knock-out routine's call of the EXP award for the enemy slot it struck (`$14C5`): when no enemy stood in that slot at the battle's start, the call is passed over, see "Rewards" |
 
-They decline without the parameter and for a character without a table. A pack that also redirects the level tables
-(`tables.md`) gives way to the level cap for those eight characters.
+They decline without the parameter and for a character without a table, with two exceptions: the carry of the raise serves
+any member, and a slot whose cap is past 100, or a cast slot on a chapter's EXP curve, is levelled by these hooks on its own
+rows. A pack that also redirects the level tables
+(`tables.md`) gives way to the level cap for those eight characters, unless its cap is past 100.
 
 ### Bosses at high levels
 

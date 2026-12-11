@@ -1,0 +1,17 @@
+# The airfield town: people run, a plane cannot take off, Cell stands on the runway.
+const airfield = 44
+
+scene airfield_arrival:
+    theme tension
+    still airfield, right
+    wait $30
+    text 2720
+    text 2721
+    still.off
+    wait $30
+    text 2722
+    text 2723
+    text 2724
+    text 2725
+    flagx.set 128
+    end

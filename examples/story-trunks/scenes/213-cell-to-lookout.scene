@@ -1,0 +1,15 @@
+# The flight into the Lookout (map 104): the party comes down by the way in. Started by Kame House (scenes/211, 212)
+# and by the take-offs of the coast and the Lookout's own.
+scene to_lookout:
+    gomap $80, 104, 360, 32
+    fade $0f
+    wait $08
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 360, 176
+    sound $88
+    effect $0a
+    gomap $80, 104, 360, 176
+    wait $08
+    end

@@ -94,6 +94,10 @@
 //! picture), wherever in the party the character is. The record's slot is no fixed one: the game drops the knocked-out
 //! members and moves the others up. A character who is not in the party is left alone.
 //!
+//! **`party.set`** (`$5D`), **`party.back`** (`$5E`) and **`battle.guest`** (`$5F`) are [`moment`]'s: the party of the
+//! moment, and a guest who fights with the chosen fighters of the next `battle.with`. The guest's record is built on the
+//! first frame of that battle, after the listed characters, and is dropped at its end.
+//!
 //! **`unit.fuse`** (`$49`, [`fusion`]) is `unit.set` with the stats: the member takes the unit's row as a form does (the
 //! larger of his own and the row's HP, KI and BP, raised above the row's level), keeping his level, his EXP and his share
 //! of HP and KI; the snapshot and the roster follow, so that the change is for good.
@@ -129,6 +133,7 @@
 //! the bank, so a state left there before the marker was written is never read as valid.
 
 mod fusion;
+pub(super) mod moment;
 
 use super::state::{self, BLOCK};
 use super::stills;
@@ -225,6 +230,9 @@ const ITEM_LIST: u32 = 0x7E_0100;
 /// The state word of each entry of the item list, which moves with its entry.
 const ITEM_EXTRA: u32 = 0x7E_2BA0;
 const ITEM_COUNT: u32 = 0x7E_01B2;
+/// The party's money (a word), and the most it holds.
+const ZENI: u32 = 0x7E_01B4;
+const ZENI_MOST: u16 = 999;
 const ITEM_ENTRIES: u8 = 24;
 /// Where `01:C671` takes the object's id from (`message_name_slots`).
 const ITEM_ID_SLOT: u32 = 0x7E_1640;
@@ -322,14 +330,14 @@ impl Bus for Cpu<'_, '_> {
 }
 
 /// The 24-bit script pointer: the word at `$A5` and the bank at `$A7`.
-fn pointer(bus: &impl Bus) -> u32 {
+pub(super) fn pointer(bus: &impl Bus) -> u32 {
     u32::from(bus.read(POINTER))
         | u32::from(bus.read(POINTER + 1)) << 8
         | u32::from(bus.read(POINTER + 2)) << 16
 }
 
 /// `scene_offset`: the position of the next byte of the script.
-fn offset(bus: &impl Bus) -> u16 {
+pub(super) fn offset(bus: &impl Bus) -> u16 {
     u16::from_le_bytes([bus.read(SCENE_OFFSET), bus.read(SCENE_OFFSET + 1)])
 }
 
@@ -390,7 +398,7 @@ pub(super) fn set(bus: &mut impl Bus, flag: u16) {
 }
 
 /// Clears extended flag `flag`, when the bank is marked (without the marker every flag is clear already).
-fn clear(bus: &mut impl Bus, flag: u16) {
+pub(super) fn clear(bus: &mut impl Bus, flag: u16) {
     let Some((address, mask)) = bit(flag) else { return };
     if marked(bus) {
         let value = bus.read(address) & !mask;
@@ -409,12 +417,12 @@ fn write_bytes(bus: &mut impl Bus, address: u32, bytes: &[u8]) {
 }
 
 /// Whether a party is kept.
-fn kept(bus: &impl Bus) -> bool {
+pub(super) fn kept(bus: &impl Bus) -> bool {
     read_bytes::<4>(bus, KEPT) == KEPT_MARKER
 }
 
 /// Keeps the party (see [`PARTS`]).
-fn keep(bus: &mut impl Bus) {
+pub(super) fn keep(bus: &mut impl Bus) {
     let mut to = KEPT + 4;
     for (from, len) in PARTS {
         for k in 0..len as u32 {
@@ -424,6 +432,21 @@ fn keep(bus: &mut impl Bus) {
         to += len as u32;
     }
     write_bytes(bus, KEPT, &KEPT_MARKER);
+}
+
+/// The records in use of the kept party, each with the wide part of its BP; none without a kept party.
+pub(super) fn kept_fighters(bus: &impl Bus) -> Vec<([u8; RECORD], [u8; 2])> {
+    if !kept(bus) {
+        return Vec::new();
+    }
+    let high = KEPT + 4 + (PARTY_LEN + ORDER_LEN + 1) as u32;
+    (0..PARTY_SLOTS as u32)
+        .map(|slot| {
+            let record = read_bytes(bus, KEPT + 4 + RECORD as u32 * slot);
+            (record, read_bytes(bus, high + 2 * slot))
+        })
+        .filter(|(record, _): &([u8; RECORD], _)| record[0] != 0)
+        .collect()
 }
 
 /// The record in party slot `slot` and the wide part of its BP.
@@ -485,14 +508,17 @@ fn put_back_to_roster(bus: &mut impl Bus, mut record: [u8; RECORD], high: [u8; 2
     }
 }
 
-/// Makes the party the `characters` that have a record, in their order, after keeping it. `false`, with nothing
-/// written, when none of them has one.
-fn choose(bus: &mut impl Bus, characters: &[u8]) -> bool {
-    let fighters: Vec<(u8, [u8; RECORD], [u8; 2])> = characters
+/// Makes the party the `characters` that have a record, in their order, and the `guest` after them, after keeping it.
+/// `false`, with nothing written, when there is no one.
+fn choose(bus: &mut impl Bus, characters: &[u8], guest: Option<[u8; RECORD]>) -> bool {
+    let mut fighters: Vec<(u8, [u8; RECORD], [u8; 2])> = characters
         .iter()
         .filter_map(|&id| fighter(bus, id).map(|(record, high)| (id, record, high)))
         .take(PARTY_SLOTS)
         .collect();
+    if let Some(record) = guest.filter(|_| fighters.len() < PARTY_SLOTS) {
+        fighters.push((record[CHARACTER_AT], record, [0; 2]));
+    }
     if fighters.is_empty() {
         return false;
     }
@@ -548,6 +574,14 @@ fn after_join(bus: &mut impl Bus, scene: u8, slot: u32) {
 /// `leave`: the character's record goes back to the roster (with its wide BP in the snapshot), the party closes up over
 /// its slot and the list and the count follow, so that the next member leads if the leader left. Nothing happens for a
 /// character who is not in the party, or who is the only member left.
+/// `zeni.give` (`$61`): the amount is added to the party's money, which stops at [`ZENI_MOST`], the original's own cap.
+fn zeni_give(bus: &mut impl Bus, amount: u8) {
+    let held = u16::from_le_bytes([bus.read(ZENI), bus.read(ZENI + 1)]);
+    let [low, high] = held.saturating_add(u16::from(amount)).min(ZENI_MOST).to_le_bytes();
+    bus.write(ZENI, low);
+    bus.write(ZENI + 1, high);
+}
+
 /// `party.restore` (`$4A`): every member of the party is back at full HP and KI (the record's maximums). It takes no operand.
 fn party_restore(bus: &mut impl Bus) {
     for slot in 0..PARTY_SLOTS as u32 {
@@ -603,9 +637,10 @@ pub(super) fn after_battle(bus: &mut impl Bus) {
     if !kept(bus) || bus.read(BATTLE_PHASE) == FORM_CHANGE {
         return;
     }
+    // A guest's record is dropped: he gains nothing.
     let fighters: Vec<_> = (0..PARTY_SLOTS as u32)
         .map(|slot| slot_record(bus, slot))
-        .filter(|(record, _)| record[0] != 0)
+        .filter(|(record, _)| record[0] != 0 && record[CHARACTER_AT] != moment::GUEST_CHARACTER)
         .collect();
     let mut from = KEPT + 4;
     for (to, len) in PARTS {
@@ -622,7 +657,7 @@ pub(super) fn after_battle(bus: &mut impl Bus) {
 }
 
 /// Forgets the kept party, when there is one.
-fn forget_battle(bus: &mut impl Bus) {
+pub(super) fn forget_battle(bus: &mut impl Bus) {
     if kept(bus) {
         write_bytes(bus, KEPT, &[0; 4]);
     }
@@ -653,7 +688,8 @@ fn battle_with(bus: &mut impl Bus, pointer: u32, mut at: u16, story: bool) -> Th
     }
     let group = operand(bus, pointer, at).to_le_bytes()[0];
     at += 1;
-    if !choose(bus, &characters) {
+    let guest = moment::take_guest(bus).and_then(|unit| moment::guest_record(bus, unit));
+    if !choose(bus, &characters, guest) {
         // A battle that was not won: past the label, or to the lost one.
         story_battle::forget(bus);
         if story {
@@ -782,6 +818,10 @@ pub(super) fn run(bus: &mut impl Bus, code: u8) -> Then {
             let (pointer, at) = (pointer(bus), offset(bus));
             return super::gravity::result(bus, pointer, at);
         }
+        super::ladder::COMMAND if !first => {
+            let (pointer, at) = (pointer(bus), offset(bus));
+            return super::ladder::result(bus, pointer, at);
+        }
         0x42 | 0x43 if !first => {
             let (pointer, at) = (pointer(bus), offset(bus));
             return story_battle::result(bus, pointer, at);
@@ -837,7 +877,14 @@ pub(super) fn run(bus: &mut impl Bus, code: u8) -> Then {
             set_offset(bus, at + 2);
         }
         0x42 => return story_battle::start(bus, pointer, at),
+        // `battle.interlude` (`interludes`); the commands of a scene inside a battle do nothing in a scene outside one.
+        super::interludes::DECLARE => super::interludes::declare(bus, pointer, at),
+        super::interludes::SET_HP | super::interludes::SET_KI | super::interludes::END_BATTLE => {
+            super::interludes::skip(bus, code, at);
+        }
         super::gravity::COMMAND => return super::gravity::run(bus, pointer, at),
+        super::ladder::COMMAND => return super::ladder::run(bus, pointer, at),
+        super::gravity::CHOOSE => return super::gravity::choose(bus, pointer, at),
         0x43 => return battle_with(bus, pointer, at, true),
         0x3B => return fly_to(bus, pointer, at),
         0x37 => return item_give(bus, pointer, at),
@@ -860,6 +907,29 @@ pub(super) fn run(bus: &mut impl Bus, code: u8) -> Then {
             fusion::fuse(bus, character, unit);
         }
         0x4A => party_restore(bus),
+        0x61 => {
+            let [amount, _] = operand(bus, pointer, at).to_le_bytes();
+            set_offset(bus, at + 1);
+            zeni_give(bus, amount);
+        }
+        moment::SET => {
+            let mut characters = Vec::new();
+            for _ in 0..=PARTY_SLOTS {
+                let id = operand(bus, pointer, at + characters.len() as u16).to_le_bytes()[0];
+                if id == ssd_mod::scene::ops::CHARACTERS_END {
+                    break;
+                }
+                characters.push(id);
+            }
+            set_offset(bus, at + characters.len() as u16 + 1);
+            moment::party_set(bus, &characters);
+        }
+        moment::BACK => moment::party_back(bus),
+        moment::GUEST => {
+            let [unit, _] = operand(bus, pointer, at).to_le_bytes();
+            set_offset(bus, at + 1);
+            moment::guest(bus, unit);
+        }
         // `saiyan.next` (`super_saiyan`).
         0x4F => {
             let [character, _] = operand(bus, pointer, at).to_le_bytes();
@@ -915,7 +985,24 @@ pub(super) fn scene_ext_wrapper(ctx: &mut Ctx<'_>) {
         ctx.resume_at(DISPATCH_KEY);
         return;
     }
-    let next = match run(&mut Cpu(&mut *ctx), code) {
+    if code == super::unit_form::COMMAND {
+        // `battle.form`: the record builder runs for the enemy, so the command takes the routine's context.
+        super::unit_form::command(ctx);
+        ctx.resume_at(TAIL);
+        return;
+    }
+    let then = run(&mut Cpu(&mut *ctx), code);
+    if code == moment::SET {
+        // The characters who are no members of the party aside come as a `join` brings a fighter.
+        if let Some((slots, aside)) = moment::newcomers(&Cpu(&mut *ctx)) {
+            let highest =
+                aside.iter().map(|&record| super::levels::effective_level(ctx, record)).max();
+            for slot in slots {
+                super::levels::raise_joined(ctx, slot, highest);
+            }
+        }
+    }
+    let next = match then {
         Then::Tail => TAIL,
         Then::StartBattle => {
             // `battle.with` names no background: its battle is fought before the one of the map the party is on.
@@ -1576,6 +1663,17 @@ pub(super) mod tests {
         let mut memory = script(&[0x49, 7, 5], 0x82_9000, 1);
         assert_eq!(run(&mut memory, 0x49), Then::Tail);
         assert_eq!(offset(&memory), 3);
+    }
+
+    #[test]
+    fn zeni_give_adds_to_the_money_and_stops_at_999() {
+        for (held, gift, after) in [(100_u16, 30_u8, 130_u16), (990, 30, 999)] {
+            let mut memory = script(&[0x61, gift], 0x06_8100, 1);
+            put(&mut memory, ZENI, &held.to_le_bytes());
+            assert_eq!(run(&mut memory, 0x61), Then::Tail);
+            assert_eq!(offset(&memory), 2);
+            assert_eq!(get(&memory, ZENI, 2), after.to_le_bytes());
+        }
     }
 
     #[test]

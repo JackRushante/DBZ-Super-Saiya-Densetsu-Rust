@@ -1,0 +1,6 @@
+# The room where the androids slept (map 69), as Krillin and Trunks left it. Flag 178.
+scene lab_pods:
+    flagx.set 178
+    text 2950
+    text 2951
+    end

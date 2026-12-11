@@ -1,0 +1,27 @@
+# The Lookout (map 104, still 50): Goku shows the Room of Spirit and Time. Vegeta and Trunks go in, and the party of
+# the moment is the pair. Extended flag 106.
+const door = 50
+const vegeta = 7
+const trunks = 9
+
+scene lookout_goku:
+    theme story
+    text 3612
+    text 3613
+    text 3614
+    text 3615
+    text 3616
+    text 3617
+    text 3618
+    text 3619
+    still door, none
+    wait $30
+    text 3620
+    text 3621
+    still.off
+    wait $30
+    text 3622
+    flagx.set 106
+    party.set vegeta trunks
+    gomap $80, 99, 136, 208
+    end

@@ -1,0 +1,8 @@
+# A capsule in a dead end (map 67: a Medkit). Flag 173.
+scene capsule_mountains:
+    item.room 1, full
+    item.give 41
+    flagx.set 173
+    text 2960
+full:
+    end

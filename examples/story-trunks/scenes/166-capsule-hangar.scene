@@ -1,0 +1,8 @@
+# A capsule in a dead end (map 77: a Medkit). Flag 174.
+scene capsule_hangar:
+    item.room 1, full
+    item.give 41
+    flagx.set 174
+    text 2960
+full:
+    end

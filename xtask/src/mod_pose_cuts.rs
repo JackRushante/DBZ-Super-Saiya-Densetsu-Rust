@@ -253,15 +253,26 @@ pub fn likes(text: &str) -> anyhow::Result<Vec<Like>> {
     Ok(toml::from_str::<File>(text)?.like)
 }
 
-/// The variants that `likes` name, each in the set of the variant it is taken from.
+/// The likes whose pose is not one of `cuts` under its condition. An exact cut wins over a like, which only says what
+/// the pose looks most like: another HD pack may hold the covered pose that the like was written for the want of.
+pub fn not_cut(likes: Vec<Like>, cuts: &[Cut]) -> Vec<Like> {
+    let is_cut = |like: &Like| cuts.iter().any(|cut| cut.art == like.pose && cut.when == like.when);
+    likes.into_iter().filter(|like| !is_cut(like)).collect()
+}
+
+/// The variants that `likes` name, each in the set of the variant it is taken from, and how many likes were skipped
+/// because no variant of the folder holds under their condition.
 ///
 /// # Errors
 ///
 /// A pose that has a variant already, or a covered pose that has none, under the same condition.
-pub fn named(entries: &[Entry], likes: &[Like]) -> anyhow::Result<Vec<Cut>> {
+pub fn named(entries: &[Entry], likes: &[Like]) -> anyhow::Result<(Vec<Cut>, usize)> {
     let of = |art: &str, when: &str| entries.iter().find(|e| e.art == art && e.when == when);
-    likes
+    let here = |like: &&Like| entries.iter().any(|e| e.when == like.when);
+    let skipped = likes.iter().filter(|like| !here(like)).count();
+    let cuts = likes
         .iter()
+        .filter(here)
         .map(|like| {
             anyhow::ensure!(
                 of(&like.pose, &like.when).is_none(),
@@ -281,7 +292,8 @@ pub fn named(entries: &[Entry], likes: &[Like]) -> anyhow::Result<Vec<Cut>> {
                 cut: [false; 4],
             })
         })
-        .collect()
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    Ok((cuts, skipped))
 }
 
 /// The group of a pose: its name without the number.
@@ -472,6 +484,12 @@ fn masks_of(pack: &ssd_hd::pack::Pack) -> BTreeMap<String, Mask> {
         .collect()
 }
 
+/// The silhouette of the pose `art`, when the HD pack holds one: a newer pack has pictures of poses without it, and
+/// nothing can be compared with those.
+fn shape<'a>(masks: &'a BTreeMap<String, Mask>, art: &str) -> Option<&'a Mask> {
+    masks.get(art).filter(|mask| mask.count() > 0)
+}
+
 /// The variants of the data pack in `data` that are drawn in another pose than the one they replace: every variant of
 /// a pose of the HD pack against that pose, and, with `planes` (a folder of `u<unit>.png`, each the `plane-idx.png`
 /// of that unit's close-up plane), every close-up against the plane's figure.
@@ -493,7 +511,7 @@ pub fn pose_check(
     for entry in &mods.manifest.pose_variant {
         let path = data.join(&entry.file);
         let planes = planes.filter(|_| entry.art == ssd_hd::CLOSE_UP);
-        let pose = masks.get(&entry.art);
+        let pose = shape(&masks, &entry.art);
         if !path.is_file() || planes.is_none() && pose.is_none() {
             continue;
         }
@@ -620,7 +638,7 @@ fn window(
 ///
 /// A pack or an index that cannot be read, a picture that is not its pose's size, or a destination that git would
 /// track.
-pub fn run(args: &Args) -> anyhow::Result<Vec<Cut>> {
+pub fn run(args: &Args) -> anyhow::Result<(Vec<Cut>, usize)> {
     let pack = ssd_hd::pack::Pack::open(&args.pack)?;
     let masks = masks_of(&pack);
     let index = args.art.join("variants").join("index.json");
@@ -635,11 +653,13 @@ pub fn run(args: &Args) -> anyhow::Result<Vec<Cut>> {
     let made = |entry: &Entry| entry.file.starts_with(&format!("variants/{PREFIX}"));
     entries.retain(|entry| !made(entry));
     // The named poses last: they may be drawn as a cut one.
+    let mut skipped = 0;
     let mut cuts = plan(&entries, &masks);
     if let Some(path) = &args.likes {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("cannot read {}", path.display()))?;
         let list = likes(&text).with_context(|| path.display().to_string())?;
+        let list = not_cut(list, &cuts);
         let mut known = entries.clone();
         known.extend(cuts.iter().map(|cut| Entry {
             art: cut.art.clone(),
@@ -649,7 +669,8 @@ pub fn run(args: &Args) -> anyhow::Result<Vec<Cut>> {
             margin: 0,
             other: serde_json::Map::new(),
         }));
-        let named = named(&known, &list).with_context(|| path.display().to_string())?;
+        let (named, other) = named(&known, &list).with_context(|| path.display().to_string())?;
+        skipped = other;
         for cut in &named {
             anyhow::ensure!(masks.contains_key(&cut.art), "no pose `{}` in the pack", cut.art);
         }
@@ -697,7 +718,7 @@ pub fn run(args: &Args) -> anyhow::Result<Vec<Cut>> {
     let text = serde_json::to_string_pretty(&entries)?;
     std::fs::write(&index, text + "\n")
         .with_context(|| format!("cannot write {}", index.display()))?;
-    Ok(cuts)
+    Ok((cuts, skipped))
 }
 
 #[cfg(test)]
@@ -755,6 +776,38 @@ mod tests {
             margin: 0,
             other: serde_json::Map::new(),
         }
+    }
+
+    #[test]
+    fn a_like_whose_pose_is_a_cut_gives_way_to_the_cut() {
+        let like = |pose: &str, when: &str| Like {
+            pose: pose.to_owned(),
+            of: "battle-a-000".to_owned(),
+            when: when.to_owned(),
+            at: [0, 0],
+        };
+        let cut = Cut {
+            art: "battle-a-001".to_owned(),
+            set: "a".to_owned(),
+            when: "unit 1".to_owned(),
+            whole: "battle-a-002".to_owned(),
+            x: 0,
+            y: 0,
+            cut: [false; 4],
+        };
+        let likes = vec![like("battle-a-001", "unit 1"), like("battle-a-001", "unit 2")];
+        assert_eq!(not_cut(likes, &[cut]), vec![like("battle-a-001", "unit 2")]);
+    }
+
+    #[test]
+    fn a_pose_the_pack_holds_no_silhouette_of_is_not_compared() {
+        let blank = Mask { width: 10, height: 10, opaque: vec![false; 100] };
+        let masks = BTreeMap::from([
+            ("battle-a-900".to_owned(), blank),
+            ("battle-a-000".to_owned(), pose()),
+        ]);
+        assert!(shape(&masks, "battle-a-900").is_none());
+        assert_eq!(shape(&masks, "battle-a-000"), Some(&pose()));
     }
 
     #[test]
@@ -875,7 +928,8 @@ of = \"battle-a-000\"
                     when = \"unit 105\"
 at = [-3, 2]
 ";
-        let made = named(&entries, &likes(text).unwrap()).unwrap();
+        let (made, skipped) = named(&entries, &likes(text).unwrap()).unwrap();
+        assert_eq!(skipped, 0);
         let wanted = Cut {
             art: "battle-a-007".to_owned(),
             set: "unit-set".to_owned(),
@@ -891,6 +945,11 @@ at = [-3, 2]
         assert!(named(&entries, &likes(&own).unwrap()).is_err());
         let bare = text.replace("of = \"battle-a-000", "of = \"battle-a-001");
         assert!(named(&entries, &likes(&bare).unwrap()).is_err());
+        // A like for a unit the folder has no set of is skipped and counted: the likes of a chapter serve a folder that
+        // holds one of its sets.
+        let other = text.replace("unit 105", "unit 106");
+        let (made, skipped) = named(&entries, &likes(&other).unwrap()).unwrap();
+        assert_eq!((made.len(), skipped), (0, 1));
     }
 
     #[test]

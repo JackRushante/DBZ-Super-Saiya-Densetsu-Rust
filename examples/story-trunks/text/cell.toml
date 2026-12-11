@@ -1,0 +1,63 @@
+# "Perfect Cell": the chapter's lines (pack.toml limits the file to the chapter). Ids 2400 to 2499.
+
+# The opening (scene 82).
+[[message]]
+id = 2400
+window = "narration"
+pages = [["The Androids are awake.", "Piccolo and Kami are one", "again."], ["Deep in the woods lay a", "time machine, mossy and", "empty."], ["Something had hatched", "from it."], ["Now a town called", "Gingertown has stopped", "answering."]]
+
+[[message]]
+id = 2401
+window = "dialogue"
+portrait = 167
+pages = [["\"A ki is gathering", "in that town. It", "is like nothing I", "have felt.\""]]
+
+[[message]]
+id = 2402
+window = "dialogue"
+portrait = 9
+pages = [["\"Then we go and", "look. All of us.\""]]
+
+# The way out of Gingertown before the town is done (scene 83).
+[[message]]
+id = 2403
+window = "dialogue"
+portrait = 167
+pages = [["\"Not yet. Whatever", "did this is still", "in this town.\""]]
+
+# The take-offs (scenes 83 to 86): the last row stays. The number is drawn at the ninth column of the third line, and
+# `{auto}` hands the window over to the cursor.
+[[message]]
+id = 2410
+window = "narration"
+pages = [["1 Gero's lab   2 Canyon", "3 Stay here", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 2411
+window = "narration"
+pages = [["1 Gero's lab   2 Canyon", "3 Airfield     4 Stay", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 2412
+window = "narration"
+pages = [["1 Gingertown   2 Canyon", "3 Stay here", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 2413
+window = "narration"
+pages = [["1 Gingertown   2 Canyon", "3 Airfield     4 Stay", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 2414
+window = "narration"
+pages = [["1 Gingertown 2 Gero's lab", "3 Stay here", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 2415
+window = "narration"
+pages = [["1 Gingertown 2 Gero's lab", "3 Airfield     4 Stay", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 2416
+window = "narration"
+pages = [["1 Gingertown 2 Gero's lab", "3 Canyon       4 Stay", "Choice   {number:1}{auto}"]]

@@ -1,0 +1,6 @@
+# The void, far from the house. Flag 233.
+scene void_edge:
+    flagx.set 233
+    text 3420
+    text 3421
+    end

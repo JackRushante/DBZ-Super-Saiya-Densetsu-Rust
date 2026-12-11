@@ -1,0 +1,68 @@
+{
+ "classes": {
+  "sea": {
+   "stamps": [
+    "sea0",
+    "sea1"
+   ],
+   "tex": [
+    "sea0"
+   ],
+   "period": 6
+  },
+  "sand": {
+   "stamps": [
+    "sand0",
+    "sand_s"
+   ],
+   "file": "X-island-sand.png",
+   "scale": 0.5,
+   "period": 8
+  },
+  "grass": {
+   "stamps": [
+    "grass0",
+    "grass_s"
+   ],
+   "file": "X-island-grass.png",
+   "scale": 0.4,
+   "period": 8
+  }
+ },
+ "props": {
+  "palm": {
+   "mode": "key"
+  },
+  "palms": {
+   "mode": "key"
+  },
+  "tree": {
+   "mode": "key"
+  },
+  "boulders": {
+   "mode": "key"
+  },
+  "tuft": {
+   "mode": "key"
+  },
+  "shells": {
+   "mode": "key"
+  },
+  "searock": {
+   "mode": "key",
+   "ground": "sea"
+  },
+  "searock_b": {
+   "mode": "key",
+   "ground": "sea"
+  }
+ },
+ "foam": {
+  "water": "sea"
+ },
+ "blend": {
+  "sigma": 18,
+  "noise": 0.2,
+  "sharp": 12
+ }
+}

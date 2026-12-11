@@ -92,5 +92,25 @@
   "sigma": 16,
   "noise": 0.34,
   "sharp": 10
- }
+ },
+ "exact": [
+   "door_w",
+   "door_n",
+   "door_s",
+   "stair_down",
+   "stair_up_w",
+   "wall_cap_a",
+   "wall_cap_b",
+   "wall_face_low_a",
+   "wall_face_low_b",
+   "wall_face_a",
+   "wall_face_b",
+   "wall_face_lamp",
+   "wall_face_vent",
+   "wall_end_l",
+   "wall_end_r"
+ ],
+ "tops": [
+  "steel_top"
+ ]
 }

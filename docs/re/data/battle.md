@@ -59,9 +59,9 @@ With `mode` = `$0024` without bit 7 (the fade bit), all read from that work RAM:
 | View | OBJ palette | The fighter drawn |
 |---|---|---|
 | Formation (`mode` 2: the opening and the command screen of every round) | `k` = 1, 2, 3 | the enemy of slot `k - 1`: the id at `$0E01 + $20 x (k - 1)`, when bit 6 of the slot's flags is set |
-| Action (`mode` 4), `$1422` not `$42` | 1 | the party fighter, `$1401` |
+| Action (`mode` 4), not the refusal (below) | 1 | the party fighter, `$1401` |
 | Action (`mode` 4) | 2 | the enemy, `$1441` (also after the knock-out, when the flags at `$1440` have lost bit 6) |
-| Action (`mode` 4), `$1422` = `$42` | 1 | **not named**: see below |
+| Action (`mode` 4), the refusal: `$1421` = `$24` or `$A4`, `$1422` = `$42` | 1 | **not named**: see below |
 | Leaving (`mode` 0 with `$0061` = 1: after "You ran!", while the screen fades out) | as in the formation view | the enemies of the formation, which is still on screen |
 | Menu (`mode` 3 with `$0061` = 1: the battle's Menu, and the command screen after it until the round starts) | as in the formation view | the enemies of the formation |
 | Formation, leaving or menu, a fighter drawn as BG tiles | any | the enemy of slot 3 (left of the screen) or 4 (right) |
@@ -76,7 +76,9 @@ With `mode` = `$0024` without bit 7 (the fade bit), all read from that work RAM:
 - **`$1422` = `$42`** held on every frame of Vegeta's "I don't want to!" (about 85 frames, four replays), and on no
   other action frame with palette 1 on screen. Vegeta is drawn with palette 1 before any record names him: `$1401` is
   zero or an old value. The other values seen on those frames are `$02` and
-  `$C2` (so no single bit of the byte tells); the byte is not decoded.
+  `$C2` (so no single bit of the byte tells). `$1421` holds `$24` on those frames (`$A4` on the first): the animation
+  playing. Both are needed: an Exploding Wave puts `$42` in `$1422` too, with `$17` in `$1421` (seen: a party member
+  who borrows an enemy's picture was drawn as that enemy). The bytes are not decoded further.
 - Match with the rule, in palette-frames, comparing the colours of the palette with the colours the named unit is
   otherwise drawn in: formation 13 148 of 13 193; palette 2 in action 34 556 of 34 556; palette 1 in action with `$1422`
   not `$42` 34 433 of 34 615.
@@ -252,6 +254,53 @@ of the EXP award (`1D:8C66`). What the code around them showed, read in the list
   (`05:B239` compares it, `05:B254` keeps the best one's), and equal bytes to a roll of `rng_seed_a` bit 6. It then does the
   same over the enemy records at `$0E00`. A result is `Y` (the party's) and the counts in `$03` and `$04`.
 
+## A paralysed fighter
+
+Object 7 ("paralyses an enemy for one attack", effect at `01:DFCC`) writes byte `+19` of the chosen enemy record: bit 7
+set and the low bits one more than before, so `$81` on a free enemy. It also sets bit 7 of `$0C35`. Some of the
+enemies' own moves mark a fighter the same way through the defender's side record (`05:A90D`). Read in the code; the
+turn check and the round's end were also run on the real code (`cell_rules_real_rom`), both for a party member.
+
+- **The turn** (`05:85BB`, for either side): with bit 7 of the actor's `+19` the action is replaced by battle message 85,
+  "{name:1} can't move!". The byte loses 1 unless that would clear bit 7.
+- **The round's end** (`05:9768`): a record whose byte is `$80` is cleared, the party's and the enemies'. So `$81` costs
+  one action: this round's if it is still to come, else the next round's.
+- **While marked** the fighter does not dodge (`05:B5EF`) and does not counter-attack (`05:BC10`).
+- **A counter-attack** is granted in `05:BC10`, which turns the sides at `05:BC48`. Its blow takes none of the three hit rolls
+  (`05:89A0`, `05:8D7C`, `05:8B44`), so a rule on whether a blow lands has to act there too (a form's accuracy does).
+- **A battle's start** (`06:E86D`, `06:E8BD`) clears the byte of all fourteen records.
+
+## An enemy's next form (found for the pack's `next_form`)
+
+The original changes Frieza (and withdraws a few others) by ending the battle and starting a new one, not inside the battle.
+Read in the code; the mod's own road was run on the real game (`enemy_form_real_rom`).
+
+- **The floor** is tested in the hit step, after the HP subtraction (`05:A46B`, `JSR` to the 16-bit subtract at `05:BDDC`;
+  carry clear means the HP went under zero). `05:A4F5` holds four units at a floor of their own: `$35` at 300 HP, `$36` at 20,
+  `$1E` at 30 and `$37` at 50. Such a unit is set to its floor, its record's flags are cleared, its EXP is paid at once
+  (`05:A528` calls the award `1D:8C33`) and the battle is won. That is why the pack refuses `next_form` on units 30, 53, 54
+  and 55: they keep this road.
+- **The win** (`05:9010`) shows, for side B units `$1E`, `$35` and `$37`, the enemy's own battle line (battle messages 314,
+  248 and 257), then sets battle phase `$16` (`05:906A`). Phase `$16` (`05:9115`, in the phase table at `05:834E`) shows
+  battle message 61, "{name:1} is transforming...", and ends the battle (`05:97C9`).
+- **The next battle**: the battle end (`05:97EA`) with phase `$16` goes to `05:983A`, which picks the next group from the unit
+  that changed (`$1F` to group `$39`, `$36` to `$54`, the rest to `$6E`), writes it to `$0EA3`, calls the group loader
+  `01:F692` and the record builder `01:F719` (`05:9852`) and sets game mode 2: a new battle with the next form.
+- **The record builder** `01:F719` (`RTL`, 8-bit A and 16-bit X) fills, for each enemy record whose flags byte `+00` is not
+  zero, the HP and its maximum (`+03`, `+0A`), the KI (`+05`, `+0C`), `+0E`, `+17`, the level `+02`, the class `+1B` and the
+  BP `+07` to `+09` (with a small random part) from the unit in `+01`. It does not write `+01`, `+1C` or the flags; with an even
+  number of enemies it starts at slot 1. So a single slot is rebuilt by giving it the unit and hiding the others' flags.
+- **The EXP award** `1D:8C33` pays the record at `$14C5 / 32`, with the unit read from `$7E:17C1` (one byte a slot, written
+  at the battle's start, `05:973E`), adding the row's EXP (24 bits) to `$14F3`.
+- **The working copy**: during an attack the defender is the side record `$1440` (side B), copied back to its slot when the
+  attack is over. A write to the slot alone in the middle of an attack is lost; at `05:9FA8` the copies are back and the
+  slot can be changed. Giving a slot another unit there (record `+01` and `+1C`, and the side record) makes the formation,
+  the action pictures and the names follow at once.
+
+The mod's change takes the second road inside the battle: the hit step (`05:A46E`) keeps an enemy at its floor standing and
+marks it; at `05:9FA8` the award pays the form left behind and the record builder rebuilds that slot alone; the hit's
+battle message (1, or 84 for a drain) is given the pack's line and message 61 as pages of its own.
+
 ## Random encounters
 
 The map's per-frame code (00:976A, every frame) calls **02:D1F6**; the zone logic runs from 03:F163 every 64 frames
@@ -312,6 +361,42 @@ compacting: write the object id (`$0D7C`, `menu_item_id`) and its attribute byte
 `$0100,X`/`$0101,X` (`X` is still the entry's offset at the entry of 01:C639) and return without the `DEC item_count`. Seen
 (Bulma in a battle, hook at the 01:C639 entry): Goku healed 50 to 75, `item_count` stayed 7 and the battle's command menu came
 back. The story's removals (Drop, shop, 01:DBD1) stay original.
+
+## Unit ids from 128 up (found for the packs' units 128 to 254)
+
+The original's units are 0 to 104, so its code may treat a unit id as seven bits. How each place that takes a unit id
+from a record (`+01`, `+1C`, the side records' `+01` and `+20`) uses it, from the listing (certainty: read; the places
+marked "seen" also by the twin test, `crates/ssd-game/tests/high_unit_ids_real_rom.rs`):
+
+| Where | What it does with the id | For an id from 128 up |
+|---|---|---|
+| `01:FA2A` (enemy picture's place, slots below `$60`) | `ASL A` in 8 bits, then the word `01:FD79,X` | wrong: the anchor of the unit 128 below (seen: the enemy's `+0F..+10` differ) |
+| `01:F9E4` (the same for slots `$60` up) | `ASL A` in 16 bits | safe |
+| `01:F983` (an enemy's piece list) | `ASL A` in 8 bits, `STZ $01` | wrong in the original; the pack's hook (`01:F99B`) reads `+01` itself |
+| `01:E895` (the scouter's place, `01:E88F`) | `ASL A` in 8 bits, then `01:E918,X` or `01:E9BE,X` | wrong |
+| `05:B573`, `05:B587` (`lookup_id_category` and `05:B582`, the kind table `0D:8200`; 38 callers, all with a record's `+01` or `+20`) | `AND #$7F` | wrong: the kind of the unit 128 below (seen: another attack animation) |
+| `05:85E3` (side B's unit, before `05:BC5B` reads `0D:83D9`) | `AND #$7F` | wrong |
+| `05:C083`, `05:95D1` (`+20`, the unit a side is drawn as) | `AND #$7F` | safe for a pack's unit: `+20` holds its `sprite_like` |
+| `05:9B21`, `05:C349`, `05:CA12`, `05:8C24` | bit 7 of `+20` is a flag | safe for the same reason |
+| `1D:85D1` (a side's portrait) | `AND #$7F` of `+20` | safe; a face of the pack's own is asked for by the whole `+01` |
+| `01:D0F4`, `01:D102`, `01:D110` (a message's name slots) | the index doubled in 8 bits | wrong |
+| `03:875C`, `01:BC53` (command list, name) | doubled in 16 bits | safe |
+| `01:F732`, `1D:8C33` (unit rows) | times 14 by the multiplier | safe |
+| `03:8F1B`, `03:89F2`, `05:9F50`, `05:B2BE`, `01:F62C`, `01:F9C8`, `01:FA5C`, `01:FBD3` | the whole byte as an index | safe |
+
+Every place marked wrong has a hook of the packs that gives a pack's unit its whole id. The original's units never
+reach them with bit 7 set.
+
+The main loop's idle wait (`00:80CE`) draws random numbers until the frame's end: how many depends on how long the
+frame's work took, so two runs whose code takes different times get different random numbers even with the same input.
+The work of the record builder (`01:F719`) does: it turns the BP of the row at the unit id into decimal digits before the
+pack's row replaces it, and the rows past the original's table differ by id. A test that compares two runs leaves those
+draws out.
+
+Frieza's last form (unit `56`) is drawn right only in the first slot of a formation (the centre). As the second unit of
+a group of two it is not drawn; as the second unit of a group of three (the left end, slot 3) it stands at the top of
+the screen, cut off (seen with the original's unit in a pack group, `[4, 56]` and `[4, 56, 4]`). A unit that borrows its
+picture has the same limit.
 
 ## How to see it again
 
@@ -404,3 +489,14 @@ were green.
   atomic, ends 5 frames later. That is the lockstep's tail window, not a routine difference; the last window of a
   replay now accepts B past the end (the NMIs are still compared).
 Non-recomp runs of these replays end UNVERIFIED (routines called but never run in Rust), as for most replays.
+
+## A turn's start and the commands menu (found for the attack rules `charge` and `hp_cost`)
+
+- **Loading the actor** (`05:AD9D`, from `05:8580`): the actor's record goes to its side record, then the target is read
+  from `+18` (low three bits) and the defender is loaded: `05:ADBD` (party) and `05:AE33` (enemy) are between the two.
+- **A turn without a move** (`05:87B8` on) is chosen by the battle message just said (`$14E4`): 85, "can't move", sets
+  `$14C7` bit 3 (so the move's end takes no KI) and goes to its own phase, which says `$14E4` again.
+- **The message's names** (`05:93A9`): `$1640` the actor, `$1642` the other side's fighter, `$1644` the actor's move.
+- **The commands menu** (`01:9C4A`): with the card taken (its slot at `$0C39`, the member's offset in `X`), a card of
+  symbol 5 opens the list of moves (menu step `$0D68` 5), a card of the member's class or 7 goes to step 9 (the attack on
+  all), any other to the choice of a target; `01:9D10` is the choice made. The first entry of the list is slot 1.

@@ -1,0 +1,6 @@
+# The Room: the larder. Flag 232.
+scene room_larder:
+    flagx.set 232
+    text 3414
+    text 3415
+    end

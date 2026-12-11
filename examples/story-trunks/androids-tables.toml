@@ -13,7 +13,7 @@
 [[attack]]
 id = 75
 name = "Super Saiyan"
-ki = 20
+ki = 12                     # the price the list shows: what the turn takes (the form's `ki_cost`)
 animation_like = 0          # not shown: a turn that transforms plays the transformation
 
 [[attack]]
@@ -41,17 +41,16 @@ ki = 0
 animation_like = 0
 
 # The Saiyans' transformations (pack.toml, `super_saiyan_card`): the new moves go after each unit's own list. Goku (unit 0)
-# gets the Kaioken, the entry of unit 57's list, and the Super Saiyan card; unit 57 (Goku who learned the Kaioken, from a
-# saved game) the card; Vegeta in the party (unit 80) the card. A unit that is a Super Saiyan already (59, 75) has no card.
+# gets the Super Saiyan card; unit 57 (Goku who learned the Kaioken, from a saved game, and Goku after a battle in the
+# form) the card, and loses the Kaioken (attack 51): this pack's chapters have none. Vegeta in the party (unit 80) the card. A unit that is a Super Saiyan already (59, 75) has no card.
+
+# The Super Saiyan doubles the battle power. A fight the story starts in the form has its enemy's BP a third above what
+# it was made with at 150 percent (the same fight, number for number); one where the player picks the card has a third
+# more HP (the same rounds for who turns).
 
 [[unit]]
 id = 0
 commands_append = true
-
-[[unit.command]]
-id = 51
-attr = 255
-factor = 255
 
 [[unit.command]]
 id = 75
@@ -61,6 +60,7 @@ factor = 14
 [[unit]]
 id = 57
 commands_append = true
+commands_drop = [51]
 
 [[unit.command]]
 id = 75
@@ -87,7 +87,7 @@ name = "Android 19"
 class = 3
 level = 60
 hp = 480
-bp = 6500000
+bp = 8666667
 ki = 500
 defence = 30
 tie = 6
@@ -386,11 +386,63 @@ name = "Arm Cannon"
 ki = 40
 animation_like = 28         # Galick Ho
 
-# Trunks in the party, as in the Trunks chapter: the unit of the cast's slot 9 (chapters.toml). The cast gives his levels (at
-# level 60 about 10 million BP, 1600 HP); the row gives his class, his defence factor and his moves.
+# Trunks in the party, as in the Trunks chapter: the unit of the cast's slot 9 (chapters.toml), in his base form. The cast
+# gives his levels (at level 60 about 6.9 million BP, 1600 HP); the row gives his class, his defence factor and his
+# moves. The image adds his card, "Super Saiyan" (attack 75), at the end of the list (the form below).
 
 [[unit]]
 id = 105
+name = "Trunks"
+class = 3
+level = 60
+hp = 1600
+bp = 6933333
+ki = 690
+defence = 30
+tie = 9
+exp = 0
+sprite_like = 80
+
+[[unit.command]]
+id = 0
+attr = 16
+factor = 6
+
+[[unit.command]]
+id = 1
+attr = 15
+factor = 8
+
+[[unit.command]]
+id = 57
+attr = 14
+factor = 12
+
+[[unit.command]]
+id = 255
+attr = 14
+factor = 14
+
+[[unit.command]]
+id = 255
+attr = 14
+factor = 24
+
+[[unit.command]]
+id = 69
+attr = 16
+factor = 26
+
+[[unit.command]]
+id = 70
+attr = 14
+factor = 34
+
+# Trunks as a Super Saiyan (the form below), as in the Trunks chapter: the same moves, his own pictures (the pose
+# variants of unit 145), the base form's numbers with the form's share of the BP (about 10.4 million at level 60).
+
+[[unit]]
+id = 145
 name = "Trunks"
 class = 3
 level = 60
@@ -437,6 +489,20 @@ id = 70
 attr = 14
 factor = 34
 
+# The Super Saiyan is a card of Trunks' (docs/mods/forms.md), always his, with the numbers of the Saiyans' card in these
+# chapters (pack.toml, `super_saiyan_card`): 200 percent of the BP, 12 KI on each move. The line is in text/forms.toml.
+# In "Perfect Cell" the Ultra card is over this form (cell-tables.toml, form 1).
+
+[[form]]
+id = 2
+fighter = 9
+attack = 75
+unit = 145
+bp_percent = 200
+ki_cost = 12
+open = "always"
+line = 3310
+
 # The chapter's enemy scaling multiplies the numbers by the party's level, and a battle power over 16 777 215 (24 bits)
 # wraps round in an enemy's record: a boss is kept well under it (the factor is about 1.36 at the party's level 64 and grows with it).
 #
@@ -480,7 +546,7 @@ name = "Android 18"
 class = 3
 level = 60
 hp = 3000
-bp = 12000000
+bp = 16000000
 ki = 900
 defence = 30
 tie = 8

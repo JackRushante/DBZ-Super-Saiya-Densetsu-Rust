@@ -1,0 +1,25 @@
+# The take-off of the eastern island (map 102): the same.
+scene cell_leave_islands_east:
+    flagx.if 108, out
+    text 3711
+    end
+out:
+    choose 3712, 2
+    jump go_lookout
+    jump stay
+stay:
+    end
+go_lookout:
+    call take_off
+    scene 213
+    end
+take_off:
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 40, 336
+    sound $88
+    effect $0a
+    fade $8f
+    wait $10
+    return

@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 
 HERE = Path(__file__).resolve().parent
@@ -255,18 +255,21 @@ def compose(layout, stamps, pack: Path, field_set: str, hd_px: int = 64, texture
             continue
         info = stamps[p["stamp"]] if p["stamp"] in stamps else stamps[r]
         if info["hd"] not in cache:
-            cache[info["hd"]] = unframe(Image.open(pack / info["hd"]), trim=4)
+            cache[info["hd"]] = (Image.open(pack / info["hd"]).convert("RGB") if r in table.get("exact", [])
+                                 else unframe(Image.open(pack / info["hd"]), trim=4))
         pic = cache[info["hd"]]
         if hd_px != 64:
             pic = pic.resize((info["cols"] * hd_px, info["rows"] * hd_px), Image.LANCZOS)
         base.paste(pic, (p["x"] * hd_px, p["y"] * hd_px))
+    if table.get("tops"):
+        rim_tops(base, layout, stamps, table, hd_px)
 
     def lay(name, x, y, kk=1.0, flip=False):
         path = overlay_path(pack, field_set, name)
         ov = Image.open(path).convert("RGBA")
         if flip:
             ov = ov.transpose(Image.FLIP_LEFT_RIGHT)
-        if roads and RK.is_road(name):  # a crater: the old street round the pit (its tone, its lane marks) is left out
+        if roads and RK.is_road(name) and not name.startswith("stalled_"):  # a crater: the old street round the pit (its tone, its lane marks) is left out
             ov = RK.pit_only(ov)
         size = (max(1, round(ov.width * k * kk)), max(1, round(ov.height * k * kk)))
         if size != ov.size:
@@ -288,6 +291,46 @@ def compose(layout, stamps, pack: Path, field_set: str, hd_px: int = 64, texture
     for d in layout.get("decor", []):
         lay(d["prop"], d["x"], d["y"], d.get("scale", 1.0), d.get("flip", False))
     return base.convert("RGB")
+
+
+def rim_tops(image: Image.Image, layout, stamps, table, hd_px: int) -> None:
+    """The rim round a run of wall tops (`tops`, stamps whose pictures have none): a lit line and a dark one along each
+    side of a cell that meets neither another top nor a piece drawn as it is (`exact`: the faces, lips and doorways)."""
+    w, h = layout["width"], layout["height"]
+    kind = np.zeros((h, w), np.int8)  # 1 a top, 2 a piece a top runs into
+    for p in layout["pieces"]:
+        r = root(p["stamp"])
+        value = 1 if r in table["tops"] else 2 if r in table.get("exact", []) else 0
+        if value:
+            info = stamps[p["stamp"]] if p["stamp"] in stamps else stamps[r]
+            kind[p["y"]:p["y"] + info["rows"], p["x"]:p["x"] + info["cols"]] = value
+    draw = ImageDraw.Draw(image)
+    lit, dark = max(1, round(3 * hd_px / 64)), max(1, round(2 * hd_px / 64))
+    for y, x in zip(*np.nonzero(kind == 1)):
+        x0, y0, x1, y1 = int(x) * hd_px, int(y) * hd_px, (int(x) + 1) * hd_px - 1, (int(y) + 1) * hd_px - 1
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            if 0 <= x + dx < w and 0 <= y + dy < h and kind[y + dy, x + dx]:
+                continue
+            for inset, width, colour in ((0, lit, (92, 104, 120)), (lit, dark, (30, 38, 52))):
+                for k in range(inset, inset + width):
+                    if dx:
+                        draw.line([(x0 + k if dx < 0 else x1 - k, y0), (x0 + k if dx < 0 else x1 - k, y1)], fill=colour)
+                    else:
+                        draw.line([(x0, y0 + k if dy < 0 else y1 - k), (x1, y0 + k if dy < 0 else y1 - k)], fill=colour)
+
+
+class RimTest(__import__("unittest").TestCase):
+    """The rim goes round a run of tops, not round each cell."""
+
+    def test_two_tops_side_by_side_have_no_line_between_them_and_a_face_ends_none(self):
+        stamps = {n: {"cols": 1, "rows": 1} for n in ("top", "face", "floor")}
+        pieces = [{"stamp": "top", "x": 0, "y": 1}, {"stamp": "top", "x": 1, "y": 1}, {"stamp": "face", "x": 2, "y": 1}]
+        image = Image.new("RGB", (192, 192))
+        rim_tops(image, {"width": 3, "height": 3, "pieces": pieces}, stamps, {"tops": ["top"], "exact": ["face"]}, 64)
+        self.assertEqual(image.getpixel((0, 96)), (92, 104, 120))    # the run's west end
+        self.assertEqual(image.getpixel((32, 64)), (92, 104, 120))   # its north side
+        self.assertEqual(image.getpixel((64, 96)), (0, 0, 0))        # no line between the two tops
+        self.assertEqual(image.getpixel((127, 96)), (0, 0, 0))       # nor against the face
 
 
 class SelfTest(__import__("unittest").TestCase):
@@ -337,7 +380,7 @@ class FoamTest(__import__("unittest").TestCase):
 def main(argv):
     if argv and argv[0] == "--self-test":
         load = __import__("unittest").defaultTestLoader.loadTestsFromTestCase
-        suite = __import__("unittest").TestSuite([load(SelfTest), load(FoamTest)])
+        suite = __import__("unittest").TestSuite([load(SelfTest), load(FoamTest), load(RimTest)])
         return 0 if __import__("unittest").TextTestRunner(verbosity=1).run(suite).wasSuccessful() else 1
     if len(argv) >= 3 and argv[0] == "overlays":
         n = make_overlays(Path(argv[1]), argv[2])

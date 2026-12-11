@@ -42,7 +42,7 @@ fn the_pack_keeps_its_id_and_the_first_chapters_id_under_the_storys_title() {
     assert_eq!(pack.manifest.pack.id, "story.trunks");
     assert_eq!(pack.manifest.pack.name, "Story Chapters");
     let ids: Vec<String> = chapters(&pack).into_iter().map(|chapter| chapter.id).collect();
-    assert_eq!(ids, ["trunks", "androids"]);
+    assert_eq!(ids, ["trunks", "androids", "cell"]);
 }
 
 #[test]
@@ -64,16 +64,45 @@ fn the_androids_chapter_is_open_to_everyone_and_starts_at_level_60() {
     assert_eq!(chapter.level_floor, 60);
 }
 
-/// Level 60 is past the game's own tables: the chapter needs the level cap, for itself alone.
+/// Every chapter's levels go on past the game's tables, on one EXP curve, with the five higher in battle power; the main
+/// story gets none of it.
 #[test]
-fn only_the_androids_chapter_gets_the_level_cap() {
+fn every_chapter_has_the_level_rules_and_the_main_story_none() {
     let pack = pack();
     let progression: Vec<_> =
         pack.manifest.feature.iter().filter(|entry| entry.name == "free_progression").collect();
     assert_eq!(progression.len(), 1);
-    assert_eq!(progression[0].chapters, ["androids"]);
-    assert_eq!(progression[0].params.get("level_cap"), Some(&ParamValue::Number(999)));
-    pack.features(Some("androids")).unwrap();
+    assert_eq!(progression[0].chapters, ["trunks", "androids", "cell"]);
+    let number = |key: &str| progression[0].params.get(key).cloned();
+    assert_eq!(number("level_cap"), Some(ParamValue::Number(999)));
+    assert_eq!(number("exp_at_48"), Some(ParamValue::Number(400_000)));
+    for who in ["gohan", "krillin", "tien", "yamcha", "chiaotzu"] {
+        assert_eq!(number(&format!("{who}_bp_percent")), Some(ParamValue::Number(250)), "{who}");
+    }
+    for chapter in chapters(&pack) {
+        pack.features(Some(&chapter.id)).unwrap();
+        assert!(chapter.wide_bp, "{}: a battle power may pass 24 bits", chapter.id);
+        for slot in &chapter.cast {
+            assert_eq!(slot.cap, 999, "{}: {}", chapter.id, slot.name);
+        }
+    }
+}
+
+/// The Free progression pack is for the main story: a chapter's own features replace its features, so a chapter's
+/// session is the same with it beside the story pack.
+#[test]
+#[ignore = "needs the game's ROM (SSD_ROM_PATH)"]
+fn the_free_progression_pack_beside_changes_no_chapters_session() {
+    let path = std::env::var("SSD_ROM_PATH").expect("SSD_ROM_PATH");
+    let rom = std::fs::read(path).unwrap();
+    let free = Pack::open(Path::new(DIR).join("../free-progression").as_path()).unwrap();
+    let alone = [pack()];
+    let beside = [pack(), free];
+    for session in ["trunks", "androids", "cell"] {
+        let one = ssd_mod::build(&rom, &alone, Some(session)).unwrap().bytes;
+        let two = ssd_mod::build(&rom, &beside, Some(session)).unwrap().bytes;
+        assert!(one == two, "{session}: another pack's features reached the chapter");
+    }
 }
 
 #[test]
@@ -91,7 +120,7 @@ fn the_androids_chapter_shares_the_objects_and_has_its_own_tables() {
     }
     // The units, attacks and groups of the androids' file are the chapter's alone.
     let entry = pack.manifest.tables.iter().find(|e| e.file == "androids-tables.toml").unwrap();
-    assert_eq!(entry.chapters, ["androids"]);
+    assert_eq!(entry.chapters, ["androids", "cell"]);
     let slots = pack.tables(entry).unwrap().unwrap();
     assert!(slots.iter().any(|slot| slot.family == Family::Unit && slot.id == 113));
 }
@@ -216,8 +245,11 @@ fn the_androids_lines_are_the_chapters_own() {
     };
     assert!(ids(Some("androids")).contains(&460));
     for session in [None, Some("trunks")] {
-        // The Trunks chapter's rework has ids of its own, 1200 to 1399.
-        let own = |id: u16| session.is_some() && (1200..1400).contains(&id);
+        // The Trunks chapter's rework has ids of its own, 1200 to 1399, and the line of Trunks' Super Saiyan card is
+        // the three chapters' (text/forms.toml, 3310 to 3319).
+        let own = |id: u16| {
+            session.is_some() && ((1200..1400).contains(&id) || (3310..3320).contains(&id))
+        };
         assert!(ids(session).iter().all(|&id| id < 458 || own(id)), "{session:?}");
     }
 }
@@ -237,7 +269,8 @@ fn places(pack: &Pack) -> Places {
         shops: Vec::new(),
         capsule: ssd_mod::gravity::Capsule::default(),
     };
-    for entry in &pack.manifest.triggers {
+    // "Perfect Cell" is a session of its own, with scene numbers the other chapters use too (`cell_towns.rs`).
+    for entry in pack.manifest.triggers.iter().filter(|e| e.chapters != ["cell"]) {
         places.triggers.extend(pack.triggers(entry).unwrap().unwrap());
         places.doors.extend(pack.doors(entry).unwrap().unwrap());
         places.shops.extend(pack.shops(entry).unwrap().unwrap());
@@ -485,7 +518,10 @@ fn every_androids_enemy_has_its_own_battle_face() {
     assert!(missing.is_empty(), "units without a face: {missing:?}");
 }
 
-/// The random battles of both chapters: their enemies use the plain attack only (`normal_attacks`), as the original's random
+/// The random groups of "Perfect Cell", for the zones of its lab route and basement (cell-tables.toml, at its end).
+const CELL_PICKS: std::ops::RangeInclusive<u16> = 162..=177;
+
+/// The random battles of the chapters: their enemies use the plain attack only (`normal_attacks`), as the original's random
 /// enemies do. The story battles and the capsule's own groups keep their moves.
 #[test]
 fn the_random_battles_attack_normally_and_the_bosses_keep_their_moves() {
@@ -495,6 +531,7 @@ fn the_random_battles_attack_normally_and_the_bosses_keep_their_moves() {
         let map = pack.map(entry).unwrap().unwrap();
         random.extend(map.zones.iter().flat_map(|zone| zone.groups).map(u16::from));
     }
+    random.extend(CELL_PICKS);
     // The original's own groups (below 112) keep the original's patterns.
     random.retain(|&group| group >= 112);
     assert!(random.contains(&112) && random.contains(&119) && random.contains(&127), "{random:?}");
@@ -655,6 +692,7 @@ fn the_random_battles_leave_loot_and_nothing_drops_a_story_object() {
                 .map(u16::from),
         );
     }
+    random.extend(CELL_PICKS);
     let slots: Vec<_> = pack
         .manifest
         .tables
@@ -857,21 +895,26 @@ fn the_extension_has_its_enemies_and_maps() {
 /// boss.
 #[test]
 fn the_extensions_places_and_boss_have_their_themes() {
-    let text = std::fs::read_to_string(Path::new(DIR).join("themes.toml")).unwrap();
-    let table: toml::Table = toml::from_str(&text).unwrap();
-    let listed = |entry: &str, key: &str, theme: &str, id: i64| {
-        table[entry].as_array().unwrap().iter().any(|e| {
-            e["theme"].as_str() == Some(theme)
-                && e[key].as_array().unwrap().iter().any(|v| v.as_integer() == Some(id))
-        })
-    };
+    let pack = pack();
+    let session = Some("androids");
     for map in [77, 78] {
-        assert!(listed("map", "maps", "tension", map), "map {map}");
+        assert_eq!(cue(&pack, session, "map", map), Some("tension"), "map {map}");
     }
     for map in [79, 80, 83, 85] {
-        assert!(listed("map", "maps", "field", map), "map {map}");
+        assert_eq!(cue(&pack, session, "map", map), Some("field"), "map {map}");
     }
-    assert!(listed("battle", "groups", "boss", 155));
+    assert_eq!(cue(&pack, session, "group", 155), Some("boss"));
+}
+
+/// The theme a session's cues give the map, scene or group `id`.
+fn cue(pack: &Pack, session: Option<&str>, what: &str, id: u8) -> Option<&'static str> {
+    let cues = pack.compiled_cues(session).unwrap();
+    let list = match what {
+        "map" => &cues.maps,
+        "scene" => &cues.scenes,
+        _ => &cues.groups,
+    };
+    list.get(&id).map(|code| ssd_mod::music::name(*code).unwrap())
 }
 
 /// The extension's end: scene 125 gives three senzu and goes on to the fusion (106), and only the empty time machine (127), after
@@ -1098,32 +1141,29 @@ fn the_trunks_rework_has_its_maps_and_start() {
     }
 }
 
-/// The rework's music (themes.toml): its new scenes, the town and the crater walked, the cave tense, and the villains' and
-/// the turns' themes of both chapters.
+/// The rework's music (themes-trunks.toml and themes-androids.toml): its new scenes, the town and the crater walked, the
+/// cave tense, and the villains' and the turns' themes of both chapters.
 #[test]
 fn the_trunks_rework_has_its_themes() {
-    let text = std::fs::read_to_string(Path::new(DIR).join("themes.toml")).unwrap();
-    let table: toml::Table = toml::from_str(&text).unwrap();
-    let listed = |entry: &str, key: &str, theme: &str, id: i64| {
-        table[entry].as_array().unwrap().iter().any(|e| {
-            e["theme"].as_str() == Some(theme)
-                && e[key].as_array().unwrap().iter().any(|v| v.as_integer() == Some(id))
-        })
-    };
+    let pack = pack();
+    let (trunks, androids) = (Some("trunks"), Some("androids"));
     for (map, theme) in [(86, "field"), (89, "tension"), (90, "field")] {
-        assert!(listed("map", "maps", theme, map), "map {map}");
+        assert_eq!(cue(&pack, trunks, "map", map), Some(theme), "map {map}");
     }
-    for (theme, scenes) in [
-        ("menace", &[83, 84, 89, 90, 93, 98, 99, 100, 101, 105, 148, 149][..]),
-        ("hype", &[91, 92, 104][..]),
-        ("story", &[118, 150, 151, 152][..]),
-        ("tension", &[86, 127, 128][..]),
+    for (session, theme, scenes) in [
+        (trunks, "menace", &[83, 84, 148, 149][..]),
+        (androids, "menace", &[89, 90, 93, 98, 99, 100, 101, 105][..]),
+        (androids, "hype", &[91, 92, 104][..]),
+        (androids, "story", &[118][..]),
+        (trunks, "story", &[150, 151, 152][..]),
+        (trunks, "tension", &[86][..]),
+        (androids, "tension", &[127, 128][..]),
     ] {
         for &scene in scenes {
-            assert!(listed("scene", "scenes", theme, scene), "scene {scene}: {theme}");
+            assert_eq!(cue(&pack, session, "scene", scene), Some(theme), "scene {scene}");
         }
     }
-    assert!(listed("scene", "scenes", "recap", 82));
+    assert_eq!(cue(&pack, trunks, "scene", 82), Some("recap"));
 }
 
 /// The rework's end: the landing shows stills 29 and 30, Goku's return (85) goes to the crater through the wait (150) and
@@ -1192,4 +1232,539 @@ fn the_trunks_chapter_ends_at_the_crater_and_goes_on() {
     };
     assert_eq!(prop("goku-pod-crater.png"), ["flagx 68"]);
     assert_eq!(prop("trunks-time-machine.png"), ["flagx 4", "not flagx 69"]);
+}
+
+/// What a session holds of the pack's scenes, maps and triggers files, each list in the pack's order. A scene or a map
+/// is its id; a trigger its map, the corner of its rectangle and its scene; a door its map and the corner of its
+/// rectangle; a shop its map; a machine its map and scene.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Held {
+    scenes: Vec<u8>,
+    maps: Vec<u8>,
+    triggers: Vec<(u8, u16, u16, u8)>,
+    doors: Vec<(u8, u16, u16)>,
+    shops: Vec<u8>,
+    machines: Vec<(u8, u8)>,
+    gravities: usize,
+    /// The music cues: `map`, `scene` or `group`, its id and the theme, sorted.
+    cues: Vec<(&'static str, u8, &'static str)>,
+}
+
+struct Own {
+    scenes: &'static [u8],
+    maps: &'static [u8],
+    triggers: &'static [(u8, u16, u16, u8)],
+    doors: &'static [(u8, u16, u16)],
+    shops: &'static [u8],
+    machines: &'static [(u8, u8)],
+    gravities: usize,
+    /// As in the themes files: `map`, `scene` or `group`, the ids and their theme.
+    cues: &'static [(&'static str, &'static [u8], &'static str)],
+}
+
+impl Own {
+    fn held(&self) -> Held {
+        Held {
+            scenes: self.scenes.to_vec(),
+            maps: self.maps.to_vec(),
+            triggers: self.triggers.to_vec(),
+            doors: self.doors.to_vec(),
+            shops: self.shops.to_vec(),
+            machines: self.machines.to_vec(),
+            gravities: self.gravities,
+            cues: {
+                let mut cues: Vec<_> = self
+                    .cues
+                    .iter()
+                    .flat_map(|&(what, ids, theme)| ids.iter().map(move |&id| (what, id, theme)))
+                    .collect();
+                cues.sort_unstable();
+                cues
+            },
+        }
+    }
+}
+
+fn held(pack: &Pack, session: Option<&str>) -> Held {
+    let scenes = pack
+        .manifest
+        .scene
+        .iter()
+        .filter(|entry| applies(&entry.chapters, session))
+        .map(|entry| u8::try_from(entry.id).unwrap())
+        .collect();
+    let maps = pack
+        .manifest
+        .map
+        .iter()
+        .filter(|entry| applies(&entry.chapters, session))
+        .map(|entry| entry.id)
+        .collect();
+    let mut held = Held { scenes, maps, ..Held::default() };
+    for entry in pack.session_triggers(session) {
+        for t in pack.triggers(entry).unwrap().unwrap_or_default() {
+            held.triggers.push((t.map, t.rect[0], t.rect[1], t.scene));
+        }
+        for d in pack.doors(entry).unwrap().unwrap_or_default() {
+            held.doors.push((d.map, d.rect[0], d.rect[1]));
+        }
+        held.shops.extend(pack.shops(entry).unwrap().unwrap_or_default().iter().map(|s| s.map));
+        if let Some(capsule) = pack.capsule(entry).unwrap() {
+            held.machines.extend(capsule.machines.iter().map(|m| (m.map, m.scene)));
+            held.gravities += capsule.gravities.len();
+        }
+    }
+    let cues = pack.compiled_cues(session).unwrap();
+    let theme = |code: &u8| ssd_mod::music::name(*code).unwrap();
+    for (what, list) in [("map", &cues.maps), ("scene", &cues.scenes), ("group", &cues.groups)] {
+        held.cues.extend(list.iter().map(|(&id, code)| (what, id, theme(code))));
+    }
+    held.cues.sort_unstable();
+    held
+}
+
+/// Each chapter's own scenes, maps and triggers, with the numbers and the order it had when every session held all of
+/// them: a session numbers its triggers, doors and shops in this order, and its saves name scenes and maps by id. The
+/// main story holds none.
+#[test]
+fn the_existing_chapters_keep_their_scenes_maps_and_doors() {
+    let pack = pack();
+    assert_eq!(held(&pack, Some("trunks")), TRUNKS.held());
+    assert_eq!(held(&pack, Some("androids")), ANDROIDS.held());
+    assert_eq!(held(&pack, None), Held::default());
+}
+
+const TRUNKS: Own = Own {
+    scenes: &[82, 83, 84, 85, 86, 148, 156, 157, 159, 149, 153, 154, 155, 150, 151, 152, 158],
+    maps: &[64, 86, 87, 88, 89, 90],
+    triggers: &[
+        (64, 112, 592, 82),
+        (64, 720, 288, 83),
+        (64, 368, 208, 84),
+        (64, 64, 80, 85),
+        (86, 368, 376, 148),
+        (86, 288, 560, 156),
+        (86, 0, 352, 159),
+        (64, 144, 464, 149),
+        (64, 920, 240, 153),
+        (64, 792, 656, 154),
+        (89, 552, 80, 155),
+    ],
+    doors: &[
+        (86, 736, 352),
+        (86, 176, 256),
+        (86, 560, 272),
+        (87, 240, 352),
+        (88, 240, 352),
+        (64, 0, 592),
+        (64, 544, 432),
+        (89, 0, 240),
+        (90, 0, 368),
+    ],
+    shops: &[87],
+    machines: &[(88, 157)],
+    gravities: 0,
+    cues: &[
+        ("map", &[64, 86, 87, 88, 90], "field"),
+        ("map", &[89], "tension"),
+        ("scene", &[82], "recap"),
+        ("scene", &[86], "tension"),
+        ("scene", &[83, 84, 148, 149], "menace"),
+        ("scene", &[85, 150, 151, 152], "story"),
+        ("group", &[116, 117, 118], "boss"),
+    ],
+};
+
+const ANDROIDS: Own = Own {
+    scenes: &[
+        88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 240, 241, 242, 243, 244,
+        245, 103, 104, 105, 106, 107, 109, 110, 111, 112, 113, 130, 131, 132, 133, 134, 135, 136,
+        137, 250, 251, 252, 253, 254, 108, 128, 129, 138, 146, 116, 117, 118, 119, 121, 122, 139,
+        140, 114, 115, 120, 142, 144, 145, 123, 124, 125, 126, 127, 143, 147, 160, 161,
+    ],
+    maps: &[
+        65, 66, 120, 121, 122, 123, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82,
+        124, 125, 126, 83, 84, 85,
+    ],
+    triggers: &[
+        (65, 440, 248, 88),
+        (65, 800, 320, 89),
+        (65, 976, 432, 89),
+        (65, 976, 432, 94),
+        (66, 800, 368, 90),
+        (66, 0, 0, 91),
+        (66, 0, 0, 92),
+        (66, 0, 320, 95),
+        (66, 0, 320, 95),
+        (67, 208, 160, 97),
+        (69, 0, 0, 98),
+        (69, 0, 0, 99),
+        (70, 0, 0, 100),
+        (70, 0, 0, 101),
+        (70, 0, 0, 102),
+        (71, 0, 0, 103),
+        (73, 0, 0, 114),
+        (82, 0, 0, 104),
+        (72, 64, 288, 105),
+        (72, 736, 320, 123),
+        (72, 560, 480, 107),
+        (72, 64, 128, 111),
+        (71, 88, 584, 112),
+        (65, 104, 8, 240),
+        (65, 920, 120, 242),
+        (65, 56, 456, 243),
+        (65, 520, 536, 244),
+        (65, 984, 664, 245),
+        (66, 80, 624, 250),
+        (66, 912, 96, 251),
+        (76, 288, 48, 252),
+        (76, 208, 192, 253),
+        (76, 336, 336, 254),
+        (66, 240, 624, 130),
+        (67, 96, 736, 131),
+        (67, 624, 240, 132),
+        (70, 80, 368, 133),
+        (70, 736, 144, 134),
+        (71, 0, 472, 135),
+        (72, 736, 320, 136),
+        (76, 480, 232, 137),
+        (77, 0, 224, 108),
+        (78, 432, 128, 128),
+        (78, 480, 320, 138),
+        (78, 448, 416, 129),
+        (77, 128, 368, 146),
+        (79, 80, 336, 116),
+        (79, 624, 352, 117),
+        (79, 0, 352, 139),
+        (80, 16, 352, 118),
+        (80, 592, 384, 119),
+        (80, 736, 384, 121),
+        (72, 384, 288, 122),
+        (81, 336, 368, 115),
+        (81, 368, 464, 120),
+        (71, 896, 736, 144),
+        (71, 896, 736, 145),
+        (83, 416, 128, 124),
+        (83, 336, 480, 143),
+        (84, 0, 0, 125),
+        (72, 0, 0, 126),
+        (85, 560, 240, 127),
+    ],
+    doors: &[
+        (67, 144, 160),
+        (68, 0, 272),
+        (68, 640, 288),
+        (69, 80, 192),
+        (65, 512, 224),
+        (65, 532, 400),
+        (65, 96, 544),
+        (65, 624, 400),
+        (120, 240, 352),
+        (121, 240, 352),
+        (122, 240, 352),
+        (123, 240, 352),
+        (71, 1000, 184),
+        (72, 0, 288),
+        (71, 384, 112),
+        (71, 456, 400),
+        (72, 100, 464),
+        (73, 240, 352),
+        (74, 240, 352),
+        (75, 240, 352),
+        (77, 0, 240),
+        (77, 720, 208),
+        (78, 0, 240),
+        (78, 720, 208),
+        (79, 752, 352),
+        (80, 0, 352),
+        (79, 232, 224),
+        (80, 112, 256),
+        (72, 128, 256),
+        (124, 240, 352),
+        (125, 240, 352),
+        (126, 240, 352),
+        (81, 368, 208),
+        (82, 240, 352),
+        (85, 0, 224),
+    ],
+    shops: &[120, 74, 124, 125, 126],
+    machines: &[(123, 113), (121, 241), (71, 109), (71, 110), (71, 147), (84, 125), (84, 125)],
+    gravities: 6,
+    cues: &[
+        (
+            "map",
+            &[
+                65, 66, 67, 70, 71, 72, 73, 74, 75, 76, 79, 80, 81, 82, 83, 84, 85, 120, 121, 122,
+                123, 124, 125, 126,
+            ],
+            "field",
+        ),
+        ("map", &[68, 69, 77, 78], "tension"),
+        ("scene", &[88, 103], "recap"),
+        ("scene", &[96, 97, 107, 108, 117, 119, 122, 129, 127, 128], "tension"),
+        ("scene", &[89, 90, 93, 98, 99, 100, 101, 105], "menace"),
+        ("scene", &[102, 106, 118, 114, 115, 121, 125, 126], "story"),
+        ("scene", &[91, 92, 104], "hype"),
+        ("group", &[123, 124, 125, 126, 130, 155], "boss"),
+    ],
+};
+
+fn cell(pack: &Pack) -> Chapter {
+    chapters(pack).into_iter().find(|chapter| chapter.id == "cell").expect("the chapter")
+}
+
+#[test]
+fn the_cell_chapter_is_open_to_everyone_and_starts_at_level_72() {
+    let pack = pack();
+    let chapter = cell(&pack);
+    assert_eq!(chapter.name, "Perfect Cell");
+    assert!(unlocked(&chapter, false, |_| false, false));
+    // Gohan leads; Goku and Trunks are in the party from the start. Vegeta and Android 16 wait in the roster.
+    let party: Vec<(u8, Option<u8>)> =
+        chapter.party.iter().map(|member| (member.character, member.level)).collect();
+    assert_eq!(party, [1, 2, 3, 4, 5, 0, 9].map(|character| (character, Some(72))));
+    assert_eq!(chapter.roster, [7, 8]);
+    assert_eq!((chapter.level_floor, chapter.join_below, chapter.wide_bp), (72, Some(3), true));
+    assert_eq!(chapter.map, 91);
+    assert_eq!(chapter.items, androids(&pack).items);
+    assert_eq!(chapter.zeni, androids(&pack).zeni);
+    let cast: Vec<(u8, &str, u8, u16)> =
+        chapter.cast.iter().map(|c| (c.slot, c.name.as_str(), c.unit, c.cap)).collect();
+    assert_eq!(cast, [(9, "Trunks", 105, 999), (8, "Android 16", 125, 999)]);
+    assert_eq!(chapter.cast[0], androids(&pack).cast[0], "Trunks as in the other chapters");
+    for slot in &chapter.cast {
+        slot.compiled().unwrap();
+    }
+    pack.features(Some("cell")).unwrap();
+    // The objects every chapter shares and those of "The Androids", with Gero's plans of its own.
+    let shared: Vec<u16> = objects_of(&pack, Some("androids")).into_iter().chain([47]).collect();
+    assert_eq!(objects_of(&pack, Some("cell")), shared);
+}
+
+#[test]
+fn the_cell_session_holds_its_own_entries_alone() {
+    let pack = pack();
+    let cell = held(&pack, Some("cell"));
+    // The start, and the maps of its own (91 to 105) or crossed again from "The Androids".
+    assert!(cell.scenes.contains(&82) && cell.maps.contains(&91));
+    assert!(cell.triggers.contains(&(91, 72, 576, 82)));
+    for map in &cell.maps {
+        assert!([67, 68, 69, 77, 78].contains(map) || (91..=109).contains(map), "map {map}");
+    }
+    assert!(cell.cues.iter().any(|cue| format!("{cue:?}").contains("recap")));
+    let own = Own {
+        scenes: &[82, 100, 101, 102, 103, 104, 105, 106, 107, 108, 110, 111, 112, 119],
+        maps: &[91, 92, 93, 96, 97, 98, 106, 107, 108, 109],
+        triggers: &[
+            (91, 72, 576, 82),
+            (91, 64, 528, 100),
+            (91, 128, 464, 101),
+            (91, 432, 80, 105),
+            (91, 72, 88, 102),
+            (91, 376, 168, 103),
+            (91, 664, 648, 104),
+            (93, 288, 272, 106),
+            (93, 160, 240, 107),
+            (93, 192, 176, 108),
+            (96, 64, 528, 110),
+            (96, 544, 168, 111),
+        ],
+        doors: &[
+            (91, 240, 352),
+            (91, 256, 544),
+            (91, 304, 656),
+            (91, 560, 144),
+            (91, 480, 544),
+            (91, 272, 192),
+            (106, 240, 352),
+            (107, 240, 352),
+            (108, 240, 352),
+            (109, 240, 352),
+            (96, 352, 192),
+            (96, 240, 352),
+            (92, 240, 352),
+            (93, 240, 352),
+            (97, 240, 352),
+            (98, 240, 352),
+        ],
+        shops: &[92, 98],
+        machines: &[],
+        gravities: 0,
+        cues: &[
+            ("group", &[159], "cell"),
+            ("map", &[91, 96, 97, 98], "field"),
+            ("map", &[92, 93, 106, 107, 108, 109], "tension"),
+            ("scene", &[82], "recap"),
+            ("scene", &[100, 101], "menace"),
+            ("scene", &[105, 111], "cell"),
+            ("scene", &[110], "tension"),
+        ],
+    };
+    // The towns' entries, in their order; the lab's, the canyon's and the travel's stand beside them.
+    let (own, all) = (own.held(), held(&pack, Some("cell")));
+    // The take-offs of the four outdoor places (task C1-T4), and the flights and the end they start.
+    for take_off in [(91, 128, 720, 83), (67, 96, 736, 84), (95, 176, 736, 85), (96, 128, 720, 86)]
+    {
+        assert!(all.triggers.contains(&take_off), "{take_off:?}");
+    }
+    assert!((82..=91).all(|scene| all.scenes.contains(&scene)));
+    assert!(own.scenes.iter().all(|scene| all.scenes.contains(scene)));
+    assert!(own.maps.iter().all(|map| all.maps.contains(map)));
+    assert!(own.triggers.iter().all(|trigger| all.triggers.contains(trigger)));
+    assert!(own.doors.iter().all(|door| all.doors.contains(door)));
+    assert!(own.shops.iter().all(|shop| all.shops.contains(shop)));
+    assert!(own.cues.iter().all(|cue| all.cues.contains(cue)), "{:?}", all.cues);
+    for session in [None, Some("trunks"), Some("androids")] {
+        let maps = held(&pack, session).maps;
+        assert!(!maps.iter().any(|map| (91..=109).contains(map)), "{session:?}");
+    }
+    let scene = pack
+        .manifest
+        .scene
+        .iter()
+        .find(|entry| entry.id == 82 && applies(&entry.chapters, Some("cell")))
+        .unwrap();
+    assert_eq!(scene.file, "scenes/082-cell-intro.scene");
+    let text = std::fs::read_to_string(Path::new(DIR).join(&scene.file)).unwrap();
+    for command in ["unit.fuse piccolo, 121", "flagx.set 100"] {
+        assert!(text.contains(command), "{command}");
+    }
+    // What the party's pictures and forms need is in the session too.
+    let card = pack
+        .manifest
+        .feature
+        .iter()
+        .find(|f| f.name == "super_saiyan_card" && f.chapters == ["cell"])
+        .expect("the card");
+    assert_eq!(card.params.get("attack"), Some(&ParamValue::Number(75)));
+    assert!(pack.manifest.face.iter().any(|f| f.id == 125 && applies(&f.chapters, Some("cell"))));
+    let variants = |unit: &str, session| {
+        pack.manifest
+            .pose_variant
+            .iter()
+            .filter(|v| v.when == format!("unit {unit}") && applies(&v.chapters, session))
+            .map(|v| (v.art.clone(), v.file.clone(), v.margin))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(variants("125", Some("cell")), variants("120", Some("androids")));
+}
+
+#[test]
+fn the_new_themes_stand_in_for_the_old_ones() {
+    let cues = pack().compiled_cues(Some("cell")).unwrap();
+    let code = |name| ssd_mod::music::code(name).unwrap();
+    for (new, old) in
+        [("cell", "menace"), ("room", "tension"), ("games", "boss"), ("awakening", "hype")]
+    {
+        assert_eq!(
+            cues.fallback[usize::from(code(new) - 1)],
+            ssd_mod::music::STAND_IN | code(old),
+            "{new}"
+        );
+    }
+    assert_eq!(cues.maps.get(&91), Some(&code("field")));
+}
+
+#[test]
+fn cell_has_the_moves_of_slice_two_with_their_rules() {
+    let pack = pack();
+    let slots: Vec<_> = pack
+        .manifest
+        .tables
+        .iter()
+        .filter(|entry| entry.file == "cell-tables.toml")
+        .flat_map(|entry| pack.tables(entry).unwrap().unwrap())
+        .collect();
+    let rules = |id: u16| {
+        slots.iter().find(|slot| slot.family == Family::AttackRules && slot.id == id).unwrap()
+    };
+    // Kikoho costs HP, stuns and acts first, Final Flash is charged and says a line of the chapter's, Big Bang Attack acts first.
+    // (with its own announcement, message 3346, after the two bytes of a charge it has none of)
+    assert_eq!(rules(120).bytes[..5], [0x0D, 0, 0, 15, 0]);
+    assert_eq!(rules(120).bytes[7..], 3346_u16.to_le_bytes());
+    assert_eq!(rules(121).bytes[..5], [0x0A, 0, 0, 0, 0]);
+    assert_eq!(rules(121).bytes[5..7], 3340_u16.to_le_bytes());
+    assert_eq!(rules(121).bytes[7..], 3341_u16.to_le_bytes());
+    assert_eq!(rules(122).bytes[..5], [0x0C, 0, 0, 0, 0]);
+    assert_eq!(rules(122).bytes[7..], 3342_u16.to_le_bytes());
+}
+
+/// The Super Saiyan Vegeta's beams (his unit of the card, and the two Vegetas of "Perfect Cell" who wear it) play the
+/// close-ups and back views numbered from 800, whose pixels are the black-haired Vegeta's: each has a picture of its
+/// own, like the Super Vegeta's, or the HD art shows him with black hair.
+#[test]
+fn the_super_saiyan_vegetas_have_their_own_close_ups_and_back_views() {
+    let variants = pack().manifest.pose_variant;
+    let of = |unit: u8| -> std::collections::BTreeSet<String> {
+        let when = format!("unit {unit}");
+        variants
+            .iter()
+            .filter(|v| v.when == when && v.chapters.iter().any(|c| c == "cell"))
+            .filter(|v| v.art.strip_prefix("battle-vegeta-").is_some_and(|n| n >= "800"))
+            .map(|v| v.art.clone())
+            .collect()
+    };
+    let wanted = of(132);
+    assert!(wanted.len() > 3, "{wanted:?}");
+    for unit in [75, 131, 141] {
+        let have = of(unit);
+        let missing: Vec<&String> = wanted.difference(&have).collect();
+        assert!(missing.is_empty(), "unit {unit}: {missing:?}");
+    }
+}
+
+/// The Super Saiyan Vegetas (his unit of the card in "The Androids" and "Perfect Cell", and the two Vegetas of "Perfect
+/// Cell" who wear it) have a picture for every pose of Vegeta's sets the Super Vegeta has one for: the frames of the Final
+/// Buster and the black-haired Vegeta's battle poses have the black-haired Vegeta's pixels, and a fade's stripes are looked
+/// for among the unit's own poses (without the battle poses facing the enemy, the flash was a piece of a close-up).
+#[test]
+fn the_super_saiyan_vegetas_have_every_picture_of_the_super_vegeta() {
+    let variants = pack().manifest.pose_variant;
+    let of = |unit: u8, chapter: &str| -> std::collections::BTreeSet<String> {
+        let when = format!("unit {unit}");
+        variants
+            .iter()
+            .filter(|v| v.when == when && v.chapters.iter().any(|c| c == chapter))
+            .filter(|v| v.art != "closeup")
+            .map(|v| v.art.clone())
+            .collect()
+    };
+    let wanted = of(132, "cell");
+    assert!(
+        wanted.contains("battle-vegeta-000") && wanted.contains("gallery-party-vegeta-u80-038")
+    );
+    for (unit, chapter) in [(75, "androids"), (75, "cell"), (131, "cell"), (141, "cell")] {
+        let have = of(unit, chapter);
+        let missing: Vec<&String> = wanted.difference(&have).collect();
+        assert!(missing.is_empty(), "unit {unit} in {chapter}: {missing:?}");
+    }
+}
+
+/// A stand-in with a condition draws its pose as another whatever art the unit has: the frames of the Final Buster and of
+/// the beams (Vegeta's poses 28 and 30 to 34: the back views 801 and 802, the two hands, the power-up among the lightning,
+/// the flight and the face), which the Super Saiyan Vegetas, Super Vegeta and Ultra Trunks have pictures of, have none in
+/// the chapters where those units have them (a standing figure was drawn there, the game's pixels around it).
+#[test]
+fn no_stand_in_hides_the_final_busters_pictures() {
+    const FRAMES: [&str; 6] = [
+        "f35dcc2c31b7c3f7",
+        "9dcfda806ca4968f",
+        "3e6c8d444b6365ff",
+        "a1640117258506c7",
+        "858f9703d15b129a",
+        "1ce03c0c659a0dbe",
+    ];
+    let units = ["unit 75", "unit 131", "unit 132", "unit 133", "unit 141"];
+    let found: Vec<_> = pack()
+        .manifest
+        .pose_stand_in
+        .iter()
+        .filter(|s| FRAMES.contains(&s.key.as_str()))
+        .filter(|s| s.when.as_deref().is_some_and(|w| units.contains(&w)))
+        .filter(|s| {
+            s.chapters.is_empty() || s.chapters.iter().any(|c| c == "androids" || c == "cell")
+        })
+        .map(|s| (s.key.clone(), s.when.clone()))
+        .collect();
+    assert!(found.is_empty(), "{found:?}");
 }

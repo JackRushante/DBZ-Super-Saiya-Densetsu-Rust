@@ -6,8 +6,9 @@
 //! instruction after it: from there the body works on the values it has loaded, and no BP is read between it and the
 //! divider (`05:B917`). The callees on the body's paths do not read those bytes (checked by listing).
 //!
-//! The two hooks bracket the body. At `05:B804`, when the block is live and a side has a high part, both sides' low parts
-//! are replaced by their wide BPs shifted right by one common amount ([`super::state::damage_shift`]), so that the body's
+//! The two hooks bracket the body. At `05:B804`, when the block is live and a side has a high part, or a side's 24-bit BP
+//! with the class bonus passes 24 bits (from 13 421 773 up, which a pack's unit can have), both sides' low parts are
+//! replaced by their wide BPs shifted right by one common amount ([`super::state::damage_shift`]), so that the body's
 //! 24-bit arithmetic holds. The body's damage is a ratio of its BPs (degree zero in them), so the shift keeps it up to
 //! rounding. The original low parts are kept in the block's scratch. At `05:B8DC` they go back into the records, which the
 //! body does not read again, and the scratch is cleared.
@@ -77,12 +78,14 @@ pub(super) fn hook_entries() -> Vec<HookEntry> {
     ]
 }
 
-/// The shift of a damage pair, from the low and high parts of its two BPs (`a` and `d`): `None` when neither has a high
-/// part, so the pair keeps its 24-bit values. Otherwise the [`damage_shift`] of the two wide BPs, which is at least one
-/// when a high part is nonzero.
+/// The shift of a damage pair, from the low and high parts of its two BPs (`a` and `d`): the [`damage_shift`] of the two
+/// wide BPs, which is at least one when a high part is nonzero, and `None` when it is zero, so the pair keeps its 24-bit
+/// values. A pair without high parts is shifted too when the larger BP and its class bonus pass 24 bits (from 13 421 773
+/// up): the loader `05:B6F2` keeps the low 24 bits of the sum, and the side would fight with what wrapped around.
 #[must_use]
 pub(super) fn shift_for(a_low: u32, a_high: u16, d_low: u32, d_high: u16) -> Option<u32> {
-    (a_high != 0 || d_high != 0).then(|| damage_shift(wide(a_low, a_high), wide(d_low, d_high)))
+    let shift = damage_shift(wide(a_low, a_high), wide(d_low, d_high));
+    (shift != 0).then_some(shift)
 }
 
 /// The low 24 bits a side record takes for its wide BP shifted right by `shift` bits.
@@ -184,9 +187,22 @@ mod tests {
     const GOKU_HIGH: u16 = 2;
 
     #[test]
-    fn a_pair_without_high_parts_is_declined() {
-        assert_eq!(shift_for(GOKU_LOW, 0, 1_000, 0), None);
-        assert_eq!(shift_for(0xFF_FFFF, 0, 0xFF_FFFF, 0), None, "24-bit BPs keep their values");
+    fn a_pair_without_high_parts_whose_class_bonus_fits_is_declined() {
+        assert_eq!(shift_for(1_000_000, 0, 1_000, 0), None);
+        assert_eq!(
+            shift_for(0xCC_CCCC, 0, 0xCC_CCCC, 0),
+            None,
+            "0xCCCCCC and its quarter make 0xFFFFFF: 24-bit BPs up to it keep their values"
+        );
+    }
+
+    #[test]
+    fn a_pair_without_high_parts_whose_class_bonus_does_not_fit_is_shifted_by_one() {
+        // 13 421 773 and its quarter pass 24 bits: the body's loader would keep the low 24 bits of the sum, and the side
+        // would fight with a few hundred thousand BP.
+        assert_eq!(shift_for(0xCC_CCCD, 0, 1_000, 0), Some(1));
+        assert_eq!(shift_for(1_000, 0, GOKU_LOW, 0), Some(1), "the defender too");
+        assert_eq!(shift_for(0xFF_FFFF, 0, 0xFF_FFFF, 0), Some(1));
     }
 
     #[test]
@@ -415,6 +431,26 @@ mod tests {
                 "a live block without high parts leaves the records as staged"
             );
             assert_ne!(wide.damage, 0xFF_FFFF, "the damage is not saturated");
+        }
+
+        #[test]
+        #[ignore = "needs SSD_ROM_PATH"]
+        fn a_24_bit_side_whose_class_bonus_passes_24_bits_is_computed_from_its_shifted_pair() {
+            // Side B is 16 000 000 with no high part, against 10 000 000: with the class bonus it would be 20 000 000,
+            // past 24 bits. The pair is computed as the same pair staged already shifted by one (8 000 000 and
+            // 5 000 000, no block), and the records come back as staged.
+            let live = call(10_000_000, 16_000_000, Some((0, 0)));
+            let shifted = call(5_000_000, 8_000_000, None);
+            assert_eq!(
+                live.damage, shifted.damage,
+                "the body divides the shifted pair: {live:?} against {shifted:?}"
+            );
+            assert_eq!((live.side_a_low, live.side_b_low), (10_000_000, 16_000_000));
+            assert_eq!(live.shift, 0, "the scratch is cleared");
+            // The attacker's side the same way.
+            let live = call(16_000_000, 10_000_000, Some((0, 0)));
+            let shifted = call(8_000_000, 5_000_000, None);
+            assert_eq!(live.damage, shifted.damage, "{live:?} against {shifted:?}");
         }
     }
 }

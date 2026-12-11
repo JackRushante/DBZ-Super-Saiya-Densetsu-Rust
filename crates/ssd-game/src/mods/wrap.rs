@@ -295,6 +295,16 @@ pub(super) fn read_string(byte_at: impl Fn(u32) -> u8) -> Vec<u8> {
     Vec::new()
 }
 
+/// Writes `string` to the scratch, laid out again as [`wrap`] does when a pack's name passes the window, and returns the
+/// scratch's address (`forms`, a string of its own making).
+pub(super) fn write_wrapped(ctx: &mut Ctx<'_>, string: Vec<u8>) -> u32 {
+    let string = wrap(&string, &slots_of(ctx)).unwrap_or(string);
+    for (k, byte) in (0..).zip(string.into_iter().take(MAX_STRING)) {
+        ctx.write8(SCRATCH + k, byte);
+    }
+    SCRATCH
+}
+
 /// The string pointer the engine has just stored (`$00..$02`), sent to the wrapped copy when the message needs one.
 /// Called by [`super::families::string_wrapper`] for the strings of table 1 only.
 pub(super) fn redirect(ctx: &mut Ctx<'_>, pointer: u32) -> Option<u32> {

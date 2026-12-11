@@ -23,6 +23,10 @@
 //! - **The prices** ([`price`], called by the three price hooks of [`super::objects`]): while the shop runs, the Buy list's
 //!   box and the purchase read the `sells` price, the Sell list's box and the sale the `buys` price.
 //!
+//! - **The words** ([`string`], called by the string hook of [`super::families`]): a line of the shop's own
+//!   (`ssd_mod::shop_lines`) is read instead of the original's string. A shop with no keeper has a blank name, and the
+//!   strings it leaves to the original are read from past the keeper's portrait code.
+//!
 //! **The shop block** is in the mod state block ([`super::state`], `+0xE0`): the marker `SSDs`, the number of the shop from 1
 //! (0 for none), and the list the shop is on (1 Buy, 2 Sell, 0 before the choice). Its own marker, valid whether or not the
 //! block is live; not saved (a shop is a modal screen).
@@ -32,7 +36,8 @@ use super::redirect::overlay;
 use super::scene_ext::{Bus, Cpu};
 use crate::data as d;
 use ssd_mod::Family;
-use ssd_mod::shop::{Entry, HEADER_LEN, NO_PORTRAIT, Shop};
+use ssd_mod::shop::{Entry, HEADER_LEN, NO_PORTRAIT, Own, Shop};
+use ssd_mod::shop_lines::{self, LineKind, Record};
 use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind, RoutineFn};
 
 /// The slot of the shops in `Family::Triggers`.
@@ -46,6 +51,11 @@ pub(super) const REFUSE_KEY: u32 = 0x03_A764;
 /// `03:9BC8`: the reach test of a talk across a counter (field attribute `$44`), after the original moved the leader 16
 /// pixels forward (`03:9BE0`); it puts the position back afterwards.
 pub(super) const COUNTER_KEY: u32 = 0x03_9BC8;
+/// `01:A74E`: the entry of the block drawer, with the block in `A` and its place at `$10`; the `RTL` it ends with.
+pub(super) const FRAME_KEY: u32 = 0x01_A74E;
+const FRAME_RETURN: u32 = 0x01_A756;
+/// The see-through block the shop cuts the keeper's face into its message window with (`01:D34E`), and its place there.
+const FACE_HOLE: (u8, u16) = (0x2E, 0x0508);
 /// How much farther a pack map's counter lets the talk reach: its counters are drawn deeper than the original's.
 const COUNTER_EXTRA: u16 = 16;
 /// `$7E:0D59`: the direction of the talk, in its low bits.
@@ -94,6 +104,7 @@ fn read_set(bus: &impl Bus, list: u32) -> Vec<(Shop, Option<u32>)> {
             name: (name_len > 0).then(|| (name_at..pairs_at).map(|a| bus.read(a)).collect()),
             sells: (0..sells).map(pair).collect(),
             buys: (sells..sells + buys).map(pair).collect(),
+            own: Own::default(),
         };
         shops.push((shop, (name_len > 0).then_some(name_at)));
         at = pairs_at + 2 * (sells + buys);
@@ -151,9 +162,52 @@ pub(super) fn portrait(ctx: &Ctx<'_>) -> Option<u8> {
     current(ctx)?.portrait
 }
 
-/// The address of the shopkeeper's name, when the party is in a pack shop that gives one.
+/// The address of the shopkeeper's name, when the party is in a pack shop that gives one or has no keeper.
 pub(super) fn name_at(ctx: &Ctx<'_>) -> Option<u32> {
-    current_entry(ctx)?.1
+    let (shop, name) = current_entry(ctx)?;
+    // The lines' item starts with the blank name of a shop with nobody in it.
+    let blank = own(ctx, &shop).filter(|(_, record)| record.keeperless).map(|(item, _)| item);
+    blank.or(name)
+}
+
+/// The record of the shop at `map` and `object` in the lines' item at `item`.
+fn record_of(bus: &impl Bus, item: u32, map: u8, object: u8) -> Option<Record> {
+    let records = shop_lines::records(|address| bus.read(address), item);
+    records.into_iter().find(|record| record.map == map && record.object == object)
+}
+
+/// The lines' item and `shop`'s record in it, when it has lines of its own or no keeper.
+fn own(ctx: &Ctx<'_>, shop: &Shop) -> Option<(u32, Record)> {
+    let item = overlay(ctx, Family::Triggers, shop_lines::SLOT)?;
+    Some((item, record_of(&Peek(ctx), item, shop.map, shop.object)?))
+}
+
+/// Where the shop of `record` reads string `string` of table 2 from, when not from `original`: its own line, or for a shop
+/// with no keeper the original's string past the keeper's portrait.
+fn line_at(
+    bus: &impl Bus,
+    record: &Record,
+    string: u16,
+    selling: bool,
+    original: u32,
+) -> Option<u32> {
+    let kind = LineKind::of_string(string, selling)?;
+    if let Some(&(_, at, _)) = record.lines.iter().find(|line| line.0 == kind) {
+        return Some(at);
+    }
+    let faced = bus.read(original) == shop_lines::FACE_CODE
+        && bus.read(original + 1) == shop_lines::KEEPER_FACE;
+    (record.keeperless && faced).then_some(original + 2)
+}
+
+/// The string hook's question: where a pack shop reads string `string` of table `table` from, when not from `original`.
+pub(super) fn string(ctx: &Ctx<'_>, table: u8, string: u16, original: u32) -> Option<u32> {
+    // The table and the number first: this runs for every character of every message.
+    if table != 2 || LineKind::of_string(string, false).is_none() {
+        return None;
+    }
+    let (_, record) = own(ctx, &current(ctx)?)?;
+    line_at(&Peek(ctx), &record, string, ctx.peek8(LIST_AT) == SELLING, original)
 }
 
 fn current_entry(ctx: &Ctx<'_>) -> Option<(Shop, Option<u32>)> {
@@ -171,25 +225,37 @@ fn current_entry(ctx: &Ctx<'_>) -> Option<(Shop, Option<u32>)> {
 
 /// A shop of a pack as the HD shop reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PackShop(Shop);
+pub struct PackShop {
+    shop: Shop,
+    /// Nobody keeps it.
+    keeperless: bool,
+    /// The strings of its own lines.
+    strings: Vec<(LineKind, Vec<u8>)>,
+}
 
 impl PackShop {
     /// The face of the shop's window, when the shop gives one.
     #[must_use]
     pub fn portrait(&self) -> Option<u8> {
-        self.0.portrait
+        self.shop.portrait
     }
 
     /// The shopkeeper's name as the game reads it (a length byte, then tiles), when the shop gives one.
     #[must_use]
     pub fn name(&self) -> Option<&[u8]> {
-        self.0.name.as_deref()
+        self.shop.name.as_deref()
+    }
+
+    /// Whether nobody keeps the shop: no face and no name.
+    #[must_use]
+    pub fn keeperless(&self) -> bool {
+        self.keeperless
     }
 
     /// The price of object `id`: what the shop asks for it, or with `selling` what it pays.
     #[must_use]
     pub fn price(&self, selling: bool, id: u8) -> Option<u8> {
-        let list = if selling { &self.0.buys } else { &self.0.sells };
+        let list = if selling { &self.shop.buys } else { &self.shop.sells };
         list.iter().find(|entry| entry.object == id).map(|entry| entry.price)
     }
 }
@@ -200,7 +266,47 @@ pub fn pack_shops(item: &[u8]) -> Vec<PackShop> {
     if item.is_empty() {
         return Vec::new();
     }
-    read_set(&Item(item), 0).into_iter().map(|(shop, _)| PackShop(shop)).collect()
+    read_set(&Item(item), 0)
+        .into_iter()
+        .map(|(shop, _)| PackShop { shop, keeperless: false, strings: Vec::new() })
+        .collect()
+}
+
+/// Gives `shops` what the lines' item of an image (`ssd_mod::shop_lines`; empty for none) says of each.
+#[must_use]
+pub fn with_shop_lines(mut shops: Vec<PackShop>, item: &[u8]) -> Vec<PackShop> {
+    if item.is_empty() {
+        return shops;
+    }
+    let bus = Item(item);
+    for record in shop_lines::records(|address| bus.read(address), 0) {
+        let found = shops
+            .iter_mut()
+            .find(|shop| shop.shop.map == record.map && shop.shop.object == record.object);
+        if let Some(shop) = found {
+            shop.keeperless = record.keeperless;
+            let string = |&(kind, at, len): &(LineKind, u32, u16)| {
+                (kind, (at..at + u32::from(len)).map(|a| bus.read(a)).collect())
+            };
+            shop.strings = record.lines.iter().map(string).collect();
+        }
+    }
+    shops
+}
+
+/// The shop's own line that the message of work RAM `wram` is saying, when `shops` has the open shop and it has one: its
+/// string, and whether it asks a question (its answers are the string's last two lines).
+#[must_use]
+pub fn own_line<'a>(wram: &[u8], shops: &'a [PackShop]) -> Option<(&'a [u8], bool)> {
+    let ram = Ram(wram);
+    let shop = open_shop(wram, shops)?;
+    if ram.read(d::MESSAGE_TABLE) != 2 {
+        return None;
+    }
+    let number = u16::from_le_bytes([ram.read(d::MESSAGE_STRING), ram.read(d::MESSAGE_STRING + 1)]);
+    let kind = LineKind::of_string(number, ram.read(LIST_AT) == SELLING)?;
+    let (_, string) = shop.strings.iter().find(|line| line.0 == kind)?;
+    Some((string, kind.question()))
 }
 
 /// The pack shop the party of work RAM `wram` is in the shop of: remembered, on its own pack map.
@@ -210,7 +316,7 @@ pub fn open_shop<'a>(wram: &[u8], shops: &'a [PackShop]) -> Option<&'a PackShop>
     let number = usize::from(remembered(&ram));
     let map = ram.read(d::MAP_ID);
     let shop = shops.get(number.checked_sub(1)?)?;
-    (maps::is_pack(map) && shop.0.map == map).then_some(shop)
+    (maps::is_pack(map) && shop.shop.map == map).then_some(shop)
 }
 
 /// A data item as a bus from address 0.
@@ -309,6 +415,17 @@ fn refuse_wrapper(ctx: &mut Ctx<'_>) {
     ctx.resume_at(REFUSE_KEY);
 }
 
+/// [`FRAME_KEY`]: a shop with no keeper cuts no hole for a face in its message window.
+fn frame_wrapper(ctx: &mut Ctx<'_>) {
+    let (block, place) = FACE_HOLE;
+    let keeperless = ctx.al() == block
+        && u16::from_le_bytes([ctx.peek8(0x7E_0010), ctx.peek8(0x7E_0011)]) == place
+        && current(ctx)
+            .and_then(|shop| own(ctx, &shop))
+            .is_some_and(|(_, record)| record.keeperless);
+    ctx.resume_at(if keeperless { FRAME_RETURN } else { FRAME_KEY });
+}
+
 /// The position `(x, y)` moved [`COUNTER_EXTRA`] pixels in direction `facing` (0 down, 1 up, 2 left, 3 right).
 fn past_counter(facing: u8, (x, y): (u16, u16)) -> (u16, u16) {
     match facing & 3 {
@@ -353,6 +470,7 @@ pub(super) fn hook_entries() -> Vec<HookEntry> {
         patch("mod_shop_stock", STOCK_KEY, stock_wrapper),
         patch("mod_shop_sell", SELL_KEY, sell_wrapper),
         patch("mod_shop_refuse", REFUSE_KEY, refuse_wrapper),
+        patch("mod_shop_face", FRAME_KEY, frame_wrapper),
         patch("mod_shop_counter", COUNTER_KEY, counter_wrapper),
     ]
 }
@@ -381,7 +499,8 @@ mod tests {
         let entries = |pairs: &[(u8, u8)]| {
             pairs.iter().map(|&(object, price)| Entry { object, price }).collect::<Vec<_>>()
         };
-        Shop { map, object, portrait: None, name: None, sells: entries(sells), buys: entries(buys) }
+        let (sells, buys) = (entries(sells), entries(buys));
+        Shop { map, object, portrait: None, name: None, sells, buys, own: Own::default() }
     }
 
     fn load(shops: &[Shop]) -> Memory {
@@ -426,6 +545,50 @@ mod tests {
         assert_eq!(past_counter(2, (200, 300)), (184, 300), "left");
         assert_eq!(past_counter(3, (200, 300)), (216, 300), "right");
         assert_eq!(past_counter(5, (200, 300)), (200, 284), "only the low bits");
+    }
+
+    /// The lines' item of one shop at `LIST`, and the original's string at `ORIGINAL`, which starts with the keeper's face.
+    const ORIGINAL: u32 = 0x06_9000;
+
+    fn lines_of(keeperless: bool, lines: Vec<(LineKind, Vec<u8>)>) -> Memory {
+        let built = shop_lines::Built { map: 66, object: 1, keeperless, lines };
+        let mut memory = Memory::default();
+        for (k, &byte) in shop_lines::encode(&[built]).iter().enumerate() {
+            memory.write(LIST + k as u32, byte);
+        }
+        memory.write(ORIGINAL, shop_lines::FACE_CODE);
+        memory.write(ORIGINAL + 1, shop_lines::KEEPER_FACE);
+        memory
+    }
+
+    #[test]
+    fn a_shop_with_no_keeper_shows_no_face_and_says_its_own_lines() {
+        let memory = lines_of(true, vec![(LineKind::Bye, vec![9, 0xFF, 0xFF])]);
+        let record = record_of(&memory, LIST, 66, 1).expect("the shop");
+        let bye = line_at(&memory, &record, LineKind::Bye.string(), false, ORIGINAL).unwrap();
+        assert_eq!(memory.read(bye), 9, "its own line");
+        let full = LineKind::Full.string();
+        assert_eq!(
+            line_at(&memory, &record, full, false, ORIGINAL),
+            Some(ORIGINAL + 2),
+            "the original's words without the keeper's face"
+        );
+        assert_eq!(line_at(&memory, &record, 0x55, false, ORIGINAL), None, "not the shop's");
+        assert_eq!(memory.read(LIST), 1, "the blank name: one tile");
+        assert_eq!(memory.read(LIST + 1), 1, "a space");
+        assert_eq!(record_of(&memory, LIST, 66, 0), None);
+    }
+
+    #[test]
+    fn a_shop_without_lines_says_the_originals() {
+        let memory = lines_of(false, vec![(LineKind::Sold, vec![9, 0xFD])]);
+        let record = record_of(&memory, LIST, 66, 1).expect("the shop");
+        let bye = LineKind::Bye.string();
+        assert_eq!(line_at(&memory, &record, bye, false, ORIGINAL), None);
+        // "Anything else?" is one string: the line of a sale is said only after a sale.
+        let more = LineKind::More.string();
+        assert_eq!(line_at(&memory, &record, more, false, ORIGINAL), None);
+        assert!(line_at(&memory, &record, more, true, ORIGINAL).is_some());
     }
 
     #[test]

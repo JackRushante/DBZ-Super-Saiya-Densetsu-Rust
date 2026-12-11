@@ -35,15 +35,18 @@ pub enum Pan {
     Up = 3,
     /// From the top to the bottom.
     Down = 4,
+    /// The view rests on the picture's top.
+    Top = 5,
 }
 
 /// Every pan, at its value, with the word the scene language names it by.
-const PANS: [(Pan, &str); 5] = [
+const PANS: [(Pan, &str); 6] = [
     (Pan::None, "none"),
     (Pan::Right, "right"),
     (Pan::Left, "left"),
     (Pan::Up, "up"),
     (Pan::Down, "down"),
+    (Pan::Top, "top"),
 ];
 
 impl Pan {
@@ -123,7 +126,7 @@ impl State {
 }
 
 /// The refusals of the stills of a set: each picture is in its pack, a PNG or WebP of a still's size (its header
-/// says); an id is given once in a session; and a scene shows only a still the set gives.
+/// says); an id is given once in a session; and a scene shows only a still the set gives in a session of the scene.
 pub(crate) fn check(packs: &[Pack]) -> Vec<PackError> {
     let mut errors = Vec::new();
     // The packs that give each id so far, each with the scope of its entry.
@@ -170,7 +173,9 @@ pub(crate) fn check(packs: &[Pack]) -> Vec<PackError> {
             let Ok(Some(script)) = pack.scene(entry) else { continue };
             let shown = script.commands().filter(|(op, _)| op.keyword == "still");
             for still in shown.filter_map(|(_, operands)| operands.first()) {
-                if !given.contains_key(still) {
+                // A still given in a session the scene is in.
+                let shared = |(_, scope): &(&str, &[String])| overlaps(scope, &entry.chapters);
+                if !given.get(still).is_some_and(|by| by.iter().any(shared)) {
                     errors.push(PackError::Art {
                         pack: pack.manifest.pack.id.clone(),
                         file: entry.file.clone(),
@@ -312,7 +317,11 @@ mod tests {
     fn a_scene_may_only_show_a_still_the_set_gives() {
         let mut made = with_stills("still.pack", &[(3, "city.png", 1024, 896)]);
         let file = "scenes/s.scene".to_owned();
-        made.manifest.scene.push(crate::SceneEntry { id: 82, file: file.clone() });
+        made.manifest.scene.push(crate::SceneEntry {
+            id: 82,
+            file: file.clone(),
+            chapters: Vec::new(),
+        });
         made.files.insert(file.clone(), b"scene s:\n    still 3, left\n    end\n".to_vec());
         assert_eq!(refusals(std::slice::from_ref(&made)), "");
         made.files.insert(file, b"scene s:\n    still 4, left\n    end\n".to_vec());

@@ -37,6 +37,8 @@ scene landing:
     text 425
     rmobj $0e
     join 9
+    # He fights both as a Super Saiyan, as he arrived (`saiyan.next`, the card of his form 2).
+    saiyan.next 9
     battle.with 9, 116, frieza_beaten
     end
 frieza_beaten:
@@ -54,6 +56,7 @@ frieza_beaten:
     wait $30
     text 427
     text 428
+    saiyan.next 9
     battle 117, $00, cold_beaten
     end
 cold_beaten:

@@ -1,0 +1,21 @@
+# An interlude of Vegeta's fight against the perfect Cell (group 189, when he uses the Final Flash): half of Cell is
+# gone, and he grows back (stills 60 and 61).
+const flash = 60
+const regrow = 61
+
+scene final_flash:
+    theme awakening
+    still flash, top
+    wait $20
+    text 3742
+    text 3743
+    battle.hp enemy, 0, 40
+    still.off
+    wait $20
+    still regrow, top
+    wait $20
+    text 3744
+    battle.hp enemy, 0, 100
+    still.off
+    wait $20
+    end

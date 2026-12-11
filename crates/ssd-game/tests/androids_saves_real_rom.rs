@@ -468,6 +468,6 @@ fn vegeta_starts_the_fight_with_19_as_a_super_saiyan() {
     let (unit, after) = vegeta(&run);
     assert_eq!(unit, 80, "himself again");
     println!("Vegeta's BP: {boosted} in the fight, {after} after it");
-    // 150 percent in the fight; the win may add to the BP he had.
-    assert!(after < boosted && after >= boosted * 100 / 150, "{boosted} -> {after}");
+    // 200 percent in the fight; the win may add to the BP he had.
+    assert!(after < boosted && after >= boosted * 100 / 200, "{boosted} -> {after}");
 }

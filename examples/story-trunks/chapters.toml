@@ -1,4 +1,4 @@
-# The story chapters: "The Boy from the Future" and "The Androids" (docs/mods/chapters.md).
+# The story chapters: "The Boy from the Future", "The Androids" and "Perfect Cell" (docs/mods/chapters.md).
 
 [[chapter]]
 id = "trunks"
@@ -11,6 +11,8 @@ follower = [256, 272]
 # Gohan leads. A fresh start gives everyone level 48; "From a saved game" copies the save's levels (48 at least).
 # Whoever joins on the way (Goku, Trunks) comes at least 3 levels under the party's highest.
 join_below = 3
+# The levels go on, and a Super Saiyan's BP with them, past 24 bits.
+wide_bp = true
 party = [
   { character = 1 },
   { character = 2 },
@@ -25,19 +27,20 @@ roster = [0, 9]
 items = [{ object = 40, count = 2 }, { object = 41, count = 2 }, { object = 42, count = 1 }]
 zeni = 200
 
-# Slot 9 is Trunks in this chapter. His levels grow a bit above Vegeta's (about 6.8 million BP, 1300 HP and 550 KI at
-# level 48).
+# Slot 9 is Trunks in this chapter. His levels grow a bit above Vegeta's (about 4.5 million BP, 1300 HP and 550 KI at
+# level 48). The BP is his base form's: his Super Saiyan card gives 200 percent of it, the share of the Saiyans' card,
+# so the Super Saiyan has 9 million (tables.toml, form 2).
 [[chapter.cast]]
 slot = 9
 name = "Trunks"
 face = 150
 unit = 105
-cap = 100
+cap = 999
 
 [chapter.cast.curve]
 hp = { a = 100, b = 25, c = 1.0 }
 ki = { a = 11.5, b = 0, c = 1.0 }
-bp = { a = 0, b = 180, c = 2.0 }
+bp = { a = 0, b = 120, c = 2.0 }
 exp = { a = -390, b = 390, c = 2.0 }
 tie = 9
 
@@ -72,17 +75,76 @@ items = [{ object = 40, count = 2 }, { object = 41, count = 2 }, { object = 42, 
 zeni = 200
 
 # Slot 9 is Trunks here too, the same character with the same levels as in "The Boy from the Future" (his unit row is
-# androids-tables.toml's). He joins in the mountains (join_below, above).
+# androids-tables.toml's): the base form's BP, and 200 percent of it as a Super Saiyan. He joins in the mountains (join_below, above).
 [[chapter.cast]]
 slot = 9
 name = "Trunks"
 face = 150
 unit = 105
-cap = 100
+cap = 999
 
 [chapter.cast.curve]
 hp = { a = 100, b = 25, c = 1.0 }
 ki = { a = 11.5, b = 0, c = 1.0 }
-bp = { a = 0, b = 180, c = 2.0 }
+bp = { a = 0, b = 120, c = 2.0 }
 exp = { a = -390, b = 390, c = 2.0 }
 tie = 9
+
+# "Perfect Cell": four days after the Androids woke. The party of "The Androids" goes on, with Goku and Trunks in it from
+# the start. A start from a saved game keeps its levels (72 at least).
+[[chapter]]
+id = "cell"
+name = "Perfect Cell"
+description = "Four days later, something else is hunting."
+map = 91
+level_floor = 72
+# Whoever joins on the way (Vegeta, Android 16) comes at least 3 levels under the party's highest.
+join_below = 3
+# The Super Saiyans' BP is past 24 bits.
+wide_bp = true
+leader = [168, 632]
+follower = [40, 512]
+# Gohan leads. Piccolo is one with Kami: the start scene fuses him (scenes/082-cell-intro.scene).
+party = [
+  { character = 1, level = 72 },
+  { character = 2, level = 72 },
+  { character = 3, level = 72 },
+  { character = 4, level = 72 },
+  { character = 5, level = 72 },
+  { character = 0, level = 72 },
+  { character = 9, level = 72 },
+]
+roster = [7, 8]
+items = [{ object = 40, count = 2 }, { object = 41, count = 2 }, { object = 42, count = 1 }]
+zeni = 200
+
+# Slot 9 is Trunks, as in the other chapters (his unit row is androids-tables.toml's).
+[[chapter.cast]]
+slot = 9
+name = "Trunks"
+face = 150
+unit = 105
+cap = 999
+
+[chapter.cast.curve]
+hp = { a = 100, b = 25, c = 1.0 }
+ki = { a = 11.5, b = 0, c = 1.0 }
+bp = { a = 0, b = 120, c = 2.0 }
+exp = { a = -390, b = 390, c = 2.0 }
+tie = 9
+
+# Slot 8 is Android 16 (his unit row is cell-tables.toml's). A little above Piccolo at every level in HP and BP, below him
+# in KI: he is a machine.
+[[chapter.cast]]
+slot = 8
+name = "Android 16"
+face = 165
+unit = 125
+cap = 999
+
+[chapter.cast.curve]
+hp = { a = 150, b = 19, c = 1.0 }
+ki = { a = 2, b = 0.07, c = 1.0 }
+bp = { a = 500, b = 80, c = 2.0 }
+exp = { a = -390, b = 390, c = 2.0 }
+tie = 3

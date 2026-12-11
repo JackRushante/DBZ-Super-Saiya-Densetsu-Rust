@@ -43,6 +43,11 @@ const ZENI: usize = 0x1B4;
 /// The party: how many, and its records of 32 bytes (the level at 2).
 const PARTY_COUNT: usize = 0x1BB;
 const PARTY: usize = 0xB00;
+const PICCOLO: u8 = 2;
+/// Trunks (cast slot 9): his base form and his Super Saiyan (`tables.toml`, form 2).
+const TRUNKS: u8 = 9;
+const TRUNKS_UNIT: u8 = 105;
+const SUPER_TRUNKS: u8 = 145;
 const SENZU: u8 = 40;
 const MEDKIT: u8 = 41;
 const ARMOR: u8 = 42;
@@ -120,6 +125,7 @@ impl Play {
         if let Some(look) = self.look.as_mut() {
             look.after_frame(&self.machine);
         }
+        look::film(&self.machine);
         for event in chapter_end_events(self.machine.wram()) {
             match event {
                 HostEvent::Wram { address, bytes } => {
@@ -449,6 +455,17 @@ impl Play {
         None
     }
 
+    /// Gives the party's member `character` all of their hit points back.
+    fn heal(&mut self, character: u8) {
+        for record in (0..9).map(|slot| PARTY + 32 * slot) {
+            let wram = self.machine.wram();
+            if wram[record] != 0 && wram[record + 0x1C] == character {
+                let max = [wram[record + 0x0A], wram[record + 0x0B]];
+                self.machine.write_wram(0x7E_0000 + record as u32 + 3, &max).unwrap();
+            }
+        }
+    }
+
     /// Plays the battle that begins within 3 000 frames to its end. `card`: each time the game waits for the choice, the
     /// first card of the hand and the last move of its list are taken (the card that transforms, in Goku's test).
     fn fight(&mut self, name: &str) {
@@ -458,7 +475,11 @@ impl Play {
     fn fight_with(&mut self, name: &str, card: bool) {
         assert!(self.mash_until(3_000, Play::in_battle), "{name}: the battle starts");
         let (mut frames, mut since) = (0_u32, None::<u32>);
+        let mut trunks_at_start = None;
         while self.in_battle() && frames < 250_000 {
+            if frames == 300 {
+                trunks_at_start = self.unit_of(TRUNKS);
+            }
             let mut pad = Joypad { a: frames % 32 < 4, ..Joypad::default() };
             if card && since.is_none() && frames > 118 && self.byte(BATTLE_PHASE) == 19 {
                 since = Some(0);
@@ -477,9 +498,31 @@ impl Play {
             if card && frames >= 2_000 && frames % 500 == 1 && self.in_battle() {
                 self.machine.write_wram(TESTER_HP, &[1, 0]).unwrap();
             }
+            // The wasteland's map keeps the rule of its own original battle: Piccolo's fall ends the game, whoever else
+            // still stands. Mashing A never guards him, so against King Cold he is kept whole.
+            if name == "king-cold" && frames % 500 == 1 && self.in_battle() {
+                self.heal(PICCOLO);
+            }
         }
         assert!(self.mode() != GAME_OVER, "{name}: the battle is won");
-        println!("{name}: {frames} frames");
+        println!("{name}: {frames} frames, Trunks at the start {trunks_at_start:?}");
+        // The landing's two fights have him a Super Saiyan from the start (`saiyan.next 9`); the form ends with them.
+        if matches!(name, "trunks-mecha-frieza" | "king-cold") {
+            assert_eq!(
+                trunks_at_start,
+                Some(SUPER_TRUNKS),
+                "{name}: Trunks starts as a Super Saiyan"
+            );
+            assert_eq!(self.unit_of(TRUNKS), Some(TRUNKS_UNIT), "{name}: his base form after it");
+        }
+    }
+
+    /// The unit of the party's `character`, when he is in a record.
+    fn unit_of(&self, character: u8) -> Option<u8> {
+        (0..9)
+            .map(|slot| PARTY + 32 * slot)
+            .find(|&at| self.byte(at) >= 0xC0 && self.byte(at + 0x1C) == character)
+            .map(|at| self.byte(at + 1))
     }
 }
 
@@ -626,12 +669,10 @@ fn trunks_joins_three_levels_under_the_partys_highest() {
     let long = |k: usize| u32::from_le_bytes([record[k], record[k + 1], record[k + 2], 0]);
     let word = |k: usize| u16::from_le_bytes([record[k], record[k + 1]]);
     assert_eq!(record[2], 67);
-    // His curve (chapters.toml): EXP 390 x level^2 - 390, HP 100 + 25 x level.
-    assert_eq!(
-        (long(0x0F), word(0x0A), word(3)),
-        (390 * 67 * 67 - 390, 100 + 25 * 67, 100 + 25 * 67)
-    );
-    // BP 180 x level^2 a level, added up: past the record's 24 bits, which hold the low part.
-    let bp: u32 = (1..=67).map(|level| 180 * level * level).sum();
+    // His curve (chapters.toml): HP 100 + 25 x level. His EXP is the chapter's one curve's from 48 (400 000 there).
+    let exp = ssd_menus::levels::curve_exp(400_000, 67) as u32;
+    assert_eq!((long(0x0F), word(0x0A), word(3)), (exp, 100 + 25 * 67, 100 + 25 * 67));
+    // BP 120 x level^2 a level (his base form's), added up: past the record's 24 bits, which hold the low part.
+    let bp: u32 = (1..=67).map(|level| 120 * level * level).sum();
     assert_eq!(long(7), bp & 0xFF_FFFF);
 }

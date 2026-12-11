@@ -1,0 +1,293 @@
+# "Perfect Cell": the lines of Gero's lab, the basement and the canyon (scenes 140 to 179). Messages 2900 to 3299.
+
+[[message]]
+id = 2900
+window = "dialogue"
+portrait = 10
+pages = [["\"Another floor? Down", "here? We never saw", "this."], ["Man, it smells like", "a swamp.\""]]
+
+[[message]]
+id = 2901
+window = "dialogue"
+portrait = 150
+pages = [["\"It's older than the", "floors above. And", "something is still", "running.\""]]
+
+[[message]]
+id = 2902
+window = "dialogue"
+portrait = 1
+pages = [["\"Not only machines.", "Something is", "breathing in the", "dark. Stay", "together.\""]]
+
+[[message]]
+id = 2905
+window = "dialogue"
+portrait = 150
+pages = [["\"The main computer!", "It never shut down.", "Let me see what", "it's doing.\""]]
+
+[[message]]
+id = 2906
+window = "narration"
+pages = [["Doctor Gero is dead. His", "computer went on working."], ["One file was open all", "these years. Its name is", "CELL."]]
+
+[[message]]
+id = 2907
+window = "dialogue"
+portrait = 150
+pages = [["\"A creature built", "from cells. Goku,", "Vegeta, Piccolo...", "Frieza and King", "Cold.\""]]
+
+[[message]]
+id = 2908
+window = "dialogue"
+portrait = 9
+pages = [["\"All of them in one", "body? Even my dad?\""]]
+
+[[message]]
+id = 2909
+window = "dialogue"
+portrait = 150
+pages = [["\"To be complete he", "must absorb 17 and", "18. In his time", "they were already", "gone."], ["So he stole a time", "machine and came to", "ours.\""]]
+
+[[message]]
+id = 2910
+window = "dialogue"
+portrait = 1
+pages = [["\"It is what he told", "me. Every word was", "true.\""]]
+
+[[message]]
+id = 2911
+window = "dialogue"
+portrait = 10
+pages = [["\"And this time's", "Cell? It says he's", "still growing...", "right here!\""]]
+
+[[message]]
+id = 2912
+window = "narration"
+pages = [["A heavy lock clicks open", "behind the sealed door."]]
+
+[[message]]
+id = 2913
+window = "narration"
+pages = [["A round steel door,", "sealed. Its lock is wired", "to the computer."]]
+
+[[message]]
+id = 2915
+window = "dialogue"
+portrait = 150
+pages = [["\"There it is. So", "small... and that", "thing becomes", "Cell.\""]]
+
+[[message]]
+id = 2916
+window = "dialogue"
+portrait = 10
+pages = [["\"I almost feel bad", "for it. Almost.\""]]
+
+[[message]]
+id = 2917
+window = "narration"
+pages = [["Something heavy drops", "from the shadows beside", "the tank."]]
+
+[[message]]
+id = 2918
+window = "dialogue"
+portrait = 181
+pages = [["\"Subject Cell is not", "to be disturbed.", "Intruders will be", "removed.\""]]
+
+[[message]]
+id = 2919
+window = "dialogue"
+portrait = 1
+pages = [["\"One of the old", "man's failures.", "Even those he put", "to work.\""]]
+
+[[message]]
+id = 2920
+window = "dialogue"
+portrait = 150
+pages = [["\"Krillin, stand", "back. This ends", "here, before it", "ever begins.\""]]
+
+[[message]]
+id = 2921
+window = "narration"
+pages = [["Glass, steel and wires.", "Nothing in the tank is", "left to grow."]]
+
+[[message]]
+id = 2922
+window = "dialogue"
+portrait = 10
+pages = [["\"One Cell down. Now", "for the big one out", "there.\""]]
+
+[[message]]
+id = 2923
+window = "dialogue"
+portrait = 150
+pages = [["\"Wait. By the", "tank... these are", "drawings. 17 and", "18, inside and", "out.\""]]
+
+[[message]]
+id = 2924
+window = "narration"
+pages = [["You got Gero's plans!"]]
+
+[[message]]
+id = 2925
+window = "dialogue"
+portrait = 10
+pages = [["\"Bulma can read this", "stuff. If anyone", "can find a weak", "spot, it's her.\""]]
+
+[[message]]
+id = 2930
+window = "narration"
+pages = [["Lightning hits the canyon", "again and again. He does", "not move."]]
+
+[[message]]
+id = 2931
+window = "dialogue"
+portrait = 162
+pages = [["\"A Super Saiyan...", "and still not", "enough. I went past", "what I was."], ["It is not far", "enough. Not yet.\""]]
+
+[[message]]
+id = 2932
+window = "dialogue"
+portrait = 162
+pages = [["\"What are you all", "staring at? Did you", "come to beg for", "help?\""]]
+
+[[message]]
+id = 2933
+window = "dialogue"
+portrait = 9
+pages = [["\"Cell is eating", "whole towns,", "Vegeta. We need", "you.\""]]
+
+[[message]]
+id = 2934
+window = "dialogue"
+portrait = 162
+pages = [["\"You need me. I do", "not need you. Cell", "is mine. Stay out", "of my way.\""]]
+
+[[message]]
+id = 2935
+window = "dialogue"
+portrait = 150
+pages = [["\"Then let me train", "with you. Please. I", "want to get past my", "limit too.\""]]
+
+[[message]]
+id = 2936
+window = "dialogue"
+portrait = 162
+pages = [["\"You? Train", "yourself. I am not", "your nursemaid.\""]]
+
+[[message]]
+id = 2937
+window = "dialogue"
+portrait = 150
+pages = [["\"I won't leave until", "you've seen what I", "can do.\""]]
+
+[[message]]
+id = 2938
+window = "dialogue"
+portrait = 162
+pages = [["\"Hmph. Come, then.", "Show me why I", "should waste my", "breath on you.\""]]
+
+[[message]]
+id = 2939
+window = "dialogue"
+portrait = 150
+pages = [["\"I haven't stopped", "growing either. Did", "you see?\""]]
+
+[[message]]
+id = 2940
+window = "dialogue"
+portrait = 162
+pages = [["\"I saw. A lucky", "hand. Do not smile", "at me.\""]]
+
+[[message]]
+id = 2941
+window = "dialogue"
+portrait = 162
+pages = [["\"Is that all? On", "your feet. You", "leave your left", "side open.\""]]
+
+[[message]]
+id = 2942
+window = "dialogue"
+portrait = 150
+pages = [["\"You noticed...", "Thank you, father.\""]]
+
+[[message]]
+id = 2943
+window = "dialogue"
+portrait = 162
+pages = [["\"This Cell of yours.", "I want to see what", "has everyone", "shaking.\""]]
+
+[[message]]
+id = 2944
+window = "dialogue"
+portrait = 162
+pages = [["\"I will come along.", "When we find him,", "he is my prey.\""]]
+
+[[message]]
+id = 2945
+window = "narration"
+pages = [["Vegeta joined the party!"]]
+
+[[message]]
+id = 2946
+window = "dialogue"
+portrait = 10
+pages = [["\"Great. The", "friendliest guy on", "Earth is on our", "side.\""]]
+
+[[message]]
+id = 2950
+window = "narration"
+pages = [["The capsules are open and", "cold. The floor is black", "from the blast."]]
+
+[[message]]
+id = 2951
+window = "dialogue"
+portrait = 10
+pages = [["\"Trunks and I came", "back and wrecked", "the place. I", "thought that was", "the end of it.\""]]
+
+[[message]]
+id = 2952
+window = "narration"
+pages = [["The hangar is silent.", "Dust lies thick on the", "broken robots."]]
+
+[[message]]
+id = 2953
+window = "dialogue"
+portrait = 9
+pages = [["\"Nobody has worked", "here since. So why", "are there fresh", "tracks?\""]]
+
+[[message]]
+id = 2954
+window = "narration"
+pages = [["The steel door hangs by", "one hinge. Slime runs", "down its edge."]]
+
+[[message]]
+id = 2955
+window = "dialogue"
+portrait = 150
+pages = [["\"We didn't do that.", "Something pushed it", "open from inside.\""]]
+
+[[message]]
+id = 2956
+window = "dialogue"
+portrait = 1
+pages = [["\"Gero's hole.", "Something has", "crawled out of it", "since you left.\""]]
+
+[[message]]
+id = 2957
+window = "dialogue"
+portrait = 150
+pages = [["\"The tanks. Be ready", "for anything down", "there.\""]]
+
+[[message]]
+id = 2960
+window = "narration"
+pages = [["A capsule lies here. You", "got a Medkit!"]]
+
+[[message]]
+id = 2961
+window = "narration"
+pages = [["A capsule lies here. You", "got a Senzu!"]]
+
+[[message]]
+id = 2962
+window = "narration"
+pages = [["A capsule lies here. You", "got an Armor!"]]

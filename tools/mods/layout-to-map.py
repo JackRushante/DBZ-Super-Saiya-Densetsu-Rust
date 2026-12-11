@@ -366,20 +366,27 @@ def compose_hd(layout, stamps, kit, pack: Path, field_set: str, hd_px: int = 64)
     return img.convert("RGB")
 
 
-def write_art(image, pack: Path, map_id: int, quality: int = 85) -> int:
+def write_art(image, pack: Path, map_id: int, quality: int = 85, chapter: str | None = None) -> int:
     """Writes the map's HD art as the tiles of the pack's `[[map_art]]` entry (one a block, a lossy WebP). The `.webp` files the
-    map's folder already holds are deleted first: a map that changed size would otherwise keep tiles of its old picture."""
+    map's folder already holds are deleted first: a map that changed size would otherwise keep tiles of its old picture.
+    `chapter`: the entry of that chapter's session; without it every entry of the map (one, unless two chapters each have a
+    map of that id)."""
     manifest = tomllib.loads((pack / "pack.toml").read_text(encoding="utf-8"))
-    entry = next((e for e in manifest.get("map_art", []) if e["map"] == map_id), None)
-    if entry is None:
+    entries = [e for e in manifest.get("map_art", []) if e["map"] == map_id
+               and (chapter is None or not e.get("chapters") or chapter in e["chapters"])]
+    if not entries:
         raise Refusal(f"the pack has no [[map_art]] entry of map {map_id}")
+    return sum(write_tiles(image, pack, map_id, entry["tiles"], quality) for entry in entries)
+
+
+def write_tiles(image, pack: Path, map_id: int, tiles: str, quality: int) -> int:
     block = BLOCK * 64
     count = 0
-    for old in (pack / entry["tiles"].replace("{x}", "0").replace("{y}", "0")).parent.glob("*.webp"):
+    for old in (pack / tiles.replace("{x}", "0").replace("{y}", "0")).parent.glob("*.webp"):
         old.unlink()
     for by in range(image.height // block):
         for bx in range(image.width // block):
-            to = pack / entry["tiles"].replace("{x}", str(bx)).replace("{y}", str(by))
+            to = pack / tiles.replace("{x}", str(bx)).replace("{y}", str(by))
             to.parent.mkdir(parents=True, exist_ok=True)
             tile = np.asarray(image.crop((bx * block, by * block, (bx + 1) * block, (by + 1) * block)), dtype=np.float32)
             # a flat sky or floor would encode to long runs of equal bytes that can match the ROM's by chance (the pack is refused): a
@@ -453,6 +460,20 @@ class ArtTest(__import__("unittest").TestCase):
             (art / "t9_6.webp").write_bytes(b"old")
             self.assertEqual(write_art(Image.new("RGB", (2048, 1024), (40, 90, 40)), pack, 65), 2)
             self.assertEqual(sorted(p.name for p in art.iterdir()), ["t0_0.webp", "t1_0.webp"])
+
+
+    def test_a_chapter_writes_the_art_entry_of_its_own_session(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            pack = Path(folder)
+            (pack / "pack.toml").write_text(
+                "".join(f'[[map_art]]\nmap = 65\ntiles = "{c}/t{{x}}_{{y}}.webp"\nchapters = ["{c}"]\n' for c in "ab"),
+                encoding="utf-8")
+            image = Image.new("RGB", (1024, 1024), (40, 90, 40))
+            self.assertEqual(write_art(image, pack, 65, chapter="b"), 1)
+            self.assertEqual(sorted(p.name for p in pack.iterdir()), ["b", "pack.toml"])
+            self.assertEqual(write_art(image, pack, 65), 2)
+            self.assertTrue((pack / "a" / "t0_0.webp").is_file())
 
 
 def main(argv):

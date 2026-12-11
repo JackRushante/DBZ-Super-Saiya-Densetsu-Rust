@@ -15,6 +15,11 @@ not change: with no state, every route below is the original's.
 - A scene still on screen (`scenes.md`, "Scene stills") keeps 10 bytes at `$7F:F9F0`: the marker `SSDi`, the still's
   id, its pan, whether it is fading out, its fade level (0 to 30) and the frames of its pan (16 bits). The Enhanced
   picture draws the still from them. No save keeps them: they last no longer than the scene.
+- The interludes of a story battle (`scenes.md`, "Interludes") keep 45 bytes at `$7F:F990`: the marker `SSDb`, the rounds
+  over, the entries due and played (a bit each), six entries of 4 bytes (scene, trigger and its two numbers), the entry
+  playing, its script offset, wait, step and page, the battle's message countdown and string kept while it plays, the end
+  it gave and the theme it set. Only `battle.interlude` writes the marker, and the battle in progress (`$7F:F980`, `SSDl`)
+  must be a story battle, so a battle without interludes reads none of it. No save keeps them: they end with the battle.
 
 ## The mod state block
 
@@ -32,11 +37,18 @@ block reads as zero, whatever its bytes are, because work RAM starts with random
 | `+40` to `+49` | scratch of the battle hooks, zeroed when a state is applied; no save keeps it |
 | `+4A` to `+4F` | free, zero |
 | `+50` to `+55` | the kind of the battle (`enemy_scaling`): the marker `SSDe`, the pending mark and the kind |
+| `+56` and `+57` | the thin air and the levels of the ladder's trial under way (`trials.md`), read only during one; not saved |
 | `+58` to `+5D` | the member pick of `party_boosts` (the HD driver): the marker `SSDq`, the object and the row; not saved |
+| `+5E`, `+5F` | the mark of the charged moves and the kind of the turn under way (`tables.md`, "Attack rules"); not saved |
 | `+60` to `+87` | the wide levels (`free_progression`'s `level_cap`): the marker `SSDl`, then 12 levels of 16 bits (character `id` at `+64 + 2id`), then the EXP's bits 24 to 31 of the 12 characters (`+7C + id`). Its own marker, like the kind's, valid whether or not the block is live |
+| `+88` to `+8B` | the forms ([forms.md](forms.md)): a form's turn under way (`F` and the row plus one, `+88`), and the form `saiyan.next` asked for (`A` and the row plus one, `+8A`); not saved |
+| `+8C` to `+8F` | the last two of the seven entries of the charged moves (`+E6`) |
 | `+90` to `+9F` | the unit each Super Saiyan had before he transformed (`super_saiyan_card`): the marker `SSDu`, then the unit plus one of the 12 characters (0: none); its own marker; not saved |
 | `+A0` to `+A3` | the marker `SSDk`: `chapter.end` has marked the end and waits one frame for the report; not saved |
+| `+C0` to `+CB` | the trial under way (`gravity.md`, `trials.md`): the marker `SSDg`, the phase, the row, the level, HP and EXP of the enemies, and the selector's drawn mark; not saved |
 | `+CC` to `+D9` | the marker `SSDa`, then the high 16 bits of the 5 enemy records the split-party scenes keep aside (`$7E:2B00`, enemy slot `j` at `+D0 + 2j`); its own marker |
+| `+E6` to `+EF` | who is charging a move: seven entries of two bytes (the fighter and the target, then the move), the first five here and two at `+8C`; not saved |
+| `+F2` to `+FF` | the party of the moment (`scenes.md`, "The party of the moment"): the marker `SSDp`, the character ids of the party put aside in its order (`+F6` to `+FE`, `$FF` past the last; all `$FF`: no party aside), and the guest of the next battle of chosen fighters (`+FF`, the unit plus one; 0: none). Its own marker; the sidecar keeps the party aside, not the guest |
 | the rest from `+A4` | other users (`ssd_game::mods::state`) or free |
 
 The extended flags are not copied into the block: they already sit at `$7F:FD00`, and the sidecar keeps them.
@@ -55,9 +67,12 @@ The routines that keep the high part consistent are:
   way while the two routines load the sides.
 - **Snapshot** (`01:FE4B` and `01:FE7E`): the high parts are saved with the 24-bit snapshot and restored with it.
 - **A chapter's party**: a `join` in a pack's scene gives the member's slot the high part of its character's snapshot, and
-  the carry of a cast slot's level-up (`00:8A22`) goes to the slot's high part (`chapters.md`).
+  a level's BP carries into the slot's high part, see "Levels and forms" below.
 - **Battle of chosen fighters** (`battle.with`): a fighter who is not in the party takes the high part of its snapshot,
   and its high part after the battle goes back there.
+- **The party of the moment** (`party.set`, `party.back`): the records of the party go to the roster and the chosen ones
+  come from it, each high part through its character's snapshot, as with a `leave` and a `join`. A guest of `battle.guest`
+  has none.
 - **Records that move slot**: the high part of a party record goes with it when the game drops the knocked-out members
   and moves the others up (`03:EF29`, at a battle's start and between its rounds) and when the Order screen puts the
   party in a new order (`01:9430`).
@@ -80,8 +95,13 @@ The routines that keep the high part consistent are:
 - **BP objects and the level wish** (`01:DF87`, `01:E4AB`, `01:E4BE`, `01:E568`): King Kai's and Guru's objects boost the
   whole BP, and the wish's sums into the record and into the snapshot carry into the high parts.
 
-Not yet kept consistent (their BP writes still wrap at 24 bits): the level-up add (`03:855E`) and the form builder
-(`03:862F`). The form changes and the power-up are in `free-progression.md`, "HP and KI of 16 bits".
+- **Levels and forms.** A level's BP carries past 24 bits wherever a level is given: in the original's level-up check
+  (`00:8A22`) and raise (`03:8570`), and in the ones that replace them for the members `ssd_game::mods::levels` levels,
+  which add in 40 bits. The builder of a form (`03:85F0`) assigns the 24 bits of its row (`03:862F`): with the level cap the
+  hook then writes the whole BP of the form (`free-progression.md`, "The forms and the story's gifts"), and without it a
+  character already past 24 bits keeps the larger of his own and the row's.
+
+The form changes of a battle and the power-up are in `free-progression.md`, "HP and KI of 16 bits".
 
 The readers that show a BP:
 
@@ -94,7 +114,8 @@ No pack row can give a wide BP yet: the pack's `bp` field is 24 bits (0 to 16777
 ## Wide levels
 
 A level above 99 does not fit the record's byte (`+02`), which every routine of the game reads. With the pack parameter `level_cap`
-(`free-progression.md`, "The level cap") a character's level is a 16-bit **wide level** kept in the block, the record's byte saturates
+(`free-progression.md`, "The level cap"), or a `[[character]]` or cast slot whose cap is past 100 (`tables.md`), a character's
+level is a 16-bit **wide level** kept in the block, the record's byte saturates
 at 99, and the EXP, which is 24 bits in the record, has its bits 24 to 31 in the block. The wide level counts only while
 `min(wide, 99)` equals the record's byte. The BP of such a character is the wide BP above. The hooks of the level-up check and of the
 raise (`ssd_game::mods::levels`) keep the three consistent; the readers that show a level read the wide one where they have it.
@@ -131,9 +152,10 @@ The keys are stops of the recompiler, so a recompiled build is regenerated after
 
 - One file beside the saves, per save slot. Each entry is keyed by the slot and by the slot's checksum word, as the cheats'
   sidecar is (`ssd.cheats`): a save whose checksum changed has no entry.
-- The file's first field is its version (2: the wide levels; a version 1 file is read, with no levels). It is encoded with bincode, little endian, as the cheats file is.
+- The file's first field is its version (4: the party put aside; files of the versions 1 to 3 are read, with none). It is encoded with bincode, little endian, as the cheats file is.
 - An entry keeps the 256 bytes of the extended flags when their marker was in work RAM at the save, the 56 bytes of
-  the block's high parts when the block's marker was there (66 with those of the enemies kept aside, when one is not zero), and the 36 bytes of the wide levels (`+64` to `+87`) when theirs was. A save
+  the block's high parts when the block's marker was there (66 with those of the enemies kept aside, when one is not zero), the 36 bytes of the wide levels (`+64` to `+87`) when theirs was, the 7 bytes of the door's return point while one is
+  kept, and the 9 ids of the party put aside while a party of the moment plays (`+F6` to `+FE`). A save
   with none keeps no entry. A replay's state event with only the first two parts is read as before.
 - A missing file is an empty sidecar: a save made before the file existed loads with no state. A file of another version,
   or damaged bytes, is refused.

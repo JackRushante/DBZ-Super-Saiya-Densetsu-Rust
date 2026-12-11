@@ -35,6 +35,8 @@ buys = [                                  # what the shop buys, on the Sell list
 | `object` | yes | the shopkeeper's place among the points of the map's `objects` layer, counted from `0` (`maps.md`, "Objects"); the map must have that many objects |
 | `portrait` | no | the face index (`0` to `254`) the window shows instead of the original's; from `105` on it needs a `[[face]]` (`art.md`, "Faces") |
 | `name` | no | the name the window gives the shopkeeper instead of the original's, plain text |
+| `keeper` | no | `false`: nobody keeps the shop ("A shop with no keeper"). It goes with no `portrait` and no `name` |
+| `lines` | no | a `[shop.lines]` table with the shop's own words ("Own lines") |
 | `sells` | yes | the Buy list: 10 to 20 entries, each an `object` (`0` to `127`) of the loot pool and its `price` |
 | `buys` | no | the objects of the loot pool the shop takes on the Sell list, up to 24, each with the `price` it pays |
 
@@ -46,13 +48,13 @@ gives it. The Buy list shows two objects a row.
 A price is `1` to `254` Pt, the game's money (zeni). One object may appear in both lists
 with a price for each, and may not appear twice in one list. An object of `40` or more must be given by a pack of the set
 (`tables.md`, "Objects"). Any other key is an error, an error names the shop by its number in the file, counted from 1, and a
-set holds at most 64 shops. The same file may hold `[[trigger]]` and `[[door]]` tables.
+session holds at most 64 shops. The same file may hold `[[trigger]]` and `[[door]]` tables.
 
 ## What the player sees
 
 The shopkeeper is an ordinary object of the map, so its picture and place are the map's. Talking to it (A, then Talk) opens the
-original's shopkeeper message, with the money window and the choice between BUY and SELL, in the original's words, with the
-shop's `portrait` and `name` (or the original shopkeeper's). The object's own `message` property is not used for a shopkeeper.
+original's shopkeeper message, with the money window and the choice between BUY and SELL, in the original's words (or the
+shop's own, "Own lines"), with the shop's `portrait` and `name` (or the original shopkeeper's). The object's own `message` property is not used for a shopkeeper.
 
 - **BUY** shows the shop's `sells` in the order the file gives them, each with its picture and its price in the price box.
   Buying takes the price from the money and puts the object in the bag. The original's refusals stay: no money, and a bag of
@@ -66,6 +68,62 @@ shop's `portrait` and `name` (or the original shopkeeper's). The object's own `m
 Prices are the shop's, not the game's or the object's own: the same object can cost more in one shop than in another, and an
 original object has the price the shop gives it. Where the shop does not name an object, the original's price rules stand. The
 Item screen of the field, and the shops of the original's towns, never see a pack shop.
+
+## Own lines
+
+A `[shop.lines]` table, after the keys of its `[[shop]]`, gives a message of the pack (`text.md`) for any line of the shop.
+Each key is optional: without it the shop says the original's line.
+
+```toml
+[[shop]]
+map = 66
+object = 0
+keeper = false
+sells = [ ... ]
+[shop.lines]
+greeting = 500                            # a message id of the same pack
+bye = 501
+```
+
+| Key | When it is said | The original's words, in short | After the words |
+|---|---|---|---|
+| `greeting` | the talk, and each return to the first choice | what can I do for you | BUY and SELL |
+| `buy` | under the Buy list | what do you want | stays up |
+| `sell` | under the Sell list | what will you sell | stays up |
+| `price` | a purchase, first | the price (`{number:1}` is it) | waits for A |
+| `bought` | a purchase, second | thank you | waits for A |
+| `more` | a purchase, third | anything else | YES and NO |
+| `sold` | a sale | anything else | YES and NO |
+| `no_money` | a purchase with too little money | not enough money | waits for A |
+| `full` | a purchase with a full bag (24 entries) | you cannot carry more | waits for A |
+| `nothing` | SELL with an empty bag | nothing to sell | waits for A |
+| `refused` | the sale of an object no shop buys | the line about the Dragon Radar | waits for A |
+| `bye` | leaving | have a good day | waits for A |
+
+- The message is a `dialogue` message (20 cells, 5 lines) of the shop's own pack. `mod-check` refuses a line that names
+  anything else. A message limited to chapters (`README.md`, "Chapter scope") is said in those chapters; in any other
+  session the shop says the original's line.
+- `greeting`, `more` and `sold` end in a question: their last page has at most 2 lines, and the compiler writes the two
+  answers on the third and fourth.
+- `buy` and `sell` stay up under the list: one page.
+- With a keeper, a page that sets no portrait shows the keeper's face, as the original's lines do; the message's
+  `portrait` shows another. With no keeper a line shows a face only when its message has one.
+- In Remastered the HD shop shows the same words in its own window, as one sentence a page.
+
+## A shop with no keeper
+
+`keeper = false` is a shop with nobody in it: the lists, the prices and the refusals are the same, with no face and no name.
+In Classic the money window has no name and the message window no portrait; the lines the shop does not give are the
+original's words without its keeper's face. In Remastered the HD shop's top window says "Shop" and has no portrait.
+
+## What can open a shop
+
+A shop opens only by talking to one of the 16 objects of its map, so there is always a figure to talk to: an object is one of
+the original's object records (`maps.md`, "Objects"), drawn from the tiles of the map's `sprites_like`. There is no invisible
+record, a hidden object cannot be talked to, a `[[map_prop]]` is a picture only, and a data pack cannot add a field object.
+For something that is not a person, such as a note on a counter, take a record that stands still (record `18` with
+`sprites_like = 9` has one frame) and redraw it with a `[[pose_variant]]` (`art.md`, "Field figures"): Remastered then shows
+the pack's picture, Classic the original's figure.
 
 ## Making a shop
 

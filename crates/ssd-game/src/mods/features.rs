@@ -260,6 +260,11 @@ fn hooks_of(id: u16) -> Vec<HookEntry> {
             patch("mod_super_saiyan_form", super_saiyan::FORM_KEY, super_saiyan::form_wrapper),
             patch("mod_super_saiyan_draw", super_saiyan::DRAW_KEY, super_saiyan::draw_wrapper),
             patch("mod_super_saiyan_pose", super_saiyan::POSE_KEY, super_saiyan::pose_wrapper),
+            patch(
+                "mod_super_saiyan_fallen",
+                super_saiyan::FALLEN_KEY,
+                super_saiyan::fallen_wrapper,
+            ),
         ],
         BATTLE_MONEY => super::battle_money::hooks(),
         _ => Vec::new(),
@@ -289,8 +294,8 @@ mod tests {
             hooks_of(FREE_PROGRESSION).into_iter().map(|entry| entry.name).collect();
         assert_eq!(
             progression.len(),
-            22,
-            "the ten hooks of free_progression and the twelve of the level cap"
+            25,
+            "the ten hooks of free_progression and the fifteen of the level cap"
         );
         assert_eq!(progression[0], "mod_fp_raditz_goku");
         assert_eq!(progression[9], "mod_fp_piccolo_bp_high");
@@ -331,7 +336,8 @@ mod tests {
                 "mod_super_saiyan_line",
                 "mod_super_saiyan_form",
                 "mod_super_saiyan_draw",
-                "mod_super_saiyan_pose"
+                "mod_super_saiyan_pose",
+                "mod_super_saiyan_fallen"
             ]
         );
         assert_eq!(

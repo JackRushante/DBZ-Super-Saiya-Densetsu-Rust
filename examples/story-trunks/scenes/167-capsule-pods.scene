@@ -1,0 +1,8 @@
+# A capsule in a dead end (map 69: a Senzu). Flag 175.
+scene capsule_pods:
+    item.room 1, full
+    item.give 40
+    flagx.set 175
+    text 2961
+full:
+    end

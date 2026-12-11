@@ -19,9 +19,12 @@ pub mod door;
 mod family;
 pub mod feature;
 pub mod field_set;
+pub mod forms;
 pub mod gravity;
 pub mod home;
 mod image;
+mod interlude;
+pub mod ladder;
 pub mod loot;
 pub mod lz;
 mod manifest;
@@ -32,6 +35,7 @@ pub mod pose;
 pub mod scene;
 pub mod set;
 pub mod shop;
+pub mod shop_lines;
 pub mod still;
 pub mod tables;
 pub mod text;
@@ -42,11 +46,12 @@ use std::fmt;
 
 pub use check::{CheckOptions, MAX_FILE_LEN, MAX_MAP_FILE_LEN, RUN_LEN, art_rom_bytes, check_set};
 pub use family::{Family, find};
-pub use image::field_set_walks;
 pub use image::{
     BattleArt, FaceArt, GAME_METATILES, Image, ImageCast, MapArt, MapProp, ObjectArt, PackCommands,
-    PackObject, Placement, PoseArt, PoseStandIn, ROM_LEN, StillArt, build, pack_objects, padded,
+    PackObject, Placement, PoseArt, PoseStandIn, ROM_LEN, Stats, StillArt, build, pack_objects,
+    padded, stats,
 };
+pub use image::{field_set_walks, session_field_set_walks};
 pub use manifest::{
     BattleBackgroundEntry, ChaptersEntry, DataEntry, Dependency, FaceEntry, FeatureEntry,
     FieldSetEntry, Manifest, MapArtEntry, MapEntry, MapPropEntry, MessagesEntry, PackInfo,
@@ -109,6 +114,8 @@ pub enum PackError {
     Shop { pack: String, file: String, error: shop::ShopError },
     /// A `[[machine]]` or `[[gravity]]` table of a triggers file is refused: the error names the table and what is wrong with it.
     Gravity { pack: String, file: String, error: gravity::GravityError },
+    /// A `[[ladder]]` table of a triggers file is refused, or two ladders of a set have one number.
+    Ladder { pack: String, file: String, error: ladder::LadderError },
     /// A `[[themes]]` file is refused, or two packs' cues disagree.
     Themes { pack: String, file: String, detail: String },
     /// A `[[track]]` entry, or the `[music]` table, of a music pack is refused.
@@ -123,6 +130,8 @@ pub enum PackError {
     Chapter { pack: String, file: String, error: chapter::ChapterError },
     /// A `[[feature]]` entry is refused: the name is not one the game has, or a parameter is wrong (see [`feature`]).
     Feature { pack: String, error: feature::FeatureError },
+    /// The `[[form]]` rows of a tables file are refused by the session they are in (`forms`): `problem` names the row.
+    Form { pack: String, file: String, problem: String },
 }
 
 impl fmt::Display for PackError {
@@ -213,6 +222,9 @@ impl fmt::Display for PackError {
             Self::Gravity { pack, file, error } => {
                 write!(f, "pack `{pack}`: the gravity capsule of `{file}`: {error}")
             }
+            Self::Ladder { pack, file, error } => {
+                write!(f, "pack `{pack}`: the ladders of `{file}`: {error}")
+            }
             Self::Tables { pack, file, error } => {
                 write!(f, "pack `{pack}`: the tables `{file}`: {error}")
             }
@@ -227,6 +239,9 @@ impl fmt::Display for PackError {
                 write!(f, "pack `{pack}`: the chapters `{file}`: {error}")
             }
             Self::Feature { pack, error } => write!(f, "pack `{pack}`: {error}"),
+            Self::Form { pack, file, problem } => {
+                write!(f, "pack `{pack}`: the forms of `{file}`: {problem}")
+            }
         }
     }
 }
@@ -355,7 +370,7 @@ pub(crate) mod testing {
         let mut files = BTreeMap::new();
         for &(slot, text) in scenes {
             let file = format!("scenes/{slot}.scene");
-            scene.push(SceneEntry { id: slot, file: file.clone() });
+            scene.push(SceneEntry { id: slot, file: file.clone(), chapters: Vec::new() });
             files.insert(file, text.as_bytes().to_vec());
         }
         let manifest = Manifest {
@@ -444,7 +459,7 @@ pub(crate) mod testing {
             data: Vec::new(),
             scene: Vec::new(),
             messages: Vec::new(),
-            map: vec![MapEntry { id: map_id, file: file.clone() }],
+            map: vec![MapEntry { id: map_id, file: file.clone(), chapters: Vec::new() }],
             triggers: Vec::new(),
             map_art: Vec::new(),
             face: Vec::new(),
@@ -482,7 +497,7 @@ pub(crate) mod testing {
             scene: Vec::new(),
             messages: Vec::new(),
             map: Vec::new(),
-            triggers: vec![TriggersEntry { file: file.clone() }],
+            triggers: vec![TriggersEntry { file: file.clone(), chapters: Vec::new() }],
             map_art: Vec::new(),
             face: Vec::new(),
             tables: Vec::new(),

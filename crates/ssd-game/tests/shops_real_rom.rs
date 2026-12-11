@@ -10,7 +10,8 @@ use ssd_game::menu::driver::Driver;
 use ssd_menus::Labels;
 use ssd_mod::chapter::Source;
 use ssd_oracle::{
-    DEFAULT_WRAM_SEED, HookTable, HostEvent, Joypad, Machine, MemorySaveStore, NullAudio,
+    DEFAULT_WRAM_SEED, HookTable, HostEvent, Joypad, Machine, MemorySaveStore, NullAudio, Stopped,
+    Stops,
 };
 
 const MAP_ID: usize = 0x01A0;
@@ -22,6 +23,8 @@ const SHOP_STEP: usize = 0x07B0;
 const MESSAGE_STATE: usize = 0x071B;
 const FIELD_STATE: usize = 0x25;
 const MESSAGE_NUMBER: usize = 0x072C;
+/// The block drawer of the windows, which a shop with no keeper does not run for the face's block.
+const DRAWER: u32 = 0x01_A74E;
 /// The shop machine's steps of the lists.
 const BUY_LIST: u8 = 7;
 const SELL_LIST: u8 = 2;
@@ -80,22 +83,42 @@ fn pack_map(message: u8) -> String {
 struct Run {
     machine: Machine,
     driver: Driver,
+    /// The calls of the block drawer watched, when they are.
+    watch: Option<Watch>,
+}
+
+/// The calls of the block drawer (`01:A74E`) seen with breakpoints: at each, the stack pointer, the flags and `$10` at the
+/// entry and the place it returns to; at that place, what the caller finds.
+#[derive(Default)]
+struct Watch {
+    /// The call under way: `S`, `P` and `$10` at the entry, and the place after the `JSL`.
+    pending: Option<(u16, u8, u16, u32)>,
+    calls: usize,
+    /// The calls that drew nothing (`$10` unchanged: the original moves it down a row for each row it draws).
+    skipped: usize,
+    problems: Vec<String>,
 }
 
 impl Run {
     /// The test chapter with its pack shop (`shops`: the shopkeeper's talk is the shop's) or, without one, the original's own
     /// shop (the main story's): the shopkeeper's talk starts the original's shopkeeper message, and `items` is the bag.
     fn start(shops: bool, items: &str) -> Self {
+        Self::start_with(shops, items, 100, "", "")
+    }
+
+    /// [`Run::start`] with `zeni`, `own` more keys of the shop's table and the pack's `messages`.
+    fn start_with(shops: bool, items: &str, zeni: u16, own: &str, messages: &str) -> Self {
         let rom = rom();
         let manifest = format!(
             "[pack]\nid = \"test.shops\"\nname = \"Shops\"\nversion = \"1.0.0\"\ngame = \"{:08X}\"\n\n\
              [[map]]\nid = 64\nfile = \"map.tmj\"\n\n[[triggers]]\nfile = \"triggers.toml\"\n\n\
-             [[tables]]\nfile = \"tables.toml\"\n\n[[chapters]]\nfile = \"chapters.toml\"\n",
+             [[tables]]\nfile = \"tables.toml\"\n\n[[messages]]\nfile = \"messages.toml\"\n\n\
+             [[chapters]]\nfile = \"chapters.toml\"\n",
             ssd_rom::crc32(&rom)
         );
         let chapter = format!(
             "[[chapter]]\nid = \"shops\"\nname = \"Shops\"\nmap = 64\nleader = [256, 248]\n\
-             follower = [128, 128]\nparty = [{{ character = 0 }}]\nitems = [{items}]\nzeni = 100\n"
+             follower = [128, 128]\nparty = [{{ character = 0 }}]\nitems = [{items}]\nzeni = {zeni}\n"
         );
         let fillers: String =
             FILLERS.map(|id| format!(", {{ object = {id}, price = 90 }}")).concat();
@@ -105,7 +128,7 @@ impl Run {
             format!(
                 "[[shop]]\nmap = 64\nobject = 0\n\
              sells = [{{ object = {SOLD_ORIGINAL}, price = {PRICE_ORIGINAL} }}, {{ object = {SOLD_PACK}, price = {PRICE_PACK} }}{fillers}]\n\
-             buys = [{{ object = {BOUGHT}, price = {PRICE_BOUGHT} }}]\n"
+             buys = [{{ object = {BOUGHT}, price = {PRICE_BOUGHT} }}]\n{own}"
             )
         };
         let attributes = rom[0x8000 + 0x4584];
@@ -116,7 +139,7 @@ impl Run {
         let dir = std::env::temp_dir().join(format!(
             "ssd-shops-pack-{}-{}",
             std::process::id(),
-            u8::from(shops)
+            u8::from(shops) + 2 * u8::from(!own.is_empty())
         ));
         std::fs::create_dir_all(&dir).unwrap();
         for (name, bytes) in [
@@ -124,6 +147,7 @@ impl Run {
             ("map.tmj", pack_map(if shops { 0 } else { 0x1B }).into_bytes()),
             ("triggers.toml", triggers.into_bytes()),
             ("tables.toml", tables.into_bytes()),
+            ("messages.toml", messages.as_bytes().to_vec()),
             ("chapters.toml", chapter.as_bytes().to_vec()),
             ("senzu.png", picture()),
         ] {
@@ -148,7 +172,7 @@ impl Run {
         ssd_game::mods::install(&mut table);
         machine.set_hook_table(Some(table));
         let driver = Driver::new(Labels::default());
-        Self { machine, driver }
+        Self { machine, driver, watch: None }
     }
 
     fn step(&mut self, pad: Joypad) {
@@ -159,7 +183,53 @@ impl Run {
                 self.machine.write_wram(*address, bytes).unwrap();
             }
         }
-        self.machine.run_frame(pad, &mut NullAudio).unwrap();
+        if self.watch.is_none() {
+            self.machine.run_frame(pad, &mut NullAudio).unwrap();
+            return;
+        }
+        let stops = Stops { frame_end: true, breakpoint: true, ..Stops::default() };
+        loop {
+            match self.machine.run(&stops, &mut |_| pad, &mut NullAudio, 1).unwrap() {
+                Stopped::FrameEnd => return,
+                Stopped::Breakpoint { .. } => self.watched(),
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+
+    /// A breakpoint of [`Watch`]: the drawer's entry, or the place its call returns to.
+    fn watched(&mut self) {
+        let registers = self.machine.cpu_registers();
+        let at = u32::from(registers.pbr) << 16 | u32::from(registers.pc);
+        let (s, p) = (registers.s, u8::from(registers.p));
+        let low = |address: u16| self.machine.peek(u32::from(address)).unwrap();
+        let place = u16::from_le_bytes([low(0x10), low(0x11)]);
+        let watch = self.watch.as_mut().unwrap();
+        if at == DRAWER {
+            let back = u16::from_le_bytes([low(s.wrapping_add(1)), low(s.wrapping_add(2))]);
+            let back = u32::from(low(s.wrapping_add(3))) << 16 | u32::from(back.wrapping_add(1));
+            assert!(watch.pending.is_none(), "a call inside a call");
+            watch.pending = Some((s, p, place, back));
+            self.machine.set_breakpoint(back);
+            return;
+        }
+        let Some((entry_s, entry_p, entry_place, back)) = watch.pending else { return };
+        if at != back {
+            return;
+        }
+        watch.pending = None;
+        watch.calls += 1;
+        watch.skipped += usize::from(place == entry_place);
+        // The drawer (`00:9CDE`) ends with `SEP #$20`: the caller finds M at 8 bits, X as it was.
+        let wanted = (entry_s.wrapping_add(3), entry_p & 0x10 | 0x20);
+        if (s, p & 0x30) != wanted {
+            watch.problems.push(format!(
+                "a call from ${back:06X}: S {s:#06x} P {p:#04x}, wanted S {:#06x} widths {:#04x}",
+                wanted.0, wanted.1
+            ));
+        }
+        self.machine.clear_breakpoint(back);
+        self.machine.set_breakpoint(DRAWER);
     }
 
     fn wait(&mut self, frames: u32) {
@@ -393,4 +463,145 @@ fn the_originals_shop_sells_every_row_and_refuses_only_the_radar() {
         assert_eq!(run.bag(), left, "after the sale of object {sold}");
     }
     leave(&mut run);
+}
+
+const MESSAGE_STRING: usize = 0x0723;
+/// The tile map the message engine writes its words to, and its length.
+const WINDOWS: std::ops::Range<usize> = 0x3000..0x3800;
+
+/// Whether the window's tile map holds `word`, spelled in the tiles `tiles`.
+fn shows(run: &Run, tiles: &[u8]) -> bool {
+    let words: Vec<u8> = run.machine.wram()[WINDOWS].iter().step_by(2).copied().collect();
+    words.windows(tiles.len()).any(|found| found == tiles)
+}
+
+/// A shop with nobody in it, with lines of its own for the greeting, too little money and a full bag: the same lists, the
+/// original's prices and refusals, and the original's words where the shop has none.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_keeperless_shop_sells_and_buys() {
+    // "Note", "Poor" and "Full" in the font's tiles.
+    const NOTE: [u8; 4] = [0x50, 0x1B, 0x54, 0x0C];
+    const POOR: [u8; 4] = [0x8B, 0x1B, 0x1B, 0x52];
+    const FULL: [u8; 4] = [0xEC, 0x55, 0x18, 0x18];
+    let own = "keeper = false
+[shop.lines]
+greeting = 400
+no_money = 401
+full = 402
+";
+    let messages: String = [(400, "Note"), (401, "Poor"), (402, "Full")]
+        .map(|(id, word)| {
+            format!(
+                "[[message]]
+id = {id}
+window = \"dialogue\"
+pages = [[\"{word}\"]]
+"
+            )
+        })
+        .concat();
+    let start = |items: &str, zeni: u16| {
+        let mut run = Run::start_with(true, items, zeni, own, &messages);
+        run.wait(TO_THE_MAP);
+        for _ in 0..90 {
+            run.step(Joypad { right: true, ..Joypad::default() });
+        }
+        run.wait(10);
+        talk(&mut run);
+        assert!(shows(&run, &NOTE), "the shop's own greeting");
+        run
+    };
+
+    // Too little money for the first row.
+    let mut run = start(ITEMS, PRICE_ORIGINAL - 1);
+    run.press_a(200);
+    assert_eq!(run.byte(SHOP_STEP), BUY_LIST);
+    run.press_a(250);
+    assert!(shows(&run, &POOR), "the shop's own line for too little money");
+    assert_eq!((run.zeni(), run.bag()), (PRICE_ORIGINAL - 1, vec![BOUGHT, REFUSED, RADAR]));
+    back_to(&mut run, BUY_LIST);
+    leave(&mut run);
+
+    // It sells and buys: the first row of each list. The thanks and "anything else" are the original's words.
+    let mut run = start(ITEMS, 100);
+    run.press_a(200);
+    run.press_a(250);
+    assert_eq!(run.zeni(), 100 - PRICE_ORIGINAL);
+    back_to(&mut run, BUY_LIST);
+    leave(&mut run);
+    talk(&mut run);
+    run.press_down(10);
+    run.press_a(200);
+    to_row(&mut run, 2);
+    run.press_a(250);
+    assert_eq!(
+        run.word(MESSAGE_STRING),
+        0x12D,
+        "the original's refusal, which the shop has no line for"
+    );
+    back_to(&mut run, SELL_LIST);
+    to_row(&mut run, 0);
+    run.press_a(250);
+    assert_eq!(run.zeni(), 100 - PRICE_ORIGINAL + PRICE_BOUGHT);
+    back_to(&mut run, SELL_LIST);
+    leave(&mut run);
+
+    // A full bag: the list's 24 entries written into work RAM, as the Classic game holds them (its menus' keeper, which
+    // keeps a bag of its own and writes the list from it, left out).
+    let mut run = start(ITEMS, 100);
+    let list = [REFUSED, 0].repeat(24);
+    run.machine.write_wram(0x7E_0000 + ITEM_LIST as u32, &list).unwrap();
+    run.machine.write_wram(0x7E_0000 + ITEM_COUNT as u32, &[24]).unwrap();
+    for (pad, frames) in [(true, 4), (false, 200), (true, 4), (false, 250)] {
+        for _ in 0..frames {
+            run.machine.run_frame(Joypad { a: pad, ..Joypad::default() }, &mut NullAudio).unwrap();
+        }
+    }
+    assert!(shows(&run, &FULL), "the shop's own line for a full bag");
+    assert_eq!((run.zeni(), run.bag().len()), (100, 24));
+}
+
+/// A shop with no keeper in the Classic shop's window: the hook at `01:A74E` goes to the `RTL` at `01:A756` for the block of
+/// the face, which is not drawn. Opened and left twenty times in a row, then a walk, a talk and the command menu: every call
+/// of the drawer returns where its caller called it from, with the stack pointer three above the entry and the widths the
+/// drawer leaves (M at 8 bits, as `00:9CDE` ends; X as it was), and the main loop's stack pointer is where it was.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_keeperless_shop_opened_twenty_times_leaves_the_stack_and_the_widths_as_the_caller_expects() {
+    let mut run = Run::start_with(true, ITEMS, 100, "keeper = false\n", "");
+    run.wait(TO_THE_MAP);
+    for _ in 0..90 {
+        run.step(Joypad { right: true, ..Joypad::default() });
+    }
+    run.wait(10);
+    let stack = run.machine.cpu_registers().s;
+    run.machine.set_breakpoint(DRAWER);
+    run.watch = Some(Watch::default());
+    for _ in 0..20 {
+        talk(&mut run);
+        assert_eq!(run.word(MESSAGE_NUMBER), 0x1B, "the shop");
+        leave(&mut run);
+    }
+    let skipped = run.watch.as_ref().unwrap().skipped;
+    assert!(skipped >= 20, "a face's block skipped each time: {skipped}");
+    // A walk away and back, a talk, and the command menu opened and closed.
+    for pad in
+        [Joypad { left: true, ..Joypad::default() }, Joypad { right: true, ..Joypad::default() }]
+    {
+        for _ in 0..40 {
+            run.step(pad);
+        }
+    }
+    talk(&mut run);
+    leave(&mut run);
+    run.press_a(60);
+    run.press_b(60);
+    run.press_b(60);
+    run.wait(30);
+    assert_eq!((run.byte(SHOP_MODE), run.byte(FIELD_STATE), run.byte(MAP_ID)), (0, 0, 64));
+    let watch = run.watch.take().unwrap();
+    assert!(watch.problems.is_empty(), "{:#?}", watch.problems);
+    assert_eq!(watch.calls, watch.skipped, "each call on the way is the face's block, skipped");
+    assert_eq!(run.machine.cpu_registers().s, stack, "the main loop's stack pointer");
 }

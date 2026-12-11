@@ -1,0 +1,6 @@
+# The Room: an hourglass. Flag 231.
+scene room_hourglass:
+    flagx.set 231
+    text 3412
+    text 3413
+    end

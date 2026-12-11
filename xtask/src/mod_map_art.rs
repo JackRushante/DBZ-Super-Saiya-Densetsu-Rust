@@ -16,8 +16,10 @@
 //! The files are the pictures the pack's `[[map_art]]` entry names. They are derived from the game's art: inside the
 //! repository they are written only where git ignores them.
 
+use crate::mod_map_scope;
 use anyhow::{Context, bail};
 use serde::Deserialize;
+use ssd_mod::{MapArtEntry, MapEntry};
 use std::cmp::Reverse;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
@@ -60,6 +62,8 @@ pub struct Args {
     pub variety: bool,
     /// Whether a layout that cuts a rock is drawn all the same.
     pub allow_cuts: bool,
+    /// The chapter whose map and art entry are meant (`--chapter`); `None`: every `[[map_art]]` entry of the map.
+    pub chapter: Option<String>,
 }
 
 /// The options of `mod-map-art`.
@@ -70,12 +74,14 @@ pub struct Args {
 pub fn parse_args(args: &[&str]) -> Result<Args, String> {
     let (mut pack, mut map, mut from_maps, mut store) = (None, None, Vec::new(), None);
     let (mut feather, mut ground, mut variety, mut allow_cuts) = (FEATHER, None, false, false);
+    let mut chapter = None;
     let mut iter = args.iter();
     while let Some(&arg) = iter.next() {
         let mut value = || iter.next().copied().ok_or(format!("{arg}: a value is needed"));
         let number = |text: &str| text.parse::<u8>().map_err(|_| format!("{arg}: bad map {text}"));
         match arg {
             "--map" => map = Some(number(value()?)?),
+            "--chapter" => chapter = Some(value()?.to_owned()),
             "--from-map" => from_maps.push(number(value()?)?),
             "--feather" => {
                 let text = value()?;
@@ -110,6 +116,7 @@ pub fn parse_args(args: &[&str]) -> Result<Args, String> {
         ground,
         variety,
         allow_cuts,
+        chapter,
     })
 }
 
@@ -847,18 +854,21 @@ struct Layer {
 /// destination inside a repository that git does not ignore, or a file that cannot be read or written.
 pub fn run(rom: &[u8], args: &Args) -> anyhow::Result<usize> {
     let pack = ssd_mod::Pack::from_dir(&args.pack)?;
-    let entry = pack
-        .manifest
-        .map_art
-        .iter()
-        .find(|entry| entry.map == args.map)
-        .with_context(|| format!("the pack has no [[map_art]] entry of map {}", args.map))?;
-    let map = pack
-        .manifest
-        .map
-        .iter()
-        .find(|map| map.id == args.map)
-        .with_context(|| format!("the pack has no [[map]] {}", args.map))?;
+    let mut tiles = 0;
+    for (entry, map) in mod_map_scope::targets(&pack, args.map, args.chapter.as_deref())? {
+        tiles += run_one(rom, args, &pack, entry, map)?;
+    }
+    Ok(tiles)
+}
+
+/// The tiles of one `[[map_art]]` entry, from the map it draws.
+fn run_one(
+    rom: &[u8],
+    args: &Args,
+    pack: &ssd_mod::Pack,
+    entry: &MapArtEntry,
+    map: &MapEntry,
+) -> anyhow::Result<usize> {
     let map = pack.map(map)?.with_context(|| format!("the file of map {} is missing", args.map))?;
 
     let index_path = args.store.join("maps").join("index.json");
@@ -1179,6 +1189,7 @@ mod tests {
             ground: None,
             variety: false,
             allow_cuts: false,
+            chapter: None,
         };
         assert_eq!(parse_args(&args), Ok(parsed));
         assert!(parse_args(&args[..5]).is_err(), "no --store");
@@ -1365,6 +1376,7 @@ mod tests {
             ground: None,
             variety: false,
             allow_cuts: true,
+            chapter: None,
         };
         (rom, args)
     }

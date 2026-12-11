@@ -13,4 +13,4 @@ pub use messages::{
     Compiled, FIRST_DIALOGUE, FIRST_NARRATION, MAX_ID, MAX_INDEX, MessageError, Window, compile,
 };
 // The line encoder, which the tables of a pack (`crate::tables`) write their names with.
-pub(crate) use encode::{LineError, NAME_CELLS, Piece, line};
+pub(crate) use encode::{LineError, NAME_CELLS, NUMBER_CELLS, Piece, line};

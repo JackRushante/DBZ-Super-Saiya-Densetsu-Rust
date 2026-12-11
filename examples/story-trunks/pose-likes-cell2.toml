@@ -1,0 +1,147 @@
+# The poses of the second slice of "Perfect Cell" drawn as another pose's variant: captures with other sprites' pieces on
+# them, and thin slices of a figure at the screen's edge.
+#   cargo run --release -p xtask -- mod-pose-cuts <cell 2 folder> --pack <installed HD pack> --likes examples/story-trunks/pose-likes-cell2.toml
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-093"
+of = "gallery-enemy-vegeta-u15-006"
+when = "unit 132"
+at = [9, 2]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-099"
+of = "gallery-enemy-vegeta-u15-006"
+when = "unit 132"
+at = [9, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-078"
+of = "gallery-enemy-vegeta-u15-006"
+when = "unit 132"
+at = [9, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-035"
+of = "gallery-enemy-vegeta-u15-012"
+when = "unit 132"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-party-vegeta-u80-037"
+of = "gallery-enemy-vegeta-u15-012"
+when = "unit 132"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-party-vegeta-u80-021"
+of = "gallery-enemy-vegeta-u15-021"
+when = "unit 132"
+at = [-10, -8]
+
+[[like]]
+pose = "gallery-party-vegeta-u80-067"
+of = "gallery-enemy-vegeta-u15-021"
+when = "unit 132"
+at = [-8, 4]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-093"
+of = "gallery-enemy-vegeta-u15-006"
+when = "unit 133"
+at = [9, 2]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-099"
+of = "gallery-enemy-vegeta-u15-006"
+when = "unit 133"
+at = [9, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-078"
+of = "gallery-enemy-vegeta-u15-006"
+when = "unit 133"
+at = [9, 0]
+
+[[like]]
+pose = "gallery-enemy-vegeta-u15-035"
+of = "gallery-enemy-vegeta-u15-012"
+when = "unit 133"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-party-vegeta-u80-037"
+of = "gallery-enemy-vegeta-u15-012"
+when = "unit 133"
+at = [0, 0]
+
+[[like]]
+pose = "gallery-party-vegeta-u80-021"
+of = "gallery-enemy-vegeta-u15-021"
+when = "unit 133"
+at = [-10, -8]
+
+[[like]]
+pose = "gallery-party-vegeta-u80-067"
+of = "gallery-enemy-vegeta-u15-021"
+when = "unit 133"
+at = [-8, 4]
+
+[[like]]
+pose = "battle-zarbon-032"
+of = "gallery-enemy-zarbon-u30-085"
+when = "unit 139"
+at = [0, 8]
+
+[[like]]
+pose = "battle-zarbon-033"
+of = "gallery-enemy-zarbon-u30-085"
+when = "unit 139"
+at = [0, 6]
+
+[[like]]
+pose = "gallery-enemy-zarbon-u30-017"
+of = "gallery-enemy-zarbon-u30-085"
+when = "unit 139"
+at = [0, 8]
+
+[[like]]
+pose = "gallery-enemy-zarbon-u30-077"
+of = "gallery-enemy-zarbon-u30-085"
+when = "unit 139"
+at = [2, 2]
+
+[[like]]
+pose = "gallery-enemy-zarbon-u30-078"
+of = "gallery-enemy-zarbon-u30-085"
+when = "unit 139"
+at = [0, 8]
+
+[[like]]
+pose = "gallery-enemy-zarbon-u30-119"
+of = "gallery-enemy-zarbon-u30-085"
+when = "unit 139"
+at = [0, 4]
+
+[[like]]
+pose = "gallery-enemy-zarbon-u30-049"
+of = "gallery-enemy-zarbon-u30-048"
+when = "unit 139"
+at = [-1, 0]
+
+[[like]]
+pose = "gallery-enemy-zarbon-u30-059"
+of = "gallery-enemy-zarbon-u30-048"
+when = "unit 139"
+at = [12, 16]
+
+[[like]]
+pose = "gallery-enemy-zarbon-u30-801"
+of = "gallery-enemy-zarbon-u30-072"
+when = "unit 139"
+at = [6, 8]
+
+[[like]]
+pose = "battle-zarbon-801"
+of = "gallery-enemy-zarbon-u30-048"
+when = "unit 139"
+at = [8, 8]

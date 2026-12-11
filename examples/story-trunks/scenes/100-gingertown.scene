@@ -1,0 +1,15 @@
+# "Perfect Cell", Gingertown: the empty street. Piccolo goes ahead alone (he leaves the party until scene 105).
+const piccolo = 2
+
+scene gingertown:
+    theme menace
+    wait $20
+    text 2500
+    text 2501
+    text 2502
+    text 2503
+    text 2504
+    text 2505
+    leave piccolo
+    flagx.set 120
+    end

@@ -1,0 +1,52 @@
+# "Perfect Cell": the lines of slice 2's moves (cell-tables.toml), shown in the battle's window. pack.toml limits the file
+# to the chapter. Ids 3340 to 3359.
+
+[[message]]
+id = 3340
+window = "narration"
+pages = [["{name:1}", "gathers power for", "{name:3}!"]]
+
+[[message]]
+id = 3341
+window = "narration"
+pages = [["{name:1}", "\"Final Flash!\"{auto}"]]
+
+[[message]]
+id = 3342
+window = "narration"
+pages = [["{name:1}", "\"Big Bang Attack!\"{auto}"]]
+
+[[message]]
+id = 3343
+window = "narration"
+pages = [["{name:1}", "\"Hellzone Grenade!\"{auto}"]]
+
+[[message]]
+id = 3344
+window = "narration"
+pages = [["{name:1}", "\"Hell's Flash!\"{auto}"]]
+
+[[message]]
+id = 3345
+window = "narration"
+pages = [["{name:1}", "\"Special Beam!\"{auto}"]]
+
+[[message]]
+id = 3346
+window = "narration"
+pages = [["{name:1}", "\"Kikoho!\"{auto}"]]
+
+[[message]]
+id = 3347
+window = "narration"
+pages = [["{name:1}", "\"Burning Attack!\"{auto}"]]
+
+[[message]]
+id = 3348
+window = "narration"
+pages = [["{name:1}", "\"Kamehameha!\"{auto}"]]
+
+[[message]]
+id = 3349
+window = "narration"
+pages = [["{name:1}", "\"Destructo Disk!\"{auto}"]]

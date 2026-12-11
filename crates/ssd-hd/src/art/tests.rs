@@ -1190,6 +1190,49 @@ fn a_fighter_of_a_unit_with_variants_cut_by_the_top_or_the_bottom_is_drawn_from_
 }
 
 #[test]
+fn a_units_own_drawing_of_a_pose_comes_before_a_stand_in() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, colour) in
+        [("a", [0, 255, 0, 255]), ("b", [0, 0, 255, 255]), ("own", [255, 0, 0, 255])]
+    {
+        write_png(&dir.path().join(format!("art/{name}.png")), 64, 64, move |_, _| colour);
+    }
+    let (frame, pose) = fighter_log(40, 50);
+    let posed = object(&pose, "art/a.png", false);
+    let mut other = object(&pose, "art/b.png", false);
+    other.id = "battle-x-001".to_owned();
+    other.key ^= 1;
+    for (variant, colour) in [(true, [255, 0, 0]), (false, [0, 0, 255])] {
+        let index = ArtIndex::new(Vec::new(), vec![posed.clone(), other.clone()]);
+        let mut pack = Arc::unwrap_or_clone(pack_of(dir.path(), Vec::new(), index));
+        if variant {
+            pack.variants.push(PoseVariant {
+                art: "battle-x-000".to_owned(),
+                when: ssd_mod::pose::Condition::Unit(116),
+                margin: 0,
+                file: "art/own.png".to_owned(),
+            });
+        }
+        pack.stand_ins.push(ssd_mod::PoseStandIn {
+            pack: "x".to_owned(),
+            key: pose.key,
+            draw: pose.key ^ 1,
+            as_mirrored: pose.key ^ 2,
+            when: Some(ssd_mod::pose::Condition::Unit(116)),
+        });
+        let mut renderer = Renderer::new();
+        renderer.set_art(Some(Arc::new(pack)));
+        let mut conditions = Conditions::default();
+        conditions.units[1] = Some(116);
+        renderer.set_conditions(conditions);
+
+        let drawn = renderer.render_hd(&frame, options(4)).unwrap();
+
+        assert_eq!(pixel(&drawn, 44 * 4, 54 * 4), colour, "the unit's own drawing: {variant}");
+    }
+}
+
+#[test]
 fn the_kamehameha_plays_in_the_views_of_a_battles_action_only() {
     // The main loop state (`$0024`) and the animation (`$B7`)
     let playing = |state: u8, animation: u8| {
@@ -2730,7 +2773,15 @@ fn in_an_action_the_palettes_are_the_two_sides() {
 fn the_refusal_scene_names_nobody_for_palette_1() {
     let mut wram = wram_in_battle(0x04, 107, 80);
     wram[0x1422] = 0x42;
-    assert_eq!(units_of(&wram), [(2, 80)]);
+    // The animation of the refusal, with bit 7 on its first frame
+    for animation in [0x24, 0xA4] {
+        wram[0x1421] = animation;
+        assert_eq!(units_of(&wram), [(2, 80)], "{animation:#04x}");
+    }
+    // Another animation with the same byte (an Exploding Wave) is not the refusal
+    wram[0x1421] = 0x17;
+    assert_eq!(units_of(&wram), [(1, 107), (2, 80)]);
+    wram[0x1421] = 0x24;
     // The whole byte is compared
     for other in [0x02, 0xC2] {
         wram[0x1422] = other;
@@ -2806,6 +2857,40 @@ fn a_unit_variant_draws_only_for_that_unit() {
     assert_eq!(draw(&wram_in_battle(4, 107, 80)), [red, blue], "the party side is unit 107");
     assert_eq!(draw(&wram_in_battle(4, 80, 107)), [blue, red], "the enemy side is unit 107");
     assert_eq!(draw(&wram_in_battle(0, 107, 107)), [blue, blue], "no unit is named");
+}
+
+/// An enemy that has just changed form still shows the pose of the form it left: until a pose of the new one is drawn
+/// (one it has a variant for), the left form's variant draws it, and not the game's own picture.
+#[test]
+fn a_form_left_behind_draws_the_pose_the_new_form_has_no_variant_for() {
+    use ssd_mod::pose::Condition::Unit;
+    let dir = tempfile::tempdir().unwrap();
+    let (frame, pose) = two_fighters_log();
+    let (red, green, blue) = ([255, 0, 0], [0, 255, 0], [0, 0, 255]);
+    let mut pack = variant_pack(&dir, &pose, None);
+    Arc::get_mut(&mut pack).unwrap().variants =
+        vec![flat_variant(&dir, "old", "battle-x-000", Unit(107), red)];
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(pack));
+    let enemy = (121 * 4 + 1, 51 * 4 + 1);
+    let draw = |renderer: &mut Renderer, wram: &[u8]| {
+        renderer.set_conditions(Conditions::of_work_ram(wram));
+        pixel(&renderer.render_hd(&frame, options(4)).unwrap(), enemy.0, enemy.1)
+    };
+    let mut wram = wram_in_battle(4, 80, 138);
+    assert_eq!(draw(&mut renderer, &wram), blue, "unit 138 has no variant of this pose");
+    let at = (ssd_mod::pose::LEFT_FORMS - 0x7E_0000) as usize;
+    wram[at..at + 4].copy_from_slice(&ssd_mod::pose::LEFT_MARKER);
+    wram[at + 4..at + 6].copy_from_slice(&[138, 107]);
+    assert_eq!(draw(&mut renderer, &wram), red, "the form it left draws it");
+    // The new form's own variant wins.
+    let mut pack = variant_pack(&dir, &pose, None);
+    Arc::get_mut(&mut pack).unwrap().variants = vec![
+        flat_variant(&dir, "old", "battle-x-000", Unit(107), red),
+        flat_variant(&dir, "new", "battle-x-000", Unit(138), green),
+    ];
+    renderer.set_art(Some(pack));
+    assert_eq!(draw(&mut renderer, &wram), green);
 }
 
 #[test]
@@ -2955,4 +3040,448 @@ fn a_picture_is_turned_by_the_mirror_and_flip_bits_of_its_index() {
     assert_eq!(reds(super::FLIP), [2, 3, 0, 1]);
     assert_eq!(reds(super::MIRROR | super::FLIP), [3, 2, 1, 0]);
     assert_eq!(super::real(7 | super::MIRROR | super::FLIP | super::STAND_IN), 7);
+}
+
+/// A fighter in the light of a form's turn: its sprite over BG3 (the light, a layer with no art) over BG4 (the columns,
+/// with art). The fighter's art has another shape than the sprite: where it leaves the sprite's pixels, what stands in
+/// front there without the sprite is the light, not the art of the layer behind it.
+#[test]
+fn the_art_of_a_far_layer_is_not_drawn_through_a_nearer_one_where_a_pose_hid_the_sprite() {
+    let dir = tempfile::tempdir().unwrap();
+    // The fighter's art: its left half blue, the rest clear
+    write_png(&dir.path().join("art/o.png"), 64, 64, |x, _| {
+        if x < 32 { [0, 0, 255, 255] } else { [0; 4] }
+    });
+    let (mut frame, pose) = fighter_log(40, 50);
+    for entry in &mut frame.entries {
+        entry.regs.bg_mode = 0;
+        entry.regs.main_bg = [false, false, true, true];
+        entry.regs.bg_map_base = [0, 0, 0x0800, 0x0400];
+        entry.regs.bg_char_base = [0, 0, 0x2000, 0x1000];
+    }
+    // BG4 shows the solid tile 1 in red everywhere; BG3 shows its solid tile 1 in white on the tiles under the sprite
+    // (columns 5 and 6, rows 6 and 7)
+    for word in 0..8 {
+        frame.vram[0x1000 + 8 + word] = 0x00FF;
+        frame.vram[0x2000 + 8 + word] = 0x00FF;
+    }
+    for tile in 0..1024 {
+        frame.vram[0x0400 + tile] = 1;
+    }
+    for (column, row) in [(5, 6), (6, 6), (5, 7), (6, 7)] {
+        frame.vram[0x0800 + row * 32 + column] = 1;
+    }
+    frame.cgram_start[0x41] = 0x7FFF;
+    frame.cgram_start[0x61] = 0x001F;
+    let mut pack = Arc::unwrap_or_clone(background_pack(dir.path(), &frame.vram, true));
+    // The art of BG4 down to the sprite
+    let key = crate::bgart::layer_key(&frame.vram, 0x0400, 0x1000, 0, false, 2, [0, 16]);
+    write_png(&dir.path().join("art/bg/tall.png"), 1024, 512, |_, _| [0, 200, 0, 255]);
+    write_png(&dir.path().join("art/bg/tall-src.png"), 256, 128, |_, _| [255, 0, 0, 255]);
+    let layer = &mut pack.bg.layer[0];
+    (layer.key, layer.rows) = (format!("{key:016x}"), [0, 16]);
+    layer.art = "art/bg/tall.png".to_owned();
+    layer.source = "art/bg/tall-src.png".to_owned();
+    pack.art = ArtIndex::new(Vec::new(), vec![object(&pose, "art/o.png", false)]);
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(Arc::new(pack)));
+    let drawn = renderer.render_hd(&frame, options(4)).unwrap();
+    let at = |x: usize| pixel(&drawn, x * 4 + 1, 54 * 4 + 1);
+    assert_eq!(at(43), [0, 0, 255], "the fighter's art");
+    assert_eq!(at(52), [255, 255, 255], "the light, where the art leaves the sprite's shape");
+    assert_eq!(at(70), [0, 200, 0], "the columns beside the light");
+}
+
+#[test]
+fn a_leader_condition_holds_for_the_character_of_the_first_record() {
+    use ssd_mod::pose::Condition::Leader;
+    let mut wram = vec![0; 0x2_0000];
+    wram[0x0B00] = 0xC0;
+    wram[0x0B1C] = 7;
+    let conditions = Conditions::of_work_ram(&wram);
+    assert_eq!(conditions.leader, Some(7));
+    assert_ne!(Leader(7), Leader(9));
+    wram[0x0B00] = 0;
+    assert_eq!(Conditions::of_work_ram(&wram).leader, None, "an empty record leads nobody");
+}
+
+/// A battle's frame: a fighter that has art, and beside it a banded effect that has none. The effect's sprites are
+/// also read as a group of the field.
+#[test]
+fn in_a_battle_a_sprite_is_not_taken_for_a_field_picture_of_the_same_shape() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&dir.path().join("art/ship.png"), 64, 64, |_, _| [0, 0, 255, 255]);
+    write_png(&dir.path().join("art/fighter.png"), 64, 64, |_, _| [255, 0, 0, 255]);
+    let (fighter_frame, fighter) = fighter_log(40, 50);
+    let (mut frame, effect) = banded_log(100, 50, [0x03FF, 0x7FE0, 0x7C1F]);
+    // The effect's characters from tile 4 on, as sprite 0; the fighter's as sprite 1
+    for tile in [0_usize, 1, 16, 17] {
+        for row in 0..8 {
+            frame.vram[(tile + 4) * 16 + row] = frame.vram[tile * 16 + row];
+            frame.vram[tile * 16 + row] = fighter_frame.vram[tile * 16 + row];
+        }
+    }
+    frame.oam_low[2] = 4;
+    frame.oam_low[4..8].copy_from_slice(&fighter_frame.oam_low[0..4]);
+    frame.oam_high[0] |= 0b1000;
+    frame.cgram_start[0x80 + 16 + 2] = fighter_frame.cgram_start[0x80 + 16 + 2];
+    // A picture of the field with the effect's silhouette, such as a small round ship
+    let mut ship = object(&effect, "art/ship.png", false);
+    ship.id = "field-ship-000".to_owned();
+    ship.key ^= 1;
+    ship.mask = vec![0; effect.arr.len().div_ceil(8)];
+    for n in (0..effect.arr.len()).filter(|&n| effect.arr[n] != 0) {
+        ship.mask[n / 8] |= 1 << (n % 8);
+    }
+    let index = ArtIndex::new(Vec::new(), vec![object(&fighter, "art/fighter.png", false), ship]);
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(pack_of(dir.path(), Vec::new(), index)));
+    let mut wram = wram_in_battle(4, 7, 8);
+    wram[0x61] = 1;
+    renderer.set_conditions(Conditions::of_work_ram(&wram));
+    let drawn = renderer.render_hd(&frame, options(4)).unwrap();
+    assert_eq!(pixel(&drawn, 41 * 4 + 1, 51 * 4 + 1), [255, 0, 0], "the fighter's art");
+    assert_eq!(
+        pixel(&drawn, 101 * 4 + 1, 53 * 4 + 1),
+        poses::rgb555(0x03FF),
+        "the effect's own pixels"
+    );
+    assert!(!renderer.art_stats().poses.iter().any(|pose| pose.field && pose.matched));
+}
+
+/// A fade's stripes of a fighter whose unit the pack gives pictures fit into many poses: only that unit's may hold them,
+/// or another character shows through the fade.
+#[test]
+fn a_fade_of_a_unit_with_variants_is_never_filled_with_another_fighters_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&dir.path().join("art/other.png"), 64, 64, |_, _| [0, 0, 255, 255]);
+    write_png(&dir.path().join("art/own.png"), 96, 64, |_, _| [0, 255, 255, 255]);
+    write_png(&dir.path().join("art/variant.png"), 96, 64, |_, _| [255, 0, 0, 255]);
+    let (_, whole) = fighter_log(40, 50);
+    let (mut striped, _) = fighter_log(40, 50);
+    for tile in [0_usize, 1, 16, 17] {
+        for row in 0..8 {
+            striped.vram[tile * 16 + row] = 0xAA00;
+        }
+    }
+    let held = |id: &str, art: &str, width: u16| {
+        let mut held = object(&whole, art, false);
+        held.id = id.to_owned();
+        held.key ^= u64::from(width);
+        held.width = width;
+        held.mask = vec![0xFF; usize::from(width) * 2];
+        held.palette = Palette { mask: 0b100, ..Palette::default() };
+        held.palette.colors[2] = [0, 255, 0];
+        held
+    };
+    let render = |objects: Vec<Object>| {
+        let index = ArtIndex::new(Vec::new(), objects);
+        let mut pack = Arc::unwrap_or_clone(pack_of(dir.path(), Vec::new(), index));
+        pack.variants.push(PoseVariant {
+            art: "battle-own-000".to_owned(),
+            when: ssd_mod::pose::Condition::Unit(116),
+            margin: 0,
+            file: "art/variant.png".to_owned(),
+        });
+        let mut renderer = Renderer::new();
+        renderer.set_art(Some(Arc::new(pack)));
+        let mut conditions = Conditions::default();
+        conditions.units[1] = Some(116);
+        renderer.set_conditions(conditions);
+        let drawn = renderer.render_hd(&striped, options(4)).unwrap();
+        pixel(&drawn, 40 * 4 + 1, 55 * 4 + 1)
+    };
+    // The other fighter's pose is the smaller one that holds the stripes
+    let other = held("battle-other-000", "art/other.png", 16);
+    let own = held("battle-own-000", "art/own.png", 24);
+    assert_eq!(render(vec![other.clone(), own]), [255, 0, 0], "the unit's own picture");
+    assert_eq!(render(vec![other]), [0, 255, 0], "none of its own: the game's pixels");
+}
+
+/// A fade's stripes cover the whole figure of a pose, so the pose that holds them has about their box: for a fighter
+/// whose unit has art of its own, a much bigger pose of the unit (a close-up whose two hands hold the stripes of a
+/// standing figure) is never drawn in their place; the game's pixels show instead.
+#[test]
+fn a_fade_of_a_unit_with_variants_is_never_a_piece_of_a_much_bigger_pose() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&dir.path().join("art/own.png"), 4 * 40, 4 * 40, |_, _| [0, 255, 255, 255]);
+    write_png(&dir.path().join("art/variant.png"), 4 * 40, 4 * 40, |_, _| [255, 0, 0, 255]);
+    let (_, whole) = fighter_log(40, 50);
+    let (mut striped, _) = fighter_log(40, 50);
+    for tile in [0_usize, 1, 16, 17] {
+        for row in 0..8 {
+            striped.vram[tile * 16 + row] = 0xAA00;
+        }
+    }
+    let mut big = object(&whole, "art/own.png", false);
+    big.id = "battle-own-800".to_owned();
+    big.key ^= 0x800;
+    (big.width, big.height) = (40, 40);
+    big.mask = vec![0xFF; 40 * 40 / 8];
+    big.palette = Palette { mask: 0b100, ..Palette::default() };
+    big.palette.colors[2] = [0, 255, 0];
+    let index = ArtIndex::new(Vec::new(), vec![big]);
+    let mut pack = Arc::unwrap_or_clone(pack_of(dir.path(), Vec::new(), index));
+    pack.variants.push(PoseVariant {
+        art: "battle-own-800".to_owned(),
+        when: ssd_mod::pose::Condition::Unit(116),
+        margin: 0,
+        file: "art/variant.png".to_owned(),
+    });
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(Arc::new(pack)));
+    let mut conditions = Conditions::default();
+    conditions.units[1] = Some(116);
+    renderer.set_conditions(conditions);
+    let drawn = renderer.render_hd(&striped, options(4)).unwrap();
+    assert_eq!(pixel(&drawn, 40 * 4 + 1, 55 * 4 + 1), [0, 255, 0], "the game's pixels");
+}
+
+/// The HD art of a fighter was captured facing one way (an enemy's body faces left): a unit that borrows it and fights on
+/// the party's side shows the pose mirrored, and so does every piece of it, a fade's stripes or what an edge of the screen
+/// leaves.
+#[test]
+fn a_piece_of_a_unit_with_variants_facing_the_other_way_is_drawn_from_its_own_pose_mirrored() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&dir.path().join("art/own.png"), 64, 64, |_, _| [0, 0, 0, 255]);
+    write_png(&dir.path().join("art/tall.png"), 64, 384, |_, _| [0, 0, 0, 255]);
+    // Red on the left half, blue on the right (the sprite itself is green): mirrored, blue shows on the left
+    let halves = |x: u32, _| if x < 32 { [255, 0, 0, 255] } else { [0, 0, 255, 255] };
+    write_png(&dir.path().join("art/variant.png"), 64, 64, halves);
+    write_png(&dir.path().join("art/tall-variant.png"), 64, 384, halves);
+    // The sprite's left half is stripes (the even columns), its right half solid; the pose of the index is that mirrored
+    // left to right (a fade's stripes in the middle of the picture, then the same cut by the top of the picture)
+    for (top, height, art, variant, line) in [
+        (50_u8, 16_u16, "art/own.png", "art/variant.png", 55_usize),
+        (0, 96, "art/tall.png", "art/tall-variant.png", 5),
+    ] {
+        let (_, whole) = fighter_log(100, top);
+        let (mut striped, _) = fighter_log(100, top);
+        for (tile, plane) in [(0_usize, 0xAA00), (16, 0xAA00), (1, 0xFF00), (17, 0xFF00)] {
+            striped.vram[tile * 16..tile * 16 + 8].fill(plane);
+        }
+        let mut held = object(&whole, art, false);
+        held.id = "battle-own-000".to_owned();
+        held.key ^= 1;
+        held.height = height;
+        held.mask = [0xFF, 0xAA].repeat(usize::from(height));
+        held.palette = Palette { mask: 0b100, ..Palette::default() };
+        held.palette.colors[2] = [0, 255, 0];
+        let index = ArtIndex::new(Vec::new(), vec![held]);
+        let mut pack = Arc::unwrap_or_clone(pack_of(dir.path(), Vec::new(), index));
+        pack.variants.push(PoseVariant {
+            art: "battle-own-000".to_owned(),
+            when: ssd_mod::pose::Condition::Unit(116),
+            margin: 0,
+            file: variant.to_owned(),
+        });
+        let mut renderer = Renderer::new();
+        renderer.set_art(Some(Arc::new(pack)));
+        let mut conditions = Conditions::default();
+        conditions.units[1] = Some(116);
+        renderer.set_conditions(conditions);
+
+        let drawn = renderer.render_hd(&striped, options(4)).unwrap();
+
+        assert_eq!(
+            pixel(&drawn, 102 * 4 + 1, line * 4 + 1),
+            [0, 0, 255],
+            "the unit's own picture, mirrored, sprite at line {top}"
+        );
+        assert_eq!(pixel(&drawn, 112 * 4 + 1, line * 4 + 1), [255, 0, 0], "sprite at line {top}");
+    }
+}
+
+/// A fade's stripes of a frame the HD art has no drawing of fit into no pose whole: the unit's drawing that holds most
+/// of them is shown, never the borrowed fighter.
+#[test]
+fn stripes_no_drawing_holds_are_drawn_from_the_units_closest_one() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&dir.path().join("art/own.png"), 64, 64, |_, _| [0, 0, 0, 255]);
+    write_png(&dir.path().join("art/variant.png"), 64, 64, |_, _| [0, 0, 255, 255]);
+    let (_, whole) = fighter_log(100, 50);
+    let (mut striped, _) = fighter_log(100, 50);
+    for tile in [0_usize, 1, 16, 17] {
+        striped.vram[tile * 16..tile * 16 + 8].fill(0xAA00);
+    }
+    let mut held = object(&whole, "art/own.png", false);
+    held.id = "battle-own-000".to_owned();
+    held.key ^= 1;
+    // The drawing lacks the two top lines
+    held.mask = vec![0xFF; 32];
+    held.mask[..4].fill(0);
+    held.palette = Palette { mask: 0b100, ..Palette::default() };
+    held.palette.colors[2] = [0, 255, 0];
+    let index = ArtIndex::new(Vec::new(), vec![held]);
+    let mut pack = Arc::unwrap_or_clone(pack_of(dir.path(), Vec::new(), index));
+    pack.variants.push(PoseVariant {
+        art: "battle-own-000".to_owned(),
+        when: ssd_mod::pose::Condition::Unit(116),
+        margin: 0,
+        file: "art/variant.png".to_owned(),
+    });
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(Arc::new(pack)));
+    let mut conditions = Conditions::default();
+    conditions.units[1] = Some(116);
+    renderer.set_conditions(conditions);
+
+    let drawn = renderer.render_hd(&striped, options(4)).unwrap();
+
+    assert_eq!(pixel(&drawn, 102 * 4 + 1, 55 * 4 + 1), [0, 0, 255]);
+}
+
+/// A figure of the field the pack of the HD art has no picture for, made of one 16 x 16 sprite of palette 4.
+fn walker_log() -> (FrameLog, Pose) {
+    let (mut log, _) = fighter_log(40, 50);
+    log.oam_low[3] = 4 << 1;
+    log.cgram_start[0x80 + 4 * 16 + 2] = 0x03E0;
+    let sprites = poses::sprites(&log);
+    let pose = poses::poses(&log, &sprites).into_iter().find(|pose| pose.field).unwrap();
+    (log, pose)
+}
+
+#[test]
+fn a_field_pose_with_no_art_is_drawn_by_the_variant_that_names_its_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let (frame, pose) = walker_log();
+    // The pose's box grown by a game pixel on each side, solid red
+    let (w, h) = ((pose.w as u32 + 2) * 4, (pose.h as u32 + 2) * 4);
+    write_png(&dir.path().join("own.png"), w, h, |_, _| [255, 0, 0, 255]);
+    // Another entry, so that the pack's index is not empty
+    let mut other = object(&pose, "art/none.png", false);
+    other.key ^= 1;
+    let variant = |art: String| PoseVariant {
+        art,
+        when: ssd_mod::pose::Condition::Always,
+        margin: 1,
+        file: "own.png".to_owned(),
+    };
+    let draw = |art: String| {
+        let mut pack =
+            pack_of(dir.path(), Vec::new(), ArtIndex::new(Vec::new(), vec![other.clone()]));
+        Arc::get_mut(&mut pack).unwrap().variants = vec![variant(art)];
+        let mut renderer = Renderer::new();
+        renderer.set_art(Some(pack));
+        renderer.render_hd(&frame, options(2)).unwrap()
+    };
+    let plain = draw("field-key-0000000000000000".to_owned());
+    let drawn = draw(format!("field-key-{:016x}", pose.key));
+    // The sprite is at (40, 50): its first pixel is the variant's, and so is the margin around it
+    let (x, y) = (40 * 2, 51 * 2);
+    assert_ne!(pixel(&plain, x + 2, y + 2), [255, 0, 0], "another key's variant draws nothing");
+    assert_eq!(pixel(&drawn, x + 2, y + 2), [255, 0, 0]);
+    assert_eq!(pixel(&drawn, x - 1, y + 2), [255, 0, 0], "the margin");
+}
+
+/// The sprites of a walking figure are also read as an effect's, whose key the index may hold for another's picture.
+#[test]
+fn a_variant_that_names_a_field_pose_takes_its_sprites_before_another_reading_of_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let (frame, pose) = walker_log();
+    let sprites = poses::sprites(&frame);
+    let effect = poses::poses(&frame, &sprites)
+        .into_iter()
+        .find(|other| !other.field && other.sprites == pose.sprites)
+        .expect("the same sprites read as an effect");
+    write_png(&dir.path().join("art/other.png"), 64, 64, |_, _| [0, 0, 255, 255]);
+    write_png(&dir.path().join("own.png"), 64, 64, |_, _| [255, 0, 0, 255]);
+    let mut pack = pack_of(
+        dir.path(),
+        Vec::new(),
+        ArtIndex::new(Vec::new(), vec![object(&effect, "art/other.png", false)]),
+    );
+    Arc::get_mut(&mut pack).unwrap().variants = vec![PoseVariant {
+        art: format!("field-key-{:016x}", pose.key),
+        when: ssd_mod::pose::Condition::Always,
+        margin: 0,
+        file: "own.png".to_owned(),
+    }];
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(pack));
+    let drawn = renderer.render_hd(&frame, options(2)).unwrap();
+    assert_eq!(pixel(&drawn, 40 * 2 + 2, 51 * 2 + 2), [255, 0, 0]);
+}
+
+/// Goku low over his shadow is read as one effect too, which the index has the original's picture of: the walking
+/// figure of the one who leads takes its sprites first.
+#[test]
+fn a_field_figure_with_a_variant_for_the_leader_takes_its_sprites_before_another_reading_of_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut frame, _) = walker_log();
+    // A shadow of another palette just under it: a field group of its own, one effect with the figure
+    frame.oam_low[4] = 40;
+    frame.oam_low[5] = 67;
+    frame.oam_low[7] = 5 << 1;
+    frame.oam_high[0] |= 0b1000;
+    frame.cgram_start[0x80 + 5 * 16 + 2] = 0x001F;
+    let sprites = poses::sprites(&frame);
+    let poses = poses::poses(&frame, &sprites);
+    let pose = poses.iter().find(|p| p.field && p.sprites == 1).expect("the figure").clone();
+    let effect = poses
+        .iter()
+        .find(|p| !p.field && p.sprites == 0b11)
+        .expect("figure and shadow read as one effect")
+        .clone();
+    write_png(&dir.path().join("art/other.png"), 64, 64, |_, _| [0, 0, 255, 255]);
+    write_png(&dir.path().join("art/figure.png"), 64, 64, |_, _| [0, 255, 0, 255]);
+    write_png(&dir.path().join("own.png"), 64, 64, |_, _| [255, 0, 0, 255]);
+    let mut figure = object(&pose, "art/figure.png", false);
+    figure.id = "field-x-000".to_owned();
+    let mut pack = pack_of(
+        dir.path(),
+        Vec::new(),
+        ArtIndex::new(Vec::new(), vec![object(&effect, "art/other.png", false), figure]),
+    );
+    Arc::get_mut(&mut pack).unwrap().variants = vec![PoseVariant {
+        art: "field-x-000".to_owned(),
+        when: ssd_mod::pose::Condition::Leader(3),
+        margin: 0,
+        file: "own.png".to_owned(),
+    }];
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(pack));
+    renderer.set_conditions(Conditions { leader: Some(3), ..Conditions::default() });
+    let drawn = renderer.render_hd(&frame, options(2)).unwrap();
+    assert_eq!(pixel(&drawn, 40 * 2 + 2, 51 * 2 + 2), [255, 0, 0]);
+}
+
+/// The art of a frame is loaded together before it is drawn: a figure drawn by its key is no object of the index.
+#[test]
+fn figures_drawn_by_their_keys_are_no_objects_to_load() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut frame, _) = walker_log();
+    // A second figure far from the first: two sprites side by side, so it has another size and another key
+    for (at, x) in [(1, 120), (2, 136)] {
+        frame.oam_low[at * 4] = x;
+        frame.oam_low[at * 4 + 1] = 100;
+        frame.oam_low[at * 4 + 2] = frame.oam_low[2];
+        frame.oam_low[at * 4 + 3] = frame.oam_low[3];
+        frame.oam_high[0] |= 0b10 << (at * 2);
+        frame.oam_high[0] &= !(0b01 << (at * 2));
+    }
+    let sprites = poses::sprites(&frame);
+    let figures: Vec<Pose> =
+        poses::poses(&frame, &sprites).into_iter().filter(|p| p.field).collect();
+    assert_eq!(figures.len(), 2);
+    let mut other = object(&figures[0], "art/none.png", false);
+    other.key ^= figures[1].key ^ 1;
+    let mut pack = pack_of(dir.path(), Vec::new(), ArtIndex::new(Vec::new(), vec![other]));
+    let variants = figures
+        .iter()
+        .enumerate()
+        .map(|(n, figure)| {
+            let file = format!("{n}.png");
+            let (w, h) = (figure.w as u32 * 4, figure.h as u32 * 4);
+            write_png(&dir.path().join(&file), w, h, |_, _| [255, 0, 0, 255]);
+            let art = format!("field-key-{:016x}", figure.key);
+            PoseVariant { art, when: ssd_mod::pose::Condition::Always, margin: 0, file }
+        })
+        .collect();
+    Arc::get_mut(&mut pack).unwrap().variants = variants;
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(pack));
+    let drawn = renderer.render_hd(&frame, options(2)).unwrap();
+    assert_eq!(pixel(&drawn, 40 * 2 + 2, 51 * 2 + 2), [255, 0, 0]);
+    assert_eq!(pixel(&drawn, 120 * 2 + 2, 101 * 2 + 2), [255, 0, 0]);
 }

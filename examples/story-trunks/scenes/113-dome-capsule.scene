@@ -1,0 +1,9 @@
+# The yellow dome: the capsule between the cups, once. Extended flag 191.
+scene dome_capsule:
+    text 2652
+    item.room 1, full           # a full bag: the flag stays clear, and it is here another time
+    item.give 41
+    flagx.set 191
+    end
+full:
+    end

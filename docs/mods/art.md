@@ -25,7 +25,9 @@ that give it for the same session are refused). With `chapters` the entry is lim
   than the console's, 372 x 224 game pixels at 16:9: a picture of 1792 x 1024 fills it and leaves room for a pan.
 - The picture is scaled until it covers the view, so what does not fit its shape is cut. Along a pan's way it is zoomed
   until the view has at least an eighth of its own size to move (a picture that already has more room is not zoomed, and
-  the pan crosses all of it). Across the pan's way the view stays in the middle.
+  the pan crosses all of it). Across the pan's way the view stays in the middle. A picture of 1024 x 896 shows about two
+  thirds of its height at 16:9, and the message window covers the lower two fifths of the screen: the pan `top` keeps a
+  face near the picture's top in view.
 - The picture is drawn as it is, without transparency, and with no art of the game behind it. The message window
   covers its lower or upper part: keep faces and anything that matters out of those bands.
 - It needs the Enhanced picture, not the HD art of the game: a run without an installed HD pack draws it too. With the
@@ -64,10 +66,12 @@ A pack map painted with the original blocks can take its HD art from original ma
 
 ```
 cargo run --release -p xtask -- mod-map-art <pack> --map <id> --from-map <n>... --store <art store>
-    [--feather <px>] [--ground <RRGGBB>] [--variety] [--allow-cuts]
+    [--feather <px>] [--ground <RRGGBB>] [--variety] [--allow-cuts] [--chapter <id>]
 ```
 
-The command writes the tiles of the pack's `[[map_art]]` entry of map `<id>`. For each cell it takes the tile of the art
+The command writes the tiles of the pack's `[[map_art]]` entry of map `<id>`. Where chapters each have a map of that id
+(`README.md`, "Chapter scope"), `--chapter` takes that chapter's map and entry; without it every entry of the id is
+written. For each cell it takes the tile of the art
 store (`maps/index.json`) from a place where an original map named by `--from-map` has the same block. `--from-map` may
 be given more than once, for a map that mixes the blocks of several. Where there are several places, it takes the one
 whose neighbours are most like the cell's, because a cliff or a coast reaches over the edge of its block (a tie takes
@@ -118,11 +122,11 @@ A pack map that names a field set (`maps.md`, "Field sets") gets its whole-map p
 of the set's stamps:
 
 ```
-cargo run --release -p xtask -- mod-map-art <pack> --composed --map <id> [--store <art store>] [--quality <1-100>]
+cargo run --release -p xtask -- mod-map-art <pack> --composed --map <id> [--store <art store>] [--quality <1-100>] [--chapter <id>]
 ```
 
 It writes the tiles of the pack's `[[map_art]]` entry of map `<id>`, one of 1024 x 1024 pixels a block, as the entry's
-file name says (a `.webp` name is a lossy WebP, any other a PNG). Each cell of 16 x 16 game pixels (64 x 64 at 4x) is
+file name says (a `.webp` name is a lossy WebP, any other a PNG). `--chapter` is as above. Each cell of 16 x 16 game pixels (64 x 64 at 4x) is
 drawn by its metatile number:
 
 - **`stamp:cell`** from the stamp's `hd` picture (`<name>@4x.png`, 64 pixels a cell). Every stamp the map uses must
@@ -246,6 +250,8 @@ picture in the HD art (its file's stem). `when` is a condition, by name:
 - `unit N` (`unit 107`; `N` from 0 to 254, written without a sign or leading zeros): only for the fighter that is unit
   `N`. It gives a unit that borrows another's battle picture its own art, so that both can be in one battle, each drawn
   with its own (the rule is below).
+- `leader N` (`leader 7`; `N` from 0 to 11): the party's first fighter is character `N`. It redraws the walking figure of
+  the field as the one who leads ("Field figures").
 
 `file` is a PNG: the object's own picture, grown by `margin` pixels on each side. The pixels are four to a game pixel, so
 `margin` is a multiple of 4 (a whole game pixel), up to 96.
@@ -341,8 +347,9 @@ A cut variant keeps the margin of the variant it is cropped from ("Pose variants
 pose has pixels past that edge of the window) the margin is clear, so nothing of the figure shows past the cut, over the
 menus for example; the other sides keep what the covered variant has there (a crest, the tips of the boots).
 
-The variant is that window of `of`'s variant (grown by its margin, which is kept on all four sides: a like is no cut), transparent past its edge. A pose that has a variant already, or an `of`
-without one under that condition, is refused. Look at each result: nothing checks that the two poses look alike.
+The variant is that window of `of`'s variant (grown by its margin, which is kept on all four sides: a like is no cut), transparent past its edge. A like whose pose is an exact cut of a covered one gives way to the cut. A pose that has a variant of the folder's own already, or an `of`
+without one under that condition, is refused. A like whose condition no variant of the folder has (the likes of a chapter
+used on a folder that holds one set of its units) is skipped, and the command says how many were. Look at each result: nothing checks that the two poses look alike.
 
 ### Close-ups: a pose variant of `closeup`
 
@@ -377,6 +384,22 @@ own poses are looked among. This comes before the search by shape or by part, wh
 the field too and would draw the sliver from a field group's art (the original borrowed fighter would show). A part
 whose exact art has no variant of the unit (the HD pack's art of a cut of the borrowed picture) is read the same way.
 
+In a battle the groups of the field that the same sprites make are drawn from a field picture only by their exact pixels,
+never by their shape or as a part of one: an energy ball is as round as the Capsule Corp ship seen from far, and was
+drawn as the ship.
+
+The art of a body was captured facing one way (an enemy's body faces left), and a unit that borrows it may face the
+other, as a party member does: a part (a cut, a fade's stripes) of a unit with variants is looked for both as it is seen
+and mirrored left to right, and drawn mirrored when the mirrored pose holds it. A fade's
+stripes that no drawing of the unit holds whole (a frame the HD art has no picture of) are drawn from the unit's drawing
+of about their size that holds most of them.
+
+A fighter whose unit has variants is likewise never drawn by shape or as a part from a pose that has none for that unit:
+a fade's stripes fit into many poses, and another character showed through them. The stripes span the figure they are
+cut from, so the pose of its own that holds them has about their box (at most a quarter and 8 pixels wider and taller):
+the two hands of a close-up are big enough to hold the stripes of a standing Vegeta, and were drawn cut in their place.
+Where no pose of its own holds them, the game's pixels show.
+
 ### Every pose has its art: `xtask mod-art-audit`
 
 ```
@@ -401,7 +424,7 @@ folder with `u<unit>.png` for each unit that has a close-up, each the `plane-idx
 `<dir>/m7-<key>/`). A unit with no picture there fails; without `--planes` the close-ups are not checked, and the
 command says so. The planes are derived from the game: keep them out of git. The check is coarse. It cannot tell a back
 view from a front view with the same outline, or see that a head is cut off while most of the figure is in place: look
-at each new picture.
+at each new picture. A pose the HD pack holds without a silhouette (many of its poses numbered 900 and up) is not compared.
 
 A close-up's face matters as much as its outline: the last frames of the attack zoom into the middle of the plane's
 figure, so a picture's face sits where the original's does.
@@ -423,7 +446,9 @@ chapters = ["trunks", "androids"] # optional
 The three keys are those of the poses' pixels, 16 hexadecimal digits, as `xtask hd-catalogue extract` lists them
 (`key` and `mirror_key`). Without `when` the entry holds only where the HD art has no picture for the pose. With
 `when` (a condition of a pose variant) it holds under that condition whatever art the pose has: for a unit that has no
-picture of its own for it. The pose seen mirrored is drawn with the stand-in mirrored. The picture is that of the pose
+picture of its own for it. Where a data pack has a pose variant for the art of the pose itself, under a condition
+other than `always`, the variant is drawn and the entry is passed over; which poses that is depends on the installed HD
+pack, a newer one holding more. The pose seen mirrored is drawn with the stand-in mirrored. The picture is that of the pose
 named by `as`, with its variants, drawn whole with its bottom edge and middle on those of the sprites. Only the
 Enhanced picture reads the entries.
 
@@ -437,7 +462,23 @@ cargo run --release -p xtask -- mod-pose-check <pack folder> --pack <installed H
 The command decodes from the ROM every pose the battle can use of every unit of the pack's chapters (groups, unit
 tables, party and cast) and looks each up as the renderer does. It fails when a pose would show the original's sprite,
 or when a unit with pose variants of its own would be drawn as the unit it borrows its picture from. Run it after a
-change of a chapter's units or art. It also fails on a pose variant whose picture is not its pose's box grown by its
+change of a chapter's units or art.
+
+A unit that borrows its picture and has pose variants of its own is asked for every frame of the borrowed set, also the
+ones the scripts are not seen to load. A frame it should be let without is written in `pose-exceptions.toml` in the data
+pack's folder, with its reason; the file is read by the command alone, and an entry no unit needs fails too:
+
+```toml
+[[exception]]
+sprite = 48          # the borrowed unit
+poses = [22]         # pose numbers of its set
+reason = "no script loads it"
+```
+
+The command also lists the frames of a borrowed set whose layout names a tile their data does not hold: their pixels
+depend on what video memory held, so no art can be looked up for them, and each needs an exception.
+
+It also fails on a pose variant whose picture is not its pose's box grown by its
 `margin`, which the renderer would not draw. It does not ask for the parts of a pose that crosses the screen's edge ("A fighter
 cut by an edge of the screen") nor for poses seen upside down, which the renderer turns itself.
 
@@ -474,8 +515,8 @@ The tests are `python tools/mods/test_figures.py`.
 ## Field figures
 
 The figures of the field (the walking figure and the map's objects) are redrawn with the same `[[pose_variant]]`: `art` is
-a field object of the HD pack, whose name starts with `field-`, and `when` is `always` (no other condition names a field
-figure: `kaioken` is not tied to one, and `unit N` never holds for one). With `chapters` the figure is redrawn in those
+a field object of the HD pack, whose name starts with `field-`, and `when` is `always` or `leader N` (`kaioken` is not
+tied to a field figure, and `unit N` never holds for one). With `chapters` the figure is redrawn in those
 chapters alone (`README.md`, "Chapter scope"). A data pack cannot add a field object: a new character takes the picture of a
 figure of the original and redraws it.
 
@@ -493,14 +534,18 @@ chapters = ["trunks"]
   the chapter has, the walking figure included.
 - A figure has a picture per frame (a standing or walking object usually two, one that does not move one): give each its
   variant. A walking frame that the game draws flipped is the same object, and its variant is flipped with it.
-- A frame the HD pack has no art for cannot be redrawn.
+- A frame the HD pack has no art for cannot be redrawn by its name. Its variant names the pose by the key of its pixels,
+  `art = "field-key-<16 hexadecimal digits>"`: a figure of the field with no art whose pixels have that key is drawn from
+  the variant's picture, which is the sprite's box (in game pixels, times 4) grown by `margin`. It is not mirrored for
+  the pose facing the other way, which has a key of its own, and only a data pack's variant can name one.
 - `xtask shots ... --hd-scale 4 --gaps <dir>` prints the art name of every figure of a frame (README, "Headless
   reverse-engineering tools").
 
 **The walking figure.** The game has three: Goku, Gohan and Piccolo. The leader does not choose it, and neither does the
 order of the party (the Order screen): the map does, and some scenes of the original change it by who is in the party. A
 character without one of the three, a cast slot included, therefore needs no walking figure: whoever leads, the game
-draws one of the three. A pack map has the walking figure of its `sprites_like` map: Goku with `0`, Piccolo with `5`,
+draws one of the three, unless the pack has the feature `leader_walks` (`features.md`): then the first fighter of the
+party chooses it, and a variant with `when = "leader N"` redraws it as him. Without that, a pack map has the walking figure of its `sprites_like` map: Goku with `0`, Piccolo with `5`,
 Gohan with `9` or `16`; a scene can name another one (`triggers.md`, "The walking figure"). A variant of a
 `field-goku-*`, `field-gohan-*` or `field-piccolo-*` walking frame redraws the walking figure.
 
@@ -533,7 +578,7 @@ not its object's box (its picture in the art store, `SSD_DATA_DIR`) grown by the
 HD art of the maps is made from the maps themselves,
 
 ```
-python tools/mods/androids-map-art.py [--pack examples/story-trunks] [--quality 38] [--textures <textures folder>] [--only <maps>]
+python tools/mods/androids-map-art.py [--pack examples/story-trunks] [--quality 38] [--textures <textures folder>] [--only <maps>] [--chapter <id>]
 ```
 
 which composes the outdoor maps from their layouts (`androids-m2t9-maps.py`; `androids-villages-maps.py` and
@@ -552,6 +597,97 @@ the townsman's and townswoman's figures (placeholders, Pillow).
 The first chapter's stills (26 to 33) that are not drawn yet are written as labelled placeholders by
 `python tools/mods/trunks-placeholders.py`.
 
+The walking figures of the fighters who are none of the game's three (`leader_walks`) are made by `story-art.py`, into
+`art/hd/walkers`. Without a walkers folder only Vegeta and Tien have one, made from the androids folder's
+`field-vegeta-*` and the art store's `field-tien-chiaotzu-*` (`WALKERS`). The optional sixth argument is the walkers
+folder, with pictures of our own in `variants/`:
+
+- `field-<name>-<frame>.png`, a whole set numbered as Gohan's walking frames (000 and 006 lying; 001 and 005 from the
+  front; 002 and 003 from behind; 007 and 008 side, facing right, and their `m0` facing left; 004, 009 and 011 flying,
+  from behind; 010 flying, facing left), for `trunks`, `android16`, `krillin` and `yamcha` (`DRAWN_WALKERS`);
+- `field-vegeta-back-a`, `-back-b`, `-fly-back` and `field-tien-back-a`, `-back-b`, `-lying`, for the views Vegeta and Tien
+  otherwise take from Gohan's frames (`WALK_EXTRAS`).
+
+A character is redrawn over the frames of the figure he walks as in `leader_walks`, which gives the Classic look and does
+not change: Goku's, Gohan's or Piccolo's, each frame by the drawn picture of the same view (`FIGURE_FRAMES`). A picture
+stands on the frame's foot line, centred, and one larger than the frame gets a margin. Piccolo's standing view from
+the front is a picture apart (`field-fg-a9c8bea3cc`). Goku's frames 012 and 013, also
+the pictures of a person on the pack maps, are left. A character with no drawing (Chiaotzu) keeps the game's figure.
+
+A frame of a flight, a take-off or a landing keeps its shadow, the original's: apart under the figure, or touching its
+feet (`touching_shadow`: an ellipse of near black at the bottom of the frame; the half the feet hide is the other half
+mirrored). The foot line is then the figure's, not the shadow's.
+
+**Take-offs, flights and landings.** The HD art has no picture for some frames of the figures: without a variant the game
+shows its own sprite, another character's for Goku's two. `story-art.py` gives each such pose a variant by its key
+(`FLIGHT_POSES`), and also picks a gesture's picture over Goku's and Gohan's frames that show one (`FIGURE_GESTURES`). Goku's figure has mirrored frames of its own
+(`field-goku-000m0`, `005m0`, `006m0`, `011m0`), which get the picture of the frame they mirror (`MIRRORED_FRAMES`).
+A character's drawing of a gesture is `variants/field-<name>-<gesture>.png` in the walkers folder; until there is one, a
+picture of his stands in (`GESTURES`), turned head down for the dive. Pictures are RGBA on a transparent ground, any
+margin around them cut off by the tool. The bottom of the figure goes on the bottom of the sprite's box, centred: the
+feet, or in a flight the lowest point of the body. No shadow is drawn: in these frames the game draws it apart. The side
+views face left (the tool mirrors them).
+
+| `<gesture>` | View and gesture | Same gesture elsewhere | Stand-in |
+|---|---|---|---|
+| `takeoff-front` | from the front, off the ground, one knee up | Goku's `field-goku-064` | `001` |
+| `takeoff-side` | facing left, upright, leaving the ground, knees bent | `field-goku-011` | `010` |
+| `takeoff-back` | from behind, off the ground, one knee up (Android 16) | `field-goku-004` | `011` |
+| `fly-up` | from behind, flying away from the viewer | `field-gohan-009`, `011` | `011` |
+| `fly-down` | head at the bottom, face to the viewer, legs up | `field-goku-007` | `001` turned |
+| `fly-side` | lying level in the air, head to the left | `field-goku-005` | `000` |
+| `landing-front` | from the front, arms up, coming down (Gohan's and Piccolo's figures) | the console's frame only | `001` |
+| `landing-back` | from behind, arms up (Android 16) | `field-gohan-009` | `009` |
+
+The size to draw them at, in art pixels (that of the character's frame that stands in today):
+
+| `<name>` | `takeoff-front`, `fly-down`, `landing-front` | `takeoff-side` | `fly-up`, `takeoff-back` | `fly-side` | `landing-back` |
+|---|---|---|---|---|---|
+| `trunks` | 60 x 80 | 60 x 112 | 76 x 108 | 148 x 68 | |
+| `yamcha` | 52 x 88 | 68 x 120 | 68 x 116 | 156 x 68 | |
+| `krillin` | 44 x 64 | 44 x 88 | 60 x 84 | 116 x 52 | |
+| `vegeta` | 44 x 88 | 44 x 88 | 60 x 100 | 132 x 52 | |
+| `tien` | 52 x 88 | 52 x 88 | 60 x 100 | 132 x 52 | |
+| `android16` | 68 x 112 | 76 x 168 | 100 x 156 | 196 x 84 | 108 x 152 |
+
+A gesture a character's figure does not have needs no drawing: `takeoff-back` and `landing-back` are Piccolo's alone,
+`landing-front` is not Goku's.
+
+Tien's pictures from the art store are tidied before they are placed (`tidy`): the redraw's ground was magenta, which his
+costume has none of, so a trace of it takes the colours beside it; and the front view loses a faded second drawing of his
+lower hand (`STORE_REMAINS`). The tests are `python tools/mods/test_story_art.py`.
+
+The Super Saiyan Vegetas (unit 75, the card's, in "The Androids" and "Perfect Cell"; 131 and 141, who wear him in
+"Perfect Cell") take the Super Vegeta's picture for every pose of Vegeta's sets they have none of
+(`super_saiyan_beams`): the beams' close-ups and back views (`battle-vegeta-800` and up), the frames of the Final
+Buster (the power-up among the lightning, the flight, the face) and the black-haired Vegeta's battle poses. Those pixels
+are the black-haired Vegeta's, whose HD art they would be drawn with otherwise; and a fade's stripes or a cut are looked
+for among the unit's own poses only ("A fighter cut by an edge of the screen"), so without the battle poses that face
+the enemy the stripes of his flash were drawn as a piece of a close-up. A pose a unit has a picture for needs no
+`[[pose_stand_in]]` with its `when`, which gives way to the picture. The stand-ins of unit 75 for the Final Buster's
+poses are kept for "The Boy from the Future" only, where it has no pictures.
+
+"Perfect Cell" has a third folder of its own, given after the other two: `python tools/mods/story-art.py <art folder>
+<androids folder> <cell folder>`. It holds `variants/` with `index.json`, `faces/186.png` to `191.png`, `stills/*.png`,
+`props/*.png` and `battle/*.webp` at its top. A pose or figure it draws under a condition takes the place of the one of
+"The Androids" in the chapter (the field records 1, 2, 10, 11 and 18 to 23 are its townspeople, children and Cell there,
+so its maps cannot use them for anyone else). The script also writes `variants/` entries for unit 130 from those of unit
+123, gives units 126 to 129 a front pose of theirs as their close-up, cuts the faces 127 to 129 from the creatures' pictures and object 47's from the still of the computer. The folder's
+map textures are used where they are: `--textures` of `androids-map-art.py` and `map-verify.py` takes several folders
+separated by commas.
+
+Trunks in the party has two sets. The art folder's (`when` "unit 105", `trunks-ssj-party`, and his close-up) is the
+Super Saiyan's: the script gives it to his form, unit 145, and to the Room's phantom (unit 140). His base form, unit 105,
+takes the set `trunks-base-party` of an optional fifth folder (`story-art.py <art folder> <androids folder> <cell folder>
+<cell 2 folder> <base Trunks folder>`, laid out as the art folder, its cut poses made by `mod-pose-cuts` with the same
+`pose-likes.toml`); while the folder is not given or lacks a pose of the Super Saiyan's set, unit 105 has the Super
+Saiyan's picture for it, and the script says how many. His battle portrait is the cast's face 150 for unit 105 and face
+151 for unit 145.
+
+The script leaves out the drawings of `WRONG_VIEW`, which show a figure from the wrong side (the first Cell's poses of
+Frieza's third form 904 to 906 face the viewer and are drawn from behind): the stand-ins of `pack.toml` draw those poses.
+Take a name out of the list when its picture is drawn again.
+
 On the first chapter's wasteland (map 64) record 11 is Trunks, so Bulma, who waits there by her plane, is record 18 with a
 pose variant of its own (`field-frieza-force-003`, scoped to `trunks`). `story-art.py` makes the picture from the art
 store's `field-bulma-000` (`SSD_DATA_DIR`), and places the camp's tents and crates and the plane larger than the art
@@ -568,7 +704,7 @@ python tools/mods/map-verify.py examples/story-trunks
 The extension of "The Androids" adds the field sets `wild` and `country` pieces for the tower and the woods
 (`androids-end-stamps.py`), ruins for the `farm` set (`androids-village-stamps.py`), `island`, the painted rooms
 `room_kame` and `room_karin`, and `room_store_m`, the country store mirrored for the old town's shop
-(`python tools/mods/mirror-room.py room_store room_store_m`). The Heavy Robot (unit 122) wears the guard robot's pose
+(`python tools/mods/mirror-room.py room_store room_store_m`). "Perfect Cell" mirrors `room_capsule` and `room_house` the same way for two of Gingertown's emptied homes (`room_capsule_m`, `room_house_m`; `androids-map-art.py` makes their pictures before it composes the maps). The Heavy Robot (unit 122) wears the guard robot's pose
 variants recoloured: `python tools/mods/recolor-variants.py <variants folder> --from-unit 116 --to-unit 122 --out <folder>`.
 Master Roshi is the field figure of record 34 of map 16, Karin of record 35 and Yajirobe of record 33: touching them
 starts no scene of the original. Their own paintings are pose variants of the set `tower-folk`: Roshi
@@ -583,10 +719,13 @@ portraits in battle, and faces 0 and 59, so that Goku has his Yardrat clothes in
 ## Checking a map: `map-verify.py`
 
 ```
-python tools/mods/map-verify.py <pack> [--maps 64,65,...] [--out <dir>] [--textures <textures folder>]
+python tools/mods/map-verify.py <pack> [--maps 64,65,...] [--out <dir>] [--textures <textures folder>] [--chapter <id>]
 python tools/mods/map-verify.py <pack> --stamps <set> [--out <dir>]
 python tools/mods/map-verify.py --selftest
 ```
+
+`--chapter` checks the maps, spots and scenes of that chapter's session. Without it the pack is checked as a whole, or,
+where two maps or two scenes share an id, session by session (the pictures of `--out` in a folder for each).
 
 A map's art, collision and spots are made at different times, and nothing in the game ties them together. The tool reads what
 the game reads (the map files, the sets' walk tables, `pack.toml`, the triggers, the chapters, the scenes' `gomap`s and the art
@@ -618,6 +757,10 @@ the art.
   pit, plants) and the pavement's ragged outer edge are not judged.
 
 `--textures` is the folder of the seamless textures a set's `ground.json` names, the same one the art is made with.
+
+A door that leads to another part of the same map joins the two parts' ground. A way in may be drawn by a map prop
+(a hatch in the floor, a doorway in a wall): the checker knows those pictures by name. Where the map file holds what its shared HD picture does
+not (the stairwell of map 78), C2 lays that prop on the art before it compares.
 
 ## Field stamps: `tools/mods/field-stamps.py`
 
@@ -734,7 +877,7 @@ cargo run --release -p xtask -- mod-map-art examples/story-trunks --composed --m
   with the setting's own surround (trees round the old town, rock round the lab, clouds and sky round the Lookout); the spots move
   with it, and a spot on a tree or a wall moves to the nearest cell the leader can stand on. The script writes the map's people, its
   zones and the follower's start, and prints every spot in pixels for `triggers.toml`, the scenes' `gomap`s and `pack.toml`. The
-  `cavelab` set has the rock and steel tops (`rock_top`, `rock_top_s`, `steel_top`) and the vault door's inner side (`lab_exit_w`); the
+  `cavelab` set has the rock and steel tops (`rock_top`, `rock_top_s`, `steel_top`) and the lab's doors, stairs and wall faces (below); the
   `lookout` set has the four diagonal corners of the parapet (`rim_nw`, `rim_ne`, `rim_sw`, `rim_se`: the south ones are the north
   ones turned half round with the sea of clouds for sky), the parapet's block (`rim_curb`) and pieces of the sea of clouds (`cloud_b`,
   `cloud_w`, `cloud_w3`, `cloud_s`, `cloud_t`, `cloud_u`). Goku ill in bed (map 73) is a `[[map_prop]]`: `goku-bed-prop.py` cuts the
@@ -849,6 +992,10 @@ python tools/mods/ground-blend.py overlays <pack> <set>      # writes tiles/<set
 - `roads` (the sets `city` and `ruins`): the streets are painted by `road-kit.py` instead of their stamps' pictures (below):
   `verge`, the class under a track; `hard`, the classes that are paving (nothing grows over the pavement's edge there); `soot`,
   for a burnt town, the light left on the paving, which also gets smudges and cracks.
+- `exact`: stamps whose pictures fill their cells and are laid untouched (doorways, stairs, wall faces). The other pieces that
+  are neither ground nor props lose the pale frame at their edge.
+- `tops`: stamps that are the top of a wall and have no rim in their pictures (`steel_top`): `compose` draws one rim round
+  each run of them, none where a top meets another top or an `exact` piece, so a wall reads as one wall.
 - `blend`: `sigma` (the width of the soft edge between two kinds of ground, in pixels), `noise` (how wavy it is), `sharp`.
 
 `compose` (called by `androids-m2t9-maps.py --art`) lays every class as a texture over the whole map, takes the class of each
@@ -863,6 +1010,27 @@ mask of asphalt over the map and paints asphalt, pavement slabs, kerb, lane mark
 an edging stone, which grass, sand or rubble grow over a little; an asphalt that stops on open ground is broken off. The
 tones come from the set's `cross` picture, the plants of the roundabout and the avenue from theirs. A new shape of road piece
 is a branch of `shape`; `python tools/mods/road-kit.py --self-test` checks that neighbouring pieces join.
+
+### Gero's lab: doors, stairs and walls
+
+The set `cavelab` takes its ways and its walls from drawn pieces of our own (`D:/dbz-build/story-art-cavelab/pieces/*.hd.png`,
+64 pixels a cell):
+
+```
+python tools/mods/lab-pieces.py [--pack <pack>] [--art <folder>] [--table]   # the stamps' pictures; --table: their entries
+python tools/mods/lab-walls.py [--pack <pack>]                              # puts the stamps into the layouts
+```
+
+- **The stamps.** `door_w`, `door_n` (4 cells wide, the 2 in the middle open), `door_s` (floor with arrows, the lit gap in
+  the wall below), `stair_down`, `stair_up_w`, the faces `wall_face_low` (one row) and `wall_face` (two), the lip `wall_cap`,
+  the ends `wall_end_l` and `wall_end_r`, and `wall_face_lamp` and `wall_face_vent`. A two cell wall piece is cut into halves,
+  `_a` on even columns and `_b` on odd ones, so a wall of any length joins. `steel_top` is drawn again as a plain slab.
+  The 1x pictures are quantised to the set's own palette rows. `androids-map-art.py` makes the pictures before it composes.
+- **Where they stand.** `lab-walls.py` changes the layouts of maps 69, 77, 78 and 94 without taking floor from a room: a run
+  of two or more partition tops with ground below shows its front, on its own row; where the two rows above are wall too and
+  the upper one rock, the face is two rows high and goes up into the rock. Natural rock keeps its top.
+- **The hatch of map 78** is in the map of "Perfect Cell" alone (`cell-lab-maps.py` puts `stair_down` into its copy). The HD
+  picture is shared with "The Androids", so a `[[map_prop]]` of the chapter draws the stairwell in it.
 
 ## Limits
 
@@ -905,3 +1073,12 @@ needs more is refused with the number to merge.
 ## Where the files go
 
 The folder `<out dir>` must not be inside the repository unless it is under `.work/`: the command refuses it.
+
+**The places of the second part of "Perfect Cell"** (maps 99 to 105: the Room, the islands, the rocky coast, the
+chapter's Lookout and Kame House) are built by `python tools/mods/cell-place-maps.py [--art <quality>]`, which
+`androids-map-art.py` calls. It writes one field set a map (the tables are tracked) from the textures and props of the
+chapter's art folder and from the pictures of the earlier sets, then the map file. A way into a building is a stamp with a
+`_solid` twin (the doorway) or one of the check's way stamps (`vault_door`, `lab_exit_w`). The haze of the void and the
+cliffs of the coast are drawn by `cell_skin.py`, so that `map-verify.py` draws the same picture. Mr. Popo and Master
+Roshi are part of the picture there, with a trigger in front of each: in that chapter their frames of the original
+show other figures (the note of the empty shop, a boy), and a pose variant cannot be limited to a map.

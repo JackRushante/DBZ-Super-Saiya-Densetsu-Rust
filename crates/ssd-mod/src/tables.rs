@@ -19,7 +19,12 @@
 //! sprite_like = 4                   # an original unit (0 to 104) whose battle sprite it uses: required for a new unit
 //! absorbs_ki = true                 # a ki attack heals the unit by its damage, up to its maximum HP (default false)
 //! endless_ki = true                 # the unit's KI never runs out (default false)
+//! regenerates = 8                   # percent of maximum HP gained at the end of every round (default 0)
 //! drop = 44                         # an object (0 to 127) the unit may leave after a won battle
+//! next_form = 106                   # in a battle the unit becomes this unit at its HP floor, instead of falling
+//! form_at = 50                      # the floor, a percent of its maximum HP, 0 to 99 (default 0: at the end of its HP)
+//! form_skippable = true             # a blow from above the floor to 0 beats it (default false)
+//! form_line = 400                   # a message of the pack said before the change (default none)
 //! drop_chance = 30                  # its chance in percent, 1 to 100 (default 100)
 //! [[unit.command]]                  # the command list, slot 0 first: required for a new unit
 //! id = 0                            # a command id, 0 to 255 (255 is the blank line)
@@ -31,6 +36,9 @@
 //! name = "Guard Blow"
 //! ki = 10                           # the KI cost, 0 to 255
 //! animation_like = 0                # an original attack (0 to 64) whose effect and animation the attack uses
+//! drain_hp = 50                     # percent of the damage the user gains as HP (default 0)
+//! drain_ki = 30                     # KI taken from the target and given to the user (default 0)
+//! stun = true                       # each fighter hit loses its next action (default false)
 //!
 //! [[group]]                         # id 0 to 111 replaces the original group, 112 to 254 is a new one
 //! id = 112
@@ -40,7 +48,7 @@
 //!
 //! [[character]]                     # ids 0 to 11
 //! id = 0
-//! cap = 100                         # the level cap, 1 to 100
+//! cap = 100                         # the level cap, 1 to 999 (past the 100 rows their law goes on)
 //! [character.curve]                 # either the curve, or 100 rows: [[character.row]] (bp, exp, hp, ki, tie)
 //! hp = { a = 80, b = 12, c = 1.0 }  # each value is a + b * level^c, rounded
 //! ki = { a = 4, b = 0, c = 1.0 }
@@ -122,6 +130,44 @@ pub const ATTACK_NAME_AT: u32 = 2;
 pub const UNIT_ABSORBS_KI: u8 = 0x01;
 /// The bit of a unit's rules for `endless_ki`.
 pub const UNIT_ENDLESS_KI: u8 = 0x02;
+/// The bit of a unit's rules that says the item has its fourth byte, the percent of `regenerates`.
+pub const UNIT_REGENERATES: u8 = 0x04;
+/// The offset of that byte in the item.
+pub const UNIT_REGENERATES_AT: u32 = 3;
+/// The offset of a charged move's message (2 bytes) in its rules, which only such a move has.
+pub const ATTACK_MESSAGE_AT: u32 = 5;
+
+/// The flags of an attack's rules ([`Family::AttackRules`]): `stun`, `charge` and `first`.
+pub const ATTACK_STUN: u8 = 0x01;
+pub const ATTACK_CHARGE: u8 = 0x02;
+pub const ATTACK_FIRST: u8 = 0x04;
+/// The flag of a move with `announce`: its message is at [`ATTACK_ANNOUNCE_AT`].
+pub const ATTACK_ANNOUNCE: u8 = 0x08;
+/// The offset of that message (2 bytes), after the charge's two (0 for a move without a charge).
+pub const ATTACK_ANNOUNCE_AT: u32 = 7;
+/// The offsets of an attack rules item's drain of HP (percent), drain of KI and HP cost (percent).
+pub const ATTACK_DRAIN_HP_AT: u32 = 1;
+pub const ATTACK_DRAIN_KI_AT: u32 = 2;
+pub const ATTACK_HP_COST_AT: u32 = 3;
+/// The offsets of a unit's next form ([`Family::UnitForm`]): the unit it becomes, the floor in percent, the flags and the
+/// message of its line (16 bits).
+pub const FORM_NEXT_AT: u32 = 0;
+pub const FORM_AT_AT: u32 = 1;
+pub const FORM_FLAGS_AT: u32 = 2;
+pub const FORM_LINE_AT: u32 = 3;
+/// The length of a [`Family::UnitForm`] item.
+pub const FORM_ITEM_LEN: usize = 5;
+/// The flags of a unit's next form: a blow from above the floor to 0 beats the unit (`form_skippable`); the item names a line.
+pub const FORM_SKIPPABLE: u8 = 0x01;
+pub const FORM_LINE: u8 = 0x02;
+/// The highest floor of `form_at`, a percent of the maximum HP.
+pub const MAX_FORM_AT: i64 = 99;
+/// The first message number a pack adds (the original's messages are 0 to 367), and the highest one.
+const FIRST_PACK_MESSAGE: i64 = 368;
+const MAX_MESSAGE: i64 = 16_383;
+/// The original units that withdraw at an HP floor of their own (`docs/re/data/battle.md`, "Enemy scaling"): Zarbon's first form
+/// and Frieza's first three. They keep the story's road and take no `next_form`.
+const WITHDRAWING_UNITS: [i64; 4] = [30, 53, 54, 55];
 /// The bit of a group's rules ([`Family::GroupRules`]) for `normal_attacks`.
 pub const GROUP_NORMAL_ATTACKS: u8 = 0x01;
 /// The byte of a group's rules after the flags: the percent chance that a won battle of the group leaves an object of the
@@ -205,6 +251,8 @@ struct File {
     character: Vec<CharacterDef>,
     #[serde(default)]
     object: Vec<ObjectDef>,
+    #[serde(default)]
+    form: Vec<crate::forms::FormDef>,
 }
 
 /// A `[[object]]`.
@@ -287,13 +335,26 @@ struct UnitDef {
     #[serde(default)]
     endless_ki: bool,
     #[serde(default)]
+    regenerates: Option<i64>,
+    #[serde(default)]
     drop: Option<i64>,
     #[serde(default)]
     drop_chance: Option<i64>,
     #[serde(default)]
+    next_form: Option<i64>,
+    #[serde(default)]
+    form_at: Option<i64>,
+    #[serde(default)]
+    form_skippable: bool,
+    #[serde(default)]
+    form_line: Option<i64>,
+    #[serde(default)]
     commands_only: bool,
     #[serde(default)]
     commands_append: bool,
+    /// Command ids taken out of the original unit's list, before the appended slots.
+    #[serde(default)]
+    commands_drop: Vec<i64>,
     #[serde(default)]
     command: Vec<CommandDef>,
 }
@@ -315,6 +376,20 @@ struct AttackDef {
     name: String,
     ki: i64,
     animation_like: i64,
+    #[serde(default)]
+    drain_hp: i64,
+    #[serde(default)]
+    drain_ki: i64,
+    #[serde(default)]
+    stun: bool,
+    #[serde(default)]
+    hp_cost: i64,
+    #[serde(default)]
+    charge: bool,
+    #[serde(default)]
+    first: bool,
+    charge_message: Option<i64>,
+    announce: Option<i64>,
 }
 
 /// A `[[group]]`.
@@ -465,15 +540,12 @@ pub fn compile(text: &str) -> Result<Vec<Compiled>, TablesError> {
     let file: File = toml::from_str(text).map_err(|error| TablesError::Parse(error.to_string()))?;
     let mut items = Vec::new();
     items.extend(each("unit", &file.unit, |def| def.id, unit)?);
-    items.extend(each(
-        "attack",
-        &file.attack,
-        |def| def.id,
-        |def| attack(def).map(|item| vec![item]),
-    )?);
+    forms_chain(&file.unit)?;
+    items.extend(each("attack", &file.attack, |def| def.id, attack)?);
     items.extend(each("group", &file.group, |def| def.id, group)?);
     items.extend(each("character", &file.character, |def| def.id, character)?);
     items.extend(each("object", &file.object, |def| def.id, object)?);
+    items.extend(each("form", &file.form, |def| def.id, crate::forms::row)?);
     Ok(items)
 }
 
@@ -647,6 +719,12 @@ fn unit(def: &UnitDef) -> Result<Vec<Compiled>, TablesError> {
             "unit {id}: `commands_only` and `commands_append` cannot both be given"
         )));
     }
+    if !def.commands_drop.is_empty() && (!def.commands_append || id >= ORIGINAL_UNITS) {
+        return Err(TablesError::Row(format!(
+            "unit {id}: `commands_drop` goes with `commands_append = true` on an original unit (0 to {})",
+            ORIGINAL_UNITS - 1
+        )));
+    }
     if def.commands_only || def.commands_append {
         return unit_commands_only(id, def);
     }
@@ -711,11 +789,98 @@ fn unit(def: &UnitDef) -> Result<Vec<Compiled>, TablesError> {
         .filter_map(|(on, bit)| on.then_some(bit))
         .fold(0, |rules, bit| rules | bit);
     let drop = drop(&format!("unit {id}"), def)?;
+    let regenerates = def.regenerates.unwrap_or(0);
+    let regenerates = bounded(format!("unit {id}: regenerates"), regenerates, 0, 100)? as u8;
+    let rules = if regenerates == 0 { rules } else { rules | UNIT_REGENERATES };
     if rules != 0 || drop.is_some() {
         let (object, chance) = drop.unwrap_or((NO_DROP, 0));
-        items.push(Compiled { family: Family::UnitRules, id, bytes: vec![rules, object, chance] });
+        let mut bytes = vec![rules, object, chance];
+        if regenerates != 0 {
+            bytes.push(regenerates);
+        }
+        items.push(Compiled { family: Family::UnitRules, id, bytes });
+    }
+    if let Some(form) = next_form(id, def)? {
+        items.push(form);
     }
     Ok(items)
+}
+
+/// The next form of a `[[unit]]` that gives all its stats ([`Family::UnitForm`]): `next_form`, `form_at`, `form_skippable` and
+/// `form_line`. The last three go with `next_form`.
+fn next_form(id: u16, def: &UnitDef) -> Result<Option<Compiled>, TablesError> {
+    let what = format!("unit {id}");
+    let Some(next) = def.next_form else {
+        let given = [
+            ("form_at", def.form_at.is_some()),
+            ("form_skippable", def.form_skippable),
+            ("form_line", def.form_line.is_some()),
+        ];
+        if let Some((field, _)) = given.iter().find(|(_, given)| *given) {
+            return Err(TablesError::Row(format!("{what}: `{field}` goes with `next_form`")));
+        }
+        return Ok(None);
+    };
+    if WITHDRAWING_UNITS.contains(&i64::from(id)) {
+        return Err(TablesError::Row(format!(
+            "{what} withdraws at an HP floor of its own in the original's story fights: it takes no `next_form` (give a new unit with its `sprite_like` instead)"
+        )));
+    }
+    let next = bounded(format!("{what}: next_form"), next, 0, MAX_ID)?;
+    if next == i64::from(id) {
+        return Err(TablesError::Row(format!("{what}: its `next_form` is itself")));
+    }
+    let at = bounded(format!("{what}: form_at"), def.form_at.unwrap_or(0), 0, MAX_FORM_AT)?;
+    let line = match def.form_line {
+        Some(line) => bounded(format!("{what}: form_line"), line, FIRST_PACK_MESSAGE, MAX_MESSAGE)?,
+        None => 0,
+    };
+    let mut flags = 0;
+    if def.form_skippable {
+        flags |= FORM_SKIPPABLE;
+    }
+    if def.form_line.is_some() {
+        flags |= FORM_LINE;
+    }
+    let [low, high] = (line as u16).to_le_bytes();
+    Ok(Some(Compiled {
+        family: Family::UnitForm,
+        id,
+        bytes: vec![next as u8, at as u8, flags, low, high],
+    }))
+}
+
+/// The next forms of a tables file as a whole: a next form is an original unit (0 to 104) or a unit of the same file, and
+/// no chain of next forms comes back to a unit it has passed (the unit would never fall).
+fn forms_chain(units: &[UnitDef]) -> Result<(), TablesError> {
+    let defined: BTreeSet<i64> = units.iter().map(|def| def.id).collect();
+    let next = |id: i64| units.iter().find(|def| def.id == id).and_then(|def| def.next_form);
+    for def in units {
+        let Some(first) = def.next_form else { continue };
+        if first >= ORIGINAL_UNITS && !defined.contains(&first) {
+            return Err(TablesError::Row(format!(
+                "unit {}: its `next_form` {first} is not a unit: an original unit (0 to {}) or a `[[unit]]` of this file",
+                def.id,
+                ORIGINAL_UNITS - 1
+            )));
+        }
+        let mut seen = vec![def.id];
+        let mut at = Some(first);
+        while let Some(unit) = at {
+            if seen.contains(&unit) {
+                let chain: Vec<String> =
+                    seen.iter().chain([&unit]).map(ToString::to_string).collect();
+                return Err(TablesError::Row(format!(
+                    "unit {}: its next forms come back to unit {unit} ({}): such a unit would never fall",
+                    def.id,
+                    chain.join(" -> ")
+                )));
+            }
+            seen.push(unit);
+            at = next(unit);
+        }
+    }
+    Ok(())
 }
 
 /// The drop of a `[[unit]]`: the object (0 to 127) and the chance in percent (1 to 100, 100 when left out).
@@ -735,7 +900,8 @@ fn drop(what: &str, def: &UnitDef) -> Result<Option<(u8, u8)>, TablesError> {
 /// and sprite are the original's, so it names none of them; a new unit has no original list to replace and is refused.
 fn unit_commands_only(id: i64, def: &UnitDef) -> Result<Vec<Compiled>, TablesError> {
     let what = format!("unit {id}");
-    if id >= ORIGINAL_UNITS {
+    // `commands_append` may name a new unit too: the image adds to the list an earlier file of the pack gave it.
+    if id >= ORIGINAL_UNITS && !def.commands_append {
         return Err(TablesError::Row(format!(
             "{what} is a new unit: `commands_only` replaces the command list of an original unit (0 to {})",
             ORIGINAL_UNITS - 1
@@ -754,8 +920,13 @@ fn unit_commands_only(id: i64, def: &UnitDef) -> Result<Vec<Compiled>, TablesErr
         ("sprite_like", def.sprite_like.is_some()),
         ("absorbs_ki", def.absorbs_ki),
         ("endless_ki", def.endless_ki),
+        ("regenerates", def.regenerates.is_some()),
         ("drop", def.drop.is_some()),
         ("drop_chance", def.drop_chance.is_some()),
+        ("next_form", def.next_form.is_some()),
+        ("form_at", def.form_at.is_some()),
+        ("form_skippable", def.form_skippable),
+        ("form_line", def.form_line.is_some()),
     ]
     .into_iter()
     .filter_map(|(field, is_given)| is_given.then_some(field))
@@ -767,14 +938,19 @@ fn unit_commands_only(id: i64, def: &UnitDef) -> Result<Vec<Compiled>, TablesErr
         )));
     }
     let commands = commands(&what, &def.command)?;
-    if commands.is_empty() {
+    if commands.is_empty() && def.commands_drop.is_empty() {
         return Err(TablesError::Row(format!(
             "{what}: `commands_only` needs its command list (`[[unit.command]]`)"
         )));
     }
     // `commands_append` adds the slots after the original's: the image build joins them to the list it reads from the ROM.
     let family = if def.commands_append { Family::CommandAppend } else { Family::CommandList };
-    Ok(vec![Compiled { family, id: id as u16, bytes: command_list(&commands) }])
+    let mut bytes = command_list(&commands);
+    // After the list, which its readers measure by its count: the ids to take out of the original's.
+    for &dropped in &def.commands_drop {
+        bytes.push(bounded(format!("{what}: commands_drop"), dropped, 0, 255)? as u8);
+    }
+    Ok(vec![Compiled { family, id: id as u16, bytes }])
 }
 
 /// The commands of a list in the layout of [`command_list`], as `(id, attr, factor)`; `None` when the bytes are not such a list.
@@ -808,7 +984,15 @@ pub fn original_command_list(rom: &[u8], id: u16) -> Option<Vec<[u8; 3]>> {
 /// The list of `commands` joined after the original list of unit `id`, in the layout the game reads.
 #[must_use]
 pub fn appended_command_list(rom: &[u8], id: u16, appended: &[u8]) -> Option<Vec<u8>> {
-    let mut commands = original_command_list(rom, id)?;
+    let dropped = appended.get(1 + 4 * usize::from(*appended.first()?)..)?;
+    let mut original = original_command_list(rom, id)?;
+    original.retain(|command| !dropped.contains(&command[0]));
+    joined_command_list(original, appended)
+}
+
+/// `commands` with the slots of the list `appended` after them; `None` when the joined list is too long.
+#[must_use]
+pub fn joined_command_list(mut commands: Vec<[u8; 3]>, appended: &[u8]) -> Option<Vec<u8>> {
     commands.extend(command_list_commands(appended)?);
     (commands.len() <= 255).then(|| command_list(&commands))
 }
@@ -841,6 +1025,11 @@ fn command_list(commands: &[[u8; 3]]) -> Vec<u8> {
         bytes.extend([command[2], 0]);
     }
     bytes
+}
+
+/// The bytes of a command list of `commands`, in the layout the game reads (`command_list`).
+pub(crate) fn command_list_bytes(commands: &[[u8; 3]]) -> Vec<u8> {
+    command_list(commands)
 }
 
 /// The tiles of the plain text `text` as the game reads them in its strings and names.
@@ -899,7 +1088,7 @@ fn describe(error: &LineError) -> String {
 
 /// A `[[attack]]`: its item is its KI cost, the original attack whose effect and animation it uses, and its name. The
 /// name's pointer is the item's address plus two (see the redirectors).
-fn attack(def: &AttackDef) -> Result<Compiled, TablesError> {
+fn attack(def: &AttackDef) -> Result<Vec<Compiled>, TablesError> {
     let id = bounded("attack id".to_owned(), def.id, 0, MAX_ID)?;
     let what = format!("attack {id}");
     let ki = bounded(format!("{what}: ki"), def.ki, 0, MAX8)? as u8;
@@ -907,7 +1096,53 @@ fn attack(def: &AttackDef) -> Result<Compiled, TablesError> {
         bounded(format!("{what}: animation_like"), def.animation_like, 0, EFFECT_ENTRIES - 1)?;
     let mut bytes = vec![ki, like as u8];
     bytes.extend(name_bytes(&what, &def.name)?);
-    Ok(Compiled { family: Family::Attack, id: id as u16, bytes })
+    let id = id as u16;
+    let mut items = vec![Compiled { family: Family::Attack, id, bytes }];
+    items.extend(attack_rules(&what, id, def)?);
+    Ok(items)
+}
+
+/// The rules of a `[[attack]]` ([`Family::AttackRules`]), none for an attack without one.
+fn attack_rules(what: &str, id: u16, def: &AttackDef) -> Result<Option<Compiled>, TablesError> {
+    let byte = |field: &str, value: i64, max: i64| {
+        Ok::<_, TablesError>(bounded(format!("{what}: {field}"), value, 0, max)? as u8)
+    };
+    let drain_hp = byte("drain_hp", def.drain_hp, 100)?;
+    let drain_ki = byte("drain_ki", def.drain_ki, MAX8)?;
+    let hp_cost = byte("hp_cost", def.hp_cost, 100)?;
+    let flags = [(def.stun, ATTACK_STUN), (def.charge, ATTACK_CHARGE), (def.first, ATTACK_FIRST)]
+        .into_iter()
+        .filter_map(|(on, bit)| on.then_some(bit))
+        .fold(0, |flags, bit| flags | bit);
+    // The game's command 0 stands for no choice, which a charge could not be told from.
+    if def.charge && id == 0 {
+        return Err(TablesError::Row(format!("{what}: the plain attack cannot be charged")));
+    }
+    let mut bytes = vec![flags, drain_hp, drain_ki, hp_cost, 0];
+    match (def.charge, def.charge_message) {
+        (true, Some(message)) => {
+            let what = format!("{what}: charge_message");
+            let message = bounded(what, message, FIRST_PACK_MESSAGE, MAX_MESSAGE)? as u16;
+            bytes.extend(message.to_le_bytes());
+        }
+        (true, None) => {
+            return Err(TablesError::Row(format!("{what}: charge needs a charge_message")));
+        }
+        (false, Some(_)) => {
+            let why = "charge_message is for an attack with charge";
+            return Err(TablesError::Row(format!("{what}: {why}")));
+        }
+        (false, None) => {}
+    }
+    if let Some(message) = def.announce {
+        let what = format!("{what}: announce");
+        let message = bounded(what, message, FIRST_PACK_MESSAGE, MAX_MESSAGE)? as u16;
+        bytes[0] |= ATTACK_ANNOUNCE;
+        bytes.resize(ATTACK_ANNOUNCE_AT as usize, 0);
+        bytes.extend(message.to_le_bytes());
+    }
+    let any = bytes.iter().any(|&byte| byte != 0);
+    Ok(any.then_some(Compiled { family: Family::AttackRules, id, bytes }))
 }
 
 /// A `[[group]]`: its units, in order, at the screen positions the game gives a group of their number (see
@@ -951,10 +1186,11 @@ fn positions(count: usize) -> &'static [usize] {
 fn character(def: &CharacterDef) -> Result<Vec<Compiled>, TablesError> {
     let id = bounded("character id".to_owned(), def.id, 0, MAX_CHARACTER)?;
     let what = format!("character {id}");
-    let cap = bounded(format!("{what}: cap"), def.cap, 1, LEVELS as i64)? as u8;
+    let most = i64::from(ssd_menus::levels::LEVEL_MAX);
+    let cap = bounded(format!("{what}: cap"), def.cap, 1, most)? as u16;
     let levels =
         character_levels(&what, "character", def.curve.as_ref(), &def.row, &def.row_override)?;
-    Ok(level_slots(id as u16, &levels, cap).into())
+    Ok(level_slots(id as u16, &levels, cap))
 }
 
 /// The level rows a `[[character]]` or a `[[chapter.cast]]` gives (`table` names the form in the refusals): the rows, or
@@ -990,13 +1226,22 @@ pub(crate) fn character_levels(
     Ok(CharacterLevels(rows))
 }
 
-/// The two slots of the levels of character `id`: its rows and its cap.
-pub(crate) fn level_slots(id: u16, levels: &CharacterLevels, cap: u8) -> [Compiled; 2] {
+/// The slots of the levels of character `id`: its rows and its cap. A cap past the rows ([`LEVELS`]) does not fit the
+/// byte the original's checks read and the record's level: that byte is 99 and the cap is in a second slot
+/// ([`Family::LevelCapWide`], two bytes).
+pub(crate) fn level_slots(id: u16, levels: &CharacterLevels, cap: u16) -> Vec<Compiled> {
     let bytes = levels.0.iter().flat_map(|row| row.bytes()).collect();
-    [
+    let wide = usize::from(cap) > LEVELS;
+    let byte = if wide { ssd_menus::levels::RECORD_LEVEL_MAX } else { cap as u8 };
+    let mut slots = vec![
         Compiled { family: Family::LevelRows, id, bytes },
-        Compiled { family: Family::LevelCap, id, bytes: vec![cap] },
-    ]
+        Compiled { family: Family::LevelCap, id, bytes: vec![byte] },
+    ];
+    if wide {
+        let bytes = cap.to_le_bytes().to_vec();
+        slots.push(Compiled { family: Family::LevelCapWide, id, bytes });
+    }
+    slots
 }
 
 /// The level table of a character: one row per level 1 to [`LEVELS`], checked.
@@ -1014,6 +1259,16 @@ impl CharacterLevels {
     #[must_use]
     pub fn rows(&self) -> &[LevelRow] {
         &self.0
+    }
+
+    /// What the law of the level cap goes on from past the last row.
+    #[must_use]
+    pub fn anchor(&self) -> Option<ssd_menus::levels::Anchor> {
+        ssd_menus::levels::Anchor::of_rows(
+            self.0.iter().map(|row| {
+                (u64::from(row.bp), u64::from(row.exp), row.hp, u64::from(row.ki), row.tie)
+            }),
+        )
     }
 }
 
@@ -1400,6 +1655,18 @@ normal_attacks = 1
         );
     }
 
+    #[test]
+    fn a_characters_cap_goes_up_to_999_with_a_second_slot_past_100() {
+        let hundred = curve_file(0, "{ a = 1, b = 0, c = 1 }", "{ a = -10, b = 10, c = 1 }");
+        let narrow = compile(&hundred).unwrap();
+        assert_eq!(item(&narrow, Family::LevelCap, 0), [100]);
+        assert!(!narrow.iter().any(|slot| slot.family == Family::LevelCapWide));
+        let wide = compile(&hundred.replace("cap = 100", "cap = 999")).unwrap();
+        assert_eq!(item(&wide, Family::LevelCap, 0), [99], "the byte the original's checks read");
+        assert_eq!(item(&wide, Family::LevelCapWide, 0), 999_u16.to_le_bytes());
+        assert_eq!(item(&wide, Family::LevelRows, 0).len(), 1100, "still 100 rows");
+    }
+
     /// `count` level rows in the `[[character.row]]` form, all zero.
     fn rows_text(count: usize) -> String {
         "[[character.row]]\nbp = 0\nexp = 0\nhp = 1\nki = 0\ntie = 0\n".repeat(count)
@@ -1538,7 +1805,7 @@ animation_like = {like}
             ("[[group]]\nid = 112\nunits = [255]\n", "unit of position 0 is 255"),
             ("[[character]]\nid = 12\ncap = 1\n", "character id is 12"),
             ("[[character]]\nid = 0\ncap = 0\n", "character 0: cap is 0"),
-            ("[[character]]\nid = 0\ncap = 101\n", "character 0: cap is 101"),
+            ("[[character]]\nid = 0\ncap = 1000\n", "character 0: cap is 1000"),
         ];
         for (text, expected) in cases {
             match compile(text) {
@@ -1547,6 +1814,30 @@ animation_like = {like}
                 }
                 Ok(_) => panic!("accepted, want {expected}"),
             }
+        }
+    }
+
+    #[test]
+    fn commands_drop_takes_moves_out_of_the_original_list_before_the_new_ones() {
+        let mut rom = vec![0_u8; 0x10_0000];
+        let at = |address: usize| 2 * 0x8000 + address - 0x8000;
+        rom[at(0xB7D2 + 4)..at(0xB7D2 + 6)].copy_from_slice(&0xC000_u16.to_le_bytes());
+        rom[at(0xC000)..at(0xC000) + 9].copy_from_slice(&[2, 0x00, 0x33, 0x10, 0x11, 4, 0, 24, 0]);
+        let alone = "[[unit]]\nid = 2\ncommands_append = true\ncommands_drop = [0x33]\n";
+        let compiled = compile(alone).unwrap();
+        assert_eq!(appended_command_list(&rom, 2, &compiled[0].bytes).unwrap(), [1, 0, 0x10, 4, 0]);
+        let with = "[[unit]]\nid = 2\ncommands_append = true\ncommands_drop = [0x33]\n[[unit.command]]\nid = 5\nattr = 1\nfactor = 2\n";
+        let compiled = compile(with).unwrap();
+        assert_eq!(
+            appended_command_list(&rom, 2, &compiled[0].bytes).unwrap(),
+            [2, 0, 5, 0x10, 1, 4, 0, 2, 0]
+        );
+        for (text, expected) in [
+            ("[[unit]]\nid = 2\ncommands_only = true\ncommands_drop = [1]\n", "commands_append"),
+            ("[[unit]]\nid = 200\ncommands_append = true\ncommands_drop = [1]\n", "original unit"),
+        ] {
+            let error = compile(text).unwrap_err().to_string();
+            assert!(error.contains(expected), "{error} (want {expected})");
         }
     }
 
@@ -1782,6 +2073,153 @@ factor = 4
     }
 
     #[test]
+    fn an_attacks_rules_are_an_item_of_their_own() {
+        let attack = |extra: &str| {
+            compile(&format!(
+                "[[attack]]
+id = 70
+name = \"Tail\"
+ki = 0
+animation_like = 3
+{extra}"
+            ))
+        };
+        let plain = attack("").unwrap();
+        assert!(plain.iter().all(|item| item.family != Family::AttackRules), "no rule, no item");
+        let idle = attack(
+            "stun = false
+drain_hp = 0
+",
+        )
+        .unwrap();
+        assert_eq!(idle, plain, "rules that say nothing are none");
+        let items = attack(
+            "drain_hp = 50
+drain_ki = 30
+stun = true
+",
+        )
+        .unwrap();
+        assert_eq!(item(&items, Family::AttackRules, 70), [ATTACK_STUN, 50, 30, 0, 0]);
+        assert_eq!(item(&items, Family::Attack, 70), item(&plain, Family::Attack, 70));
+        let items = attack(
+            "hp_cost = 100
+first = true
+",
+        )
+        .unwrap();
+        assert_eq!(item(&items, Family::AttackRules, 70), [ATTACK_FIRST, 0, 0, 100, 0]);
+        // A move with its own announcement has that message after the charge's two bytes (0 without a charge).
+        let items = attack(
+            "announce = 3341
+",
+        )
+        .unwrap();
+        let [low, high] = 3341_u16.to_le_bytes();
+        assert_eq!(
+            item(&items, Family::AttackRules, 70),
+            [ATTACK_ANNOUNCE, 0, 0, 0, 0, 0, 0, low, high]
+        );
+        // A charged move has its message after the five bytes.
+        let items = attack(
+            "charge = true
+charge_message = 3340
+first = true
+",
+        )
+        .unwrap();
+        let [low, high] = 3340_u16.to_le_bytes();
+        let flags = ATTACK_CHARGE | ATTACK_FIRST;
+        assert_eq!(item(&items, Family::AttackRules, 70), [flags, 0, 0, 0, 0, low, high]);
+        for (extra, wanted) in [
+            (
+                "charge = true
+",
+                "attack 70: charge needs a charge_message",
+            ),
+            (
+                "charge_message = 3340
+",
+                "attack 70: charge_message is for an attack with charge",
+            ),
+            (
+                "charge = true
+charge_message = 367
+",
+                "attack 70: charge_message is 367, it must be 368 to 16383",
+            ),
+        ] {
+            assert_eq!(attack(extra).unwrap_err().to_string(), wanted);
+        }
+        let plain_charged = compile(
+            "[[attack]]
+id = 0
+name = \"Blow\"
+ki = 0
+animation_like = 0
+             charge = true
+charge_message = 3340
+",
+        );
+        assert_eq!(
+            plain_charged.unwrap_err().to_string(),
+            "attack 0: the plain attack cannot be charged"
+        );
+        for (extra, wanted) in [
+            (
+                "drain_hp = 101
+",
+                "attack 70: drain_hp is 101, it must be 0 to 100",
+            ),
+            (
+                "drain_ki = 256
+",
+                "attack 70: drain_ki is 256, it must be 0 to 255",
+            ),
+            (
+                "hp_cost = -1
+",
+                "attack 70: hp_cost is -1, it must be 0 to 100",
+            ),
+        ] {
+            assert_eq!(attack(extra).unwrap_err().to_string(), wanted);
+        }
+    }
+
+    #[test]
+    fn a_unit_rules_item_of_three_bytes_has_no_regeneration() {
+        let items = compile(&android(
+            "endless_ki = true
+regenerates = 0
+",
+        ))
+        .unwrap();
+        assert_eq!(item(&items, Family::UnitRules, 105), [UNIT_ENDLESS_KI, NO_DROP, 0]);
+        let items = compile(&android(
+            "regenerates = 8
+",
+        ))
+        .unwrap();
+        assert_eq!(item(&items, Family::UnitRules, 105), [UNIT_REGENERATES, NO_DROP, 0, 8]);
+        let items = compile(&android(
+            "absorbs_ki = true
+drop = 3
+regenerates = 100
+",
+        ))
+        .unwrap();
+        let flags = UNIT_ABSORBS_KI | UNIT_REGENERATES;
+        assert_eq!(item(&items, Family::UnitRules, 105), [flags, 3, 100, 100]);
+        let error = compile(&android(
+            "regenerates = 101
+",
+        ))
+        .unwrap_err()
+        .to_string();
+        assert_eq!(error, "unit 105: regenerates is 101, it must be 0 to 100");
+    }
+
+    #[test]
     fn the_androids_rules_are_a_byte_of_flags_in_a_slot_of_their_own() {
         for (extra, flags) in [
             (
@@ -2004,5 +2442,193 @@ factor = 4
             let Err(error) = compile(&text) else { panic!("accepted {key}") };
             assert!(error.to_string().contains(key), "{error}");
         }
+    }
+
+    /// A unit `id` with the stats of [`android`] and `extra` keys.
+    fn form_unit(id: u16, extra: &str) -> String {
+        android(extra).replacen("id = 105", &format!("id = {id}"), 1)
+    }
+
+    #[test]
+    fn a_next_form_is_an_item_of_its_own_with_its_floor_its_flags_and_its_line() {
+        let text = form_unit(
+            105,
+            "next_form = 106
+form_at = 50
+",
+        ) + &form_unit(106, "");
+        let items = compile(&text).unwrap();
+        assert_eq!(item(&items, Family::UnitForm, 105), [106, 50, 0, 0, 0]);
+        assert!(items.iter().all(|i| i.family != Family::UnitRules), "no other rule");
+        assert_eq!(item(&items, Family::Unit, 105).len(), UNIT_ITEM_LEN, "the row is as before");
+        let text = form_unit(
+            105,
+            "next_form = 106
+form_skippable = true
+form_line = 400
+",
+        ) + &form_unit(106, "");
+        let items = compile(&text).unwrap();
+        let [low, high] = 400_u16.to_le_bytes();
+        assert_eq!(
+            item(&items, Family::UnitForm, 105),
+            [106, 0, FORM_SKIPPABLE | FORM_LINE, low, high]
+        );
+        // An original unit is a next form without a row of the file; the floor's ends are 0 and 99.
+        for (extra, at) in [
+            (
+                "form_at = 0
+",
+                0,
+            ),
+            (
+                "form_at = 99
+",
+                99,
+            ),
+            ("", 0),
+        ] {
+            let items = compile(&form_unit(
+                105,
+                &format!(
+                    "next_form = 4
+{extra}"
+                ),
+            ))
+            .unwrap();
+            assert_eq!(item(&items, Family::UnitForm, 105), [4, at, 0, 0, 0], "{extra}");
+        }
+        let plain = compile(&form_unit(105, "")).unwrap();
+        assert!(plain.iter().all(|i| i.family != Family::UnitForm), "no next form, no item");
+    }
+
+    #[test]
+    fn a_next_form_out_of_range_or_alone_is_refused() {
+        for (extra, wanted) in [
+            (
+                "next_form = 4
+form_at = 100
+",
+                "unit 105: form_at is 100, it must be 0 to 99",
+            ),
+            (
+                "next_form = 4
+form_at = -1
+",
+                "unit 105: form_at is -1, it must be 0 to 99",
+            ),
+            (
+                "next_form = 255
+",
+                "unit 105: next_form is 255, it must be 0 to 254",
+            ),
+            (
+                "next_form = 105
+",
+                "unit 105: its `next_form` is itself",
+            ),
+            (
+                "next_form = 4
+form_line = 367
+",
+                "unit 105: form_line is 367, it must be 368 to 16383",
+            ),
+            (
+                "form_at = 50
+",
+                "unit 105: `form_at` goes with `next_form`",
+            ),
+            (
+                "form_skippable = true
+",
+                "unit 105: `form_skippable` goes with `next_form`",
+            ),
+            (
+                "form_line = 400
+",
+                "unit 105: `form_line` goes with `next_form`",
+            ),
+        ] {
+            let error = compile(&form_unit(105, extra)).unwrap_err().to_string();
+            assert_eq!(error, wanted, "{extra}");
+        }
+        let error = compile(&form_unit(
+            53,
+            "next_form = 4
+",
+        ))
+        .unwrap_err()
+        .to_string();
+        assert!(error.starts_with("unit 53 withdraws"), "{error}");
+        let error = compile(
+            "[[unit]]
+id = 4
+commands_only = true
+next_form = 5
+[[unit.command]]
+id = 0
+attr = 16
+factor = 8
+",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("`next_form`"), "{error}");
+    }
+
+    #[test]
+    fn a_next_form_that_is_no_unit_or_a_chain_that_comes_back_is_refused() {
+        let error = compile(&form_unit(
+            105,
+            "next_form = 107
+",
+        ))
+        .unwrap_err()
+        .to_string();
+        assert!(error.starts_with("unit 105: its `next_form` 107 is not a unit"), "{error}");
+        // A chain of three is allowed, and so is a weaker form.
+        let chain = form_unit(
+            105,
+            "next_form = 106
+",
+        ) + &form_unit(
+            106,
+            "next_form = 107
+form_at = 30
+",
+        ) + &form_unit(
+            107,
+            "next_form = 4
+",
+        );
+        assert!(compile(&chain).is_ok());
+        let looped = form_unit(
+            105,
+            "next_form = 106
+",
+        ) + &form_unit(
+            106,
+            "next_form = 107
+",
+        ) + &form_unit(
+            107,
+            "next_form = 105
+",
+        );
+        let error = compile(&looped).unwrap_err().to_string();
+        assert_eq!(
+            error,
+            "unit 105: its next forms come back to unit 105 (105 -> 106 -> 107 -> 105): such a unit would never fall"
+        );
+        let two = form_unit(
+            105,
+            "next_form = 106
+",
+        ) + &form_unit(
+            106,
+            "next_form = 105
+",
+        );
+        assert!(compile(&two).unwrap_err().to_string().contains("would never fall"));
     }
 }

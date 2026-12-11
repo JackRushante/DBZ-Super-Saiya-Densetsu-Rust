@@ -1,0 +1,6 @@
+# The lab's steel door (map 68), torn open. Flag 180.
+scene lab_door:
+    flagx.set 180
+    text 2954
+    text 2955
+    end

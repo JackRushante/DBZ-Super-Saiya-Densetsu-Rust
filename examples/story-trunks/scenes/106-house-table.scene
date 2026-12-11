@@ -1,0 +1,5 @@
+# The laid table of the house.
+scene house_table:
+    text 2530
+    flagx.set 125
+    end

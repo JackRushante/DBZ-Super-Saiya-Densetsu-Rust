@@ -1,0 +1,15 @@
+# The flight into Kame House (map 105): the party comes down on the beach. Started by scene 87 and by the
+# take-offs of the old places (scenes/083 to 086) and of the Lookout (215).
+scene to_kame:
+    gomap $80, 105, 264, 128
+    fade $0f
+    wait $08
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 264, 272
+    sound $88
+    effect $0a
+    gomap $80, 105, 264, 272
+    wait $08
+    end

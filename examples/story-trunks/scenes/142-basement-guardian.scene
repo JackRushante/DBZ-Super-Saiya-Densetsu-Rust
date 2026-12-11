@@ -1,0 +1,36 @@
+# The embryo's room (map 94): the tank (still 46), the guardian (group 160, an ordinary battle: a loss is a Game Over), the
+# tank destroyed (still 47) and Gero's plans (object 47). Flags 172 the guardian is beaten, 102 the plans are taken.
+const tank = 46
+const broken = 47
+const guardian = 160
+const plans = 47
+
+scene basement_guardian:
+    still tank, up
+    wait $30
+    text 2915
+    text 2916
+    still.off
+    wait $30
+    text 2917
+    text 2918
+    battle guardian, $00, won
+    end
+won:
+    flagx.set 172
+    text 2919
+    text 2920
+    still broken, left
+    wait $30
+    text 2921
+    text 2922
+    still.off
+    wait $30
+    text 2923
+    item.room 1, full           # the plans stay by the tank (scene 145)
+    item.give plans
+    flagx.set 102
+    text 2924
+    text 2925
+full:
+    end

@@ -14,18 +14,23 @@
 //! - `+0x20`: the high parts of the BP snapshot `$7E:4C00 + 3 * id` for the 12 characters (character `id` at `+0x20 + 2id`).
 //! - `+0x38` to `+0x3B`: the marker `SSDc` of a completed game (`chapter`).
 //! - `+0x3C` to `+0x3F`: the marker `SSDh` of a chapter's end (`chapter`).
+//! - `+0x4A` to `+0x4F`: an enemy's change of form under way and the forms left behind in the battle (`forms`); not saved.
 //! - `+0x50`: the kind of the battle, for `enemy_scaling` with offsets: the marker `SSDe` (4 bytes), then one byte that is 1
 //!   between a random encounter's group pick and the build of its records, and one that is 1 while the battle whose records
 //!   were built last is a random encounter. Its own marker, so it is valid whether or not this block is live.
+//! - `+0x56` and `+0x57`: the thin air and the levels of a ladder's trial (`ladder`), read only during one; not saved.
 //! - `+0x60`: the wide levels of `free_progression`'s `level_cap`: the marker `SSDl` (4 bytes), then the level of each of the
 //!   12 characters as 16 bits (character `id` at `+0x64 + 2id`), then the EXP's bits 24 to 31 of each (`+0x7C + id`). Its own
 //!   marker, like the kind of the battle, so it is valid whether or not the block is live; the sidecar keeps it (`levels`).
+//! - `+0x88` and `+0x89`: a form's turn under way (`forms`), `+0x8A` and `+0x8B`: the form a character starts the next battle
+//!   in (`saiyan.next`, `forms`); not saved.
 //! - `+0x90`: the units the Super Saiyans had before they transformed (`super_saiyan`): the marker `SSDu` (4 bytes), then the
 //!   unit plus one of each of the 12 characters (0: none remembered). Its own marker, valid whether or not this block is live;
 //!   not saved.
 //! - `+0xA0` to `+0xA3`: the marker `SSDk` of `chapter.end` holding a frame for the end save (`chapter::END_HELD_AT`).
 //! - `+0xA4` and `+0xA5`: a Super Saiyan's transformation under way (`super_saiyan`), not saved.
 //! - `+0xA6` and `+0xA7`: the character who starts the next battle as a Super Saiyan (`super_saiyan`), not saved.
+//! - `+0xA8` and `+0xA9`: a walking figure half loaded on the field (`walker`): a tag, then the figure and its parts queued; not saved.
 //! - `+0xB0`: the door's return point (`doors`): the marker `SSDd` (4 bytes), then one byte that is 1 while a door has been gone
 //!   through and not yet come back by, the 7 bytes of the return point (the map, the leader's x and y as 16 bits each, the
 //!   facing `$0D59`, the number of the door gone through from 1), and the stay: the number of the door the party stands in
@@ -41,7 +46,14 @@
 //!   0 for none) and the list it is on (1 Buy, 2 Sell, 0 before the choice). Its own marker, valid whether or not this block is
 //!   live; not saved (a shop is a modal screen).
 //! - `+0xF0`: the high byte of the scouter's count while it reads a wide enemy (`limits`); not saved.
-//! - the rest to `+0xFF`: free, zero. The users do not overlap (a const assertion below says so).
+//! - `+0xF1`: a drain to announce, for the length of one hit step (`cell`); not saved.
+//! - `+0x5E` and `+0x5F`: the mark of the charged moves and the kind of the turn under way (`moves`); not saved.
+//! - `+0xE6` to `+0xEF`, then `+0x8C` to `+0x8F`: who is charging a move (`moves`), seven entries of two bytes; not saved.
+//! - `+0xF2`: the party of the moment (`scene_ext::moment`): the marker `SSDp` (4 bytes), the character ids of the party put
+//!   aside in its order (9 bytes, `$FF` past its last member; all `$FF`: no party aside), and the guest of the next battle of
+//!   chosen fighters (`+0xFF`, the unit plus one; 0: none). Its own marker, valid whether or not this block is live; the
+//!   sidecar keeps the party aside (`party`), not the guest.
+//! - the rest: free, zero. The users do not overlap (a const assertion below says so).
 //!
 //! **Decision: the extended flags are not copied into the block.** The 256 flag bytes do not fit beside the high parts in
 //! the block's 256 bytes, and the flags already sit at `$7F:FD00` outside the save image. The sidecar keeps them with their
@@ -50,7 +62,8 @@
 //! The reference replays never write the range (`scene_ext`'s scan, which covers `$7F:FAFC`..`$7F:FBFF` too).
 
 use ssd_menus::mods_state::{
-    ASIDE_BYTES, DOOR_BYTES, FLAG_BYTES, HIGH_BYTES, LEVEL_BYTES, ModState, SNAPSHOT_HIGH_AT,
+    ASIDE_BYTES, DOOR_BYTES, FLAG_BYTES, HIGH_BYTES, LEVEL_BYTES, ModState, PARTY_BYTES,
+    SNAPSHOT_HIGH_AT,
 };
 use ssd_oracle::HostEvent;
 
@@ -144,6 +157,10 @@ pub const SSJ_TURNING: usize = 0xA4;
 /// The block offset of a fighter who starts the next battle transformed (`super_saiyan`): two bytes, not saved.
 pub const SSJ_ARRIVING: usize = 0xA6;
 
+/// A walking figure half loaded on the field (`walker`): two bytes at `+0xA8`: the tag, then the figure and its parts queued; not saved.
+pub const WALKER_PART: usize = 0xA8;
+pub const WALKER_PART_AT: u32 = BLOCK + WALKER_PART as u32;
+
 /// The wide levels (`levels`): the block offset of their marker, the marker, and the bus address of the 36 bytes behind it
 /// (twelve levels of 16 bits, then twelve EXP high bytes).
 pub const LEVELS_MARKER: usize = 0x60;
@@ -184,19 +201,40 @@ pub const DOOR_STAY_AT: u32 = DOOR_RETURN_AT + DOOR_BYTES as u32;
 /// The scouter's count past 24 bits (`limits`), one byte; not saved.
 pub const SCOUTER_HIGH: usize = 0xF0;
 
-/// The mod state block's users above the high parts, as block offsets and lengths: the Super Saiyans' units (`+0x90`, 16), the
-/// hold of `chapter.end` (`+0xA0`, 4), the transformation of a Super Saiyan (`+0xA4`, 2), the door (`+0xB0`, 13), the gravity trial (`+0xC0`, 12), the enemies kept aside (`+0xCC`, 14), the shop block (`+0xE0`, 6) and the scouter's high byte (`+0xF0`, 1).
+/// The party of the moment (`scene_ext::moment`): the block offset of its marker, the marker, and the bus addresses of the
+/// marker, of the party put aside ([`PARTY_BYTES`] character ids, `$FF` past the last) and of the guest of the next battle of
+/// chosen fighters (the unit plus one, 0 for none).
+pub const MOMENT: usize = 0xF2;
+pub const MOMENT_MARK: [u8; 4] = *b"SSDp";
+pub const MOMENT_MARKER_AT: u32 = BLOCK + MOMENT as u32;
+pub const ASIDE_PARTY_AT: u32 = MOMENT_MARKER_AT + 4;
+pub const GUEST_AT: u32 = ASIDE_PARTY_AT + PARTY_BYTES as u32;
+/// The bytes of the party of the moment in the block: the marker, the party put aside and the guest.
+const MOMENT_LEN: usize = 4 + PARTY_BYTES + 1;
+
+/// The mod state block's users above the high parts, as block offsets and lengths: the forms of the enemies (`+0x4A`, 6), the thin air of a ladder of trials (`+0x56`, 2), a form's turn (`+0x88`, 2) and arrival (`+0x8A`, 2), the Super Saiyans' units (`+0x90`, 16), the
+/// hold of `chapter.end` (`+0xA0`, 4), the transformation of a Super Saiyan (`+0xA4`, 2), the door (`+0xB0`, 13), the gravity trial (`+0xC0`, 12), the enemies kept aside (`+0xCC`, 14), the shop block (`+0xE0`, 6), the charged moves (`+0x5E`, 2; `+0x8C`, 4; `+0xE6`, 10), the scouter's high byte (`+0xF0`, 1), a drain to announce (`+0xF1`, 1) and the party of the moment (`+0xF2`, 14).
 /// No two overlap, and the last ends inside the block.
-const USERS: [(usize, usize); 9] = [
+const USERS: [(usize, usize); 19] = [
+    (super::unit_form::PENDING, super::unit_form::BYTES),
+    (super::ladder::AIR, 2),
+    (super::moves::MARK, 2),
+    (super::forms::TURNING, 2),
+    (super::forms::ARRIVING, 2),
+    (super::moves::MORE_ENTRIES, 2 * super::moves::MORE_ENTRY_COUNT),
     (0x90, 16),
     (0xA0, 4),
     (SSJ_TURNING, 2),
     (SSJ_ARRIVING, 2),
+    (WALKER_PART, 2),
     (DOOR, DOOR_STAY_AT as usize + 1 - DOOR_MARKER_AT as usize),
     ((super::gravity::TRIAL - BLOCK) as usize, 12),
     (ASIDE, 4 + ASIDE_BYTES),
     (super::shops::BLOCK_OFFSET as usize, 6),
+    (super::moves::ENTRIES, 2 * super::moves::FIRST_ENTRY_COUNT),
     (SCOUTER_HIGH, 1),
+    (super::cell::ANNOUNCE, 1),
+    (MOMENT, MOMENT_LEN),
 ];
 const _: () = {
     let mut i = 0;
@@ -294,6 +332,12 @@ pub fn flags_live(wram: &[u8]) -> bool {
 #[must_use]
 pub fn levels_live(wram: &[u8]) -> bool {
     wram[at(LEVELS_MARKER_AT)..at(LEVELS_MARKER_AT) + 4] == LEVELS_MARK
+}
+
+/// Whether the marker of the party of the moment is in `wram`.
+#[must_use]
+pub fn moment_live(wram: &[u8]) -> bool {
+    wram[at(MOMENT_MARKER_AT)..at(MOMENT_MARKER_AT) + 4] == MOMENT_MARK
 }
 
 /// Whether the door's marker is in `wram`.
@@ -396,7 +440,12 @@ pub fn capture(wram: &[u8]) -> ModState {
         let at = at(DOOR_RETURN_AT);
         wram[at..at + DOOR_BYTES].to_vec()
     });
-    ModState { flags, high, levels, door }
+    // The party aside is saved while there is one: the marker is there and its first byte names a character.
+    let party = (moment_live(wram) && wram[at(ASIDE_PARTY_AT)] != 0xFF).then(|| {
+        let at = at(ASIDE_PARTY_AT);
+        wram[at..at + PARTY_BYTES].to_vec()
+    });
+    ModState { flags, high, levels, door, party }
 }
 
 /// The host events that put `state` into work RAM: the markers with the bytes of each part that has one. A part without
@@ -431,6 +480,13 @@ pub fn apply_events(state: &ModState) -> Vec<HostEvent> {
         events.push(HostEvent::Wram { address: DOOR_ACTIVE_AT, bytes });
         events.push(HostEvent::Wram { address: DOOR_MARKER_AT, bytes: DOOR_MARK.to_vec() });
     }
+    if let Some(party) = &state.party {
+        // The party aside, no guest, then the marker.
+        let mut bytes = party.clone();
+        bytes.push(0);
+        events.push(HostEvent::Wram { address: ASIDE_PARTY_AT, bytes });
+        events.push(HostEvent::Wram { address: MOMENT_MARKER_AT, bytes: MOMENT_MARK.to_vec() });
+    }
     if let Some(flags) = &state.flags {
         events.push(HostEvent::Wram { address: FLAGS, bytes: flags.clone() });
         events.push(HostEvent::Wram { address: FLAGS_MARKER_AT, bytes: FLAGS_MARKER.to_vec() });
@@ -457,6 +513,9 @@ pub fn clear_events(wram: &[u8]) -> Vec<HostEvent> {
     }
     if door_live(wram) {
         events.push(HostEvent::Wram { address: DOOR_MARKER_AT, bytes: vec![0; 4] });
+    }
+    if moment_live(wram) {
+        events.push(HostEvent::Wram { address: MOMENT_MARKER_AT, bytes: vec![0; 4] });
     }
     events
 }
@@ -607,6 +666,7 @@ mod tests {
             high: Some(vec![0x01; HIGH_BYTES]),
             levels: None,
             door: None,
+            party: None,
         };
         let events = apply_events(&state);
         assert_eq!(events.len(), 6);
@@ -673,6 +733,33 @@ mod tests {
                 "clear of the chapter end's hold"
             );
         };
+    }
+
+    #[test]
+    fn a_party_put_aside_is_applied_captured_and_cleared_with_its_own_marker() {
+        let aside = vec![1, 2, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+        let state = ModState { party: Some(aside.clone()), ..ModState::default() };
+        let mut wram = blank();
+        wram[at(GUEST_AT)] = 9;
+        for event in apply_events(&state) {
+            if let HostEvent::Wram { address, bytes } = event {
+                let at = at(address);
+                wram[at..at + bytes.len()].copy_from_slice(&bytes);
+            }
+        }
+        assert!(moment_live(&wram) && !block_live(&wram), "its own marker");
+        assert_eq!(wram[at(GUEST_AT)], 0, "no guest after a load");
+        assert_eq!(capture(&wram), state);
+        wram[at(ASIDE_PARTY_AT)..at(ASIDE_PARTY_AT) + PARTY_BYTES].fill(0xFF);
+        assert_eq!(capture(&wram).party, None, "the party came back: nothing to save");
+        let cleared = clear_events(&wram);
+        assert!(
+            matches!(&cleared[..], [HostEvent::Wram { address, bytes }] if *address == MOMENT_MARKER_AT && bytes == &vec![0; 4])
+        );
+        assert_eq!((MOMENT_MARKER_AT, GUEST_AT), (0x7F_FBF2, 0x7F_FBFF), "the block's last bytes");
+        let mut noise = blank();
+        noise[at(ASIDE_PARTY_AT)] = 3;
+        assert_eq!(capture(&noise).party, None, "no marker, no party aside");
     }
 
     #[test]

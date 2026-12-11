@@ -15,7 +15,18 @@ file = "maps/room.tmj"
 ```
 
 The file is a Tiled map in JSON (`.tmj`). Tiled's XML format is not read. A pack may name several maps, one id
-each; two packs that name the same id are refused.
+each; two maps of one id, of one pack or of two, are refused when a session takes both. A `[[map]]` may be limited to
+chapters with `chapters` (`README.md`, "Chapter scope"): it is then in their sessions only, so two chapters may each have a
+map of one id, and a map that two chapters cross is one entry that lists both. Whatever names a map by id (a trigger, a door,
+a shop, a chapter's `map`, `[[map_art]]`, `[[map_prop]]`, `[[battle_background]]`) means the map of that id in the session;
+an entry that two maps of its sessions would fit is refused until its `chapters` say which.
+
+```toml
+[[map]]
+id = 67
+file = "maps/mountains.tmj"
+chapters = ["androids", "cell"]
+```
 
 ## The Tiled map
 
@@ -128,6 +139,10 @@ holds the camera's block decides. A map with no zone has no random battles. A zo
 battles. While the party flies the level is one more, and one more again when the game's bit 6 of the same flags is
 set, as in the original.
 
+While the party walks, a pack map's level is taken when the map loads. A block outside every zone clears it, and walking
+back into a zone does not give it back before the next load (a door, the end of a battle, a loaded game). So the zones
+must cover the places the party arrives at and the ways between them: one zone over the whole map is the simplest.
+
 ## Field sets
 
 A field set gives a map new field tiles, its own colours and its own collision. The author draws **stamps**: rectangles
@@ -235,7 +250,7 @@ party back on its start (`home.rs`), as against the game's for any other pack ma
 
 | What | Limit |
 |---|---|
-| id | `64` to `127` |
+| id | `64` to `127`, in each session (`README.md`, "Chapter scope") |
 | size | `1` to `128` blocks a side; the grid holds width times height block ids |
 | original blocks | `$00` to `$77` |
 | new blocks | `$78` to `$FF` (136), each 512 bytes, in files of at most 63 (the first with the grid); 63 or fewer are one file |
@@ -258,6 +273,12 @@ brings the party back to the exact place and facing it left from, with the origi
 state, so a save made inside the house loads inside it and the way out still works. The interior's own start (its `start`
 object) is for a chapter that starts there. A shop is an object of the map that a `[[shop]]` table makes a shopkeeper
 (`shops.md`).
+
+### Arrivals
+
+A door, a `gomap` and a chapter's start give the camera's spot, 128 pixels left of and 120 above the leader. The map load
+keeps it inside the map, as the walk does: from `0` to (blocks - 1) x 256 on each axis. A leader nearer to an edge than
+half a screen is therefore drawn off the middle, from the first frame.
 
 ## What a pack map changes and what it does not
 

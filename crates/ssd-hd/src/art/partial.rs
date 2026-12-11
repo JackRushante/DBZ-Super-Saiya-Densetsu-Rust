@@ -35,6 +35,63 @@ pub(crate) fn containing(
     smallest(index, row, pose, |_| true, |_, _, _| true)
 }
 
+/// [`containing`] among the objects `allowed`.
+pub(crate) fn containing_among(
+    index: &ArtIndex,
+    row: &[[u8; 3]; 16],
+    pose: &Pose,
+    allowed: impl Fn(&Object) -> bool,
+) -> Option<(u32, i32, i32)> {
+    smallest(index, row, pose, allowed, |_, _, _| true)
+}
+
+/// How far (pixels) a pose of [`closest`] may differ in width and height from the pose looked for, and its place in it.
+const CLOSE_SLACK: i32 = 8;
+
+/// The object among those `allowed`, of a size near `pose`'s, that holds the most of its opaque pixels, at least
+/// `min_share` per cent of them: how many, the object's index, and where the pose's box sits in the object's (it may
+/// start before it). For a fade's stripes of a frame no drawing holds whole.
+pub(crate) fn closest(
+    index: &ArtIndex,
+    pose: &Pose,
+    min_share: u32,
+    allowed: impl Fn(&Object) -> bool,
+) -> Option<(u32, u32, i32, i32)> {
+    let points: Vec<(i32, i32)> = (0..pose.h)
+        .flat_map(|y| (0..pose.w).map(move |x| (x, y)))
+        .filter(|&(x, y)| pose.arr[y * pose.w + x] != 0)
+        .map(|(x, y)| (x as i32, y as i32))
+        .collect();
+    let mut best: Option<(u32, u32, i32, i32)> = None;
+    for (at, object) in index.objects().iter().enumerate() {
+        let (w, h) = (i32::from(object.width), i32::from(object.height));
+        if object.field() != pose.field
+            || (w - pose.w as i32).abs() > CLOSE_SLACK
+            || (h - pose.h as i32).abs() > CLOSE_SLACK
+            || !allowed(object)
+        {
+            continue;
+        }
+        for dy in -CLOSE_SLACK..=CLOSE_SLACK {
+            for dx in -CLOSE_SLACK..=CLOSE_SLACK {
+                let held = points
+                    .iter()
+                    .filter(|&&(x, y)| {
+                        let (x, y) = (x + dx, y + dy);
+                        (0..w).contains(&x)
+                            && (0..h).contains(&y)
+                            && object.opaque_at(x as usize, y as usize)
+                    })
+                    .count() as u32;
+                if best.is_none_or(|(most, ..)| held > most) {
+                    best = Some((held, at as u32, dx, dy));
+                }
+            }
+        }
+    }
+    best.filter(|&(held, ..)| held as usize * 100 >= points.len() * min_share as usize)
+}
+
 /// The least share (per cent) of the opaque pixels of a pose of the index that a fighter behind others must show.
 const BEHIND_MIN_SHARE: u32 = 50;
 /// The most of those pixels (per cent) that may be missing with nothing in front of them.

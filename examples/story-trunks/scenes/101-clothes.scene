@@ -1,0 +1,15 @@
+# The clothes lying in the street.
+const clothes = 40
+
+scene clothes_seen:
+    theme menace
+    still clothes, right
+    wait $30
+    text 2510
+    text 2511
+    text 2512
+    still.off
+    wait $30
+    text 2513
+    flagx.set 121
+    end

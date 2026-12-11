@@ -29,10 +29,37 @@ pub enum Condition {
     /// `unit N`: the fighter that shows the pose is unit `N` (0 to [`MAX_UNIT`]), told by the pose's OBJ palette and the
     /// work RAM from before the frame ran (`docs/re/data/battle.md`, "Which fighter a palette shows").
     Unit(u8),
+    /// `leader N`: the party's first fighter is character `N` (0 to [`MAX_LEADER`]). It is for the walking figure of the
+    /// field, which a pack redraws as the one who leads.
+    Leader(u8),
+}
+
+/// Where the forms the enemies have just left are noted in work RAM (`ssd_game::mods::unit_form` writes them, the
+/// Enhanced picture reads them): [`LEFT_MARKER`], then for each of the five enemy slots the unit that stands in it and
+/// the unit it was before its last change of form (`$FF $FF`: it has not changed). A slot's pose can still be the left
+/// form's, drawn on screen until the new form's first pose is: the left form's variant draws a pose the new unit has
+/// none for.
+pub const LEFT_FORMS: u32 = 0x7F_FA00;
+/// The marker of the notes: without it there are none.
+pub const LEFT_MARKER: [u8; 4] = *b"SSDl";
+/// The bytes of the notes.
+pub const LEFT_LEN: usize = 4 + 2 * 5;
+
+/// The notes the bytes at [`LEFT_FORMS`] hold, by enemy slot: (the unit now, the unit before).
+#[must_use]
+pub fn left_forms(bytes: &[u8]) -> [Option<(u8, u8)>; 5] {
+    let marked = bytes.len() >= LEFT_LEN && bytes[..4] == LEFT_MARKER;
+    std::array::from_fn(|slot| {
+        let (unit, before) = (marked.then(|| bytes[4 + 2 * slot])?, bytes[5 + 2 * slot]);
+        (unit <= MAX_UNIT && before <= MAX_UNIT).then_some((unit, before))
+    })
 }
 
 /// The largest unit [`Condition::Unit`] can name (`$FF` is no unit).
 pub const MAX_UNIT: u8 = 254;
+
+/// The largest character [`Condition::Leader`] can name.
+pub const MAX_LEADER: u8 = 11;
 
 /// The names of the conditions that take no number, each with its condition.
 const NAMES: &[(&str, Condition)] =
@@ -46,6 +73,11 @@ impl Condition {
         if let Some(number) = name.strip_prefix("unit ") {
             let unit: u8 = number.parse().ok()?;
             return (unit <= MAX_UNIT && unit.to_string() == number).then_some(Self::Unit(unit));
+        }
+        if let Some(number) = name.strip_prefix("leader ") {
+            let character: u8 = number.parse().ok()?;
+            return (character <= MAX_LEADER && character.to_string() == number)
+                .then_some(Self::Leader(character));
         }
         NAMES.iter().find(|(known, _)| *known == name).map(|&(_, condition)| condition)
     }
@@ -84,7 +116,8 @@ pub fn refusal(entry: &PoseVariantEntry) -> Option<String> {
     if Condition::from_name(&entry.when).is_none() {
         let names: Vec<&str> = NAMES.iter().map(|&(name, _)| name).collect();
         return Some(format!(
-            "the condition `{}` is not known; the known conditions are: {}, unit N (N from 0 to {MAX_UNIT})",
+            "the condition `{}` is not known; the known conditions are: {}, unit N (N from 0 to {MAX_UNIT}), \
+             leader N (N from 0 to {MAX_LEADER})",
             entry.when,
             names.join(", ")
         ));
@@ -209,5 +242,16 @@ mod tests {
         for bad in ["", "123", "0123456789abcdeg", "+123456789abcdef"] {
             assert_eq!(super::stand_in_keys(&entry(bad)), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn leader_names_the_character_who_walks() {
+        assert_eq!(Condition::from_name("leader 7"), Some(Condition::Leader(7)));
+        assert_eq!(Condition::from_name("leader 11"), Some(Condition::Leader(11)));
+        for bad in ["leader 12", "leader 07", "leader", "leader -1"] {
+            assert_eq!(Condition::from_name(bad), None, "{bad}");
+        }
+        assert!(Condition::Leader(7).is_specific());
+        assert_eq!(refusal(&entry("leader 7", 0)), None);
     }
 }

@@ -9,6 +9,7 @@ use crate::door::{self, Door};
 use crate::feature;
 use crate::field_set::{self, FieldSet, FieldSetError};
 use crate::gravity::{self, Capsule};
+use crate::ladder::{self, Ladder};
 use crate::manifest::{
     ChaptersEntry, FieldSetEntry, Manifest, MapArtEntry, MapEntry, MessagesEntry, SceneEntry,
     TablesEntry, TriggersEntry,
@@ -114,7 +115,7 @@ impl Pack {
         pack.check_features()?;
         pack.check_pose_variants()?;
         pack.check_chapters()?;
-        pack.compiled_cues()?;
+        pack.check_cues()?;
         Ok(pack)
     }
 
@@ -185,7 +186,7 @@ impl Pack {
         pack.check_features()?;
         pack.check_pose_variants()?;
         pack.check_chapters()?;
-        pack.compiled_cues()?;
+        pack.check_cues()?;
         Ok(pack)
     }
 
@@ -515,14 +516,40 @@ impl Pack {
         trigger::parse(text).map(Some).map_err(refused)
     }
 
-    /// The triggers of every `[[triggers]]` file of the pack, in the order its manifest gives them.
+    /// The `[[triggers]]` entries of the pack in the session of `chapter` (see [`applies`]).
+    pub fn session_triggers<'a>(
+        &'a self,
+        chapter: Option<&'a str>,
+    ) -> impl Iterator<Item = &'a TriggersEntry> + 'a {
+        self.manifest.triggers.iter().filter(move |entry| applies(&entry.chapters, chapter))
+    }
+
+    /// The `[[map]]` entry of the pack map `id` in the session of `chapter` (see [`applies`]): the checks let a session
+    /// have one at most.
+    #[must_use]
+    pub fn session_map(&self, id: u8, chapter: Option<&str>) -> Option<&MapEntry> {
+        self.manifest.map.iter().find(|map| map.id == id && applies(&map.chapters, chapter))
+    }
+
+    /// The `[[map]]` entry of the pack map `id` that an entry limited to `scope` names: the first of that id whose scope
+    /// has a session in common with it (the checks refuse an entry that two of them would fit).
+    #[must_use]
+    pub fn scoped_map(&self, id: u8, scope: &[String]) -> Option<&MapEntry> {
+        self.manifest.map.iter().find(|map| map.id == id && overlaps(&map.chapters, scope))
+    }
+
+    /// The triggers of the `[[triggers]]` files of the pack in the session of `chapter` (see [`applies`]), in the order its
+    /// manifest gives them.
     ///
     /// # Errors
     ///
     /// As [`Pack::triggers`].
-    pub(crate) fn compiled_triggers(&self) -> Result<Vec<Trigger>, PackError> {
+    pub(crate) fn compiled_triggers(
+        &self,
+        chapter: Option<&str>,
+    ) -> Result<Vec<Trigger>, PackError> {
         let mut all = Vec::new();
-        for entry in &self.manifest.triggers {
+        for entry in self.session_triggers(chapter) {
             all.extend(self.triggers(entry)?.unwrap_or_default());
         }
         Ok(all)
@@ -546,14 +573,14 @@ impl Pack {
         door::parse(text).map(Some).map_err(refused)
     }
 
-    /// The doors of every `[[triggers]]` file of the pack, in the order its manifest gives them.
+    /// The doors of the `[[triggers]]` files of the pack in the session of `chapter`, in the order its manifest gives them.
     ///
     /// # Errors
     ///
     /// As [`Pack::doors`].
-    pub(crate) fn compiled_doors(&self) -> Result<Vec<Door>, PackError> {
+    pub(crate) fn compiled_doors(&self, chapter: Option<&str>) -> Result<Vec<Door>, PackError> {
         let mut all = Vec::new();
-        for entry in &self.manifest.triggers {
+        for entry in self.session_triggers(chapter) {
             all.extend(self.doors(entry)?.unwrap_or_default());
         }
         Ok(all)
@@ -577,14 +604,14 @@ impl Pack {
         shop::parse(text).map(Some).map_err(refused)
     }
 
-    /// The shops of every `[[triggers]]` file of the pack, in the order its manifest gives them.
+    /// The shops of the `[[triggers]]` files of the pack in the session of `chapter`, in the order its manifest gives them.
     ///
     /// # Errors
     ///
     /// As [`Pack::shops`].
-    pub(crate) fn compiled_shops(&self) -> Result<Vec<Shop>, PackError> {
+    pub(crate) fn compiled_shops(&self, chapter: Option<&str>) -> Result<Vec<Shop>, PackError> {
         let mut all = Vec::new();
-        for entry in &self.manifest.triggers {
+        for entry in self.session_triggers(chapter) {
             all.extend(self.shops(entry)?.unwrap_or_default());
         }
         Ok(all)
@@ -609,14 +636,15 @@ impl Pack {
         gravity::parse(text).map(Some).map_err(refused)
     }
 
-    /// The machines and gravities of every `[[triggers]]` file of the pack, in the order its manifest gives them.
+    /// The machines and gravities of the `[[triggers]]` files of the pack in the session of `chapter`, in the order its
+    /// manifest gives them.
     ///
     /// # Errors
     ///
     /// As [`Pack::capsule`].
-    pub(crate) fn compiled_capsule(&self) -> Result<Capsule, PackError> {
+    pub(crate) fn compiled_capsule(&self, chapter: Option<&str>) -> Result<Capsule, PackError> {
         let mut all = Capsule::default();
-        for entry in &self.manifest.triggers {
+        for entry in self.session_triggers(chapter) {
             if let Some(capsule) = self.capsule(entry)? {
                 all.machines.extend(capsule.machines);
                 all.gravities.extend(capsule.gravities);
@@ -625,15 +653,52 @@ impl Pack {
         Ok(all)
     }
 
-    /// The music cues of every `[[themes]]` file of the pack (see [`crate::music`]); a file the pack does not hold is
-    /// refused by [`crate::check_set`].
+    /// The ladders of the triggers file `entry`, read and checked (see [`crate::ladder`]); none when the pack does not hold
+    /// its file.
     ///
     /// # Errors
     ///
-    /// [`PackError::Themes`], naming the pack, the file and what is wrong with it.
-    pub fn compiled_cues(&self) -> Result<Cues, PackError> {
+    /// [`PackError::Ladder`], naming the pack, the file and the ladder that is refused.
+    pub(crate) fn ladders(&self, entry: &TriggersEntry) -> Result<Vec<Ladder>, PackError> {
+        let Some(bytes) = self.files.get(&entry.file) else { return Ok(Vec::new()) };
+        let refused = |error: ladder::LadderError| PackError::Ladder {
+            pack: self.manifest.pack.id.clone(),
+            file: entry.file.clone(),
+            error,
+        };
+        let text = std::str::from_utf8(bytes)
+            .map_err(|_| refused(ladder::LadderError::File("the file is not UTF-8 text".into())))?;
+        ladder::parse(text).map_err(refused)
+    }
+
+    /// The ladders (the `[[ladder]]` tables, [`crate::ladder`]) of the `[[triggers]]` files of the pack in the session of
+    /// `chapter`, each with the file that holds it.
+    ///
+    /// # Errors
+    ///
+    /// [`PackError::Ladder`], naming the pack, the file and the ladder that is refused.
+    pub(crate) fn compiled_ladders(
+        &self,
+        chapter: Option<&str>,
+    ) -> Result<Vec<(String, Ladder)>, PackError> {
+        let mut all = Vec::new();
+        for entry in self.session_triggers(chapter) {
+            let ladders = self.ladders(entry)?;
+            all.extend(ladders.into_iter().map(|ladder| (entry.file.clone(), ladder)));
+        }
+        Ok(all)
+    }
+
+    /// The music cues of the `[[themes]]` files of the pack in the session of `chapter` (see [`crate::music`] and
+    /// [`applies`]); a file the pack does not hold is refused by [`crate::check_set`].
+    ///
+    /// # Errors
+    ///
+    /// [`PackError::Themes`], naming the pack, the file and what is wrong with it: two files of the session that give a
+    /// map, a scene, a group or a fallback differently are refused.
+    pub fn compiled_cues(&self, chapter: Option<&str>) -> Result<Cues, PackError> {
         let mut all = Cues::default();
-        for entry in &self.manifest.themes {
+        for entry in self.manifest.themes.iter().filter(|entry| applies(&entry.chapters, chapter)) {
             let Some(bytes) = self.files.get(&entry.file) else { continue };
             let refused = |detail: String| PackError::Themes {
                 pack: self.manifest.pack.id.clone(),
@@ -644,8 +709,21 @@ impl Pack {
                 .map_err(|_| refused("the file is not UTF-8 text".into()))?;
             let cues = music::parse(text).map_err(refused)?;
             all.merge(&cues).map_err(refused)?;
+            all.stand_ins().map_err(refused)?;
         }
         Ok(all)
+    }
+
+    /// Compiles the cues of every session the `[[themes]]` files tell apart (the main story, and each chapter one of them
+    /// names), so that a file that is refused, or two of one session that disagree, are refused at load.
+    pub(crate) fn check_cues(&self) -> Result<(), PackError> {
+        self.compiled_cues(None)?;
+        for entry in &self.manifest.themes {
+            for chapter in &entry.chapters {
+                self.compiled_cues(Some(chapter))?;
+            }
+        }
+        Ok(())
     }
 
     /// Reads every triggers file of the pack, so that a file that is refused is refused at load.
@@ -811,7 +889,7 @@ impl Pack {
     /// row. `None` when the pack has no `[[map]]` of that id or the map does not read (the checks refuse that).
     #[must_use]
     pub fn map_art_tiles(&self, entry: &MapArtEntry) -> Option<Vec<String>> {
-        let map = self.manifest.map.iter().find(|map| map.id == entry.map)?;
+        let map = self.scoped_map(entry.map, &entry.chapters)?;
         let Ok(Some(pack_map)) = self.map(map) else { return None };
         let (width, height) = (usize::from(pack_map.width), usize::from(pack_map.height));
         Some((0..height).flat_map(|y| (0..width).map(move |x| entry.tile_file(x, y))).collect())

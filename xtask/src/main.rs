@@ -34,9 +34,11 @@ mod make_replays;
 mod menu_test;
 mod mod_map_art;
 mod mod_map_art_set;
+mod mod_map_scope;
 mod mod_object_art;
 mod mod_pose_check;
 mod mod_pose_cuts;
+mod mod_stats;
 mod mod_tileset;
 mod probe;
 mod publish_check;
@@ -1091,12 +1093,17 @@ fn mod_pose_cuts_command(args: &[&str]) -> anyhow::Result<ExitCode> {
             return Ok(usage());
         }
     };
-    let cuts = mod_pose_cuts::run(&args)?;
+    let (cuts, skipped) = mod_pose_cuts::run(&args)?;
     let mut sets: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for cut in &cuts {
         *sets.entry(&cut.set).or_default() += 1;
     }
     println!("mod-pose-cuts: {} cut variants into {}: {sets:?}", cuts.len(), args.art.display());
+    if skipped > 0 {
+        println!(
+            "mod-pose-cuts: {skipped} likes skipped: the folder has no variant under their condition"
+        );
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -1138,8 +1145,8 @@ fn mod_pose_check_command(data: &str, hd: &str) -> anyhow::Result<ExitCode> {
     let list =
         |poses: &[usize]| poses.iter().map(ToString::to_string).collect::<Vec<_>>().join(" ");
     let mut bad = 0;
-    for (chapter, units) in &report {
-        let (mut original, mut borrowed) = (0, 0);
+    for (chapter, units) in &report.chapters {
+        let (mut original, mut borrowed, mut unreadable) = (0, 0, 0);
         for (&(unit, side), found) in units {
             if !found.original.is_empty() {
                 println!(
@@ -1153,23 +1160,39 @@ fn mod_pose_check_command(data: &str, hd: &str) -> anyhow::Result<ExitCode> {
                     list(&found.borrowed)
                 );
             }
+            if !found.unreadable.is_empty() {
+                println!(
+                    "{chapter}: {side} {unit}: frames of the borrowed set that cannot be read {}",
+                    list(&found.unreadable)
+                );
+            }
             original += found.original.len();
             borrowed += found.borrowed.len();
+            unreadable += found.unreadable.len();
         }
         let poses: usize = units.values().map(|found| found.poses).sum();
+        let excepted: usize = units.values().map(|found| found.excepted).sum();
         println!(
-            "mod-pose-check: {chapter}: {} units, {poses} poses, {original} in original art, {borrowed} borrowed",
+            "mod-pose-check: {chapter}: {} units, {poses} poses, {original} in original art, {borrowed} borrowed, \
+             {unreadable} unreadable, {excepted} excepted",
             units.len()
         );
-        bad += original + borrowed;
+        bad += original + borrowed + unreadable;
     }
+    for (sprite, pose) in &report.unneeded {
+        println!(
+            "mod-pose-check: {}: sprite {sprite} pose {pose} needs no exception",
+            mod_pose_check::EXCEPTIONS
+        );
+    }
+    bad += report.unneeded.len();
     let sizes = mod_pose_check::wrong_sizes(Path::new(data), Path::new(hd))?;
     for line in &sizes {
         println!("mod-pose-check: wrong size: {line}");
     }
     println!("mod-pose-check: {} pose variants of the wrong size", sizes.len());
     bad += sizes.len();
-    Ok(if bad == 0 && !report.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+    Ok(if bad == 0 && !report.chapters.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 }
 
 /// Writes placeholder pictures for the objects of a pack that have none (see [`mod_object_art`]).
@@ -1190,8 +1213,8 @@ fn mod_build(args: &[&str]) -> anyhow::Result<ExitCode> {
     };
     let pack = ssd_mod::Pack::from_dir(Path::new(dir))?;
     let rom = cached_rom()?;
-    let options = ssd_mod::CheckOptions { allow_rom_bytes: local, chapter: None };
-    let errors = author_refusals(&rom, std::slice::from_ref(&pack), options)?;
+    // The game builds the image of the session it plays: every session of the pack is checked.
+    let errors = every_session_refusals(&rom, std::slice::from_ref(&pack), local)?;
     if !errors.is_empty() {
         for error in &errors {
             eprintln!("mod-build: refused: {error}");
@@ -1218,11 +1241,69 @@ fn author_refusals(
     Ok(errors)
 }
 
+/// The ids of the chapters the packs offer, in the order of the packs and their files.
+fn chapter_ids(packs: &[ssd_mod::Pack]) -> Vec<String> {
+    let mut ids = Vec::new();
+    for pack in packs {
+        for entry in &pack.manifest.chapters {
+            for chapter in pack.chapters(entry).ok().flatten().unwrap_or_default() {
+                if !ids.contains(&chapter.id) {
+                    ids.push(chapter.id);
+                }
+            }
+        }
+    }
+    ids
+}
+
+/// What the author's checks refuse in `packs` in every session: the main story's ([`author_refusals`]), then, for each
+/// chapter the packs offer, what its session adds, each named with its chapter. A refusal of every session is told once.
+fn every_session_refusals(
+    rom: &[u8],
+    packs: &[ssd_mod::Pack],
+    local: bool,
+) -> anyhow::Result<Vec<String>> {
+    let options = ssd_mod::CheckOptions { allow_rom_bytes: local, chapter: None };
+    let main: Vec<String> =
+        author_refusals(rom, packs, options)?.iter().map(ToString::to_string).collect();
+    let mut chapters = Vec::new();
+    for id in chapter_ids(packs) {
+        let options = ssd_mod::CheckOptions { allow_rom_bytes: local, chapter: Some(id.clone()) };
+        let errors = ssd_mod::check_set(rom, packs, options).err().unwrap_or_default();
+        chapters.push((id, errors.iter().map(ToString::to_string).collect()));
+    }
+    Ok(told_once(main, &chapters))
+}
+
+/// The refusals of the main story (`main`), as they are, then each refusal of the chapters' sessions (`chapters`, each id with
+/// its refusals) that the main story has not, once, in the order first found, named with every chapter that has it.
+fn told_once(main: Vec<String>, chapters: &[(String, Vec<String>)]) -> Vec<String> {
+    let mut added: Vec<(&str, Vec<&str>)> = Vec::new();
+    for (id, refusals) in chapters {
+        for text in refusals.iter().filter(|text| !main.contains(text)) {
+            match added.iter_mut().find(|(told, _)| *told == text.as_str()) {
+                Some((_, ids)) if !ids.contains(&id.as_str()) => ids.push(id),
+                Some(_) => {}
+                None => added.push((text, vec![id])),
+            }
+        }
+    }
+    let mut told = main;
+    told.extend(added.into_iter().map(|(text, ids)| {
+        let named = ids.iter().map(|id| format!("`{id}`")).collect::<Vec<_>>().join(", ");
+        let word = if ids.len() == 1 { "chapter" } else { "chapters" };
+        format!("({word} {named}) {text}")
+    }));
+    told
+}
+
 /// Checks data packs against the cached ROM and prints the placements of their data, the image's size, its
-/// CRC32 and the set id (see [`ssd_mod`]). `--local` as for [`mod_build`]; `--chapter <id>` checks the fit of, and builds,
-/// the data of that chapter's session instead of the main story's (`ssd_mod::applies`).
+/// CRC32 and the set id (see [`ssd_mod`]). `--local` as for [`mod_build`]. The checks run for the main story and the session
+/// of every chapter the packs offer, and the image printed is the main story's; `--chapter <id>` checks, and builds, that
+/// chapter's session alone (`ssd_mod::applies`).
 fn mod_check(args: &[&str]) -> anyhow::Result<ExitCode> {
     let mut local = false;
+    let mut stats = false;
     let mut chapter = None;
     let mut paths = Vec::new();
     let mut unknown = false;
@@ -1230,6 +1311,7 @@ fn mod_check(args: &[&str]) -> anyhow::Result<ExitCode> {
     while let Some(&arg) = it.next() {
         match arg {
             "--local" => local = true,
+            "--stats" => stats = true,
             "--chapter" => {
                 chapter = it.next().map(|id| (*id).to_owned());
                 unknown |= chapter.is_none();
@@ -1240,7 +1322,7 @@ fn mod_check(args: &[&str]) -> anyhow::Result<ExitCode> {
     }
     if paths.is_empty() || unknown {
         eprintln!(
-            "mod-check: takes <pack>... [--local] [--chapter <id>], each a folder with pack.toml or a .ssdpack zip"
+            "mod-check: takes <pack>... [--local] [--chapter <id>] [--stats], each a folder with pack.toml or a .ssdpack zip"
         );
         return Ok(usage());
     }
@@ -1249,8 +1331,14 @@ fn mod_check(args: &[&str]) -> anyhow::Result<ExitCode> {
         .iter()
         .map(|path| ssd_mod::Pack::open(Path::new(path)))
         .collect::<Result<Vec<_>, _>>()?;
-    let options = ssd_mod::CheckOptions { allow_rom_bytes: local, chapter: chapter.clone() };
-    let errors = author_refusals(&rom, &packs, options)?;
+    let errors: Vec<String> = match &chapter {
+        Some(_) => {
+            let options =
+                ssd_mod::CheckOptions { allow_rom_bytes: local, chapter: chapter.clone() };
+            author_refusals(&rom, &packs, options)?.iter().map(ToString::to_string).collect()
+        }
+        None => every_session_refusals(&rom, &packs, local)?,
+    };
     if !errors.is_empty() {
         for error in &errors {
             println!("refused: {error}");
@@ -1272,6 +1360,10 @@ fn mod_check(args: &[&str]) -> anyhow::Result<ExitCode> {
         }
     }
     println!("checks: ok, {} pack(s)", packs.len());
+    if stats {
+        mod_stats::print(&rom, &packs)?;
+        return Ok(ExitCode::SUCCESS);
+    }
     let image = ssd_mod::build(&rom, &packs, chapter.as_deref())?;
     for placement in &image.placements {
         println!(
@@ -1559,11 +1651,11 @@ fn usage() -> ExitCode {
         "       cargo run --release -p xtask -- mod-tileset <out dir> [--pack <pack> --set <field set id>]"
     );
     eprintln!(
-        "       cargo run --release -p xtask -- mod-map-art <pack> --map <id> --from-map <n>... \
+        "       cargo run --release -p xtask -- mod-map-art <pack> --map <id> [--chapter <id>] --from-map <n>... \
          --store <art store> [--feather <px>] [--ground <RRGGBB>] [--variety]"
     );
     eprintln!(
-        "       cargo run --release -p xtask -- mod-map-art <pack> --composed --map <id> [--store <art store>] [--quality <1-100>]"
+        "       cargo run --release -p xtask -- mod-map-art <pack> --composed --map <id> [--store <art store>] [--quality <1-100>] [--chapter <id>]"
     );
     eprintln!("       cargo run --release -p xtask -- mod-object-art <pack>");
     eprintln!(
@@ -1828,5 +1920,24 @@ fn main() -> anyhow::Result<ExitCode> {
             Ok(usage())
         }
         _ => Ok(usage()),
+    }
+}
+
+#[cfg(test)]
+mod session_refusal_tests {
+    use super::told_once;
+
+    #[test]
+    fn a_refusal_that_several_chapters_share_is_told_once_with_its_chapters() {
+        let main = vec!["everywhere".to_owned()];
+        let chapters = vec![
+            ("a".to_owned(), vec!["everywhere".to_owned(), "shared".to_owned(), "own".to_owned()]),
+            ("b".to_owned(), vec!["shared".to_owned()]),
+            ("c".to_owned(), vec!["shared".to_owned(), "everywhere".to_owned()]),
+        ];
+        assert_eq!(
+            told_once(main, &chapters),
+            ["everywhere", "(chapters `a`, `b`, `c`) shared", "(chapter `a`) own",]
+        );
     }
 }

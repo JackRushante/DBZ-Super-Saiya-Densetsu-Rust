@@ -1,0 +1,43 @@
+# The eastern island (map 102, stills 54 and 64): Tien alone holds the second Cell with the Kikoho (187, held four
+# rounds); Goku comes with the Instant Transmission and takes Tien and Piccolo away to the Lookout. Extended flag 108.
+const kikoho = 54
+const instant = 64
+const tien = 4
+
+scene islands_tien:
+    theme cell
+    text 3689
+    text 3690
+    still kikoho, top
+    wait $30
+    text 3691
+    still.off
+    wait $20
+    battle.hold 4
+    battle.lose 187, $00, won_t, held_t
+won_t:
+    text 3692
+    jump goku
+held_t:
+    text 3693
+goku:
+    text 3694
+    text 3695
+    still instant, top
+    wait $20
+    text 3696
+    text 3697
+    text 3698
+    text 3699
+    text 3700
+    still.off
+    wait $20
+    flagx.set 108
+    party.back
+    fade $8f
+    wait $20
+    gomap $80, 104, 360, 176
+    fade $0f
+    wait $10
+    scene 218
+    end

@@ -45,6 +45,10 @@ WHEN EACH THEME PLAYS
   hype     A turn for the better, a hero's power-up             rising, triumphant
   sad      A defeat, an illness (no current chapter uses it)    slow, melancholic
   victory  A battle won                                         short fanfare, joyful
+  cell     Cell hunts, absorbs, changes (else: menace)          cold, creeping
+  room     Training in the Time Chamber (else: tension)         hard, solemn
+  games    A tournament and its fights (else: boss)             big, driving
+  awakening  A new power breaks out (else: hype)                explosive
 
   A theme you leave out keeps the game's music. One exception: outside battles, a track of yours
   that is already playing may go on into a moment that has none.

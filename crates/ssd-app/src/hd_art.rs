@@ -42,6 +42,7 @@ static CONFIG: Mutex<Config> = Mutex::new(Config {
         attacks: Vec::new(),
         lists: Vec::new(),
         shops: Vec::new(),
+        shop_lines: Vec::new(),
         units: Vec::new(),
     },
 });

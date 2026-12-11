@@ -1,0 +1,15 @@
+# The Lookout (map 104): Goku brings Tien and Piccolo back, and Vegeta, who has come out of the Room, goes
+# after Cell with Trunks and Krillin, the party rested. The coast is open on the take-off.
+scene lookout_after:
+    theme story
+    text 3701
+    text 3702
+    text 3703
+    # Popo's beds: the party goes to the coast whole.
+    party.restore
+    text 3704
+    text 3705
+    text 3706
+    text 3707
+    text 3708
+    end

@@ -29,7 +29,7 @@ KERB = 0.17          # the kerb's width, cells
 AV_MID, AV_HALF, MEDIAN = 3.5, 1.9, 0.46  # the avenue: its centre, half its asphalt, half its median strip
 
 ROAD = re.compile(r"^(cross|tee_[nsew]|curve_(ne|nw|se|sw)|cul_[se]|roundabout|road_[vh]\d|road_sbend|road_cracked|"
-                  r"avenue(_cap_[ns])?|parking|dirt(_h|_w)?|crater_[vh]\d)$")
+                  r"avenue(_cap_[ns])?|parking|dirt(_h|_w)?|crater_[vh]\d|stalled_[vh]_\w)$")
 # the cells of these pieces are not pavement: the ground under them is the class the set names (`roads.verge`)
 DIRT = re.compile(r"^dirt(_h|_w)?$")
 
@@ -79,10 +79,10 @@ def shape(name: str, u, v, gx, gy, joined):
     dirt = np.zeros(u.shape, bool)
     pave = np.ones(u.shape, bool)
     x, y = u - MID, v - MID
-    if re.match(r"^(road_v\d|crater_v\d)$", name):
+    if re.match(r"^(road_v\d|crater_v\d|stalled_v_\w)$", name):
         a = np.abs(x) <= HALF
         paint = _line(x, gy)
-    elif re.match(r"^(road_h\d|crater_h\d)$", name):
+    elif re.match(r"^(road_h\d|crater_h\d|stalled_h_\w)$", name):
         a = np.abs(y) <= HALF
         paint = _line(y, gx)
     elif name == "cross" or name.startswith("tee_"):
@@ -380,6 +380,11 @@ def judged(layout: dict, stamps: dict, px: int) -> np.ndarray:
             at[np.abs(u - AV_MID) < MEDIAN] = OTHER
         else:
             at[np.hypot(u - MID, v - MID) < (2.25 if name.startswith("crater_") else 1.12)] = OTHER
+    for p in layout["pieces"]:  # a car left in the street (`cell-town-art.py`) lies over it
+        name = root(p["stamp"])
+        if name.startswith("stalled_"):
+            cols, rows = (5, 3) if name.startswith("stalled_v") else (3, 5)
+            labels[p["y"] * px:(p["y"] + rows) * px, p["x"] * px:(p["x"] + cols) * px] = OTHER
     return labels
 
 

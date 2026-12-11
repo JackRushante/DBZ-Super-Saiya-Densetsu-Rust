@@ -28,8 +28,9 @@
 //! BP of both sides in the battle, so none of them moves the story.
 
 use super::redirect::overlay;
+use ssd_menus::levels::ChapterLevels;
 use ssd_mod::Family;
-use ssd_mod::feature::{FREE_PROGRESSION, LEVEL_CAP_SET};
+use ssd_mod::feature::{CHAPTER_LEVELS_SET, FREE_PROGRESSION, LEVEL_CAP_SET};
 use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind, RoutineFn};
 
 /// `03:F22C`: the `LDA $0B02,Y` of Goku's level in the map 0 routine (`03:F212`); the `CMP #$05` follows it.
@@ -77,11 +78,11 @@ const RECORD_BP: u32 = 7;
 const PICCOLO_TABLE_LEVELS: std::ops::RangeInclusive<u8> = 33..=40;
 
 /// The parameter of the feature in the image (`ginyu_arrival`), or `None` when the pack does not enable it. A slot with a
-/// `level_cap` begins with [`LEVEL_CAP_SET`], then the arrival, then the cap as two bytes.
+/// `level_cap` begins with [`LEVEL_CAP_SET`] (or [`CHAPTER_LEVELS_SET`]), then the arrival, then the cap as two bytes.
 fn feature(ctx: &Ctx<'_>) -> Option<u8> {
     let at = overlay(ctx, Family::Feature, FREE_PROGRESSION)?;
     let first = ctx.peek8(at);
-    Some(if first == LEVEL_CAP_SET { ctx.peek8(at + 1) } else { first })
+    Some(if has_cap(first) { ctx.peek8(at + 1) } else { first })
 }
 
 /// The level cap of the pack (`level_cap`, above the game's 48), or `None` for a pack without it or without the feature.
@@ -95,10 +96,37 @@ pub(super) fn level_cap(ctx: &Ctx<'_>) -> Option<u16> {
 #[must_use]
 pub fn level_cap_in(read: impl Fn(u32) -> u8) -> Option<u16> {
     let at = ssd_mod::find(&read, Family::Feature, FREE_PROGRESSION)?;
-    (read(at) == LEVEL_CAP_SET)
+    has_cap(read(at))
         .then(|| u16::from(read(at + 2)) | u16::from(read(at + 3)) << 8)
         .filter(|&cap| cap > 48)
         .map(|cap| cap.min(ssd_menus::levels::LEVEL_MAX))
+}
+
+/// Whether the slot of the feature that begins with `first` has a level cap.
+fn has_cap(first: u8) -> bool {
+    first == LEVEL_CAP_SET || first == CHAPTER_LEVELS_SET
+}
+
+/// The characters whose percentage the slot gives, in its order: Gohan, Krillin, Tien, Yamcha and Chiaotzu.
+const OF_PERCENT: [usize; 5] = [1, 3, 4, 5, 6];
+
+/// The rules of a chapter's levels from 48 on in the image `read` reads: only in a chapter's session, and only when its
+/// `free_progression` gives them ([`CHAPTER_LEVELS_SET`]: the arrival, the cap, the EXP of level 48 in three bytes, then
+/// the five percentages in two each).
+#[must_use]
+pub fn chapter_levels_in(read: impl Fn(u32) -> u8) -> Option<ChapterLevels> {
+    ssd_mod::find(&read, Family::ChapterStart, 0)?;
+    let at = ssd_mod::find(&read, Family::Feature, FREE_PROGRESSION)?;
+    if read(at) != CHAPTER_LEVELS_SET {
+        return None;
+    }
+    let word = |at: u32| u16::from_le_bytes([read(at), read(at + 1)]);
+    let exp_at_48 = u32::from(word(at + 4)) | u32::from(read(at + 6)) << 16;
+    let mut bp_percent = [100; 8];
+    for (k, &character) in (0_u32..).zip(&OF_PERCENT) {
+        bp_percent[character] = word(at + 7 + 2 * k);
+    }
+    Some(ChapterLevels { exp_at_48, bp_percent })
 }
 
 /// Whether the imposter Raditz is beaten (story flag `0x0A`).

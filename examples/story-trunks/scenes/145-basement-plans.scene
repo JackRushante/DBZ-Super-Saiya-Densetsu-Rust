@@ -1,0 +1,12 @@
+# The plans left by the broken tank for want of room (scene 142).
+const plans = 47
+
+scene basement_plans:
+    text 2923
+    item.room 1, full
+    item.give plans
+    flagx.set 102
+    text 2924
+    text 2925
+full:
+    end

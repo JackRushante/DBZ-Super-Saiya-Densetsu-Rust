@@ -1,0 +1,30 @@
+# "Perfect Cell": its story places. A rectangle holds the leader's position, in pixels.
+
+# The start: the leader begins at (168, 632), on the road into Gingertown (scenes/082-cell-intro.scene).
+[[trigger]]
+map = 91
+rect = [72, 576, 192, 128]
+when = ["not flagx 100"]
+scene = 82
+
+# The take-off of each outdoor place: the way out at its south edge. The leader arrives north of it.
+
+[[trigger]]
+map = 91
+rect = [128, 720, 80, 48]
+scene = 83
+
+[[trigger]]
+map = 67
+rect = [96, 736, 64, 32]
+scene = 84
+
+[[trigger]]
+map = 95
+rect = [176, 736, 128, 32]
+scene = 85
+
+[[trigger]]
+map = 96
+rect = [128, 720, 80, 48]
+scene = 86

@@ -118,7 +118,11 @@ mod tests {
 
     fn with_background(maps: Vec<u8>, replaces: &str, width: u32, height: u32) -> Pack {
         let mut art = pack("art.pack", "1.0.0", &[]);
-        art.manifest.map.push(MapEntry { id: 66, file: "maps/a.tmj".to_owned() });
+        art.manifest.map.push(MapEntry {
+            id: 66,
+            file: "maps/a.tmj".to_owned(),
+            chapters: Vec::new(),
+        });
         art.manifest.battle_background.push(BattleBackgroundEntry {
             file: Some("battle/city.png".to_owned()),
             replaces: Some(replaces.to_owned()),
@@ -154,7 +158,6 @@ mod tests {
     #[test]
     fn the_image_lists_the_battle_backgrounds_of_the_session() {
         let mut one = with_background(vec![66], "cmd-earth-bay", 1024, 704);
-        one.manifest.map.clear();
         one.manifest.battle_background[0].chapters = vec!["c1".to_owned()];
         let packs = [one];
         assert_eq!(build(&rom(), &packs, None).unwrap().battle_art, []);
@@ -164,6 +167,10 @@ mod tests {
             (built[0].replaces.as_str(), built[0].maps.as_slice()),
             ("cmd-earth-bay", &[66][..])
         );
+        // A session without map 66 has no background for it.
+        let mut elsewhere = packs[0].clone();
+        elsewhere.manifest.map[0].chapters = vec!["c2".to_owned()];
+        assert_eq!(build(&rom(), &[elsewhere], Some("c1")).unwrap().battle_art, []);
     }
 
     /// A pack with map 66 and one entry that has no picture: a hidden layer, or an original map's background.
@@ -256,8 +263,10 @@ mod tests {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
         let pack = Pack::open(std::path::Path::new(dir)).unwrap();
         let entries = &pack.manifest.battle_background;
-        for chapter in ["trunks", "androids"] {
-            for map in &pack.manifest.map {
+        for chapter in ["trunks", "androids", "cell"] {
+            for map in
+                pack.manifest.map.iter().filter(|m| crate::applies(&m.chapters, Some(chapter)))
+            {
                 let own: Vec<_> = entries
                     .iter()
                     .filter(|e| {
@@ -293,7 +302,6 @@ mod tests {
 
     #[test]
     fn the_saiyans_of_the_androids_have_their_transformations() {
-        const KAIOKEN: i64 = 0x33;
         const SUPER_SAIYAN: i64 = 75;
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -311,7 +319,7 @@ mod tests {
                 .filter_map(|c| c["id"].as_integer())
                 .collect()
         };
-        assert_eq!(commands(0), [KAIOKEN, SUPER_SAIYAN], "Goku");
+        assert_eq!(commands(0), [SUPER_SAIYAN], "Goku, and no Kaioken in the chapters");
         assert_eq!(commands(57), [SUPER_SAIYAN], "Goku who learned the Kaioken has it in his list");
         assert_eq!(commands(80), [SUPER_SAIYAN], "Vegeta");
         for transformed in [59, 75] {

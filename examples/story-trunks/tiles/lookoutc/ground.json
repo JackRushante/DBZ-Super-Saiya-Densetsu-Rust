@@ -1,0 +1,101 @@
+{
+ "classes": {
+  "marble": {
+   "stamps": [
+    "marble0",
+    "marble_s",
+    "marble_a",
+    "marble_b"
+   ],
+   "file": "X-marble.png",
+   "wrap": true,
+   "calm": 0,
+   "period": 8
+  },
+  "cloud": {
+   "stamps": [
+    "clouds",
+    "cloud_b",
+    "cloud_w",
+    "cloud_w3",
+    "cloud_s",
+    "cloud_t",
+    "cloud_u"
+   ],
+   "file": "X-clouds.png",
+   "scale": 0.5
+  },
+  "sky": {
+   "stamps": [
+    "sky",
+    "sky_b"
+   ],
+   "file": "X-sky.png",
+   "scale": 0.5,
+   "period": 8
+  }
+ },
+ "props": {
+  "garden": {
+   "mode": "rect"
+  },
+  "temple": {
+   "mode": "key"
+  },
+  "palm": {
+   "mode": "key",
+   "ground": "marble"
+  },
+  "railing_corner": {
+   "mode": "key"
+  },
+  "palm_b": {
+   "mode": "key",
+   "ground": "marble"
+  },
+  "stairs": {
+   "mode": "key"
+  },
+  "railing_corner2": {
+   "mode": "key"
+  },
+  "planter_a": {
+   "mode": "key"
+  },
+  "planter_b": {
+   "mode": "key"
+  },
+  "railing": {
+   "mode": "key"
+  },
+  "railing_long": {
+   "mode": "key"
+  },
+  "rim_nw": {
+   "mode": "sky"
+  },
+  "rim_ne": {
+   "mode": "sky"
+  },
+  "rim_sw": {
+   "mode": "flipv:rim_nw"
+  },
+  "rim_se": {
+   "mode": "flipv:rim_ne"
+  },
+  "rim_curb": {
+   "mode": "key"
+  },
+  "room_door": {
+   "mode": "key"
+  },
+  "popo": {
+   "mode": "key"
+  }
+ },
+ "blend": {
+  "sigma": 14,
+  "noise": 0.3,
+  "sharp": 10
+ }
+}

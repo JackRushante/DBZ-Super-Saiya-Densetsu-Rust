@@ -1,0 +1,7 @@
+# The line of Trunks' Super Saiyan card (tables.toml and androids-tables.toml, form 2), shown in the battle's window while
+# he turns. pack.toml gives the file to the three chapters. Ids 3310 to 3319 (cell-forms.toml has 3300 to 3309).
+
+[[message]]
+id = 3310
+window = "narration"
+pages = [["Gold light bursts", "from Trunks. A", "Super Saiyan!"]]

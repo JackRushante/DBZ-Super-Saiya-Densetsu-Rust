@@ -1,0 +1,26 @@
+# The end of the first part: the party goes to Kame House, where Bulma waits (scenes/210, 211).
+# The airfield scene (111) goes on here.
+scene slice_end:
+    fade $8f
+    wait $20
+    text 3600
+    # Whoever fell on the runway is out of the party for good after a fight that was won (`battle.until`), and `join` of
+    # a member who is there adds him twice: each one leaves and joins again, in the party's own order, so that the whole
+    # party is there, Gohan leading, whatever the fight left.
+    leave 1
+    join 1
+    leave 2
+    join 2
+    leave 3
+    join 3
+    leave 4
+    join 4
+    leave 5
+    join 5
+    leave 0
+    join 0
+    leave 9
+    join 9
+    leave 7
+    join 7
+    scene 210

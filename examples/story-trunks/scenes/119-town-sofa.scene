@@ -1,0 +1,6 @@
+# The townhouse: the blanket on the sofa. Extended flag 197.
+scene town_sofa:
+    text 2659
+    text 2660
+    flagx.set 197
+    end

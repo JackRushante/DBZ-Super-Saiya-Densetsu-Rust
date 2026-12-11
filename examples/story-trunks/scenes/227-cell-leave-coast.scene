@@ -1,0 +1,25 @@
+# The take-off of the coast (map 103): nobody leaves before Cell has spoken (flag 109).
+scene cell_leave_coast:
+    flagx.if 109, out
+    text 3713
+    end
+out:
+    choose 3714, 2
+    jump go_lookout
+    jump stay
+stay:
+    end
+go_lookout:
+    call take_off
+    scene 213
+    end
+take_off:
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 40, 336
+    sound $88
+    effect $0a
+    fade $8f
+    wait $10
+    return

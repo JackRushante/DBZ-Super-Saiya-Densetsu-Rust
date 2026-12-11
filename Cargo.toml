@@ -161,6 +161,8 @@ opt-level = 3
 # Vendored emulator crates are workspace members, so "*" does not cover them.
 [profile.dev.package.snes-core]
 opt-level = 3
+# The core counts on wrapping in places (an object tile address wraps before its mask), as its release build does.
+overflow-checks = false
 [profile.dev.package.wdc65816-emu]
 opt-level = 3
 [profile.dev.package.spc700-emu]

@@ -1,0 +1,6 @@
+# The cave mouth of the lab (map 67). Flag 181.
+scene lab_mouth:
+    flagx.set 181
+    text 2956
+    text 2957
+    end

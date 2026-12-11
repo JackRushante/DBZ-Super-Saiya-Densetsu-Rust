@@ -1,0 +1,163 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.10",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "compressionlevel": -1,
+ "width": 2,
+ "height": 2,
+ "tilewidth": 256,
+ "tileheight": 256,
+ "nextlayerid": 5,
+ "nextobjectid": 120,
+ "properties": [
+  {
+   "name": "music_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "palette_like",
+   "type": "int",
+   "value": 5
+  },
+  {
+   "name": "sprites_like",
+   "type": "int",
+   "value": 9
+  },
+  {
+   "name": "field_set",
+   "type": "string",
+   "value": "roomin"
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "blocks",
+   "image": "blocks.png",
+   "imagewidth": 3072,
+   "imageheight": 2560,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tilecount": 120,
+   "columns": 12,
+   "margin": 0,
+   "spacing": 0
+  },
+  {
+   "firstgid": 121,
+   "name": "new",
+   "tilecount": 4,
+   "tilewidth": 256,
+   "tileheight": 256,
+   "tiles": [
+    {
+     "id": 0,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, room_wall:0, room_wall:1, room_wall:0, room_wall:1, room_wall:0, room_wall:1, room_wall:0, room_wall:1, room_trim:0, vault_door:0, void:2, void:3, void:2, void:3, void:2, void:3, room_wall:2, room_wall:3, room_wall:2, room_wall:3, room_wall:2, room_wall:3, room_wall:2, room_wall:3, room_trim:0, vault_door:2, void:0, void:1, void:0, void:1, void:0, void:1, room_wall:4, room_wall:5, room_wall:4, room_wall:5, room_wall:4, room_wall:5, room_wall:4, room_wall:5, room_trim:0, vault_door:4, void:2, void:3, void:2, void:3, void:2, void:3, room_trim:0, floor_s:0, bed:0, bed:1, floor_s:0, bed:0, bed:1, hourglass:0, hourglass:1, floor_s:0, void:0, void:1, void:0, void:1, void:0, void:1, room_trim:0, floor_s:0, bed:2, bed:3, floor_s:0, bed:2, bed:3, hourglass:2, hourglass:3, floor_s:0, void:2, void:3, void:2, void:3, void:2, void:3, room_trim:0, floor_s:0, bed:4, bed:5, floor_s:0, bed:4, bed:5, hourglass:4, hourglass:5, floor_s:0, void:0, void:1, void:0, void:1, void:0, void:1, room_trim:0, floor_s:0, bed:6, bed:7, floor_s:0, bed:6, bed:7, hourglass:6, hourglass:7, floor_s:0, void:2, void:3, void:2, void:3, void:2, void:3, room_trim:0, floor_s:0, floor_s:0, floor_s:0, floor_s:0, floor_s:0, floor_s:0, floor_s:0, floor_s:0, floor_s:0"
+      }
+     ]
+    },
+    {
+     "id": 1,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, vault_door:1, room_trim:0, room_wall:0, room_wall:1, room_wall:0, room_wall:1, room_wall:0, room_wall:1, room_wall:0, room_wall:1, void:0, void:1, void:0, void:1, void:0, void:1, vault_door:3, room_trim:0, room_wall:2, room_wall:3, room_wall:2, room_wall:3, room_wall:2, room_wall:3, room_wall:2, room_wall:3, void:2, void:3, void:2, void:3, void:2, void:3, vault_door:5, room_trim:0, room_wall:4, room_wall:5, room_wall:4, room_wall:5, room_wall:4, room_wall:5, room_wall:4, room_wall:5, void:0, void:1, void:0, void:1, void:0, void:1, floor_s:0, hourglass:0, hourglass:1, floor_s:0, larder_shelf:0, larder_shelf:1, larder_box:0, larder_box:1, floor_s:0, room_trim:0, void:2, void:3, void:2, void:3, void:2, void:3, floor_s:0, hourglass:2, hourglass:3, floor_s:0, larder_shelf:2, larder_shelf:3, larder_box:2, larder_box:3, floor_s:0, room_trim:0, void:0, void:1, void:0, void:1, void:0, void:1, floor_s:0, hourglass:4, hourglass:5, floor_s:0, larder_shelf:4, larder_shelf:5, larder_box:4, larder_box:5, floor_s:0, room_trim:0, void:2, void:3, void:2, void:3, void:2, void:3, floor_s:0, hourglass:6, hourglass:7, floor_s:0, floor0:0, floor0:1, floor_s:0, floor_s:0, floor_s:0, room_trim:0, void:0, void:1, void:0, void:1, void:0, void:1, floor_s:0, floor_s:0, floor_s:0, floor_s:0, floor0:2, floor0:3, floor_s:0, larder_sacks:0, larder_sacks:1, room_trim:0, void:2, void:3, void:2, void:3, void:2, void:3"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "void:0, void:1, void:0, void:1, void:0, void:1, room_trim:0, floor_s:0, floor_s:0, floor_s:0, floor0:0, floor0:1, floor0:0, floor0:1, floor0:0, floor0:1, void:2, void:3, void:2, void:3, void:2, void:3, room_trim:0, floor_s:0, larder_table:0, larder_table:1, floor0:2, floor0:3, floor0:2, floor0:3, floor0:2, floor0:3, void:0, void:1, void:0, void:1, void:0, void:1, room_trim:0, floor_s:0, larder_table:2, larder_table:3, floor0:0, floor0:1, floor0:0, floor0:1, floor0:0, floor0:1, void:2, void:3, void:2, void:3, void:2, void:3, room_trim:0, floor_s:0, floor_s:0, floor_s:0, floor0:2, floor0:3, floor0:2, floor0:3, floor0:2, floor0:3, void:0, void:1, void:0, void:1, void:0, void:1, room_trim:0, floor_s:0, floor0:0, floor0:1, floor0:0, floor0:1, floor0:0, floor0:1, floor_s:0, floor_s:0, void:2, void:3, void:2, void:3, void:2, void:3, room_trim:0, floor_s:0, floor0:2, floor0:3, floor0:2, floor0:3, floor0:2, floor0:3, floor_s:0, lab_exit_w:0, void:0, void:1, void:0, void:1, void:0, void:1, room_trim:0, room_trim:0, room_trim:0, room_trim:0, room_trim:0, room_trim:0, room_trim:0, room_trim:0, room_trim:0, lab_exit_w:2, void:2, void:3, void:2, void:3, void:2, void:3, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "properties": [
+      {
+       "name": "metatiles",
+       "type": "string",
+       "value": "floor0:0, floor0:1, floor0:0, floor0:1, floor0:0, floor0:1, floor_s:0, larder_sacks:2, larder_sacks:3, room_trim:0, void:0, void:1, void:0, void:1, void:0, void:1, floor0:2, floor0:3, floor0:2, floor0:3, floor0:2, floor0:3, floor_s:0, larder_sacks:4, larder_sacks:5, room_trim:0, void:2, void:3, void:2, void:3, void:2, void:3, floor0:0, floor0:1, floor0:0, floor0:1, floor0:0, floor0:1, floor0:0, floor0:1, floor_s:0, room_trim:0, void:0, void:1, void:0, void:1, void:0, void:1, floor0:2, floor0:3, floor0:2, floor0:3, floor0:2, floor0:3, floor0:2, floor0:3, floor_s:0, room_trim:0, void:2, void:3, void:2, void:3, void:2, void:3, floor_s:0, floor_s:0, floor0:0, floor0:1, floor0:0, floor0:1, floor0:0, floor0:1, floor_s:0, room_trim:0, void:0, void:1, void:0, void:1, void:0, void:1, lab_exit_w:1, floor_s:0, floor0:2, floor0:3, floor0:2, floor0:3, floor0:2, floor0:3, floor_s:0, room_trim:0, void:2, void:3, void:2, void:3, void:2, void:3, lab_exit_w:3, room_trim:0, room_trim:0, room_trim:0, room_trim:0, room_trim:0, room_trim:0, room_trim:0, room_trim:0, room_trim:0, void:0, void:1, void:0, void:1, void:0, void:1, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void_s:0, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:0, void:1, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3, void:2, void:3"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "blocks",
+   "type": "tilelayer",
+   "width": 2,
+   "height": 2,
+   "data": [
+    121,
+    122,
+    123,
+    124
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 2,
+   "name": "objects",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 3,
+   "name": "zones",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 4,
+   "name": "start",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 1,
+     "name": "",
+     "point": true,
+     "x": 256,
+     "y": 328,
+     "width": 0,
+     "height": 0
+    }
+   ],
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ]
+}

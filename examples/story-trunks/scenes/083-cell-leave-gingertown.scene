@@ -1,0 +1,59 @@
+# After the first part (flag 104) the take-off also offers Kame House (scene 210).
+# The take-off of gingertown (map 91): where to fly. The airfield town is offered once Gero's plans are taken
+# (flag 102) and Vegeta is in the party (flag 103); before Gingertown is done (flag 101) nobody leaves.
+scene cell_leave_gingertown:
+    flagx.if 104, kame_open
+    flagx.if 101, open
+    text 2403
+    end
+open:
+    flagx.if 102, plans
+    jump two
+plans:
+    flagx.if 103, three
+two:
+    choose 2410, 3
+    jump go_lab
+    jump go_canyon
+    jump stay
+three:
+    choose 2411, 4
+    jump go_lab
+    jump go_canyon
+    jump go_airfield
+    jump stay
+stay:
+    end
+go_lab:
+    call take_off
+    scene 89
+    end
+go_canyon:
+    call take_off
+    scene 90
+    end
+go_airfield:
+    call take_off
+    scene 91
+    end
+kame_open:
+    choose 3763, 5
+    jump go_lab
+    jump go_canyon
+    jump go_airfield
+    jump go_kame
+    jump stay
+go_kame:
+    call take_off
+    scene 210
+    end
+take_off:
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 40, 336
+    sound $88
+    effect $0a
+    fade $8f
+    wait $10
+    return

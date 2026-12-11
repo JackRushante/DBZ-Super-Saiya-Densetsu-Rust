@@ -27,11 +27,19 @@
 //!   stood up with full HP and KI again (a level gained in the payment raises the maxima), the fighters of a
 //!   `battle.with.lose` before they go back and the whole party after.
 //!
+//! **The fallen.** The game takes a fighter who falls out of the party at the next round (`03:EF29`: the record goes to
+//! the roster with no HP and the others move up), for good. A story battle keeps the party before its fight
+//! (`scene_ext`'s kept party, which `battle.with.lose` has already) and the characters who go into it. When the fight is
+//! lost, and always for a ladder's trial, [`settle`] puts the ones taken out back among the fighters, so they are paid and
+//! rested with the others, and the kept party gives everyone his place back. After any other won fight the game's own
+//! way stands: a party that was kept for this alone is forgotten.
+//!
 //! The command's later frame takes the won label or the lost one and forgets the battle. A reset in the battle never
 //! reaches it, so the boot forgets it, as does the first frame of the next battle of a pack's scene.
 
 use super::heart_virus;
 use super::scene_ext::{self, Bus, Cpu, Then};
+use super::state;
 use ssd_oracle::Ctx;
 
 /// `05:855D`: the jump that ends a round.
@@ -61,7 +69,10 @@ const LOST: u32 = STATE + 8;
 const DRAIN_WHO: u32 = STATE + 9;
 const DRAIN_PERCENT: u32 = STATE + 10;
 const UNTIL_ENEMY: u32 = STATE + 11;
-const LEN: u32 = 12;
+/// The characters who went into the fight, a bit each, and whether the party was kept for the fallen alone.
+const FIGHTERS: u32 = STATE + 12;
+const OWN_KEEP: u32 = STATE + 14;
+const LEN: u32 = 15;
 
 /// The kinds: objectives that wait for their battle, a battle whose loss is a Game Over, and a story battle.
 const PENDING: u8 = 0;
@@ -96,6 +107,8 @@ const STANDING: u8 = 0x40;
 /// A record's HP, and its maximum HP; the KI follows each.
 const HP: u32 = 0x03;
 const MAXIMA: u32 = 0x0A;
+/// A record's character.
+const CHARACTER: u32 = 0x1C;
 
 /// What the end of a battle does at `05:8DE2`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,8 +125,39 @@ fn kind(bus: &impl Bus) -> Option<u8> {
     marked.then(|| bus.read(KIND))
 }
 
-/// Writes the marker over a state with nothing in it.
+/// Whether the battle in progress is a story battle.
+pub(super) fn is_story(bus: &impl Bus) -> bool {
+    kind(bus) == Some(STORY)
+}
+
+/// The objectives of the next battle are being given: a state left by a battle before is forgotten.
+pub(super) fn pending(bus: &mut impl Bus) {
+    if kind(bus) != Some(PENDING) {
+        open(bus);
+    }
+}
+
+/// The objectives given become the story battle in progress (what the battle's start does), for the tests of the
+/// modules that read it.
+#[cfg(test)]
+pub(super) fn begin_story(bus: &mut impl Bus) {
+    bus.write(KIND, STORY);
+}
+
+/// Ends the story battle in progress now, as won or as lost, as the objectives do (a scene inside the battle).
+pub(super) fn end_now(bus: &mut impl Bus, won: bool) {
+    if won {
+        bus.write(WINDOW, WINDOW_AT_A_WIN);
+        end_fight(bus, WON);
+    } else {
+        bus.write(LOST, 1);
+        end_fight(bus, PARTY_LOST);
+    }
+}
+
+/// Writes the marker over a state with nothing in it; the interludes of a battle before are forgotten.
 fn open(bus: &mut impl Bus) {
+    super::interludes::forget(bus);
     for at in STATE..STATE + LEN {
         bus.write(at, 0);
     }
@@ -124,6 +168,7 @@ fn open(bus: &mut impl Bus) {
 
 /// Forgets the battle in progress, when there is one.
 pub(super) fn forget(bus: &mut impl Bus) {
+    super::interludes::forget(bus);
     if kind(bus).is_some() {
         for k in 0..MARKER.len() as u32 {
             bus.write(STATE + k, 0);
@@ -166,6 +211,7 @@ pub(super) fn begin(bus: &mut impl Bus, story: bool) {
             open(bus);
         }
         bus.write(KIND, STORY);
+        enlist(bus);
     } else if pending {
         bus.write(KIND, ORDINARY);
     } else {
@@ -173,9 +219,68 @@ pub(super) fn begin(bus: &mut impl Bus, story: bool) {
     }
 }
 
+/// The fight of a story battle begins: its fighters are noted, and the party kept if a battle of chosen fighters has not.
+fn enlist(bus: &mut impl Bus) {
+    let mut fighters = 0_u16;
+    for slot in 0..PARTY_SLOTS {
+        let record = PARTY + RECORD * slot;
+        if bus.read(record) & IN_USE != 0 {
+            fighters |= 1_u16.checked_shl(u32::from(bus.read(record + CHARACTER))).unwrap_or(0);
+        }
+    }
+    let [low, high] = fighters.to_le_bytes();
+    bus.write(FIGHTERS, low);
+    bus.write(FIGHTERS + 1, high);
+    if !scene_ext::kept(bus) {
+        scene_ext::keep(bus);
+        bus.write(OWN_KEEP, 1);
+    }
+}
+
+/// Puts the fighters of the kept party that the game has taken out of the battle's party back in free slots, standing
+/// with full HP and KI.
+fn rejoin(bus: &mut impl Bus) {
+    let fighters = u16::from_le_bytes([bus.read(FIGHTERS), bus.read(FIGHTERS + 1)]);
+    for (mut record, high) in scene_ext::kept_fighters(bus) {
+        let character = record[CHARACTER as usize];
+        let fought = fighters.checked_shr(u32::from(character)).is_some_and(|bits| bits & 1 != 0);
+        let there = (0..PARTY_SLOTS)
+            .map(|slot| PARTY + RECORD * slot)
+            .any(|at| bus.read(at) != 0 && bus.read(at + CHARACTER) == character);
+        let free = (0..PARTY_SLOTS).find(|&slot| bus.read(PARTY + RECORD * slot) == 0);
+        let Some(slot) = free.filter(|_| fought && !there) else { continue };
+        record[0] = IN_USE;
+        let maxima = MAXIMA as usize;
+        record.copy_within(maxima..maxima + 4, HP as usize);
+        for (k, &byte) in record.iter().enumerate() {
+            bus.write(PARTY + RECORD * slot + k as u32, byte);
+        }
+        let part = state::BLOCK + state::PARTY_HIGH as u32 + 2 * slot;
+        bus.write(part, high[0]);
+        bus.write(part + 1, high[1]);
+    }
+}
+
+/// The story battle's result is known (see the module documentation, "The fallen").
+pub(super) fn settle(bus: &mut impl Bus) {
+    if kind(bus) != Some(STORY) {
+        return;
+    }
+    if lost(bus) || super::gravity::ladder_on(|address| bus.read(address)) {
+        rejoin(bus);
+    } else if bus.read(OWN_KEEP) != 0 {
+        scene_ext::forget_battle(bus);
+    }
+}
+
 /// Whether the story battle in progress is lost: marked so, or its result is not a win.
 fn lost(bus: &impl Bus) -> bool {
     bus.read(LOST) != 0 || bus.read(RESULT) != WON
+}
+
+/// Whether a story battle is on and has been won, as far as its result says.
+pub(super) fn won(bus: &impl Bus) -> bool {
+    kind(bus) == Some(STORY) && !lost(bus)
 }
 
 /// Stands every member of the party up with full HP and KI.
@@ -207,6 +312,9 @@ pub(super) fn round_over(bus: &mut impl Bus) -> bool {
         return false;
     }
     let ends = hold_over(bus);
+    if !ends {
+        super::ladder::thin_air(bus);
+    }
     if !ends && bus.read(DRAIN_WHO) != 0 {
         heart_virus::drain(bus, bus.read(DRAIN_WHO) - 1, bus.read(DRAIN_PERCENT));
     }
@@ -256,6 +364,7 @@ pub(super) fn attack_over(bus: &mut impl Bus) -> bool {
 
 /// The end of a battle reads its result (see the module documentation).
 pub(super) fn decide(bus: &mut impl Bus) -> Decision {
+    settle(bus);
     if kind(bus) != Some(STORY) || !lost(bus) {
         return Decision::Original;
     }
@@ -271,6 +380,9 @@ pub(super) fn decide(bus: &mut impl Bus) -> Decision {
 /// The end of a battle: the party of a battle of chosen fighters comes back, and after a lost story battle the party
 /// is rested and the result is no Game Over.
 pub(super) fn battle_end(bus: &mut impl Bus) {
+    if bus.read(PHASE) != FORM_CHANGE {
+        settle(bus);
+    }
     let kind = kind(bus);
     if kind.is_none() || bus.read(PHASE) == FORM_CHANGE {
         scene_ext::after_battle(bus);
@@ -324,18 +436,30 @@ pub(super) fn result(bus: &mut impl Bus, pointer: u32, at: u16) -> Then {
 
 /// [`ROUND_KEY`].
 pub(super) fn round_wrapper(ctx: &mut Ctx<'_>) {
-    let over = round_over(&mut Cpu(&mut *ctx));
+    // A round's interlude plays before the next frame of the battle (`interludes`).
+    super::interludes::round_over(&mut Cpu(&mut *ctx));
+    let over = super::cell::round_end(&mut Cpu(&mut *ctx));
     ctx.resume_at(if over { ROUND_RETURN } else { ROUND_KEY });
 }
 
 /// [`ATTACK_KEY`].
 pub(super) fn attack_wrapper(ctx: &mut Ctx<'_>) {
     let over = attack_over(&mut Cpu(&mut *ctx));
+    // The objective first: a fight it ends is won with the form that stands; otherwise an enemy's change of form (`unit_form`).
+    if over {
+        super::unit_form::forget(&mut Cpu(&mut *ctx));
+    } else {
+        super::unit_form::attack_end(ctx);
+        // Then an interlude whose HP trigger holds, played before the next frame of the battle (`interludes`).
+        super::interludes::attack_end(&mut Cpu(&mut *ctx));
+    }
     ctx.resume_at(if over { ATTACK_RETURN } else { ATTACK_KEY });
 }
 
 /// [`DECIDE_KEY`].
 pub(super) fn decide_wrapper(ctx: &mut Ctx<'_>) {
+    settle(&mut Cpu(&mut *ctx));
+    super::ladder::ending_wrapper(ctx);
     let mut bus = Cpu(&mut *ctx);
     let next = match decide(&mut bus) {
         Decision::Original => DECIDE_KEY,
@@ -699,6 +823,60 @@ mod tests {
         memory.command(&[0x43, 11, 0xFF, 112, 0x20, 0x90, 0x30, 0x90]);
         assert_eq!(run(&mut memory, 0x43), Then::Tail);
         assert_eq!(memory.offset(), AT_LOST);
+    }
+
+    /// What the game does at a round's end with the member in slot 1, who has fallen: the others move up.
+    fn taken_out(memory: &mut Memory) {
+        let third: [u8; 32] = memory.get(PARTY + 0x40);
+        memory.put(PARTY + 0x20, &third);
+        memory.put(PARTY + 0x40, &[0; 32]);
+        memory.put(0x7E_01BB, &[2]);
+    }
+
+    fn characters(memory: &Memory) -> Vec<u8> {
+        (0..u32::from(memory.read(0x7E_01BB)))
+            .map(|slot| memory.read(PARTY + 0x20 * slot + CHARACTER))
+            .collect()
+    }
+
+    #[test]
+    fn a_fighter_the_game_took_out_is_back_in_his_place_after_a_lost_story_battle() {
+        let mut memory = party();
+        memory.command(&LOSE);
+        run(&mut memory, 0x42);
+        taken_out(&mut memory);
+        fall(&mut memory);
+        end(&mut memory, PARTY_LOST);
+        assert_eq!(characters(&memory), [0, 1, 2]);
+        assert_rested(&memory);
+    }
+
+    #[test]
+    fn after_a_won_story_battle_the_game_has_its_way_with_the_fallen() {
+        let mut memory = party();
+        memory.command(&LOSE);
+        run(&mut memory, 0x42);
+        taken_out(&mut memory);
+        end(&mut memory, WON);
+        assert_eq!(characters(&memory), [0, 2]);
+        run(&mut memory, 0x42);
+        assert_eq!(characters(&memory), [0, 2]);
+    }
+
+    #[test]
+    fn only_those_who_went_into_a_battle_of_chosen_fighters_rejoin_it() {
+        let mut memory = party();
+        memory.command(&WITH_LOSE);
+        run(&mut memory, 0x43);
+        // The chosen fighter, character 2, is taken out: no one else comes in for him.
+        memory.put(PARTY, &[0; 32]);
+        memory.put(0x7E_01BB, &[0]);
+        memory.put(RESULT, &[PARTY_LOST]);
+        decide(&mut memory);
+        assert_eq!(memory.read(PARTY + CHARACTER), 2);
+        assert_eq!(memory.read(PARTY + 0x20), 0, "who did not fight stays out of the fight");
+        battle_end(&mut memory);
+        assert_eq!(characters(&memory), [0, 1, 2]);
     }
 
     #[test]

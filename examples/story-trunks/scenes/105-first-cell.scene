@@ -1,0 +1,48 @@
+# Piccolo against the first Cell at the far end of Gingertown. He cannot win: held five rounds or beaten, the story
+# goes on the same. Cell tells who he is, the others arrive, the Solar Flare and he is gone (extended flag 101).
+const piccolo = 2
+const cell_group = 159
+const revealed = 41
+const story = 42
+const flare = 43
+
+scene first_cell:
+    theme cell
+    join piccolo
+    still revealed, none
+    wait $30
+    text 2540
+    text 2541
+    text 2542
+    text 2543
+    battle.hold 5
+    battle.with.lose piccolo, cell_group, after, after
+after:
+    still revealed, none
+    wait $30
+    text 2550
+    text 2551
+    text 2552
+    still story, right
+    wait $30
+    text 2553
+    text 2554
+    text 2555
+    text 2556
+    text 2557
+    text 2558
+    text 2559
+    still flare, none
+    wait $20
+    text 2560
+    text 2561
+    flagx.set 101
+    still.off
+    wait $30
+    text 2562
+    text 2563
+    text 2564
+    text 2565
+    text 2566
+    text 2567
+    end

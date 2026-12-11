@@ -919,15 +919,18 @@ run on a pack image without packs is the original's. `--cheats-identity` and `--
 takes the same two flags, with the same meaning for its machine B.
 
     cargo run --release -p xtask -- mod-build <dir> <out.ssdpack> [--local]
-    cargo run --release -p xtask -- mod-check <pack>... [--local] [--chapter <id>]
+    cargo run --release -p xtask -- mod-check <pack>... [--local] [--chapter <id>] [--stats]
 
 check data packs, each a folder with `pack.toml` (and the files its `[[data]]` entries name) or a `.ssdpack` zip of the
 same layout. `mod-check` runs the checks of the set against the cached ROM (the ROM's CRC32 and size, the ids and the
 versions, the file sizes, the slots and the dependencies, the data's fit in the image's banks and directory, and that no
 file holds 16 bytes of the ROM) and prints each refusal, exit 1; else the placement of each slot, the image's size and
-CRC32 and the set id. `mod-build` runs the same checks on one pack and writes it as a `.ssdpack` zip. `--local` allows
-the runs of the ROM's bytes, for a pack that is not tracked. `mod-check --chapter <id>` checks the fit of, and lists,
-the data of that chapter's session instead of the main story's (`docs/mods/README.md`, "Chapter scope").
+CRC32 and the set id. The checks run for the main story and for the session of every chapter the packs offer (a
+refusal of one session names its chapter); the image listed is the main story's. `mod-build` runs the same checks on one
+pack and writes it as a `.ssdpack` zip. `--local` allows the runs of the ROM's bytes, for a pack that is not tracked.
+`mod-check --chapter <id>` checks, and lists, the data of that chapter's session alone (`docs/mods/README.md`, "Chapter
+scope"). `--stats` prints, instead of the slots, what the main story and each chapter
+use (`docs/mods/text.md`, "How much text fits").
 
     cargo run --release -p xtask -- art-derive <hd.png> <face|tiles> <out dir> [--palette <file>]
 

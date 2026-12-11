@@ -1,0 +1,127 @@
+# Frames of the borrowed battle sets that need no drawing, with why (`xtask mod-pose-check`, docs/mods/art.md,
+# "Poses without art"). Read by the check alone: no part of the pack.
+
+[[exception]]
+sprite = 3
+poses = [1]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 14
+poses = [1, 20, 28]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 15
+poses = [22, 35]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 25
+poses = [1, 20, 27]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 27
+poses = [1, 20, 28]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 28
+poses = [1, 20, 28]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 29
+poses = [1, 20, 28]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 30
+poses = [1, 20, 28]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 43
+poses = [1, 26]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 45
+poses = [1, 26]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 48
+poses = [1, 28]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 54
+poses = [1, 27]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 75
+poses = [22, 35]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 80
+poses = [22, 35]
+reason = "the layout names a tile its data does not hold: its pixels depend on what video memory held"
+
+[[exception]]
+sprite = 14
+poses = [22]
+reason = "no battle or effect script loads this pose, and the HD art has no picture of it"
+
+[[exception]]
+sprite = 25
+poses = [22]
+reason = "no battle or effect script loads this pose, and the HD art has no picture of it"
+
+[[exception]]
+sprite = 27
+poses = [22]
+reason = "no battle or effect script loads this pose, and the HD art has no picture of it"
+
+[[exception]]
+sprite = 28
+poses = [22]
+reason = "no battle or effect script loads this pose, and the HD art has no picture of it"
+
+[[exception]]
+sprite = 29
+poses = [22]
+reason = "no battle or effect script loads this pose, and the HD art has no picture of it"
+
+[[exception]]
+sprite = 30
+poses = [22]
+reason = "no battle or effect script loads this pose, and the HD art has no picture of it"
+
+[[exception]]
+sprite = 48
+poses = [22]
+reason = "no battle or effect script loads this pose, and the HD art has no picture of it"
+
+[[exception]]
+sprite = 54
+poses = [22]
+reason = "no battle or effect script loads this pose, and the HD art has no picture of it"
+
+[[exception]]
+sprite = 55
+poses = [22]
+reason = "no battle or effect script loads this pose, and the HD art has no picture of it"
+
+[[exception]]
+sprite = 56
+poses = [22]
+reason = "no battle or effect script loads this pose, and the HD art has no picture of it"
+
+[[exception]]
+sprite = 56
+poses = [30]
+reason = "the burst of a blow, not a figure: the HD art's picture of it is right for every unit that borrows the set"

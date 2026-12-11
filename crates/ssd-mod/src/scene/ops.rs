@@ -11,10 +11,14 @@
 //! `$40` to `$43` are the story battles: the objectives of the next battle and the battles whose loss goes on in the story.
 //! `$44` and `$45` show a scene still and take it away. `$46` is the ki drain of the next story battle and `$47` is
 //! `battle.until` with a second operand, the enemy it counts (the assembler picks it, see `parser`). `$48` takes a member out of the party.
+//! `$5D` and `$5E` put the party aside for a party of the moment and give it back, and `$5F` adds a guest to the next
+//! battle of chosen fighters.
+//! `$61` gives the party money.
+//! `$59` to `$5C` are the interludes of a story battle (`battle.interlude`) and the commands of the scene played inside one.
 
 use Kind::{
     Address, Byte, Character, Characters, ExtFlag, Flag, Group, Item, Label, Map, Message, Object,
-    Pan, Sound, Still, Theme, Word,
+    Outcome, Pan, Side, Sound, Still, Theme, Trigger, Word,
 };
 
 /// What an operand is: its size, its largest value and what it names.
@@ -56,7 +60,20 @@ pub enum Kind {
     Pan,
     /// A music theme of [`crate::music::THEMES`], `off` or `auto`: one byte.
     Theme,
+    /// What starts an interlude in a battle (`battle.interlude`), a word of [`TRIGGERS`] or its value: one byte.
+    Trigger,
+    /// A side of a battle, `enemy` (0) or `party` (1): one byte.
+    Side,
+    /// The end of a battle, `won` (0) or `lost` (1): one byte.
+    Outcome,
 }
+
+/// The words of a [`Kind::Trigger`], by value: an enemy's HP (one slot), the enemies' HP all together, a party fighter's HP, the
+/// end of a round, a move before its effect, a move in place of its effect.
+pub const TRIGGERS: [&str; 6] = ["enemy", "enemies", "fighter", "round", "move", "move_instead"];
+/// The words of a [`Kind::Side`] and of a [`Kind::Outcome`], by value.
+pub const SIDES: [&str; 2] = ["enemy", "party"];
+pub const OUTCOMES: [&str; 2] = ["won", "lost"];
 
 impl Kind {
     /// The size of an operand of this kind, in bytes; for [`Kind::Characters`], whose size is its list's, the
@@ -74,7 +91,10 @@ impl Kind {
             | Self::Sound
             | Self::Still
             | Self::Pan
-            | Self::Theme => 1,
+            | Self::Theme
+            | Self::Trigger
+            | Self::Side
+            | Self::Outcome => 1,
             Self::Characters
             | Self::Word
             | Self::ExtFlag
@@ -90,6 +110,8 @@ impl Kind {
         match self {
             Self::ExtFlag => 2047,
             Self::Pan => 4,
+            Self::Trigger => TRIGGERS.len() as u32 - 1,
+            Self::Side | Self::Outcome => 1,
             _ if self.size() == 1 => 255,
             _ => 65535,
         }
@@ -115,6 +137,9 @@ impl Kind {
             Self::Still => "a still",
             Self::Pan => "a pan",
             Self::Theme => "a theme",
+            Self::Trigger => "a trigger",
+            Self::Side => "a side",
+            Self::Outcome => "an outcome",
         }
     }
 }
@@ -156,7 +181,7 @@ pub const CHARACTERS_END: u8 = 0xFF;
 /// The highest character id of a list of characters.
 pub const LAST_CHARACTER: u32 = 11;
 
-/// Every command, in opcode order: `$00` to `$3B`, then `$40` to `$49`, then `$50`.
+/// Every command, in opcode order: `$00` to `$3B`, then `$40` to `$50`, then `$5D` to `$61`.
 pub const OPS: &[Op] = &[
     op(0x00, "start", &[]),
     op(0x01, "end", &[]),
@@ -247,6 +272,25 @@ pub const OPS: &[Op] = &[
     extension(0x4F, "saiyan.next", &[Character]),
     // The gravity capsule: the selector, then the trial.
     extension(0x50, "gravity", &[Label, Label]),
+    // An enemy of the battle in progress becomes another unit (`next_form` of the tables made at a scene's request).
+    extension(0x54, "battle.form", &[Byte, Byte]),
+    // One trial of a ladder of the pack: the ladder, the trial (from 1), the won and lost labels.
+    extension(0x56, "trial", &[Byte, Byte, Label, Label]),
+    // The interludes of a story battle: a scene played inside it when its trigger holds, and the commands only such a scene
+    // uses (the HP and KI of a fighter to a share of the maximum, the end of the battle).
+    extension(0x59, "battle.interlude", &[Byte, Trigger, Byte, Byte]),
+    extension(0x5A, "battle.hp", &[Side, Byte, Byte]),
+    extension(0x5B, "battle.ki", &[Side, Byte, Byte]),
+    extension(0x5C, "battle.end", &[Outcome]),
+    // The party of the moment: the party is put aside and these characters are the party, then it comes back.
+    extension(0x5D, "party.set", &[Characters]),
+    extension(0x5E, "party.back", &[]),
+    // A unit that is nobody's fights with the chosen fighters of the next battle.
+    extension(0x5F, "battle.guest", &[Byte]),
+    // A choice among the `jump`s that follow: the message, and how many they are.
+    extension(0x60, "choose", &[Message, Byte]),
+    // Zeni found: added to the party's money.
+    extension(0x61, "zeni.give", &[Byte]),
 ];
 
 /// The command with opcode `code`, `None` for a code no command has.
@@ -273,14 +317,23 @@ mod tests {
 
     #[test]
     fn every_opcode_is_in_the_table_once_and_the_extensions_come_last() {
-        for code in (0..=0x3B_u8).chain(0x40..=0x50) {
+        for code in (0..=0x3B_u8).chain(0x40..=0x50).chain([0x56]) {
             let op = by_code(code).unwrap_or_else(|| panic!("opcode {code:02X}"));
             assert_eq!(op.code, code);
             assert_eq!(op.extension, code >= 0x33, "opcode {code:02X}");
         }
         assert!(by_code(0x3C).is_none() && by_code(0x51).is_none());
         assert_eq!(OPS.iter().filter(|op| op.code < 0x40).count(), 0x3C);
-        assert_eq!(OPS.len(), 0x3C + 17);
+        assert_eq!(OPS.iter().filter(|op| op.code <= 0x50).count(), 0x3C + 17);
+        assert_eq!(
+            OPS.len(),
+            0x3C + 28,
+            "and `battle.form`, `trial`, the interludes' four, the three of the party of the moment, `choose` and `zeni.give`"
+        );
+        let mut codes: Vec<u8> = OPS.iter().map(|op| op.code).collect();
+        codes.dedup();
+        assert_eq!(codes.len(), OPS.len(), "an opcode is shared");
+        assert!(codes.is_sorted(), "the table is in opcode order");
     }
 
     #[test]
@@ -343,6 +396,29 @@ mod tests {
     }
 
     #[test]
+    fn the_party_of_the_moment_is_5d_and_5e_and_the_guest_5f() {
+        let named = |word| by_keyword(word).map(|op| (op.code, op.operands, op.extension));
+        assert_eq!(named("party.set"), Some((0x5D, &[Characters][..], true)));
+        assert_eq!(named("party.back"), Some((0x5E, &[][..], true)));
+        assert_eq!(named("battle.guest"), Some((0x5F, &[Byte][..], true)));
+        assert_eq!(by_keyword("party.set").map(Op::length), Some(3));
+    }
+
+    #[test]
+    fn choose_is_60_and_takes_a_message_and_its_rows_and_a_jump_is_three_bytes() {
+        let named = by_keyword("choose").map(|op| (op.code, op.operands, op.extension));
+        assert_eq!(named, Some((0x60, &[Message, Byte][..], true)));
+        // The runtime skips this much for each row not chosen.
+        assert_eq!(by_keyword("jump").map(Op::length), Some(3));
+    }
+
+    #[test]
+    fn zeni_give_is_61_and_takes_a_byte() {
+        let op = by_keyword("zeni.give").unwrap();
+        assert_eq!((op.code, op.operands, op.length()), (0x61, &[Byte][..], 2));
+    }
+
+    #[test]
     fn leave_is_48() {
         let leave = by_keyword("leave").unwrap();
         assert_eq!((leave.code, leave.operands, leave.extension), (0x48, &[Character][..], true));
@@ -375,5 +451,22 @@ mod tests {
             by_code(0x11).unwrap().operands
         );
         assert_eq!(by_code(0x0B).unwrap().operands, [Flag, Label]);
+    }
+
+    #[test]
+    fn battle_form_takes_an_enemy_slot_and_a_unit() {
+        let op = by_keyword("battle.form").unwrap();
+        assert_eq!((op.code, op.extension, op.length()), (0x54, true, 3));
+        assert_eq!(by_code(0x54).unwrap().keyword, "battle.form");
+    }
+
+    #[test]
+    fn the_interlude_commands_are_59_to_5c() {
+        let named = |word| by_keyword(word).map(|op| (op.code, op.operands, op.length()));
+        assert_eq!(named("battle.interlude"), Some((0x59, &[Byte, Trigger, Byte, Byte][..], 5)));
+        assert_eq!(named("battle.hp"), Some((0x5A, &[Side, Byte, Byte][..], 4)));
+        assert_eq!(named("battle.ki"), Some((0x5B, &[Side, Byte, Byte][..], 4)));
+        assert_eq!(named("battle.end"), Some((0x5C, &[Outcome][..], 2)));
+        assert_eq!((Trigger.max(), Side.max(), Outcome.max()), (5, 1, 1));
     }
 }

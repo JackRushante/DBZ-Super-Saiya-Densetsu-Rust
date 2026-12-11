@@ -35,6 +35,10 @@ QUARTER = 8         # game pixels of a quarter
 COUNTER_REACH = 56
 HD = 64             # art pixels of a cell
 TEXTURES = "D:/dbz-build/story-art-androids/textures"
+if Path("D:/dbz-build/story-art-cell/textures").is_dir():  # the grounds of "Perfect Cell"
+    TEXTURES += ",D:/dbz-build/story-art-cell/textures"
+if Path("D:/dbz-build/story-art-cell2/textures").is_dir():
+    TEXTURES += ",D:/dbz-build/story-art-cell2/textures"
 
 # C2: a cell's colour difference (mean over the cell of the blurred pictures' per-channel difference, 0 to 255) above which the
 # art is not the map's picture, unless the edges round the cell still agree (`KEEP_CORRELATION`). Calibrated on the story pack:
@@ -69,18 +73,25 @@ TOOLS = {}
 
 # Ground that stops the party, and ground that is walked on (names without phase, edge mask and `_solid`).
 SOLID_GROUND = re.compile(r"^(sea\d*|water|sky(_b)?|clouds?(_\w+)?|void|rock(_low)?|rock_top(_s)?|plateau|forest|bushes(_[fg])?|"
-                          r"cliff_[ab]|steel_top|pipe_wall)$")
+                          r"cliff_[ab]|steel_top|pipe_wall|"
+                          r"wall_(cap|face|face_low|end)_\w+)$")
 OPEN_GROUND = re.compile(r"^(pave\d*(_s)?|grass\d*(_s)?|sand\d*(_s)?|marble(\d|_s|_a|_b)?|metal(_s)?|floor(\d|_s)?|road_[hv]\d|"
                          r"road_(sbend|cracked)|avenue(_cap_[ns])?|cross|tee_\w|curve_\w\w|cul_\w|dirt(_h|_w)?|ground\d*|path|"
                          r"scorch\d*|parking)$")
 # Props the party is meant to walk over, under or into.
 WALKABLE_PROPS = re.compile(r"^(flowers|meadow|crater(_\w+)?|puddle|plates|bridge|plank_bridge|rope_bridge|pier|stairs|park|garden|"
-                            r"fire\d|burnt|field_trampled|shells|tuft|hanging_lamp|vault_door|cave_mouth(_w)?|lab_exit_w|alarm|dust|rubble|shore|dirt)$")
+                            r"fire\d|burnt|field_trampled|shells|tuft|hanging_lamp|vault_door|cave_mouth(_w)?|lab_exit_w|alarm|dust|rubble|shore|dirt|"
+                            r"door_[nsw]|stair_down|stair_up_w)$")
 # Stamps a door may stand on besides a building's doorway: ways into rock and steel.
-DOOR_FEATURES = re.compile(r"^(cave_mouth(_w)?|vault_door|lab_exit_w)$")
+DOOR_FEATURES = re.compile(r"^(cave_mouth(_w)?|vault_door|lab_exit_w|door_[nsw]|stair_down|stair_up_w)$")
 # Props of `pack.toml` that are part of a piece of furniture or a parked vehicle, over walls of their own, not a figure
 # standing on the ground.
-FURNITURE = {"goku-bed.png", "goku-bed-kame.png", "town-bus.png"}
+FURNITURE = {"goku-bed.png", "goku-bed-kame.png", "town-bus.png", "tube_empty.ov.png",
+             "rubble.ov.png", "stair_down.hd.png"}
+# Props that draw a way in where the stamps have none: a hatch or a threshold on a floor.
+DOOR_PROPS = {"stair_down.hd.png"}
+# Props that show what the map file holds and its HD picture does not (a picture two chapters share): C2 lays them first.
+LAID_PROPS = {"stair_down.hd.png"}
 # Props that are the scenery figures stand before: they may be overlapped.
 SCENERY = FURNITURE | {"ship.png"}
 # C4: two figures overlap when their pictures share more than this share of the smaller one's opaque pixels.
@@ -240,14 +251,35 @@ class Map:
         return set(int(v) for v in np.unique(cut) if v)
 
 
+def in_session(entry, chapter) -> bool:
+    """Whether a pack entry is part of the session of `chapter` (`docs/mods/README.md`, "Chapter scope"); `None`: of the
+    pack as a whole."""
+    return chapter is None or not entry.get("chapters") or chapter in entry["chapters"]
+
+
+def sessions(folder: Path, chapter):
+    """The sessions to verify: the one asked for. Without it the pack as a whole, unless two maps or two scenes of the pack
+    share an id: then each chapter's session."""
+    if chapter:
+        return [chapter]
+    manifest = tomllib.loads((folder / "pack.toml").read_text(encoding="utf-8"))
+    ids = [[e["id"] for e in manifest.get(kind, [])] for kind in ("map", "scene")]
+    if all(len(set(found)) == len(found) for found in ids):
+        return [None]
+    return sorted({c for kind in ("map", "scene") for e in manifest.get(kind, []) for c in e.get("chapters", [])})
+
+
 class Pack:
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, chapter=None):
         self.folder = folder
         self.manifest = tomllib.loads((folder / "pack.toml").read_text(encoding="utf-8"))
+        for kind in ("map", "map_art", "map_prop", "scene", "triggers"):
+            if isinstance(self.manifest.get(kind), list):
+                self.manifest[kind] = [e for e in self.manifest[kind] if in_session(e, chapter)]
         self.sets = {}
         self.files = {m["id"]: folder / m["file"] for m in self.manifest.get("map", [])}
         self.maps = {}
-        self.art = {e["map"]: e["tiles"] for e in self.manifest.get("map_art", [])}
+        self.art = {e["map"]: e["tiles"] for e in self.manifest.get("map_art", []) if not chapter or e["map"] in self.files}
         self.triggers, self.doors, self.starts, self.gomaps = [], [], [], []
         for entry in self.listed("triggers"):
             table = tomllib.loads((folder / entry["file"]).read_text(encoding="utf-8"))
@@ -255,7 +287,8 @@ class Pack:
             self.doors += table.get("door", [])
         for entry in self.listed("chapters"):
             for c in tomllib.loads((folder / entry["file"]).read_text(encoding="utf-8")).get("chapter", []):
-                self.starts.append((c["map"], c["id"], c["leader"], c["follower"]))
+                if chapter in (None, c["id"]):
+                    self.starts.append((c["map"], c["id"], c["leader"], c["follower"]))
         for entry in self.manifest.get("scene", []):
             text = (folder / entry["file"]).read_text(encoding="utf-8")
             for figure, m, x, y in re.findall(r"^\s*gomap\s+\$([0-9A-Fa-f]+),\s*(\d+),\s*(\d+),\s*(\d+)", text, re.M):
@@ -329,7 +362,9 @@ def reference(m: Map, textures: Path) -> Image.Image:
     pieces = [{"stamp": m.cells[y][x][0], "x": x, "y": y} for y in range(m.h) for x in range(m.w) if m.cells[y][x][1] == 0]
     if m.set.ground:
         layout = {"width": m.w, "height": m.h, "pieces": pieces}
-        return tool("ground-blend").compose(layout, m.set.stamps, m.set.pack, m.set.name, HD, textures)
+        image = tool("cell_skin").ground(m.id, tool("ground-blend"), layout, m.set.stamps, m.set.pack, m.set.name, HD,
+                                         textures)
+        return tool("cell_skin").finish(m.id, image, [], textures)
     image = Image.new("RGB", (m.w * HD, m.h * HD))
     for y in range(m.h):
         for x in range(m.w):
@@ -345,7 +380,9 @@ def reference(m: Map, textures: Path) -> Image.Image:
         if path.is_file():
             over = Image.open(path).convert("RGBA")
             image.paste(over, (p["x"] * HD, p["y"] * HD), over)
-    return image
+    craters = [(p["x"], p["y"]) for p in pieces if p["stamp"].split("~")[0] == "crater"]
+    walls = [(x, y) for y in range(m.h) for x in range(m.w) if m.cells[y][x][0].startswith("plateau_")]
+    return tool("cell_skin").finish(m.id, image, craters, textures, walls)
 
 
 def differences(m: Map, art: Image.Image, textures: Path):
@@ -370,6 +407,16 @@ def differences(m: Map, art: Image.Image, textures: Path):
     var = (mean(ea * ea) - mean(ea) ** 2) * (mean(eb * eb) - mean(eb) ** 2)
     correlation = (cov / np.sqrt(np.maximum(var, 1.0)))[CELL // 2::CELL, CELL // 2::CELL]
     return colour, correlation
+
+
+def lay_props(pack: Pack, m: Map, art: Image.Image) -> Image.Image:
+    """The art with the `LAID_PROPS` of the map on it, each with the middle of its bottom edge at its place."""
+    art = art.copy()
+    for p in pack.manifest.get("map_prop", []):
+        if p["map"] == m.id and Path(p["file"]).name in LAID_PROPS:
+            prop = Image.open(pack.folder / p["file"]).convert("RGBA")
+            art.paste(prop, (p["at"][0] * 4 - prop.width // 2, p["at"][1] * 4 - prop.height), prop)
+    return art
 
 
 def check_picture(m: Map, art: Image.Image, report: Report, textures: Path):
@@ -483,6 +530,17 @@ def check_spots(pack: Pack, m: Map, report: Report):
         sizes = np.bincount(labels.ravel())[1:]
         ways = [int(sizes.argmax()) + 1] if sizes.size else []
     main = max(set(ways), key=ways.count) if ways else 0
+    # a door of the map that leads to the map itself joins the ground on its two sides
+    joined = True
+    while joined:
+        joined = False
+        for d in pack.doors:
+            if d["map"] != m.id or d.get("to") != m.id:
+                continue
+            there = m.region_at(labels, d["x"], d["y"])
+            if there and there != main and main in m.regions_in(labels, d["rect"]):
+                labels[labels == there] = main
+                joined = True
     for kind, label, x, y in points:
         region = m.region_at(labels, x, y)
         if kind == "person" and region != main and m.over_a_counter(labels, x, y, main):
@@ -492,12 +550,14 @@ def check_spots(pack: Pack, m: Map, report: Report):
         elif region != main:
             report.fail("C4", cell_of(x, y), f"{kind} {label} at ({x}, {y}) cannot be reached on foot")
     taken = {}
-    for kind, label, x, y in points:
-        if kind == "person":
-            at = cell_of(x, y)
-            if at in taken:
-                report.fail("C4", at, f"two people on one cell: {taken[at]} and {label}")
-            taken[at] = label
+    for name, _mask, (left, top), shown in figures(pack, m):
+        if name.startswith("prop "):
+            continue
+        at = cell_of(left + QUARTER, top + QUARTER)
+        for other, when in taken.get(at, []):
+            if together(shown, when):  # two that take turns (a flag shows one and hides the other) are one person
+                report.fail("C4", at, f"two people on one cell: {other} and {name}")
+        taken.setdefault(at, []).append((name, shown))
     for kind, label, rect in rects:
         regions = m.regions_in(labels, rect)
         at = cell_of(rect[0] + rect[2] / 2, rect[1] + rect[3] / 2)
@@ -625,7 +685,9 @@ def check_doors(pack: Pack, m: Map, report: Report):
         around = rect_cells(m, [x, y - CELL, w, h + CELL])
         buildings = {m.piece(cx, cy) for cx, cy in around if m.set.doorway(*m.cells[cy][cx])}
         used |= buildings
-        if buildings or edge or any(DOOR_FEATURES.match(root(m.cells[cy][cx][0])) for cx, cy in around):
+        drawn = any(p["map"] == m.id and Path(p["file"]).name in DOOR_PROPS and x <= p["at"][0] <= x + w
+                    and y <= p["at"][1] <= y + h + CELL for p in pack.manifest.get("map_prop", []))
+        if buildings or edge or drawn or any(DOOR_FEATURES.match(root(m.cells[cy][cx][0])) for cx, cy in around):
             continue
         wider = rect_cells(m, [x - CELL, y - CELL, w + 2 * CELL, h + 2 * CELL])
         if d.get("back"):
@@ -779,7 +841,7 @@ def verify(pack: Pack, mid: int, out: Path | None, textures: Path) -> Report:
     report = Report(mid)
     m = pack.map(mid)
     art = check_extent(pack, m, report)
-    check_picture(m, art, report, textures)
+    check_picture(m, lay_props(pack, m, art), report, textures)
     check_walk(m, report)
     check_spots(pack, m, report)
     check_seams(m, art, report)
@@ -854,6 +916,20 @@ class SelfTest(unittest.TestCase):
         report = verify(Pack(self.pack), 64, self.pack / "out", self.pack)
         self.assertEqual(report.lines, [])
         self.assertTrue((self.pack / "out" / "64-check.png").is_file())
+
+    def test_a_chapter_takes_its_own_map_of_an_id(self):
+        (self.pack / "maps" / "b.tmj").write_text("{}", encoding="utf-8")
+        (self.pack / "pack.toml").write_text(
+            "".join(f'[[map]]\nid = 64\nfile = "maps/{c}.tmj"\nchapters = ["{c}"]\n' for c in "ab")
+            + '[[map]]\nid = 65\nfile = "maps/a.tmj"\nchapters = ["b"]\n'
+            + "".join(f'[[map_art]]\nmap = {m}\ntiles = "art/{m}/t{{x}}_{{y}}.webp"\n' for m in (64, 65))
+            + '[[triggers]]\nfile = "triggers.toml"\nchapters = ["a"]\n', encoding="utf-8")
+        a, b = Pack(self.pack, "a"), Pack(self.pack, "b")
+        self.assertEqual((a.files[64].name, b.files[64].name), ("a.tmj", "b.tmj"))
+        self.assertEqual((sorted(a.art), sorted(b.art)), ([64], [64, 65]))
+        self.assertEqual((len(a.doors), len(b.doors)), (1, 0))
+        self.assertEqual(sessions(self.pack, None), ["a", "b"])
+        self.assertEqual(sessions(self.pack, "b"), ["b"])
 
     def test_an_extra_tile_and_a_missing_one_are_found(self):
         art = self.pack / "art" / "64"
@@ -984,27 +1060,40 @@ def main(argv) -> int:
     if not argv or argv[0].startswith("-"):
         print(__doc__)
         return 2
-    pack = Pack(Path(argv[0]))
+    folder = Path(argv[0])
+    chapters = sessions(folder, option(argv, "--chapter"))
+    pack = Pack(folder, chapters[0])
     out = Path(option(argv, "--out")) if "--out" in argv else None
-    textures = Path(option(argv, "--textures", TEXTURES))
+    textures = tool("textures").folder(option(argv, "--textures", TEXTURES))
     if "--stamps" in argv:
         return 1 if stamp_sheet(pack, option(argv, "--stamps"), out or Path(".work/map-check")) else 0
-    wanted = [int(v) for v in option(argv, "--maps").split(",")] if "--maps" in argv else sorted(pack.art)
     if not textures.is_dir():
         print(f"warning: no textures folder {textures}: a ground laid from a texture file is judged by the stamps alone",
               file=sys.stderr)
     failed = 0
-    summary = []
-    for mid in wanted:
-        report = verify(pack, mid, out, textures)
-        for _, line in report.lines:
-            print(line)
-        counts = " ".join(f"{c}={report.count(c)}" for c in ("C1", "C2", "C3", "C4", "C6"))
-        m = pack.map(mid)
-        summary.append(f"map {mid}: {'FAIL' if report.lines else 'ok'} ({counts}, {m.w * m.h} cells)")
-        failed += bool(report.lines)
-    print("\n".join(summary))
-    print(f"{len(wanted) - failed} of {len(wanted)} maps pass")
+    for chapter in chapters:
+        pack = Pack(folder, chapter)
+        wanted = [int(v) for v in option(argv, "--maps").split(",")] if "--maps" in argv else sorted(pack.art)
+        if len(chapters) > 1:
+            print(f"== {chapter}")
+            wanted = [mid for mid in wanted if mid in pack.files]
+        elif any(mid not in pack.files for mid in wanted):
+            print(f"no such map in the session of {chapter}: {[mid for mid in wanted if mid not in pack.files]}", file=sys.stderr)
+            return 2
+        # a session's pictures go to a folder of their own when there are several
+        to = out / chapter if out and len(chapters) > 1 else out
+        summary, bad = [], 0
+        for mid in wanted:
+            report = verify(pack, mid, to, textures)
+            for _, line in report.lines:
+                print(line)
+            counts = " ".join(f"{c}={report.count(c)}" for c in ("C1", "C2", "C3", "C4", "C6"))
+            m = pack.map(mid)
+            summary.append(f"map {mid}: {'FAIL' if report.lines else 'ok'} ({counts}, {m.w * m.h} cells)")
+            bad += bool(report.lines)
+        print("\n".join(summary))
+        print(f"{len(wanted) - bad} of {len(wanted)} maps pass")
+        failed += bad
     return 1 if failed else 0
 
 

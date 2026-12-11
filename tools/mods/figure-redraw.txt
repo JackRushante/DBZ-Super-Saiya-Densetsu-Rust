@@ -2,3 +2,7 @@
 # Their cuts are reported, not failed; their size is still checked. Take a line out when the new picture is placed.
 # a half figure: the flat edge at the waist is the original pose's own, here wider (69 px for 37)
 75 gallery-enemy-vegeta-u75-902
+# the Final Buster's flight and burst, the Super Vegeta's paintings: cut at the bottom like the original poses, here grown
+# by the margin (the battle window hides that edge)
+75 gallery-party-vegeta-u80-038
+75 gapfill-fighter-3e6c8d44

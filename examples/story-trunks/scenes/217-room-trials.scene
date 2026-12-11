@@ -1,0 +1,88 @@
+# The Room's ladder (map 100, triggers-cell-room.toml): four phantoms of past enemies, then Trunks against Vegeta
+# and Vegeta against Trunks. A trial lost is tried again; a trial won gives its levels at once. The last gives the cards:
+# Super Vegeta (flag 220) and Ultra Trunks (flag 221). Then the party is whole again and the story goes on to the islands.
+# Extended flag 107.
+const vegeta = 7
+const trunks = 9
+const piccolo = 2
+
+scene room_trials:
+    theme room
+    text 3630
+    text 3631
+t1:
+    trial 1, 1, w1, l1
+l1:
+    text 3632
+    text 3633
+    jump t1
+w1:
+    party.restore
+    text 3634
+    text 3635
+    text 3636
+t2:
+    trial 1, 2, w2, l2
+l2:
+    text 3637
+    text 3638
+    jump t2
+w2:
+    party.restore
+    text 3639
+    text 3640
+    text 3641
+t3:
+    trial 1, 3, w3, l3
+l3:
+    text 3642
+    text 3643
+    jump t3
+w3:
+    party.restore
+    text 3644
+    text 3645
+    text 3646
+t4:
+    trial 1, 4, w4, l4
+l4:
+    text 3647
+    text 3648
+    jump t4
+w4:
+    party.restore
+    text 3649
+    text 3650
+    text 3651
+    party.set trunks
+t5:
+    trial 1, 5, w5, l5
+l5:
+    text 3652
+    jump t5
+w5:
+    party.restore
+    text 3653
+    text 3654
+    party.set vegeta
+t6:
+    trial 1, 6, w6, l6
+l6:
+    text 3655
+    jump t6
+w6:
+    text 3656
+    text 3657
+    text 3658
+    flagx.set 220
+    flagx.set 221
+    text 3659
+    text 3660
+    party.back
+    fade $8f
+    wait $30
+    text 3661
+    flagx.set 107
+    party.set piccolo
+    scene 219
+    end

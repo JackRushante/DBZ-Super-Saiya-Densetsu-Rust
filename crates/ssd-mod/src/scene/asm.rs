@@ -5,9 +5,9 @@
 use super::SceneError;
 use super::ast::{DeclarationKind, Item, Operand, Source};
 use super::names::{Names, Symbol};
-use super::objectives;
 use super::ops::{self, CHARACTERS_END, Kind, LAST_CHARACTER, MAX_FIGHTERS, Op};
 use super::parser;
+use super::{interludes, objectives};
 use crate::still::Pan;
 
 /// An assembled script: its bytes, at base 0, and where its label words are.
@@ -50,11 +50,13 @@ pub fn assemble(text: &str) -> Result<Assembled, SceneError> {
     let source = parser::parse(text)?;
     let names = declare(&source)?;
     objectives::check_places(&source)?;
+    interludes::check_count(&source)?;
     let mut bytes = Vec::new();
     let mut relocs = Vec::new();
     for item in &source.items {
         let Item::Command { op, operands, line, .. } = item else { continue };
         bytes.push(op.code);
+        let start = bytes.len();
         for (index, (&kind, operand)) in op.operands.iter().zip(operands).enumerate() {
             if kind == Kind::Characters {
                 bytes.extend(characters(operand, &names, *line)?);
@@ -72,6 +74,7 @@ pub fn assemble(text: &str) -> Result<Assembled, SceneError> {
                 bytes.extend_from_slice(&(value as u16).to_le_bytes());
             }
         }
+        interludes::check_numbers(op, &bytes[start..], operands, *line)?;
     }
     Ok(Assembled { bytes, relocs })
 }
@@ -137,7 +140,7 @@ fn characters(operand: &Operand, names: &Names, line: usize) -> Result<Vec<u8>, 
         return Err(SceneError::at(
             line,
             *column,
-            format!("a battle takes at most {MAX_FIGHTERS} characters, the party's records"),
+            format!("a list takes at most {MAX_FIGHTERS} characters, the party's records"),
         ));
     }
     let mut found: Vec<u8> = Vec::with_capacity(items.len());
@@ -174,6 +177,15 @@ fn value(kind: Kind, operand: &Operand, names: &Names, line: usize) -> Result<u3
                 && let Some(pan) = Pan::from_word(name)
             {
                 return Ok(pan as u32);
+            }
+            let words: &[&str] = match kind {
+                Kind::Trigger => &ops::TRIGGERS,
+                Kind::Side => &ops::SIDES,
+                Kind::Outcome => &ops::OUTCOMES,
+                _ => &[],
+            };
+            if let Some(index) = words.iter().position(|word| word == name) {
+                return Ok(index as u32);
             }
             if kind == Kind::Theme {
                 let theme = match name.as_str() {
@@ -253,6 +265,9 @@ mod tests {
     fn every_opcode_assembles_to_its_length() {
         for op in OPS {
             let operands: Vec<&str> = op.operands.iter().map(|_| "1").collect();
+            // An interlude plays a pack's scene, and its trigger `enemies` takes nothing more.
+            let operands =
+                if op.keyword == "battle.interlude" { vec!["90", "1", "1", "0"] } else { operands };
             let line = if operands.is_empty() {
                 format!("    {}", op.keyword)
             } else {
@@ -261,9 +276,14 @@ mod tests {
             // An objective stands before a battle, which is not part of what is measured.
             let objective = matches!(
                 op.keyword,
-                "battle.hold" | "battle.until" | "battle.until.enemy" | "battle.drain"
+                "battle.hold"
+                    | "battle.until"
+                    | "battle.until.enemy"
+                    | "battle.drain"
+                    | "battle.guest"
+                    | "battle.interlude"
             );
-            let after = if objective { "    battle.lose 1, 1, 1, 1\n" } else { "" };
+            let after = if objective { "    battle.with.lose 1, 1, 1, 1\n" } else { "" };
             let text = format!("scene every:\n{line}\n{after}");
             let mut assembled = assemble(&text).unwrap_or_else(|e| panic!("{}: {e}", op.keyword));
             if objective {
@@ -557,6 +577,87 @@ scene fight:
     }
 
     #[test]
+    fn the_party_of_the_moment_assembles_and_checks_its_list() {
+        let assembled = assemble(
+            "scene alone:
+    party.set 2
+    party.set 8 1 0
+    party.back
+    end
+",
+        )
+        .unwrap();
+        assert_eq!(assembled.bytes, [0x5D, 2, 0xFF, 0x5D, 8, 1, 0, 0xFF, 0x5E, 0x01]);
+        let walked: Vec<&str> = assembled.commands().map(|(op, _)| op.keyword).collect();
+        assert_eq!(walked, ["party.set", "party.set", "party.back", "end"]);
+        let bad = |line: &str| {
+            error(&format!(
+                "scene s:
+    {line}
+    end
+"
+            ))
+            .to_string()
+        };
+        assert!(bad("party.set 12").contains("0 to 11"));
+        assert!(bad("party.set 1 1").contains("twice"));
+        assert!(bad("party.set 0 1 2 3 4 5 6 7 8 9").contains("at most 9"));
+        assert!(
+            assemble(
+                "scene s:
+    party.set 0 1 2 3 4 5 6 7 8
+    end
+"
+            )
+            .is_ok(),
+            "nine"
+        );
+        assert!(bad("party.back 1").contains("takes 0 operands"));
+    }
+
+    #[test]
+    fn a_guest_goes_right_before_a_battle_of_chosen_fighters() {
+        let assembled = assemble(
+            "scene satan:
+    battle.guest 127
+    battle.hold 3
+    battle.with.lose 1, 140, won, won
+won:
+    battle.guest 60
+    battle.with 1, 140, won
+    end
+",
+        )
+        .unwrap();
+        assert_eq!(assembled.bytes[..2], [0x5F, 127]);
+        let bad = |text: &str| {
+            error(&format!(
+                "scene s:
+{text}    end
+"
+            ))
+            .to_string()
+        };
+        assert!(
+            bad("    battle.guest 60
+    battle 140, 0, 0
+")
+            .contains("right before")
+        );
+        assert!(
+            bad("    battle.guest 60
+")
+            .contains("right before")
+        );
+        assert!(
+            bad("    battle.guest 128
+    battle.with 1, 140, 0
+")
+            .contains("0 to 127")
+        );
+    }
+
+    #[test]
     fn forward_and_backward_labels_are_offsets_from_the_start() {
         let text = "scene loop_test:\n\
                     start_here:\n\
@@ -659,9 +760,10 @@ scene s:
     still 1, right
     still 1, up
     still 1, down
+    still 1, top
 ";
         let bytes = assemble(pans).unwrap().bytes;
-        assert_eq!(bytes.chunks(3).map(|command| command[2]).collect::<Vec<_>>(), [0, 1, 3, 4]);
+        assert_eq!(bytes.chunks(3).map(|command| command[2]).collect::<Vec<_>>(), [0, 1, 3, 4, 5]);
         let bad = error(
             "scene s:
     still 1, north
@@ -690,5 +792,136 @@ scene s:
             .bytes,
             [0x10, 9]
         );
+    }
+
+    #[test]
+    fn an_interlude_assembles_with_its_trigger_as_a_word_or_a_number() {
+        let text = "scene fight:
+    battle.interlude 90, enemy, 60, 0
+    battle.hold 4
+    battle.interlude 91, enemies, 30, 0
+    battle.interlude 92, fighter, 25, 7
+    battle.interlude 93, round, 3, 0
+    battle.interlude 94, move, 7, 120
+    battle.interlude 95, 5, 7, 121
+    battle.lose 112, $00, won, won
+won:
+    end
+";
+        let assembled = assemble(text).unwrap();
+        assert_eq!(
+            &assembled.bytes[..32],
+            [
+                0x59, 90, 0, 60, 0, 0x40, 4, 0x59, 91, 1, 30, 0, 0x59, 92, 2, 25, 7, 0x59, 93, 3,
+                3, 0, 0x59, 94, 4, 7, 120, 0x59, 95, 5, 7, 121
+            ]
+        );
+    }
+
+    #[test]
+    fn the_commands_of_an_interlude_take_a_side_and_an_outcome() {
+        let assembled = assemble(
+            "scene inside:
+    battle.hp enemy, 0, 50
+    battle.ki party, 7, 0
+    battle.hp party, 11, 100
+    battle.end lost
+    battle.end won
+    end
+",
+        )
+        .unwrap();
+        assert_eq!(
+            assembled.bytes,
+            [0x5A, 0, 0, 50, 0x5B, 1, 7, 0, 0x5A, 1, 11, 100, 0x5C, 1, 0x5C, 0, 0x01]
+        );
+    }
+
+    #[test]
+    fn an_interlude_stands_right_before_a_story_battle() {
+        let scene = |body: &str| assemble(&format!("scene s:\n{body}\nwon:\n    end\n"));
+        assert!(
+            scene("    battle.interlude 90, round, 1, 0\n    battle.with.lose 1, 2, won, won")
+                .is_ok()
+        );
+        // A trial is a story battle too; `hold` and `drain` are not for it.
+        assert!(scene("    battle.interlude 90, round, 1, 0\n    trial 1, 1, won, won").is_ok());
+        assert!(scene("    battle.hold 3\n    trial 1, 1, won, won").is_err());
+        for wrong in [
+            "    battle.interlude 90, round, 1, 0\n    battle 2, 0, won",
+            "    battle.interlude 90, round, 1, 0\n    battle.with 1, 2, won",
+            "    battle.interlude 90, round, 1, 0\n    text 400\n    battle.lose 2, 0, won, won",
+            "    battle.interlude 90, round, 1, 0\n    end",
+        ] {
+            let error = scene(wrong).expect_err(wrong).to_string();
+            assert!(error.contains("goes right before the battle"), "{error}");
+        }
+    }
+
+    #[test]
+    fn the_numbers_of_an_interlude_are_checked_at_their_limits() {
+        let line = |command: &str| {
+            assemble(&format!("scene s:\n    {command}\n    battle.lose 1, 0, 0, 0\n"))
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+        };
+        for good in [
+            "battle.interlude 82, enemy, 1, 0",
+            "battle.interlude 255, enemy, 99, 4",
+            "battle.interlude 90, enemies, 99, 0",
+            "battle.interlude 90, fighter, 1, 11",
+            "battle.interlude 90, round, 255, 0",
+            "battle.interlude 90, move, 0, 0",
+            "battle.interlude 90, move_instead, 11, 255",
+        ] {
+            assert_eq!(line(good), Ok(()), "{good}");
+        }
+        for (bad, says) in [
+            ("battle.interlude 81, enemy, 50, 0", "82 to 255"),
+            ("battle.interlude 90, enemy, 0, 0", "1 to 99 percent"),
+            ("battle.interlude 90, enemy, 100, 0", "1 to 99 percent"),
+            ("battle.interlude 90, enemy, 50, 5", "0 to 4 as the enemy slot"),
+            ("battle.interlude 90, enemies, 50, 1", "0 to 0"),
+            ("battle.interlude 90, fighter, 50, 12", "0 to 11 as the character"),
+            ("battle.interlude 90, round, 0, 0", "1 to 255 as the round"),
+            ("battle.interlude 90, move, 12, 3", "0 to 11 as the character"),
+            ("battle.interlude 90, sometime, 1, 0", "unknown name `sometime`"),
+            ("battle.interlude 90, 6, 1, 0", "does not fit a trigger"),
+        ] {
+            let error = line(bad).expect_err(bad);
+            assert!(error.contains(says), "{bad}: {error}");
+        }
+        let inside = |command: &str| {
+            assemble(&format!("scene s:\n    {command}\n    end\n"))
+                .map(|_| ())
+                .map_err(|error| error.to_string())
+        };
+        for good in ["battle.hp enemy, 4, 1", "battle.ki enemy, 0, 0", "battle.hp party, 11, 100"] {
+            assert_eq!(inside(good), Ok(()), "{good}");
+        }
+        for (bad, says) in [
+            ("battle.hp enemy, 5, 50", "an enemy slot, 0 to 4"),
+            ("battle.hp party, 12, 50", "a character, 0 to 11"),
+            ("battle.hp enemy, 0, 0", "1 to 100 percent"),
+            ("battle.ki enemy, 0, 101", "0 to 100 percent"),
+            ("battle.end draw", "unknown name `draw`"),
+            ("battle.hp ally, 0, 50", "unknown name `ally`"),
+        ] {
+            let error = inside(bad).expect_err(bad);
+            assert!(error.contains(says), "{bad}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_battle_takes_six_interludes_and_no_more() {
+        let text = |count: usize| {
+            let declared = "    battle.interlude 90, round, 1, 0\n".repeat(count);
+            format!(
+                "scene s:\n{declared}    battle.lose 1, 0, won, won\nwon:\n{declared}    battle.lose 1, 0, won, won\n"
+            )
+        };
+        assert!(assemble(&text(6)).is_ok(), "six before each of two battles");
+        let error = assemble(&text(7)).expect_err("seven").to_string();
+        assert!(error.contains("at most 6 interludes"), "{error}");
     }
 }

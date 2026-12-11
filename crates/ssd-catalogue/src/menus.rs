@@ -96,10 +96,17 @@ pub fn apply_cast(
         }
         labels.unit_faces.push((slot.unit, slot.face));
         let rows = &slot.levels.rows()[..slot.levels.rows().len().min(usize::from(slot.cap))];
-        let exp: Vec<u32> = rows.iter().map(|row| row.exp).collect();
+        let mut exp: Vec<u32> = rows.iter().map(|row| row.exp).collect();
+        // A cap past the rows: the EXP of the levels the law gives, up to it.
+        if let Some(anchor) = slot.levels.anchor() {
+            let past = (anchor.level + 1..=slot.cap)
+                .map(|level| u32::try_from(anchor.at(level).exp).unwrap_or(u32::MAX));
+            exp.extend(past);
+        }
         if let Some(growth) = labels.growth.get_mut(at) {
             let (mut bp, mut ki) = (0_u32, 0_u32);
-            *growth = Growth { cap: slot.cap, min: 1, ..Growth::default() };
+            let cap = u8::try_from(rows.len()).unwrap_or(u8::MAX);
+            *growth = Growth { cap, min: 1, ..Growth::default() };
             for row in rows {
                 bp += row.bp;
                 ki += u32::from(row.ki);
@@ -228,7 +235,7 @@ fn status(catalogue: &Catalogue) -> StatusLabels {
             reachable.map(|row| row.exp_start).collect()
         })
         .collect();
-    StatusLabels { commands, techniques, levels, level_cap: None }
+    StatusLabels { commands, techniques, levels, level_cap: None, curve: None }
 }
 
 /// The command ids of a unit's list that the original's Status page draws: the list is its slot count, then one command id
@@ -357,6 +364,7 @@ mod tests {
             attacks: vec![(70, attack.clone()), (1, attack)],
             lists: vec![(107, list.clone()), (3, list)],
             shops: Vec::new(),
+            shop_lines: Vec::new(),
             units: vec![(107, vec![2, 0xE8, 0x07])],
         };
         let all = with_pack_commands(labels, &given);
@@ -435,6 +443,27 @@ mod tests {
             bp = { a = 0, b = 100, c = 1 }\nexp = { a = -10, b = 10, c = 1 }\ntie = 7\n";
         let slot = ssd_mod::chapter::parse(text).unwrap().remove(0).cast.remove(0);
         ssd_mod::ImageCast { slot, class }
+    }
+
+    #[test]
+    fn a_cast_with_a_cap_past_100_has_its_exp_up_to_it_for_the_status_screen() {
+        let mut cast = trunks(None);
+        cast.slot.cap = 999;
+        let mut labels = twelve();
+        apply_cast(&mut labels, &[cast], |_| None);
+        // Entry `level` is the EXP the level after it begins at (CURVE: 10 L - 10, then the law from row 100).
+        let levels = &labels.status.levels[9];
+        assert_eq!((levels.len(), levels[99]), (999, 990));
+        let row_100 = ssd_menus::levels::Anchor {
+            level: 100,
+            bp: 505_000,
+            ki: 400,
+            max_hp: 1_080,
+            exp: 990,
+            byte_0e: 7,
+        };
+        assert_eq!(u64::from(levels[100]), row_100.at(101).exp);
+        assert_eq!(labels.growth[9].cap, 100, "the rows the editor has");
     }
 
     /// Twelve characters with a growth and EXP levels each, as the catalogue's labels have them.

@@ -10,12 +10,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::cheats::config;
 
-/// The layout version of [`ModsSidecar`] (3: the door's return point; versions 1 and 2 files are still read).
-pub const SIDECAR_VERSION: u32 = 3;
+/// The layout version of [`ModsSidecar`] (4: the party put aside; versions 1 to 3 files are still read).
+pub const SIDECAR_VERSION: u32 = 4;
 /// The version before the wide levels.
 const LEGACY_VERSION: u32 = 1;
 /// The version before the door's return point.
 const LEVELS_VERSION: u32 = 2;
+/// The version before the party put aside.
+const DOOR_VERSION: u32 = 3;
 /// The bytes of the extended flags (2048 bits, `$7F:FD00`).
 pub const FLAG_BYTES: usize = 256;
 /// The bytes of the block the sidecar keeps: the wide BP's high parts (`$7F:FB00` to `$7F:FB37`).
@@ -36,6 +38,10 @@ pub const LEVEL_BYTES: usize = 36;
 /// (`$0D59`) and the number of the door the party went in by (from 1).
 pub const DOOR_BYTES: usize = 7;
 
+/// The bytes of the party put aside for a party of the moment (`party.set`, `docs/mods/scenes.md`): the character ids of its
+/// members in the party's order, the leader first, then `$FF` to the ninth.
+pub const PARTY_BYTES: usize = 9;
+
 /// The mod state of one save: the flags, the high parts and the wide levels, each with its marker when there was one.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ModState {
@@ -48,6 +54,8 @@ pub struct ModState {
     pub levels: Option<Vec<u8>>,
     /// The 7 bytes of the door's return point, when a door was gone through and not yet come back by (`doors`).
     pub door: Option<Vec<u8>>,
+    /// The 9 bytes of the party put aside, while a party of the moment plays (`party.set`).
+    pub party: Option<Vec<u8>>,
 }
 
 /// The state as it was written before the wide levels (the replays and the sidecars of the version 1).
@@ -59,7 +67,7 @@ struct LegacyState {
 
 impl From<LegacyState> for ModState {
     fn from(old: LegacyState) -> Self {
-        Self { flags: old.flags, high: old.high, levels: None, door: None }
+        Self { flags: old.flags, high: old.high, levels: None, door: None, party: None }
     }
 }
 
@@ -73,7 +81,22 @@ struct LevelsState {
 
 impl From<LevelsState> for ModState {
     fn from(old: LevelsState) -> Self {
-        Self { flags: old.flags, high: old.high, levels: old.levels, door: None }
+        Self { flags: old.flags, high: old.high, levels: old.levels, door: None, party: None }
+    }
+}
+
+/// The state as it was written before the party put aside (the version 3).
+#[derive(Deserialize)]
+struct DoorState {
+    flags: Option<Vec<u8>>,
+    high: Option<Vec<u8>>,
+    levels: Option<Vec<u8>>,
+    door: Option<Vec<u8>>,
+}
+
+impl From<DoorState> for ModState {
+    fn from(old: DoorState) -> Self {
+        Self { flags: old.flags, high: old.high, levels: old.levels, door: old.door, party: None }
     }
 }
 
@@ -81,7 +104,11 @@ impl ModState {
     /// Whether no marker was there: the save keeps nothing.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.flags.is_none() && self.high.is_none() && self.levels.is_none() && self.door.is_none()
+        self.flags.is_none()
+            && self.high.is_none()
+            && self.levels.is_none()
+            && self.door.is_none()
+            && self.party.is_none()
     }
 
     /// Checks the lengths of the two parts.
@@ -106,6 +133,9 @@ impl ModState {
         if self.door.as_ref().is_some_and(|door| door.len() != DOOR_BYTES) {
             return Err(format!("the door's return point is {DOOR_BYTES} bytes"));
         }
+        if self.party.as_ref().is_some_and(|party| party.len() != PARTY_BYTES) {
+            return Err(format!("the party put aside is {PARTY_BYTES} bytes"));
+        }
         Ok(())
     }
 
@@ -123,16 +153,20 @@ impl ModState {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         let state = match bincode::serde::decode_from_slice::<Self, _>(bytes, config()) {
             Ok((state, used)) if used == bytes.len() => state,
-            // A replay made before the door's return point: three parts.
-            _ => match bincode::serde::decode_from_slice::<LevelsState, _>(bytes, config()) {
+            // A replay made before the party put aside: four parts.
+            _ => match bincode::serde::decode_from_slice::<DoorState, _>(bytes, config()) {
                 Ok((old, used)) if used == bytes.len() => old.into(),
-                // Before the wide levels: two parts.
-                _ => {
-                    let (old, _): (LegacyState, usize) =
-                        bincode::serde::decode_from_slice(bytes, config())
-                            .map_err(|error| format!("not a mod state: {error}"))?;
-                    old.into()
-                }
+                // Before the door's return point: three parts.
+                _ => match bincode::serde::decode_from_slice::<LevelsState, _>(bytes, config()) {
+                    Ok((old, used)) if used == bytes.len() => old.into(),
+                    // Before the wide levels: two parts.
+                    _ => {
+                        let (old, _): (LegacyState, usize) =
+                            bincode::serde::decode_from_slice(bytes, config())
+                                .map_err(|error| format!("not a mod state: {error}"))?;
+                        old.into()
+                    }
+                },
             },
         };
         state.check()?;
@@ -180,6 +214,37 @@ struct LevelsSidecar {
     #[allow(dead_code)]
     version: u32,
     saves: Vec<LevelsSaved>,
+}
+
+/// The entries of a version 3 file.
+#[derive(Deserialize)]
+struct DoorSaved {
+    slot: u8,
+    checksum: u16,
+    state: DoorState,
+}
+
+/// A version 3 file.
+#[derive(Deserialize)]
+struct DoorSidecar {
+    #[allow(dead_code)]
+    version: u32,
+    saves: Vec<DoorSaved>,
+}
+
+impl From<DoorSidecar> for ModsSidecar {
+    fn from(old: DoorSidecar) -> Self {
+        let saves = old
+            .saves
+            .into_iter()
+            .map(|saved| SavedMods {
+                slot: saved.slot,
+                checksum: saved.checksum,
+                state: saved.state.into(),
+            })
+            .collect();
+        Self { version: SIDECAR_VERSION, saves }
+    }
 }
 
 impl From<LevelsSidecar> for ModsSidecar {
@@ -248,6 +313,12 @@ impl ModsSidecar {
                         .map_err(|error| format!("not a mod state file: {error}"))?;
                 sidecar
             }
+            DOOR_VERSION => {
+                let (old, _): (DoorSidecar, usize) =
+                    bincode::serde::decode_from_slice(bytes, config())
+                        .map_err(|error| format!("not a mod state file: {error}"))?;
+                old.into()
+            }
             LEVELS_VERSION => {
                 let (old, _): (LevelsSidecar, usize) =
                     bincode::serde::decode_from_slice(bytes, config())
@@ -299,6 +370,7 @@ mod tests {
             high: Some((0..HIGH_BYTES).map(|k| (k * 3) as u8).collect()),
             levels: Some((0..LEVEL_BYTES).map(|k| (k * 5) as u8).collect()),
             door: Some((0..DOOR_BYTES).map(|k| (k * 7 + 1) as u8).collect()),
+            party: Some(vec![2, 7, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
         }
     }
 
@@ -444,5 +516,60 @@ mod tests {
         let state = ModState { door: Some(vec![1; DOOR_BYTES + 1]), ..ModState::default() };
         assert!(state.check().is_err());
         assert!(!ModState { door: Some(vec![0; DOOR_BYTES]), ..ModState::default() }.is_empty());
+    }
+
+    /// A state and a sidecar as the version 3 wrote them (before the party put aside).
+    #[derive(serde::Serialize)]
+    struct DoorOld {
+        flags: Option<Vec<u8>>,
+        high: Option<Vec<u8>>,
+        levels: Option<Vec<u8>>,
+        door: Option<Vec<u8>>,
+    }
+    #[derive(serde::Serialize)]
+    struct DoorSavedOld {
+        slot: u8,
+        checksum: u16,
+        state: DoorOld,
+    }
+    #[derive(serde::Serialize)]
+    struct DoorSidecarOld {
+        version: u32,
+        saves: Vec<DoorSavedOld>,
+    }
+
+    #[test]
+    fn a_state_and_a_sidecar_written_before_the_party_put_aside_are_still_read() {
+        let old = DoorOld {
+            flags: None,
+            high: Some(vec![1; HIGH_BYTES]),
+            levels: None,
+            door: Some(vec![5; DOOR_BYTES]),
+        };
+        let bytes = bincode::serde::encode_to_vec(&old, config()).unwrap();
+        let state = ModState::from_bytes(&bytes).expect("a version 3 state");
+        assert_eq!((state.door.clone(), state.party.clone()), (old.door.clone(), None));
+        let file = DoorSidecarOld {
+            version: 3,
+            saves: vec![DoorSavedOld {
+                slot: 0,
+                checksum: 0x99,
+                state: DoorOld { flags: None, high: None, levels: None, door: Some(vec![6; 7]) },
+            }],
+        };
+        let bytes = bincode::serde::encode_to_vec(&file, config()).unwrap();
+        let back = ModsSidecar::from_bytes(&bytes).expect("a version 3 file");
+        assert_eq!(back.version, SIDECAR_VERSION);
+        let entry = back.entry_for(0, 0x99).expect("the entry");
+        assert_eq!((entry.door.clone(), entry.party.clone()), (Some(vec![6; 7]), None));
+    }
+
+    #[test]
+    fn a_party_put_aside_is_kept_alone_and_one_of_the_wrong_length_is_refused() {
+        let party = ModState { party: Some(vec![0xFF; PARTY_BYTES]), ..ModState::default() };
+        assert!(!party.is_empty() && party.check().is_ok());
+        assert_eq!(ModState::from_bytes(&party.to_bytes()), Ok(party));
+        let long = ModState { party: Some(vec![0; PARTY_BYTES + 1]), ..ModState::default() };
+        assert!(long.check().is_err());
     }
 }

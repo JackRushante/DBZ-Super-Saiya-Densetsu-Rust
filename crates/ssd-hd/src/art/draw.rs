@@ -171,10 +171,17 @@ fn reference_of(image: &crate::bgart::BgImage, pix: crate::bgart::BgPix) -> Opti
 fn drawable(pixel: &ArtPixel, hidden: u128) -> bool {
     use crate::bgart::Kind;
     match pixel.bg.kind {
-        Kind::Hidden | Kind::Under => false,
+        Kind::Hidden | Kind::Under | Kind::Covered => false,
         Kind::Layer => true,
         Kind::Object => hidden >> (pixel.oam & 127) & 1 != 0,
     }
+}
+
+/// Whether the colours of the layers at the pixel count for the colour transfer: the pixels drawn from their art, and
+/// those behind a hidden object that a layer with no art covers.
+fn sampled(pixel: &ArtPixel, hidden: u128) -> bool {
+    drawable(pixel, hidden)
+        || pixel.bg.kind == crate::bgart::Kind::Covered && hidden >> (pixel.oam & 127) & 1 != 0
 }
 
 /// The pairs of slot `slot` of the frame, from the art `image` of that slot: the colour the layer's pixel had where
@@ -191,7 +198,7 @@ pub(crate) fn pairs_of(
     pixels
         .par_chunks(stretch)
         .fold(crate::transfer::Pairs::default, |mut pairs, pixels| {
-            for pixel in pixels.iter().filter(|pixel| drawable(pixel, hidden)) {
+            for pixel in pixels.iter().filter(|pixel| sampled(pixel, hidden)) {
                 let pix = pixel.bg.pix[slot];
                 if !pix.is_set() || pix.colour == NO_COLOUR {
                     continue;
@@ -449,7 +456,7 @@ pub(crate) fn draw_plane(
             for x in 0..frame_width {
                 let pixel = pixels[line * frame_width + x];
                 let drawable = match pixel.bg.kind {
-                    Kind::Hidden | Kind::Under => false,
+                    Kind::Hidden | Kind::Under | Kind::Covered => false,
                     Kind::Layer => true,
                     Kind::Object => draw.hidden >> (pixel.oam & 127) & 1 != 0,
                 };

@@ -1,5 +1,95 @@
 # Changelog
 
+## 0.7.0 (2026-12-11)
+
+The third story chapter, "Perfect Cell". The Story Chapters pack, `story-trunks.ssdpack`, is now 0.12.0 and needs this
+version of the game: install it over the one you have.
+
+### The third story chapter: Perfect Cell
+
+- **Four days after the Androids woke, something else is hunting.** Whole towns are found empty, with the clothes left
+  on the ground. The story starts in Gingertown, where Piccolo goes ahead alone and meets Cell; it goes down to a third
+  floor under Doctor Gero's lab, out to a canyon in the storm where Vegeta trains alone, and to the airfield town that
+  Cell is emptying; then Kame House, the Lookout and the Room of Spirit and Time; the islands, where Android 17 and
+  Android 16 make their stand; and the rocky coast, where Cell becomes perfect and announces his tournament. It is a fan
+  story made as a data pack, played in Remastered; Classic is never changed. It is open to everyone: you need neither a
+  finished game nor the earlier chapters.
+- **New places** with their own ground, buildings and interiors: Gingertown, with houses to look into and a shop with
+  nobody in it; Gero's basement; the canyon; the airfield town, with its runway, terminal and shop; the Room and the
+  white void around it; the islands and the coast. The Lookout is larger, and the places of "The Androids" that the
+  story crosses are there again.
+- **Cell in his three forms.** He changes form in the middle of a battle, his tail takes HP and KI, his Solar Flare
+  costs the party a turn, and the story plays scenes inside the fights. Some fights can be lost and the story goes on.
+  Losing an ordinary battle is still a Game Over: save often.
+- **The Room is played.** Vegeta and Trunks go in as a pair: a ladder of trials against phantoms of old enemies, and the
+  last one against each other. A lost trial is tried again, a won one gives levels at once, and the air is thin: every
+  round costs a little KI. They come out with new cards: **Super Vegeta**, and the **Ultra** form of Trunks, which hits
+  very hard, acts last and seldom lands.
+- **The party of the moment.** The story hands you the fighters of each fight: Piccolo alone, the pair in the Room,
+  **Android 16** against Cell, Tien alone, Vegeta alone. The whole party is back afterwards.
+- **New moves:** Vegeta's Final Flash (a turn of charge, then the blow) and Big Bang Attack, Tien's Kikoho (each shot is
+  paid in HP), Piccolo's Hellzone, Android 16's Hell's Flash.
+- **New enemies:** the creatures that escaped from Gero's tanks, in the basement and in random battles in the canyon, and
+  a failed prototype that guards the last tank.
+- **Drawn story pictures** at the key moments, with the dialogue over them, and new battle art: Cell's forms, Android 16,
+  Super Vegeta, Ultra Trunks.
+- **After the end** the party stays on the field and can walk the chapter's maps again. Save to keep the finished story.
+
+### How to play it
+
+- **What you need:** this version of the game, Remastered, `hd-pack.zip` installed, and the new **`story-trunks.ssdpack`**
+  (story pack 0.12.0, all three chapters; do not unzip it).
+- **Install and start it:** on the title press **Y** (*Data packs*), **A** on **Install a pack...** and pick the file (it
+  replaces the pack you have). Under **Chapters**, move to **Perfect Cell** and press **A**.
+- **Levels.** Nobody starts below level 72. **New start**: the party at level 72. **From a saved game**: the levels of one
+  of your main saves, or of the save of another chapter, raised to 72 where they are lower; the saves are only read.
+- **Coming back:** title, **Y**, **A** on the chapter, **A** on **Continue**. The chapter has its own saves
+  (`saves\chapters\cell\`); your main-story saves are never touched.
+
+### All three chapters
+
+- **No level cap, for anyone, and no mod is needed.** From level 48 on every fighter levels on one EXP curve: the same
+  EXP is the same level. Gohan, Krillin, Tien, Yamcha and Chiaotzu have two and a half times the battle power they had
+  at the same level. A chapter's save made with an earlier pack goes on as it is: its battle power is the save's, and
+  the levels gained from then on bring the new numbers. A fighter saved with more EXP than its level needs gets those
+  levels after its next fight.
+- **Free progression** (mod, 0.5.0) is for the main story. While a chapter is played its level rules are the chapter's
+  own.
+- **The Super Saiyan doubles the battle power** (it was 150 percent). The Ultra card of Trunks is 300 percent of the
+  Super Saiyan's: six times his own.
+- **Trunks has a base form**, with battle art of his own; the Super Saiyan is his card. Fights that the story starts
+  with him transformed give him the form.
+- **Goku has no Kaioken command** in the chapters. The main story keeps it.
+- **The figure that walks on the map is the party's first fighter**, and follows a change of the party's order at once.
+  Trunks, Vegeta, Krillin, Yamcha, Tien and Android 16 have walking figures of their own, and every figure takes off,
+  flies and lands as itself, with its shadow.
+
+### Fixes
+
+- A form card's turn (the Super Saiyan card and the new ones) no longer hangs when a member of the party is down. 0.6.9
+  had this in "The Androids".
+- Super Saiyan Vegeta's KI moves show one figure, whole and facing the enemy: two drawings overlapped.
+- Android 18's battle poses are redrawn in her own style, and Android 16's battle drawings show his whole figure; for a
+  few frames he could look like another fighter.
+- A fighter that borrows another's set of poses is drawn from its own art in every piece, facing either way, and never
+  from a much bigger pose.
+- No outline of the original sprite around a fighter in the light of a form card's turn.
+- The camera stays inside the map when a map is loaded near its edge.
+- Doctor Gero's lab: doors, stairs and walls are easier to read.
+- With a raised level cap, a battle gives no EXP for an empty enemy slot.
+
+### For pack makers
+
+- Scenes, maps, triggers, themes and a pack's entries can be limited to chapters; a chapter's party can be put aside for
+  "the party of the moment", with guests, and given back.
+- Tables: a form is a row (its card, its numbers, what it costs, its line), an enemy changes form in a battle, attacks
+  drain, stun, cost HP, take two turns or act first, units regenerate, a pack's own units go past 128, and a ladder of
+  trials is a table.
+- Scenes: an interlude plays a pack's scene inside a story battle; a shop has its own lines, or nobody in it.
+- Art: walking figures per fighter with their flight poses, and a margin around a variant for a figure broader than the
+  frame it borrows. `mod-pose-check` and `mod-pose-cuts` look for borrowed frames with no drawing of the unit.
+- The formats are in `docs/mods/`.
+
 ## 0.6.9 (2026-12-08)
 
 Smoother Remastered on slower phones, and fixes.

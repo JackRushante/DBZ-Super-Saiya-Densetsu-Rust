@@ -1,0 +1,5 @@
+# The house with the red roof: the telephone. Extended flag 194.
+scene red_telephone:
+    text 2656
+    flagx.set 194
+    end

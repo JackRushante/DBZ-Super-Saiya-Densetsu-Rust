@@ -1,0 +1,5 @@
+# The eastern islands: the south-east islet. Flag 235.
+scene footprints:
+    flagx.set 235
+    text 3440
+    end

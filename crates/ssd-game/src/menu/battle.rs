@@ -194,8 +194,13 @@ impl MenuProbe<'_> {
         let unit = self.byte(record + RECORD_UNIT)?;
         let faces = &self.labels.unit_faces;
         let face = faces.iter().find(|(of, _)| *of == unit).map_or(unit, |&(_, face)| face);
+        // A guest of a battle of chosen fighters is no character: he is named by his unit.
+        let unit_name = || self.labels.units.get(usize::from(unit)).cloned();
         Some(Member {
-            name: label.map_or_else(super::unknown, |label| label.name.clone()),
+            name: label
+                .map(|label| label.name.clone())
+                .or_else(unit_name)
+                .unwrap_or_else(super::unknown),
             level: self.level_of(character, record)?,
             hp: self.word(record + super::RECORD_HP)?,
             max_hp: self.word(record + super::RECORD_MAX_HP)?,
@@ -358,6 +363,21 @@ mod tests {
         let mut one = battle(&[(2, 29, 2)]);
         record(&mut one, 0, 0, 0, 1, 1);
         assert!(matches!(top(&one), Some(Top::Party(rows)) if rows.len() == 1));
+    }
+
+    #[test]
+    fn a_guest_who_is_no_character_is_named_by_his_unit() {
+        let mut wram = battle(&[(2, 29, 2)]);
+        record(&mut wram, 0, 1, 1, 50, 1_000);
+        // The guest of `battle.guest`: character 13, unit 3.
+        record(&mut wram, 1, 13, 3, 60, 2_000);
+        let mut labels = labels();
+        labels.units = ["u0", "u1", "u2", "Champion"].map(String::from).to_vec();
+        let view = MenuProbe::new(&wram, &labels).battle_view(Windows::of(&wram), "", false);
+        let Some(Top::Party(rows)) = view.top else { panic!("no panel") };
+        let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(names, ["Gohan", "Champion"]);
+        assert_eq!((rows[1].hp, rows[1].bp), (60, 2_000));
     }
 
     #[test]

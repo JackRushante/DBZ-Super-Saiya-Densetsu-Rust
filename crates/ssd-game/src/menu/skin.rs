@@ -30,6 +30,8 @@ pub struct SkinText {
     pub message: String,
     /// The name of the shopkeeper of a pack shop that gives one.
     pub keeper: Option<String>,
+    /// The message is a pack shop's own line, without its answers: shown as it is.
+    pub own: bool,
 }
 
 /// `$7E:0734`: the cursor of a question, and of the Continue list.
@@ -338,13 +340,15 @@ impl Skins {
         let string = word(wram, d::MESSAGE_STRING);
         // The page of a question holds its answers after the words said, which end at their closing quote
         let mut said = context.text.message.clone();
-        if matches!(string, ASK_TRADE | ASK_MORE)
+        if !context.text.own
+            && matches!(string, ASK_TRADE | ASK_MORE)
             && let Some(end) = said.rfind('"')
         {
             said.truncate(end + 1);
         }
         // The refusal of a sale names the object it is about: the original's line is the Dragon Radar's
-        if trade == Some(Trade::Sell)
+        if !context.text.own
+            && trade == Some(Trade::Sell)
             && string == SALE_REFUSED
             && let Some(entry) = entries.get(cursor)
         {
@@ -352,7 +356,12 @@ impl Skins {
         }
         let answers = if string == ASK_TRADE { ["Buy", "Sell"] } else { ["Yes", "No"] };
         ShopView {
-            keeper: context.text.keeper.clone().unwrap_or_else(|| "Baba".to_owned()),
+            // Empty for a shop with nobody in it.
+            keeper: if pack.is_some_and(PackShop::keeperless) {
+                String::new()
+            } else {
+                context.text.keeper.clone().unwrap_or_else(|| "Baba".to_owned())
+            },
             face: pack.and_then(PackShop::portrait),
             zeni: word(wram, d::ZENI),
             list: trade,
@@ -462,6 +471,7 @@ mod tests {
         let text = SkinText {
             message: "Impossible! You'll need this to find the Dragonballs!".into(),
             keeper: None,
+            own: false,
         };
         let vram = [];
         let context = Context {
@@ -475,6 +485,47 @@ mod tests {
             vram: &vram,
         };
         Skins::shop_view(&wram, &context)
+    }
+
+    #[test]
+    fn the_hd_shop_with_nobody_in_it_has_no_name_and_no_face() {
+        let own = ssd_mod::shop::Own { keeperless: true, lines: Vec::new() };
+        let sells = vec![ssd_mod::shop::Entry { object: 2, price: 6 }];
+        let shop = ssd_mod::shop::Shop {
+            map: 66,
+            object: 0,
+            portrait: None,
+            name: None,
+            sells,
+            buys: Vec::new(),
+            own,
+        };
+        let lines =
+            ssd_mod::shop_lines::Built { map: 66, object: 0, keeperless: true, lines: Vec::new() };
+        let item = ssd_mod::shop::encode(&[shop]).unwrap();
+        let shops = crate::mods::with_shop_lines(
+            crate::mods::pack_shops(&item),
+            &ssd_mod::shop_lines::encode(&[lines]),
+        );
+        assert!(shops[0].keeperless());
+        let mut wram = vec![0; 0x2_0000];
+        let block = (crate::mods::SHOP_BLOCK - 0x7E_0000) as usize;
+        wram[block..block + 5].copy_from_slice(b"SSDs");
+        wram[at(d::MAP_ID)] = 66;
+        let keeper = Keeper::new(ssd_menus::bag::Rules { slots: 60, stack: 99 });
+        let (labels, text, vram) = (Labels::default(), SkinText::default(), []);
+        let context = Context {
+            labels: &labels,
+            keeper: &keeper,
+            pack_shops: &shops,
+            text: &text,
+            slots: std::array::from_fn(|_| SlotState::Empty),
+            marks: [false; SLOTS],
+            narrow: false,
+            vram: &vram,
+        };
+        let view = Skins::shop_view(&wram, &context);
+        assert_eq!((view.keeper.as_str(), view.face), ("", None));
     }
 
     #[test]

@@ -19,6 +19,10 @@ Like every pack, both work in Enhanced mode only.
 | `menace` | the villains' scenes: dark, slow, anguished |
 | `hype` | a turn for the better, a hero's power-up |
 | `title` | the title screen and the saved games reached from it |
+| `cell` | Cell: hunting, absorbing, changing form |
+| `room` | training in the Hyperbolic Time Chamber |
+| `games` | a tournament and its fights |
+| `awakening` | a new power breaks out |
 
 `title` is a track alone: no cue, `theme` command or fallback names it, and it needs no chapter pack. With it, the
 title's own songs are not sent and the track plays from the title through the saved games (whose own song is kept back
@@ -110,7 +114,40 @@ The menus' own full screens (the party's Status page, `game_mode` 3) are no mome
 goes on there, on a map and in a battle. The menu's other screens are drawn over the map or the battle, whose theme they
 keep. Without a track, nothing differs from the game.
 
-A map, scene or group takes one theme in a set, and a theme one fallback: two packs that disagree are refused.
+A map, scene or group takes one theme in a session, and a theme one fallback: two files of one session that disagree,
+of one pack or of two, are refused.
+
+### Cues of a chapter
+
+A chapter has the whole range of scene and map ids (`README.md`, "Chapter scope"), so scene 82 of one chapter is not scene
+82 of another. A `[[themes]]` entry takes `chapters` as a `[[scene]]` entry does: a session has the cues and fallbacks of
+the files that apply to it, and a file limited to chapters is in their sessions alone. Files of different sessions may give
+one id different themes.
+
+```toml
+[[themes]]
+file = "themes.toml"                         # the fallbacks, in every session
+
+[[themes]]
+file = "themes-cell.toml"                    # the cues of "Perfect Cell" alone
+chapters = ["cell"]
+```
+
+A place that two chapters share (one map that both cross, a tables file of both) is given in each chapter's file.
+
+## A theme that stands in
+
+A value of `[fallback]` is a song's number or **another theme's name**:
+
+```toml
+[fallback]
+menace = 12
+cell = "menace"             # `cell` stands in for `menace` until a pack has a track for it
+```
+
+Such a theme plays its own track if a music pack has one, else the named theme's track, else the named theme's fallback
+song (the game's own music when that theme has none). It is one step only: a theme that names a theme which itself names
+a theme (or itself) is refused, and so are an unknown name and `title`.
 
 ## What is heard
 
@@ -140,5 +177,7 @@ battle needs a song of the right bank for each, or a track.
 
 ## The examples' cues
 
-`examples/story-trunks/themes.toml` gives both chapters their cues and these fallbacks: `recap` 5, `story` 4, `tension`
-12, `boss` 6, `menace` 12, `hype` 5. `field`, `battle` and `victory` keep the game's own music.
+`examples/story-trunks/themes.toml` gives every session these fallbacks: `recap` 5, `story` 4, `tension` 12, `boss` 6,
+`menace` 12, `hype` 5. The cues of each chapter are in its own file: `themes-trunks.toml`, `themes-androids.toml` and
+`themes-cell.toml`, each limited to its chapter; the main story has none. `field`, `battle` and `victory` keep the game's own music. `cell`, `room`, `games`
+and `awakening` stand in for `menace`, `tension`, `boss` and `hype`.

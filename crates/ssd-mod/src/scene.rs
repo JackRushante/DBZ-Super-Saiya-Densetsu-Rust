@@ -13,6 +13,7 @@
 mod asm;
 mod ast;
 mod disasm;
+pub mod interludes;
 mod lexer;
 mod names;
 mod objectives;

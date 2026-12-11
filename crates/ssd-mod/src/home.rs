@@ -168,13 +168,36 @@ impl Ground {
 }
 
 /// The open ground of the pack's map `id` for a tool or a test that plans a way: the map's width in quarters (8 x 8
-/// pixels) and, row by row, whether each quarter is open; `None` when the pack has no such map.
+/// pixels) and, row by row, whether each quarter is open; `None` when the pack has no such map. The first `[[map]]` of that
+/// id counts, whatever its scope: [`session_open_quarters`] gives the map of a session.
 #[must_use]
 pub fn open_quarters(rom: &[u8], pack: &crate::Pack, id: u8) -> Option<(usize, Vec<bool>)> {
     let walks = crate::field_set_walks(rom, pack).ok()?;
     let entry = pack.manifest.map.iter().find(|entry| entry.id == id)?;
+    quarters(rom, pack, entry, &walks)
+}
+
+/// [`open_quarters`] of the map `id` of the session of `chapter` (see [`crate::applies`]).
+#[must_use]
+pub fn session_open_quarters(
+    rom: &[u8],
+    pack: &crate::Pack,
+    chapter: Option<&str>,
+    id: u8,
+) -> Option<(usize, Vec<bool>)> {
+    let walks = crate::session_field_set_walks(rom, pack, chapter).ok()?;
+    quarters(rom, pack, pack.session_map(id, chapter)?, &walks)
+}
+
+/// The open ground of the map of `entry`, with the walk tables of its session.
+fn quarters(
+    rom: &[u8],
+    pack: &crate::Pack,
+    entry: &crate::MapEntry,
+    walks: &std::collections::BTreeMap<u8, Vec<u8>>,
+) -> Option<(usize, Vec<bool>)> {
     let map = pack.map(entry).ok()??;
-    let walk = Attributes::of(rom, &map, &walks)?;
+    let walk = Attributes::of(rom, &map, walks)?;
     let width = usize::from(map.width) * QUARTERS_PER_BLOCK;
     let height = usize::from(map.height) * QUARTERS_PER_BLOCK;
     let quarters = (0..width * height).map(|at| open(&walk, &map, at % width, at / width));
@@ -403,7 +426,7 @@ mod tests {
         let ground = Ground::walked_from(&Attributes::of(&rom, &map, &walks).unwrap(), &map, from)
             .expect("an open start");
         let mut places = 0;
-        for trigger in pack.compiled_triggers().unwrap() {
+        for trigger in pack.compiled_triggers(Some("trunks")).unwrap() {
             if trigger.map != map.id {
                 continue;
             }
@@ -438,7 +461,7 @@ mod tests {
         let mut chapters = pack.chapters(&pack.manifest.chapters[0]).unwrap().unwrap();
         chapters.retain(|chapter| chapter.id == "androids");
         let chapter = chapters.remove(0);
-        let triggers = pack.compiled_triggers().unwrap();
+        let triggers = pack.compiled_triggers(Some("androids")).unwrap();
         // The maps are on field sets: their walk tables are the sets' (the game reads them from the image).
         let walks = crate::field_set_walks(&rom, &pack).unwrap();
         // (map, where the party stands: the chapter's start, or the leader after the way east: gomap 8, 240 puts him 128 and 120 further)
@@ -650,8 +673,8 @@ mod tests {
         let rom = ssd_rom::normalize(&rom, None).unwrap().bytes;
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
         let pack = crate::Pack::open(std::path::Path::new(dir)).unwrap();
-        let triggers = pack.compiled_triggers().unwrap();
-        let doors = pack.compiled_doors().unwrap();
+        let triggers = pack.compiled_triggers(Some("androids")).unwrap();
+        let doors = pack.compiled_doors(Some("androids")).unwrap();
         let walks = crate::field_set_walks(&rom, &pack).unwrap();
         // A shop's keeper stands behind the counter, off the ground, and is talked to across it.
         let shops: Vec<_> = pack
@@ -719,7 +742,7 @@ mod tests {
     fn no_door_of_the_lab_uses_the_return_point() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
         let pack = crate::Pack::open(std::path::Path::new(dir)).unwrap();
-        let doors = pack.compiled_doors().unwrap();
+        let doors = pack.compiled_doors(Some("androids")).unwrap();
         let mut ways: Vec<(u8, u8)> = Vec::new();
         for door in doors.iter().filter(|door| [68, 69, 77, 78].contains(&door.map)) {
             assert!(!door.back, "map {}: the door at {:?} is a way out", door.map, door.rect);
@@ -742,8 +765,8 @@ mod tests {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
         let pack = crate::Pack::open(std::path::Path::new(dir)).unwrap();
         let walks = crate::field_set_walks(&rom, &pack).unwrap();
-        let doors = pack.compiled_doors().unwrap();
-        let triggers = pack.compiled_triggers().unwrap();
+        let doors = pack.compiled_doors(Some("androids")).unwrap();
+        let triggers = pack.compiled_triggers(Some("androids")).unwrap();
         let map_of = |id: u8| {
             let entry = pack.manifest.map.iter().find(|entry| entry.id == id).unwrap();
             pack.map(entry).unwrap().unwrap()
@@ -855,8 +878,8 @@ mod tests {
         let rom = ssd_rom::normalize(&rom, None).unwrap().bytes;
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
         let pack = crate::Pack::open(std::path::Path::new(dir)).unwrap();
-        let triggers = pack.compiled_triggers().unwrap();
-        let doors = pack.compiled_doors().unwrap();
+        let triggers = pack.compiled_triggers(Some("androids")).unwrap();
+        let doors = pack.compiled_doors(Some("androids")).unwrap();
         let walks = crate::field_set_walks(&rom, &pack).unwrap();
         let maps: [Village; 3] = [
             (79, 124, &[(136, 392), (632, 392), (584, 392), (248, 280)]),
@@ -960,7 +983,7 @@ mod tests {
         let on = |flag| Condition { test: Test::FlagX(flag), negated: false };
         let off = |flag| Condition { test: Test::FlagX(flag), negated: true };
         let pack = crate::Pack::open(story_dir()).unwrap();
-        let triggers = pack.compiled_triggers().unwrap();
+        let triggers = pack.compiled_triggers(Some("androids")).unwrap();
         let of = |scene: u8| {
             let mut found = triggers.iter().filter(|t| t.scene == scene);
             let trigger = found.next().unwrap_or_else(|| panic!("a trigger of scene {scene}"));
@@ -989,7 +1012,7 @@ mod tests {
         assert_eq!(ways, [(72, 136, 328), (79, 136, 392)]);
         assert_eq!(gomaps(&scene_source(&pack, 144)), [(81, 384, 392)]);
         // The doors: the countryside's way east waits for Goku; the island's house and its way out.
-        let doors = pack.compiled_doors().unwrap();
+        let doors = pack.compiled_doors(Some("androids")).unwrap();
         let east = doors.iter().find(|d| d.map == 71 && d.dest.is_some_and(|to| to.map == 72));
         let east = east.expect("71's east door");
         assert_eq!((&east.conditions, east.locked_scene), (&vec![on(33)], Some(142)));
@@ -1025,7 +1048,7 @@ mod tests {
         let on = |flag| Condition { test: Test::FlagX(flag), negated: false };
         let off = |flag| Condition { test: Test::FlagX(flag), negated: true };
         let pack = crate::Pack::open(story_dir()).unwrap();
-        let triggers = pack.compiled_triggers().unwrap();
+        let triggers = pack.compiled_triggers(Some("androids")).unwrap();
         let of = |scene: u8| triggers.iter().find(|t| t.scene == scene).expect("a trigger");
         let cabinet = of(146);
         assert_eq!((cabinet.map, &cabinet.conditions), (77, &vec![off(54)]));
@@ -1043,14 +1066,16 @@ mod tests {
     #[test]
     fn an_arrival_scene_does_not_hold_the_other_triggers_of_its_map() {
         let pack = crate::Pack::open(story_dir()).unwrap();
-        let triggers = pack.compiled_triggers().unwrap();
         let overlap = |[ax, ay, aw, ah]: [u16; 4], [bx, by, bw, bh]: [u16; 4]| {
             ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah
         };
-        // (map, its arrival scene, the leader's arrival)
-        for (map, scene, (x, y)) in
-            [(77, 108, (40, 264)), (81, 115, (384, 392)), (86, 148, (384, 392))]
-        {
+        // (chapter, map, its arrival scene, the leader's arrival)
+        for (chapter, map, scene, (x, y)) in [
+            ("androids", 77, 108, (40, 264)),
+            ("androids", 81, 115, (384, 392)),
+            ("trunks", 86, 148, (384, 392)),
+        ] {
+            let triggers = pack.compiled_triggers(Some(chapter)).unwrap();
             let arrival = triggers.iter().find(|t| t.scene == scene).expect("the arrival scene");
             assert!(overlap(arrival.rect, [x, y, 1, 1]), "scene {scene}: the arrival is outside");
             for other in triggers.iter().filter(|t| t.map == map && t.scene != scene) {
@@ -1063,7 +1088,7 @@ mod tests {
     #[test]
     fn bulma_can_be_spoken_to_before_the_machine() {
         let pack = crate::Pack::open(story_dir()).unwrap();
-        let triggers = pack.compiled_triggers().unwrap();
+        let triggers = pack.compiled_triggers(Some("androids")).unwrap();
         let [x, y, width, height] = triggers.iter().find(|t| t.scene == 127).expect("127").rect;
         let entry = pack.manifest.map.iter().find(|entry| entry.id == 85).unwrap();
         let bulma = pack.map(entry).unwrap().unwrap().objects[0];
@@ -1087,8 +1112,8 @@ mod tests {
         let rom = ssd_rom::normalize(&rom, None).unwrap().bytes;
         let pack = crate::Pack::open(story_dir()).unwrap();
         let walks = crate::field_set_walks(&rom, &pack).unwrap();
-        let triggers = pack.compiled_triggers().unwrap();
-        let doors = pack.compiled_doors().unwrap();
+        let triggers = pack.compiled_triggers(Some("androids")).unwrap();
+        let doors = pack.compiled_doors(Some("androids")).unwrap();
         let ground_of = |id: u8, from: Position| {
             let entry = pack.manifest.map.iter().find(|entry| entry.id == id).unwrap();
             let map = pack.map(entry).unwrap().unwrap();
@@ -1162,8 +1187,8 @@ mod tests {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
         let pack = crate::Pack::open(std::path::Path::new(dir)).unwrap();
         let walks = crate::field_set_walks(&rom, &pack).unwrap();
-        let triggers = pack.compiled_triggers().unwrap();
-        let doors = pack.compiled_doors().unwrap();
+        let triggers = pack.compiled_triggers(Some("androids")).unwrap();
+        let doors = pack.compiled_doors(Some("androids")).unwrap();
         // (map, the leader's arrival, the scenes it must reach, the doors it must reach)
         let arrivals: [Arrival; 4] = [
             (83, (384, 392), &[124, 143], 0),
@@ -1227,7 +1252,7 @@ mod tests {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
         let pack = crate::Pack::open(std::path::Path::new(dir)).unwrap();
         let walks = crate::field_set_walks(&rom, &pack).unwrap();
-        let doors = pack.compiled_doors().unwrap();
+        let doors = pack.compiled_doors(Some("trunks")).unwrap();
         let chapter = pack.chapters(&pack.manifest.chapters[0]).unwrap().unwrap().remove(0);
         let map = |id: u8| {
             let entry = pack.manifest.map.iter().find(|entry| entry.id == id).unwrap();

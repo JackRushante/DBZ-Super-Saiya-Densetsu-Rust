@@ -1,0 +1,6 @@
+# The white dome: the machine left open on the bench. Extended flag 193.
+scene white_bench:
+    text 2654
+    text 2655
+    flagx.set 193
+    end

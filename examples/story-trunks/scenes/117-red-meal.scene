@@ -1,0 +1,5 @@
+# The house with the red roof: the meal on the stove. Extended flag 195.
+scene red_meal:
+    text 2657
+    flagx.set 195
+    end

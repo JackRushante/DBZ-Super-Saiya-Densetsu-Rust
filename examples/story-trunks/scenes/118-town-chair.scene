@@ -1,0 +1,6 @@
+# The townhouse: the clothes on the chair and the coins beside them, once. Extended flag 196.
+scene town_chair:
+    text 2658
+    zeni.give 30
+    flagx.set 196
+    end

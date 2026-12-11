@@ -1,0 +1,5 @@
+# The white dome: the television. Extended flag 192.
+scene white_television:
+    text 2653
+    flagx.set 192
+    end

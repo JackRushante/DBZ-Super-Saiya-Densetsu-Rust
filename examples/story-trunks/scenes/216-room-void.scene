@@ -1,0 +1,15 @@
+# The white void of the Room (map 100, still 51): the pair arrives. Extended flag 260.
+const void = 51
+
+scene room_void:
+    theme room
+    flagx.set 260
+    still void, none
+    wait $30
+    text 3626
+    text 3627
+    text 3628
+    text 3629
+    still.off
+    wait $20
+    end

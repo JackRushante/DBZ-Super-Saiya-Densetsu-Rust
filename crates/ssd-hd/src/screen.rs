@@ -345,6 +345,38 @@ impl Renderer {
         }
     }
 
+    /// The BG (0 for BG1) that wins pixel `x` of the line's main screen with no object there: what an object hides.
+    /// `None` for the backdrop, and in a mode whose layers are not tiles (the Mode 7 plane).
+    pub(crate) fn bg_behind(&self, regs: &LineRegs, x: usize) -> Option<u8> {
+        let mode = regs.bg_mode;
+        if mode >= 2 {
+            return None;
+        }
+        let mut resolver = Resolver::NONE;
+        for (bg, line) in self.bg_pixels.iter().enumerate().take(if mode == 0 { 4 } else { 3 }) {
+            let hidden = !regs.main_bg[bg]
+                || regs.main_bg_window_off[bg] && bg_in_window(regs, bg, self.origin + x as i32);
+            let pixel = line[x];
+            if hidden || pixel.is_transparent() {
+                continue;
+            }
+            match bg {
+                0 => resolver.add_bg1(pixel, true),
+                1 => resolver.add_bg2(pixel, true),
+                2 => resolver.add_bg3(pixel, mode == 1 && regs.mode_1_bg3_priority),
+                _ => resolver.add_bg4(pixel),
+            }
+        }
+        match resolver.layer {
+            _ if resolver.priority == u8::MAX => None,
+            Layer::Bg1 => Some(0),
+            Layer::Bg2 => Some(1),
+            Layer::Bg3 => Some(2),
+            Layer::Bg4 => Some(3),
+            _ => None,
+        }
+    }
+
     /// Resolves the main or the sub screen of the line from the line buffers.
     fn resolve_screen(&mut self, regs: &LineRegs, sub: bool) {
         let (bg_on, bg_off_in_window, obj_on, obj_off_in_window, backdrop) = if sub {

@@ -1,0 +1,114 @@
+# The set of one place of "Perfect Cell" (tools/mods/cell-place-maps.py writes this file).
+palette = "tiles/roomin/roomin.pal.toml"
+
+[[stamp]]
+name = "floor0"
+picture = "tiles/roomin/floor0.png"
+hd = "tiles/roomin/floor0.hd.png"
+row = [2, 2, 2, 2, 2, 2, 2, 3, 3, 2, 2, 2, 2, 2, 2, 2]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "floor_s"
+picture = "tiles/roomin/floor_s.png"
+hd = "tiles/roomin/floor_s.hd.png"
+row = [2, 2, 2, 2]
+walk = ["free free", "free free"]
+ground = "plain"
+
+[[stamp]]
+name = "void"
+picture = "tiles/roomin/void.png"
+hd = "tiles/roomin/void.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "void_s"
+picture = "tiles/roomin/void_s.png"
+hd = "tiles/roomin/void_s.hd.png"
+row = [3, 3, 3, 3]
+walk = ["wall wall", "wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "room_wall"
+picture = "tiles/roomin/room_wall.png"
+hd = "tiles/roomin/room_wall.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+walk = ["wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "room_trim"
+picture = "tiles/roomin/room_trim.png"
+hd = "tiles/roomin/room_trim.hd.png"
+row = [4, 4, 4, 4]
+walk = ["wall wall", "wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "vault_door"
+picture = "tiles/roomin/vault_door.png"
+hd = "tiles/roomin/vault_door.hd.png"
+row = [3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 3, 3, 2, 2, 3, 3, 2, 2, 3, 3, 2, 2, 3]
+walk = ["wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "bed"
+picture = "tiles/roomin/bed.png"
+hd = "tiles/roomin/bed.hd.png"
+row = [4, 4, 4, 4, 4, 2, 3, 4, 3, 3, 3, 4, 3, 3, 2, 4, 3, 2, 2, 4, 3, 2, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "larder_shelf"
+picture = "tiles/roomin/larder_shelf.png"
+hd = "tiles/roomin/larder_shelf.hd.png"
+row = [2, 2, 2, 2, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
+walk = ["free free free free", "free free free free", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "larder_box"
+picture = "tiles/roomin/larder_box.png"
+hd = "tiles/roomin/larder_box.hd.png"
+row = [4, 3, 4, 3, 4, 3, 3, 4, 4, 4, 3, 4, 4, 4, 4, 4, 3, 3, 4, 4, 3, 3, 3, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "larder_sacks"
+picture = "tiles/roomin/larder_sacks.png"
+hd = "tiles/roomin/larder_sacks.hd.png"
+row = [2, 3, 3, 3, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
+walk = ["wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "hourglass"
+picture = "tiles/roomin/hourglass.png"
+hd = "tiles/roomin/hourglass.hd.png"
+row = [2, 3, 4, 2, 4, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+walk = ["free free free free", "free free free free", "free free wall wall", "free free wall wall", "free free free free", "free free free free", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"
+
+[[stamp]]
+name = "lab_exit_w"
+picture = "tiles/roomin/lab_exit_w.png"
+hd = "tiles/roomin/lab_exit_w.hd.png"
+row = [4, 4, 4, 4, 4, 4, 4, 4, 3, 2, 2, 2, 2, 2, 2, 2]
+walk = ["free free free free", "free free free free", "free free free free", "free free free free"]
+ground = "plain"
+
+[[stamp]]
+name = "larder_table"
+picture = "tiles/roomin/larder_table.png"
+hd = "tiles/roomin/larder_table.hd.png"
+row = [4, 4, 4, 4, 4, 4, 5, 4, 5, 5, 5, 5, 4, 5, 5, 4]
+walk = ["wall wall wall wall", "wall wall wall wall", "wall wall wall wall", "wall wall wall wall"]
+ground = "plain"

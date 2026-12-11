@@ -586,6 +586,9 @@ pub(crate) enum Kind {
     Layer,
     /// An object is in front: the art is drawn under it when an HD pose hides the object.
     Object,
+    /// An object is in front and, behind it, a layer with no art here: the art is never drawn, hidden object or not.
+    /// The layers' colours behind the object still say how the art's colours are transferred.
+    Covered,
     /// BG1 is in front (the ground shadow of the command screen): the art is drawn under it where
     /// the shadow pass takes the pixel for a ground shadow it draws again ([`BgRecord::shadow`]).
     Under,
@@ -664,6 +667,8 @@ pub(crate) struct Probe<'a> {
     pub window_x: i32,
     /// The line, 1-based.
     pub line: usize,
+    /// The BG (0 for BG1) that would show the pixel with no object there, if any.
+    pub behind: &'a dyn Fn() -> Option<u8>,
     /// The world pixel of the field's map the pixel shows (BG2 of a field scene), `None` in other
     /// scenes.
     pub world: Option<(i32, i32)>,
@@ -809,6 +814,15 @@ pub(crate) fn record(slots: &[Slot], probe: &Probe<'_>, regs: &ssd_oracle::LineR
         };
         let plan = (probe.plan_as)(plan_layer, probe.rendered.palette);
         record.pix[j] = BgPix { x, y, colour, index, plan, flat: slot.mosaic(regs) };
+    }
+    // Under an object the art is drawn when an HD pose hides it, and only what would show there without it: a layer
+    // with no art here that stands in front (the white light of a transformation) hides the art of the layers behind
+    // it. BG1 is left as it is: its ground shadow is drawn again by the shadow pass.
+    if winner == Layer::Obj
+        && let Some(bg) = (probe.behind)().filter(|&bg| bg != 0)
+        && !slots.iter().zip(&record.pix).any(|(slot, pix)| slot.bg == bg && pix.is_set())
+    {
+        record.kind = Kind::Covered;
     }
     record
 }
@@ -1000,6 +1014,7 @@ mod tests {
             backdrop: 0,
             window_x: 5,
             line: 9,
+            behind: &|| None,
             world,
         };
         assert_eq!(slot.locate(&regs, &probe(Some((300, 200)))), Some((300, 200)));

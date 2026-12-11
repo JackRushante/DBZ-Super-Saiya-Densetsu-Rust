@@ -10,11 +10,16 @@
 //!   pack's message, written as scene commands) and counts as the one the party stands in.
 //! - **The stay.** The number of the door the party stands in (from 1) is kept in the door block (`state::DOOR_STAY_AT`). While
 //!   the leader is inside that door's rectangle on its map, no door acts, so a way out that lands the party inside the rectangle
-//!   of the door it went in by does not send it in again. The stay is not saved.
+//!   of the door it went in by does not send it in again. After a way out the party also stands in any way in of that map
+//!   whose rectangle holds the return place (the place stays in the block until the next way in): two ways in may overlap
+//!   there. The stay is not saved.
 //! - **A way in** keeps the return point (the map, the leader's position, the facing `$0D59` and the door's number) in the
 //!   door block, then goes. A way out reads the return point, clears it and goes there, with the facing it saved or the way
-//!   out's own; the stay is then the door the party went in by. A way out without a return point goes to its own place when it
-//!   has one, else it does nothing. One return point is kept: a way in taken from inside a house replaces it.
+//!   out's own; the stay is then the first door of the return map whose rectangle holds the return place (the door the party
+//!   went in by). The door's number of the return point is kept for its layout and never read: a save made with another set
+//!   of doors (another chapter's session, an older pack) numbers the doors otherwise. A way out without a return point goes
+//!   to its own place when it has one, else it does nothing. One return point is kept: a way in taken from inside a house
+//!   replaces it.
 //! - **How it goes.** As the original's `go to map` (script `2C`, handler `03:B4D9`, `docs/re/data/maps.md`, section 8), with
 //!   no scene: the map in `$01A0`, the leader's place in `$01AA` and `$01AC`, the camera's spot in `$01A6` and `$01A8` (the
 //!   leader's place less `$80` and `$78`, at 0 at the least), the figure byte `$164B` at `$80` (seen), `$0716 = $A1` (the fade),
@@ -162,6 +167,16 @@ fn read_return(bus: &impl Bus) -> Option<Return> {
     })
 }
 
+/// The map and place of the last return point, spent or not: a way out clears the flag and leaves the place, which the next
+/// way in replaces. `None` when the marker is not in place.
+fn last_place(bus: &impl Bus) -> Option<(u8, u16, u16)> {
+    let marked =
+        DOOR_MARK.iter().enumerate().all(|(k, &b)| bus.read(DOOR_MARKER_AT + k as u32) == b);
+    marked.then(|| {
+        (bus.read(DOOR_RETURN_AT), word(bus, DOOR_RETURN_AT + 1), word(bus, DOOR_RETURN_AT + 3))
+    })
+}
+
 /// The stay, 0 when the marker is not in place.
 fn read_stay(bus: &impl Bus) -> u8 {
     let marked =
@@ -210,9 +225,18 @@ fn decide(
     stay: u8,
     returning: Option<Return>,
 ) -> Decision {
-    let standing = records
-        .iter()
-        .any(|record| record.index == stay && record.map == map && inside(record.rect, leader));
+    // The party stands in the stay's door; and after a way out, in any way in of the map that holds the place it came back
+    // to as the stay's door does (two ways in may overlap there, and the party went in by either).
+    let came_back = last_place(bus).filter(|&(on, x, y)| {
+        on == map
+            && records.iter().any(|r| r.index == stay && r.map == map && inside(r.rect, (x, y)))
+    });
+    let standing = records.iter().any(|record| {
+        record.map == map
+            && inside(record.rect, leader)
+            && (record.index == stay
+                || (!record.back && came_back.is_some_and(|(_, x, y)| inside(record.rect, (x, y)))))
+    });
     if stay != 0 && standing {
         return Decision { stay, act: Act::None };
     }
@@ -237,8 +261,14 @@ fn decide(
             (true, None, Some(go)) => Act::Fallback(go),
             _ => continue,
         };
+        // After a way out the party stands at the place it went in from: the stay is the first door of that map whose
+        // rectangle holds the place. The number the return point keeps is not read: a save made with another set of
+        // doors (another chapter's session, an older pack) numbers them otherwise.
         let stay = match (act, returning) {
-            (Act::Out(_), Some(back)) => back.door,
+            (Act::Out(_), Some(back)) => records
+                .iter()
+                .find(|r| r.map == back.map && inside(r.rect, (back.x, back.y)))
+                .map_or(0, |r| r.index),
             _ => 0,
         };
         return Decision { stay, act };
@@ -432,6 +462,95 @@ mod tests {
         assert_eq!(read_stay(&memory), 0, "left the rectangle: the stay ends");
         stand(&mut memory, 64, 111, 207, 3);
         assert!(step(&mut memory, &records), "back in it: the door opens again");
+    }
+
+    #[test]
+    fn after_a_way_out_the_party_stands_in_every_way_in_that_holds_the_return_place() {
+        // Two ways in of map 64 overlap at the return place: the small one (door 1, first in the order) and the large one
+        // the party went in by (door 2).
+        let doors = [
+            way_in(64, [100, 200, 32, 16], (66, 10, 10), None),
+            way_in(64, [90, 190, 64, 48], (65, 160, 220), None),
+            way_out(65, [150, 230, 32, 16]),
+        ];
+        let (mut memory, records) = load(&doors);
+        stand(&mut memory, 64, 95, 195, 3);
+        assert!(step(&mut memory, &records));
+        assert_eq!(pending(&memory).0, 65, "in by the large door");
+        stand(&mut memory, 65, 160, 236, 0);
+        assert!(step(&mut memory, &records));
+        assert_eq!(pending(&memory), (64, 95, 195));
+        // Back at the place: it is inside the large door alone, the small one does not hold it.
+        stand(&mut memory, 64, 95, 195, 3);
+        assert!(!step(&mut memory, &records), "not sent in again");
+        // The same with a return place inside both: the leader leaves the small one, still in the large one.
+        let (mut memory, records) = load(&doors);
+        stand(&mut memory, 64, 111, 207, 3);
+        assert!(step(&mut memory, &records));
+        assert_eq!(pending(&memory).0, 66, "the first door that holds the leader");
+        let (mut memory, records) = load(&doors);
+        mark(&mut memory);
+        memory.write(DOOR_ACTIVE_AT, 1);
+        memory.write(DOOR_RETURN_AT, 64);
+        write_word(&mut memory, DOOR_RETURN_AT + 1, 111);
+        write_word(&mut memory, DOOR_RETURN_AT + 3, 207);
+        memory.write(DOOR_RETURN_AT + 6, 2);
+        stand(&mut memory, 65, 160, 236, 0);
+        assert!(step(&mut memory, &records));
+        assert_eq!(pending(&memory), (64, 111, 207));
+        stand(&mut memory, 64, 111, 207, 3);
+        assert!(!step(&mut memory, &records));
+        stand(&mut memory, 64, 95, 225, 3);
+        assert!(!step(&mut memory, &records), "out of the small door, still in the large one");
+        assert_ne!(read_stay(&memory), 0);
+        stand(&mut memory, 64, 300, 300, 3);
+        assert!(!step(&mut memory, &records));
+        assert_eq!(read_stay(&memory), 0, "out of both: the stay ends");
+        stand(&mut memory, 64, 95, 225, 3);
+        assert!(step(&mut memory, &records), "back in the large one: it opens again");
+        assert_eq!(pending(&memory).0, 65);
+    }
+
+    #[test]
+    fn a_way_out_finds_its_stay_by_the_return_place_not_by_the_saved_number() {
+        // A save made with another set of doors (another session, an older pack): the number it keeps names no door here,
+        // or another one. The doors are numbered in the order of their maps: the way in of map 64 is door 1.
+        let doors = [
+            way_in(66, [0, 0, 8, 8], (67, 1, 1), None),
+            way_in(64, [100, 200, 32, 16], (65, 160, 220), None),
+            way_out(65, [150, 230, 32, 16]),
+        ];
+        for saved in [0, 2, 3, 255] {
+            let (mut memory, records) = load(&doors);
+            mark(&mut memory);
+            memory.write(DOOR_ACTIVE_AT, 1);
+            memory.write(DOOR_RETURN_AT, 64);
+            write_word(&mut memory, DOOR_RETURN_AT + 1, 111);
+            write_word(&mut memory, DOOR_RETURN_AT + 3, 207);
+            memory.write(DOOR_RETURN_AT + 5, 3);
+            memory.write(DOOR_RETURN_AT + 6, saved);
+            stand(&mut memory, 65, 160, 236, 0);
+            assert!(step(&mut memory, &records), "saved {saved}: the way out");
+            assert_eq!(pending(&memory), (64, 111, 207), "saved {saved}");
+            assert_eq!(
+                read_stay(&memory),
+                1,
+                "saved {saved}: the door whose rectangle holds the place"
+            );
+            stand(&mut memory, 64, 111, 207, 3);
+            assert!(!step(&mut memory, &records), "saved {saved}: not sent in again");
+        }
+        // A return place outside every door of its map: no stay.
+        let (mut memory, records) = load(&doors);
+        mark(&mut memory);
+        memory.write(DOOR_ACTIVE_AT, 1);
+        memory.write(DOOR_RETURN_AT, 64);
+        write_word(&mut memory, DOOR_RETURN_AT + 1, 500);
+        write_word(&mut memory, DOOR_RETURN_AT + 3, 500);
+        memory.write(DOOR_RETURN_AT + 6, 1);
+        stand(&mut memory, 65, 160, 236, 0);
+        assert!(step(&mut memory, &records));
+        assert_eq!(read_stay(&memory), 0);
     }
 
     #[test]

@@ -1,0 +1,21 @@
+# An interlude of the fight against Android 16 (group 186, round 2): Cell absorbs Seventeen and becomes the second
+# Cell (stills 52 and 53).
+const absorb = 52
+const second = 53
+
+scene absorb_17:
+    theme cell
+    still absorb, none
+    wait $20
+    text 3685
+    text 3686
+    still.off
+    wait $20
+    battle.form 0, 138
+    still second, top
+    wait $20
+    text 3687
+    text 3688
+    still.off
+    wait $20
+    end

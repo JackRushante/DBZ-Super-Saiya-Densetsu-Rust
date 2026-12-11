@@ -57,6 +57,7 @@ file = "chapters.toml"
 
 [[triggers]]
 file = "triggers.toml"
+chapters = ["mychapter"]
 
 [[tables]]
 file = "tables.toml"
@@ -69,17 +70,21 @@ chapters = ["mychapter"]
 [[map]]
 id = 65
 file = "maps/place.tmj"
+chapters = ["mychapter"]
 
 [[scene]]
 id = 87
 file = "scenes/087-intro.scene"
+chapters = ["mychapter"]
 ```
 
-**Scope and ids.** Give `chapters = [...]` to everything that takes it (tables, messages, faces, map art, map props,
-features, pose variants), so that the pack leaves the main story and other chapters as they are
-([README.md](README.md), "Chapter scope"). Scenes, maps, triggers and chapters take no scope: choose scene and map ids that
-other chapters do not use, so that both packs can be on together. `story-trunks` has maps `64` to `90` and `120` to `126`,
-scenes `82` to `159` and `240` to `254`, and messages from `400` to `1399`.
+**Scope and ids.** Give `chapters = [...]` to everything that takes it (scenes, maps, triggers files, tables, messages,
+faces, map art, map props, features, pose variants), so that the pack leaves the main story and other chapters as they are
+([README.md](README.md), "Chapter scope"). A session then holds its own scenes, maps and triggers alone: a chapter has the
+whole range of ids and its own room for triggers, doors and shops. A map or a scene that two chapters use names both. Art
+that names a map by id (`[[map_art]]`, `[[map_prop]]`, `[[battle_background]]`) follows the map of the session. An entry without
+a scope is in every session, the main story's too, and takes its id from every other pack that is on.
+`story-trunks` gives every scene, map and triggers file its chapter; its messages are numbered from `400` to `1399`.
 
 **One pack, several chapters.** A pack may hold more than one chapter, which then share what their scopes give them.
 `story-trunks` keeps its objects in a tables file of their own (`objects.toml`), limited to both chapters, while
@@ -184,7 +189,10 @@ chapters = ["trunks"]
 ```
 
 [features.md](features.md) also has `vegeta_obeys` and `super_saiyan_card`, which `story-trunks` uses. `super_saiyan_card` can name
-Goku and Vegeta, each from an extended flag a scene sets, with a KI cost for each move of the form.
+Goku and Vegeta, each from an extended flag a scene sets, with a KI cost for each move of the form. A fighter of the cast
+turns by a form of the tables ([forms.md](forms.md)): `story-trunks` has Trunks fight in his base form with the Super
+Saiyan as his card, at the share and KI cost of the Saiyans' card, and a fight the story starts with him transformed
+gives him the form with `saiyan.next`.
 
 ## 5. Dialogue
 
@@ -237,11 +245,12 @@ won:
   nearer, the screen shows past the map until the party walks.
 - End the story with `chapter.end` (a `fade $8f` before it), or with `chapter.complete` when the party should go on
   walking the chapter's maps (`chapters.md`, "The end of a chapter").
-- **Two things from a long chapter.** The image's directory holds 1 360 entries in all (it held 638 until the Androids chapter's third slice), and every message costs two (its list and
-  its string), a scene one, a map two to four, a face one: a chapter of three slices and its city maps use over 700 (`mod-check` says "the
-  directory of N entries needs..." when it is past). Keep the entries few: lines of one speaker that follow each other are
-  one message of several pages; objects that start a scene, or are only there to be seen, carry one shared message; a
-  scene that only says "not yet" is the first lines of the scene that goes on; a door (data) joins two maps better than a scene.
+- **Two things from a long chapter.** The image's directory grows with the session, up to about 4 000 entries
+  ([text.md](text.md), "How much text fits"). Every message costs two (its list and its string), and every scene, map part,
+  face and table row of the session takes entries too. `xtask mod-check <pack> --stats` shows what each session uses, and
+  `mod-check` refuses a set that is past a limit. Lines of one speaker that follow each other can be one message of several
+  pages; objects that start a scene, or are only there to be seen, can carry one shared message; a scene that only says
+  "not yet" is the first lines of the scene that goes on; a door (data) joins two maps better than a scene.
 - **The size of random battles.** Give a zone's eight picks groups of one to five enemies in the original's shares (the
   example chapters: one enemy once, two, three and four twice each, five once). Larger groups run long: in the automated play
   a battle of two ran 3 000 to 8 000 frames, one of three or four 7 000 to 12 000.
@@ -365,6 +374,60 @@ a confidence. Look at every suspect yourself: the reviewer reports things that a
 `--sheets-only` makes the sheets without a review.
 
 Run both after any change to a chapter's maps, art, scenes or battles, and before any try on a phone.
+
+### The table of fights
+
+The play of the Cell chapter (`cell_play2_real_rom`, `the_whole_chapter_from_a_new_start`) keeps a row for each story
+fight: the rounds, the frames, how it ended (won, held, lost, the objective of `battle.until` reached), the HP and KI of
+each fighter at the start and the end, the enemies' HP, the damage dealt and taken a round, what the enemies regained by
+regeneration or drain, the rounds in which the party did no damage, and the moves each side used. It prints the table at
+its end, and writes it to the file `SSD_PLAY_TABLE` names. Two players fight:
+
+- `sensible` (the default) lets the battle's Auto pick the cards with the Smart Auto option on: the strongest move each
+  fighter's KI pays, the story's own moves (the Kikoho, the Final Flash) among them.
+- `plain` presses A alone. After the whole chapter, the play fights every story fight again from the state it began at
+  with this player.
+
+One play proves only the story's ends and that no fight is broken: every fight ends as the story says, within 2 to 20
+rounds. The bounds of each fight are held over many runs of the game's random numbers by `the_fights_over_many_runs`:
+a fight the party must win ends in 4 to 10 rounds with the sensible player (a boss in 6 to 12), won with a fighter above
+a third of his HP; a story fight (a hold, a loss on purpose) ends in its 4 to 6 rounds whatever the player; the sparring
+ends in 4 to 6 rounds and leaves the sensible player between a third and two thirds of his HP. With A alone a fight to be
+won may take up to 20 rounds, since that player does a half to a fifth of the damage. A fight may take 60 000 frames,
+twice as many for the whole party (a round of eight fighters takes some 8 000) and twice as many with A alone.
+
+The sensible player also takes the card of a form (Vegeta's, Trunks's Super Saiyan) when its KI pays, whatever the
+party's state.
+
+`SSD_PLAY_STATES=<dir>` keeps the state before each fight (`the_first_part_with_its_fights` writes the first part's,
+`the_second_part_from_the_end_of_the_first_to_the_chapters_end` the second's). `each_fight_again_from_its_state` plays
+them again (`SSD_PLAY_FIGHTS` picks fights by words of their names, `SSD_PLAY_DRIVER` the player, `SSD_PLAY_RUN` the run
+of the random numbers, `SSD_PLAY_FROM=second` the states of the second part). A state is loaded on the image of the
+pack as it is now, so a change of numbers needs no new play; a change that adds or removes script lines does.
+
+The measure reads `SSD_PLAY_STATES` (the first part's) and `SSD_PLAY_STATES_SECOND`, plays every fight with both players
+`SSD_PLAY_RUNS` times (6) on `SSD_PLAY_JOBS` threads (`SSD_PLAY_DRIVER` for one player only), and prints the least,
+median and most rounds, the HP left and each run's outcome. It takes some 25 minutes. `SSD_PLAY_ABOVE=<n>` makes the
+states of a party `n` levels over the floor.
+
+What the table taught:
+
+- **One round is not the next.** The cards drawn change the number of actions in a round, and a round's damage went from
+  half to one and a half times its mean. Aim at the middle of a bound, and look at more than one run.
+- **A story loss needs a limit.** The damage that fells a fighter alone in 4 rounds one time fells him in 6 or 8 another;
+  give a loss on purpose a `battle.hold` of its last round, and enemy blows that leave the fighter standing through the
+  first three.
+- **Heal before a fight alone.** A fighter sent into a fight alone, or in a small party, enters it with the HP of the fight
+  before. Give the scene a rest (`party.restore`, with a line that says why) before it.
+- **Auto and absorbers.** The battle's Auto, and a player who trusts it, picks ki moves. An enemy that absorbs ki
+  (`absorbs_ki`) and drains as well regained as much as a pair dealt it, and the fight never ended: keep absorption for
+  fights the story ends, or give such an enemy few HP.
+- **Auto and charged moves.** Smart Auto picks a move that charges (`charge`, the Final Flash) whenever the KI pays
+  it, and the fighter gives up the turn of the charge: with Super Vegeta in the party the second Cell's fight ran from 6
+  to 14 rounds on the same numbers.
+- **Regeneration in percent grows with HP.** A boss with `regenerates` and many HP can outheal a party: with 1 percent
+  of 16 000 HP the second Cell regained 160 a round against the 400 the party dealt. Raise a regenerating boss's
+  difficulty with his damage, not his HP.
 
 ## 9. Share it
 

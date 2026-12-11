@@ -1,0 +1,9 @@
+# The first aid kit on the shelf of the house, once.
+scene house_shelf:
+    text 2533
+    item.room 1, full
+    item.give 41
+    flagx.set 127
+    end
+full:
+    end

@@ -7,9 +7,9 @@
 //! `SSD_ROM_PATH=... cargo test -p ssd-game --release --test level_cap_real_rom -- --ignored --nocapture`.
 
 use ssd_game::mods::state::{
-    BLOCK, LEVELS_MARKER_AT, MARKER, MARKER_AT, PARTY_HIGH, exp_high_at, wide_level_at,
+    BLOCK, LEVELS_MARK, LEVELS_MARKER_AT, MARKER, MARKER_AT, PARTY_HIGH, exp_high_at, wide_level_at,
 };
-use ssd_menus::levels::Anchor;
+use ssd_menus::levels::{Anchor, curve_exp};
 use ssd_oracle::{
     DEFAULT_WRAM_SEED, HookTable, Joypad, Machine, MemorySaveStore, NullAudio, StatusRegister,
     Stopped, Stops,
@@ -70,20 +70,30 @@ struct Rig {
 
 impl Rig {
     fn new(rom: &[u8], pack: bool) -> Self {
-        let saves = Box::new(MemorySaveStore::default());
-        let mut machine = if pack {
+        let image = pack.then(|| {
             let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/free-progression");
             let packs = [ssd_mod::Pack::open(&dir).unwrap()];
             let options = ssd_mod::CheckOptions { allow_rom_bytes: false, chapter: None };
             ssd_mod::check_set(rom, &packs, options).expect("the pack is accepted");
-            let image = ssd_mod::build(rom, &packs, None).unwrap().bytes;
-            Machine::with_image(image, ssd_rom::crc32(rom), saves, DEFAULT_WRAM_SEED).unwrap()
-        } else {
-            Machine::new(rom.to_vec(), saves).unwrap()
+            ssd_mod::build(rom, &packs, None).unwrap().bytes
+        });
+        Self::boot(rom, image, true)
+    }
+
+    /// The machine of `image` (the cartridge without one), booted, with the game's hooks of the mods when `hooks`.
+    fn boot(rom: &[u8], image: Option<Vec<u8>>, hooks: bool) -> Self {
+        let saves = Box::new(MemorySaveStore::default());
+        let mut machine = match image {
+            Some(image) => {
+                Machine::with_image(image, ssd_rom::crc32(rom), saves, DEFAULT_WRAM_SEED).unwrap()
+            }
+            None => Machine::new(rom.to_vec(), saves).unwrap(),
         };
-        let mut table = HookTable::new();
-        ssd_game::mods::install(&mut table);
-        machine.set_hook_table(Some(table));
+        if hooks {
+            let mut table = HookTable::new();
+            ssd_game::mods::install(&mut table);
+            machine.set_hook_table(Some(table));
+        }
         while machine.frame_count() < BOOT_FRAMES {
             machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
         }
@@ -1427,4 +1437,314 @@ fn the_kaioken_multiplier_past_level_48_is_that_of_level_48() {
             assert_eq!(multiplier(level, card), at_48, "level {level}, card {card}");
         }
     }
+}
+
+// The levels of the example pack's chapters (`docs/mods/chapters.md`, "From level 48 on").
+
+const GOHAN: u8 = 1;
+const PICCOLO: u8 = 2;
+const KRILLIN: u8 = 3;
+const VEGETA: u8 = 7;
+const SIXTEEN: u8 = 8;
+const TRUNKS: u8 = 9;
+const FIVE: [u8; 5] = [1, 3, 4, 5, 6];
+const AT_48: u32 = 400_000;
+
+/// A chapter of the example story pack: the machine of its session, and the records a new start of it can give.
+struct Story {
+    rig: Rig,
+    game: ssd_catalogue::game::Game,
+    cast: Vec<ssd_mod::chapter::CastSlot>,
+}
+
+impl Story {
+    fn new(rom: &[u8], chapter: &str) -> Self {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/story-trunks");
+        let packs = [ssd_mod::Pack::open(&dir).unwrap()];
+        let image = ssd_mod::build(rom, &packs, Some(chapter)).unwrap().bytes;
+        let game = ssd_catalogue::game::Game::from_rom(rom).unwrap().with_image(&image);
+        let chapters = packs[0].chapters(&packs[0].manifest.chapters[0]).unwrap().unwrap();
+        let cast = chapters.into_iter().find(|c| c.id == chapter).expect("the chapter").cast;
+        Self { rig: Rig::boot(rom, Some(image), true), game, cast }
+    }
+
+    /// What a new start gives character `id` at `level`.
+    fn grown(&self, id: u8, level: u16) -> ssd_mod::chapter::Grown {
+        use ssd_mod::chapter::Tables;
+        match self.cast.iter().find(|slot| slot.slot == id) {
+            Some(slot) => {
+                slot.record(level, 1).unwrap().with_exp(self.game.exp_start(level).unwrap())
+            }
+            None => self.game.record(id, level, 1).unwrap(),
+        }
+    }
+
+    /// Party slot `slot` holds `grown`, as a start of the chapter writes it.
+    fn seat(&mut self, slot: u32, grown: &ssd_mod::chapter::Grown) {
+        let mut record = grown.record.0;
+        record[0] |= 0xC0;
+        let id = record[0x1C];
+        self.rig.write(PARTY + slot * 0x20, &record);
+        if self.rig.bytes(LEVELS_MARKER_AT, 4) != LEVELS_MARK {
+            self.rig.write(wide_level_at(0), &[0; 36]);
+            self.rig.write(LEVELS_MARKER_AT, &LEVELS_MARK);
+        }
+        self.rig.write(wide_level_at(id), &grown.wide.level.to_le_bytes());
+        self.rig.write(exp_high_at(id), &[grown.wide.exp_high]);
+        if self.rig.bytes(MARKER_AT, 4) != MARKER {
+            self.rig.write(BLOCK, &[0; 0x80]);
+            self.rig.write(MARKER_AT, &MARKER);
+        }
+        let high = grown.wide.bp_high.to_le_bytes();
+        self.rig.write(BLOCK + PARTY_HIGH as u32 + 2 * slot, &high);
+    }
+
+    fn set_exp(&mut self, slot: u32, id: u8, exp: u64) {
+        self.rig.write(PARTY + slot * 0x20 + 0x0F, &exp.to_le_bytes()[..3]);
+        self.rig.write(exp_high_at(id), &[(exp >> 24) as u8]);
+    }
+
+    /// The level-up check of the member in `slot`.
+    fn check(&mut self, slot: u32) {
+        self.rig.call(0x03_841E, (slot * 0x20) as u16);
+    }
+
+    /// The level, BP, maximum HP and maximum KI of the member in `slot`.
+    fn figures(&self, slot: u32, id: u8) -> (u16, u64, u16, u16) {
+        let record = PARTY + slot * 0x20;
+        (
+            self.rig.level_of(slot, id),
+            self.rig.bp_of(slot),
+            self.rig.word(record + 0x0A),
+            self.rig.word(record + 0x0C),
+        )
+    }
+
+    /// The EXP still needed for the next level, as the original's screen asks for it.
+    fn exp_left(&mut self, slot: u32) -> u64 {
+        self.rig.write(0x7E_0C20, &((slot * 0x20) as u16).to_le_bytes());
+        self.rig.write(0x7E_0000, &[0; 3]);
+        assert_eq!(self.rig.run_from(0x01_A8AA, false, &[0x01_A8ED]), 0x01_A8ED);
+        self.rig.triple(0x7E_0000)
+    }
+}
+
+fn whole_bp(grown: &ssd_mod::chapter::Grown) -> u64 {
+    u64::from(grown.record.bp()) | u64::from(grown.wide.bp_high) << 24
+}
+
+#[test]
+#[ignore = "needs the game's ROM (SSD_ROM_PATH)"]
+fn trunks_passes_48_and_100_in_his_chapter() {
+    let rom = rom();
+    let mut story = Story::new(&rom, "trunks");
+    // A new start: level 48 on the one curve, and the next level is the curve's.
+    let start = story.grown(TRUNKS, 48);
+    story.seat(0, &start);
+    assert_eq!(story.exp_left(0), curve_exp(AT_48, 49) - u64::from(AT_48));
+    story.set_exp(0, TRUNKS, curve_exp(AT_48, 49));
+    story.check(0);
+    assert_eq!(story.figures(0, TRUNKS).0, 49);
+
+    // 99, 100 and 101: the byte stops at 99, the wide level goes on, and the values are those of the table and its law.
+    let at_98 = story.grown(TRUNKS, 98);
+    story.seat(0, &at_98);
+    let mut last = story.figures(0, TRUNKS);
+    for level in 99..=102_u16 {
+        story.set_exp(0, TRUNKS, curve_exp(AT_48, level));
+        story.check(0);
+        let now = story.figures(0, TRUNKS);
+        let own = story.grown(TRUNKS, level);
+        assert_eq!(now.0, level);
+        assert_eq!(now.1, whole_bp(&own), "BP at {level}");
+        assert_eq!((now.2, now.3), (own.record.max_hp(), own.record.max_ki()), "level {level}");
+        assert!(now.1 > last.1 && now.2 >= last.2 && now.3 >= last.3, "{last:?} {now:?}");
+        assert_eq!(story.rig.bytes(PARTY + 2, 1)[0], 99.min(level as u8));
+        last = now;
+    }
+    for level in [100, 101] {
+        let own = story.grown(TRUNKS, level);
+        let (hp, ki) = (own.record.max_hp(), own.record.max_ki());
+        println!("Trunks at {level}: BP {}, HP {hp}, KI {ki}", whole_bp(&own));
+    }
+
+    // The card, the wish and a floor past 99.
+    assert_eq!(story.rig.use_card(0), Some(103), "the Porunga card");
+    story.rig.wish(0);
+    assert_eq!(story.figures(0, TRUNKS).0, 104, "Porunga's level wish");
+    story.rig.gift(0, 0x03_EAFB, TRUNKS, 0);
+    assert_eq!(story.figures(0, TRUNKS).0, 105, "a floor");
+    // A saved Trunks of 100 with the EXP of his own table gets every level due in one fight.
+    let at_100 = story.grown(TRUNKS, 100);
+    story.seat(0, &at_100);
+    story.set_exp(0, TRUNKS, 390 * 100 * 100 - 390);
+    story.check(0);
+    let level = story.figures(0, TRUNKS).0;
+    println!(
+        "a Trunks of 100 saved with {} EXP: level {level} after one fight",
+        390 * 100 * 100 - 390
+    );
+    assert!(level > 150 && curve_exp(AT_48, level + 1) > 390 * 100 * 100 - 390);
+}
+
+#[test]
+#[ignore = "needs the game's ROM (SSD_ROM_PATH)"]
+fn one_exp_curve_for_everyone_and_the_five_start_higher() {
+    let rom = rom();
+    let mut story = Story::new(&rom, "cell");
+    let party = [GOHAN, PICCOLO, KRILLIN, VEGETA, SIXTEEN, TRUNKS];
+    for (slot, &id) in (0_u32..).zip(&party) {
+        let grown = story.grown(id, 72);
+        story.seat(slot, &grown);
+        story.set_exp(slot, id, curve_exp(AT_48, 90) + 5);
+    }
+    for (slot, &id) in (0_u32..).zip(&party) {
+        story.check(slot);
+        let (level, bp, hp, ki) = story.figures(slot, id);
+        assert_eq!(level, 90, "character {id}: the same EXP, the same level, 18 at once");
+        let own = story.grown(id, 90);
+        assert_eq!(bp, whole_bp(&own), "character {id}: BP as a new start's");
+        assert!(hp >= own.record.max_hp() && ki > 0, "character {id}");
+    }
+
+    // The five's battle power: 2.5 times their row of 48, then the law; HP and KI are their own.
+    for id in FIVE {
+        let own_48: u64 = (1..=48).map(|l| game_row(&rom, usize::from(id), l).0).sum();
+        let at_48 = story.grown(id, 48);
+        assert_eq!(whole_bp(&at_48), (own_48 * 5).div_ceil(2), "character {id} at 48");
+        assert_eq!(u64::from(at_48.record.max_hp()), game_row(&rom, usize::from(id), 48).2);
+        let mut figures = vec![whole_bp(&at_48)];
+        let at_47 = story.grown(id, 47);
+        story.seat(0, &at_47);
+        for level in [48, 60, 72, 100, 101] {
+            story.set_exp(0, id, curve_exp(AT_48, level));
+            story.check(0);
+            let now = story.figures(0, id);
+            assert_eq!(now.0, level);
+            // From the BP of 47, which is not raised: the level 48 brings the member to the new start's number.
+            assert_eq!(now.1, whole_bp(&story.grown(id, level)), "character {id} at {level}");
+            figures.push(now.1);
+        }
+        println!("character {id}: BP at 48, 48, 60, 72, 100, 101: {figures:?}");
+    }
+    // Vegeta, who is not one of them, keeps his own numbers.
+    let vegeta_48: u64 = (1..=48).map(|l| game_row(&rom, 7, l).0).sum();
+    assert_eq!(whole_bp(&story.grown(VEGETA, 48)), vegeta_48);
+
+    // A level the card gives at 47 begins on the curve too.
+    let gohan = story.grown(GOHAN, 47);
+    story.seat(0, &gohan);
+    assert_eq!(story.rig.use_card(0), Some(48));
+    assert_eq!(story.figures(0, GOHAN).1, whole_bp(&story.grown(GOHAN, 48)));
+}
+
+#[test]
+#[ignore = "needs the game's ROM (SSD_ROM_PATH)"]
+fn battle_power_crosses_24_bits_at_a_level_and_at_a_form() {
+    const OVER: u64 = 0xFF_FFFF;
+    let rom = rom();
+    let rows: Vec<_> = (1..=47).map(|l| game_row(&rom, 0, l)).collect();
+    let before = OVER - 5;
+    // Goku at 30 with a battle power at the top of the record, the EXP of 31 reached: the original's level-up check.
+    let level_up = |rig: &mut Rig| {
+        rig.reset();
+        rig.member(0, 0, 30, rows[30].1, before, rows[29].2 as u16, 100);
+        rig.call(0x03_841E, 0);
+        assert_eq!(rig.bytes(PARTY + 2, 1)[0], 31);
+        rig.bp_of(0)
+    };
+    // The original's raise by a floor (`03:C64A` to `03:851B`).
+    let floor = |rig: &mut Rig| {
+        rig.reset();
+        rig.member(0, 0, 30, rows[29].1, before, rows[29].2 as u16, 100);
+        rig.gift(0, 0x03_EAFB, 0, 0);
+        assert_eq!(rig.bytes(PARTY + 2, 1)[0], 31);
+        rig.bp_of(0)
+    };
+    let gain = rows[30].0;
+    let mut bare = Rig::boot(&rom, None, false);
+    assert_eq!(level_up(&mut bare), (before + gain) & OVER, "the cartridge wraps");
+    assert_eq!(floor(&mut bare), (before + gain) & OVER, "and in its raise");
+    let mut plain = Rig::new(&rom, false);
+    assert_eq!(level_up(&mut plain), before + gain, "the level-up");
+    assert_eq!(floor(&mut plain), before + gain, "the raise");
+    // With the level cap, past the game's cap.
+    let mut pack = Rig::new(&rom, true);
+    let goku = anchor(&rom, 0);
+    pack.reset();
+    pack.member(0, 0, 60, goku.at(61).exp, before, 900, 200);
+    pack.call(0x03_841E, 0);
+    assert_eq!(pack.bp_of(0), before + goku.bp_gain(61), "past the cap");
+
+    // Piccolo's form, built for a battle power already past 24 bits: the larger of the two, not the row's plus the old high part.
+    plain.reset();
+    plain.member(0, 2, 40, 0, 20_000_000, 700, 120);
+    plain.build_form(2);
+    assert_eq!(plain.bp_of(0), 20_000_000);
+    // And the ordinary form is the original's.
+    plain.reset();
+    plain.member(0, 2, 40, 0, 500_000, 700, 120);
+    plain.build_form(2);
+    assert_eq!(plain.bp_of(0), 1_900_000);
+}
+
+/// The knock-out routine's call of the EXP award (`05:A9B9`), run up to the instruction after it, for the enemy slot
+/// `slot` whose unit in the award's table is `unit`: the EXP the battle has gained.
+fn paid_at_a_knock_out(rig: &mut Rig, slot: u8, unit: u8) -> u64 {
+    const CALL_OF_AWARD: u32 = 0x05_A9B9;
+    rig.reset();
+    rig.write(0x7E_14F3, &[0; 3]);
+    rig.write(0x7E_14C5, &(u16::from(slot) * 0x20).to_le_bytes());
+    rig.write(0x7E_17C1 + u32::from(slot), &[unit]);
+    let mut registers = rig.machine.cpu_registers();
+    registers.pbr = (CALL_OF_AWARD >> 16) as u8;
+    // One instruction before the call (a store), so that the call is reached as in the routine.
+    registers.pc = (CALL_OF_AWARD & 0xFFFF) as u16 - 3;
+    registers.dbr = 0;
+    registers.d = 0;
+    registers.y = 0x1440;
+    registers.p = StatusRegister::from(0x24);
+    rig.machine.set_cpu_registers(registers);
+    for stale in rig.machine.breakpoints().clone() {
+        rig.machine.clear_breakpoint(stale);
+    }
+    rig.machine.set_breakpoint(CALL_OF_AWARD + 4);
+    let stops = Stops { frame_end: true, breakpoint: true, ..Stops::default() };
+    let stopped = rig.machine.run(&stops, &mut |_| Joypad::default(), &mut NullAudio, 1).unwrap();
+    assert!(matches!(stopped, Stopped::Breakpoint { .. }), "{stopped:?}");
+    rig.triple(0x7E_14F3)
+}
+
+/// A move can stand a member of the party in the fifth enemy slot, empty since the battle's start (unit `$FF` in the
+/// award's table): knocked out there, the original pays the "reward" of a unit that does not exist. Without a cap that
+/// is dozens of levels, so a chapter on the one curve pays nothing for it.
+#[test]
+#[ignore = "needs the game's ROM (SSD_ROM_PATH)"]
+fn a_slot_without_an_enemy_pays_no_exp_on_a_chapters_curve() {
+    let rom = rom();
+    let mut cartridge = Rig::new(&rom, false);
+    let garbage = paid_at_a_knock_out(&mut cartridge, 4, 0xFF);
+    assert!(garbage > 1_000_000, "the original's own: {garbage}");
+    let enemy = paid_at_a_knock_out(&mut cartridge, 0, 1);
+
+    let mut story = Story::new(&rom, "trunks");
+    assert_eq!(paid_at_a_knock_out(&mut story.rig, 4, 0xFF), 0, "nobody to pay for");
+    assert_eq!(paid_at_a_knock_out(&mut story.rig, 0, 1), enemy, "an enemy still pays");
+}
+
+/// The same knock-out in the main story: with the Free progression pack (the level cap raised) the slot without an enemy
+/// pays nothing, a real enemy still pays what the cartridge pays, the cartridge's own garbage is over a million.
+#[test]
+#[ignore = "needs the game's ROM (SSD_ROM_PATH)"]
+fn a_slot_without_an_enemy_pays_no_exp_with_the_free_progression_pack() {
+    let rom = rom();
+    let mut cartridge = Rig::new(&rom, false);
+    let garbage = paid_at_a_knock_out(&mut cartridge, 4, 0xFF);
+    assert!(garbage > 1_000_000, "the original's own: {garbage}");
+    let enemy = paid_at_a_knock_out(&mut cartridge, 0, 0x20);
+
+    let mut pack = Rig::new(&rom, true);
+    assert_eq!(paid_at_a_knock_out(&mut pack, 4, 0xFF), 0, "nobody to pay for");
+    println!("the pack, empty slot: paid 0 (the cartridge pays {garbage}); an enemy pays {enemy}");
+    assert_eq!(paid_at_a_knock_out(&mut pack, 0, 0x20), enemy, "an enemy still pays");
 }

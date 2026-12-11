@@ -14,13 +14,17 @@
 //!
 //! **What plays.** A theme whose track the host has ([`host_write`]) silences the game's music: the host plays the file
 //! ([`playing`]). For a theme it has no track for, the track that is playing goes on, except in a battle: there it
-//! ends, so a battle never carries the map's track. With no track playing (as always without music packs), the theme's fallback song is played, when the loaded sound bank is one the original plays that
+//! ends, so a battle never carries the map's track. A theme that stands in for another (the cues' fallback names it) has
+//! its own track first, else that theme's track, else that theme's fallback song. With no track playing (as always without music packs), the theme's fallback song is played, when the loaded sound bank is one the original plays that
 //! song with ([`has_song`]). Else, and without a theme, the game's own song plays: what the game queued last, sent again
 //! when the theme ends.
 
 use super::scene_ext::{Bus, Cpu};
 use ssd_mod::Family;
-use ssd_mod::music::{BATTLE, FIRST_PACK_GROUP, FIRST_PACK_MAP, NONE, SLOT, THEMES, TITLE};
+use ssd_mod::music::{
+    BATTLE, FIRST_PACK_GROUP, FIRST_PACK_MAP, FIRST_THEMES, MORE_SLOT, NONE, SLOT, STAND_IN,
+    THEMES, TITLE,
+};
 use ssd_oracle::{Ctx, HostEvent};
 
 /// `04:8514`: the sender of the queued sound commands.
@@ -148,14 +152,29 @@ impl Item {
         ssd_mod::find(|address| bus.read(address), Family::Triggers, SLOT).map(Self)
     }
 
-    /// The fallback song of theme `code` (0: none).
-    fn fallback(self, bus: &impl Bus, code: u8) -> u8 {
-        bus.read(self.0 + u32::from(code - 1))
+    /// The fallback byte of theme `code` (0: none), see `ssd_mod::music`.
+    fn byte(self, bus: &impl Bus, code: u8) -> u8 {
+        let index = u32::from(code - 1);
+        if usize::from(code) <= FIRST_THEMES {
+            return bus.read(self.0 + index);
+        }
+        ssd_mod::find(|address| bus.read(address), Family::Triggers, MORE_SLOT)
+            .map_or(0, |more| bus.read(more + index - FIRST_THEMES as u32))
+    }
+
+    /// The theme that stands in for `code` ([`NONE`]: none), and the fallback song (0: none) of `code` or of that theme.
+    fn fallback(self, bus: &impl Bus, code: u8) -> (u8, u8) {
+        let byte = self.byte(bus, code);
+        if byte & STAND_IN == 0 {
+            return (NONE, byte);
+        }
+        let named = byte & !STAND_IN;
+        (named, self.byte(bus, named))
     }
 
     /// The theme the list `list` (0 maps, 1 scenes, 2 groups) gives `key`.
     fn theme(self, bus: &impl Bus, list: u32, key: u8) -> Option<u8> {
-        let mut at = self.0 + THEMES.len() as u32;
+        let mut at = self.0 + FIRST_THEMES as u32;
         for _ in 0..list {
             at += 1 + 2 * u32::from(bus.read(at));
         }
@@ -206,9 +225,11 @@ fn moment(bus: &mut impl Bus, item: Item) -> u8 {
     if in_battle(mode) {
         let group = bus.read(GROUP);
         let ours = i64::from(map) >= FIRST_PACK_MAP && map < 128;
-        let theme = item
-            .theme(bus, 2, group)
-            .or_else(|| (i64::from(group) >= FIRST_PACK_GROUP || ours).then_some(BATTLE));
+        // A scene played inside the battle may have given its own (`interludes`).
+        let theme = super::interludes::theme(bus).or_else(|| {
+            item.theme(bus, 2, group)
+                .or_else(|| (i64::from(group) >= FIRST_PACK_GROUP || ours).then_some(BATTLE))
+        });
         return match theme {
             Some(_) if bus.read(WON) != 0 => VICTORY,
             Some(theme) => theme,
@@ -321,8 +342,8 @@ fn send(bus: &mut impl Bus) {
     // The host's track of the theme; for a theme it has none for, the track that is playing goes on, but not into or
     // within a battle.
     let held = if in_battle(bus.read(GAME_MODE)) { NONE } else { bus.read(HOST_PLAYS) };
-    let host = [theme, held].into_iter().find(|&t| known && has(t)).unwrap_or(NONE);
-    let fallback = if known { item.fallback(bus, theme) } else { 0 };
+    let (stand_in, fallback) = if known { item.fallback(bus, theme) } else { (NONE, 0) };
+    let host = [theme, stand_in, held].into_iter().find(|&t| known && has(t)).unwrap_or(NONE);
     let target = if host != NONE {
         SILENT
     } else if fallback != 0 && has_song(bank, fallback) {
@@ -399,12 +420,38 @@ mod tests {
             files: std::collections::BTreeMap::default(),
             art: ssd_mod::LeftArt::default(),
         };
-        let mut memory = Memory::default();
         if cues.is_empty() {
-            return memory;
+            return Memory::default();
         }
         pack.files.insert("t".into(), CUES.as_bytes().to_vec());
-        let image = ssd_mod::build(&rom, &[pack], None).unwrap();
+        built(&rom, pack)
+    }
+
+    /// A memory that holds the image of `pack` with the themes file `text`.
+    fn memory_of(text: &str) -> Memory {
+        let rom = vec![0_u8; ssd_mod::ROM_LEN];
+        let pack = ssd_mod::Pack {
+            manifest: toml::from_str(&format!(
+                "[pack]
+id = \"cue.pack\"
+name = \"c\"
+version = \"1.0.0\"
+game = \"{:08X}\"
+                 [[themes]]
+file = \"t\"
+",
+                ssd_rom::crc32(&rom)
+            ))
+            .unwrap(),
+            files: [("t".to_owned(), text.as_bytes().to_vec())].into(),
+            art: ssd_mod::LeftArt::default(),
+        };
+        built(&rom, pack)
+    }
+
+    fn built(rom: &[u8], pack: ssd_mod::Pack) -> Memory {
+        let mut memory = Memory::default();
+        let image = ssd_mod::build(rom, &[pack], None).unwrap();
         // The banks `$20` and up of the image, where the directory and the data are (LoROM).
         for (offset, &byte) in image.bytes.iter().enumerate().skip(ssd_mod::ROM_LEN) {
             let bus = ((offset / 0x8000) << 16 | 0x8000 | (offset % 0x8000)) as u32;
@@ -449,6 +496,40 @@ mod tests {
             wram[(STATE + k - 0x7E_0000) as usize] = memory.read(STATE + k);
         }
         playing(&wram)
+    }
+
+    /// `cell` (a later theme) and `boss` (a first one) stand in for `menace` and `hype`.
+    const STAND_INS: &str = "[fallback]
+cell = \"menace\"
+menace = 12
+boss = \"hype\"
+hype = 5
+        [[map]]
+maps = [65]
+theme = \"cell\"
+        [[map]]
+maps = [66]
+theme = \"boss\"
+";
+
+    #[test]
+    fn a_stand_in_plays_its_own_track_else_the_named_ones_else_the_named_ones_song() {
+        let code = |name: &str| ssd_mod::music::code(name).unwrap();
+        for (map, own, named, song) in [(65, "cell", "menace", 12), (66, "boss", "hype", 5)] {
+            let mut memory = memory_of(STAND_INS);
+            field(&mut memory, map);
+            assert_eq!(frame(&mut memory, 3), song, "{own}: the named theme's song");
+            let mut memory = memory_of(STAND_INS);
+            mask(&mut memory, &[own, named]);
+            field(&mut memory, map);
+            assert_eq!(frame(&mut memory, 3), FADE_OUT);
+            assert_eq!(host_plays(&memory), Some(code(own)), "its own track first");
+            let mut memory = memory_of(STAND_INS);
+            mask(&mut memory, &[named]);
+            field(&mut memory, map);
+            assert_eq!(frame(&mut memory, 3), FADE_OUT);
+            assert_eq!(host_plays(&memory), Some(code(named)), "the named theme's track");
+        }
     }
 
     #[test]

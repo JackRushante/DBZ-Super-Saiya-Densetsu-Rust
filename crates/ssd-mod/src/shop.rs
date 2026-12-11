@@ -31,6 +31,7 @@
 use serde::Deserialize;
 use std::fmt;
 
+use crate::shop_lines::LineKind;
 use crate::trigger::MAX_MAP;
 
 /// The most shops in a set.
@@ -69,6 +70,17 @@ pub struct Shop {
     pub name: Option<Vec<u8>>,
     pub sells: Vec<Entry>,
     pub buys: Vec<Entry>,
+    /// Its own lines and whether anybody keeps it: not in the shops' item (see [`crate::shop_lines`]).
+    pub own: Own,
+}
+
+/// What a shop has of its own beside its lists.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Own {
+    /// `keeper = false`: no face and no name.
+    pub keeperless: bool,
+    /// The message of the pack for each line it gives (`[shop.lines]`).
+    pub lines: Vec<(LineKind, u16)>,
 }
 
 /// A triggers file whose shops are refused. Each names the shop by its number, counted from 1.
@@ -110,6 +122,9 @@ struct RawShop {
     object: i64,
     portrait: Option<i64>,
     name: Option<String>,
+    keeper: Option<bool>,
+    #[serde(default)]
+    lines: std::collections::BTreeMap<String, i64>,
     #[serde(default)]
     sells: Vec<RawEntry>,
     #[serde(default)]
@@ -196,7 +211,33 @@ fn parse_shop(index: usize, value: &toml::Value) -> Result<Shop, ShopError> {
     if sells.is_empty() && buys.is_empty() {
         return Err(refused("a shop needs `sells` or `buys`".into()));
     }
-    Ok(Shop { map: raw.map as u8, object: raw.object as u8, portrait, name, sells, buys })
+    let keeperless = raw.keeper == Some(false);
+    if keeperless && (portrait.is_some() || name.is_some()) {
+        return Err(refused("`keeper = false` goes with no `portrait` and no `name`".into()));
+    }
+    let own = Own { keeperless, lines: own_lines(&refused, &raw.lines)? };
+    let (map, object) = (raw.map as u8, raw.object as u8);
+    Ok(Shop { map, object, portrait, name, sells, buys, own })
+}
+
+/// The lines of `[shop.lines]`, in the order of [`LineKind::ALL`].
+fn own_lines(
+    refused: &impl Fn(String) -> ShopError,
+    raw: &std::collections::BTreeMap<String, i64>,
+) -> Result<Vec<(LineKind, u16)>, ShopError> {
+    if let Some(key) = raw.keys().find(|key| LineKind::ALL.iter().all(|kind| kind.key() != *key)) {
+        let keys = LineKind::ALL.map(LineKind::key).join("`, `");
+        return Err(refused(format!("`lines` has no `{key}`: its keys are `{keys}`")));
+    }
+    let mut lines = Vec::with_capacity(raw.len());
+    for kind in LineKind::ALL {
+        let Some(&id) = raw.get(kind.key()) else { continue };
+        if !within(id, 0, i64::from(crate::text::MAX_ID)) {
+            return Err(refused(format!("`lines.{}`: {id} is not a message id", kind.key())));
+        }
+        lines.push((kind, id as u16));
+    }
+    Ok(lines)
 }
 
 /// The data item of `shops`: the layout of the module documentation, the records sorted by map id (a stable sort).
@@ -253,6 +294,7 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<Shop>> {
             },
             sells: pairs[..sells].to_vec(),
             buys: pairs[sells..].to_vec(),
+            own: Own::default(),
         });
         rest = &rest[pairs_at + 2 * (sells + buys)..];
     }
@@ -294,6 +336,7 @@ buys = [{ object = 50, price = 6 }]
                 name: None,
                 sells: vec![Entry { object: 40, price: 30 }, Entry { object: 1, price: 80 }],
                 buys: vec![Entry { object: 50, price: 5 }],
+                own: Own::default(),
             }
         );
         assert_eq!(shops[1].sells, Vec::new());
@@ -374,6 +417,41 @@ sells = [{ object = 1, price = 5 }]";
     }
 
     #[test]
+    fn a_shop_may_have_no_keeper_and_lines_of_its_own() {
+        let text = "[[shop]]
+map = 64
+object = 0
+keeper = false
+sells = [{ object = 1, price = 5 }]
+[shop.lines]
+bye = 401
+greeting = 400
+";
+        let shops = parse(text).unwrap();
+        let lines = vec![(LineKind::Greeting, 400), (LineKind::Bye, 401)];
+        assert_eq!(shops[0].own, Own { keeperless: true, lines });
+        let plain = Shop { own: Own::default(), ..shops[0].clone() };
+        assert_eq!(encode(&shops), encode(&[plain]), "the shops' item does not change");
+        let with = |extra: &str| refusal(&text.replace("keeper = false", extra));
+        assert!(
+            with(
+                "keeper = false
+portrait = 5"
+            )
+            .contains("no `portrait`")
+        );
+        assert!(
+            with(
+                "keeper = false
+name = \"Clerk\""
+            )
+            .contains("no `portrait`")
+        );
+        assert!(refusal(&text.replace("bye =", "hello =")).contains("no `hello`"));
+        assert!(refusal(&text.replace("401", "20000")).contains("message id"));
+    }
+
+    #[test]
     fn a_set_holds_at_most_64_shops() {
         let shop = Shop {
             map: 64,
@@ -382,6 +460,7 @@ sells = [{ object = 1, price = 5 }]";
             name: None,
             sells: vec![Entry { object: 1, price: 5 }],
             buys: Vec::new(),
+            own: Own::default(),
         };
         assert!(encode(&vec![shop.clone(); MAX_SHOPS]).is_ok());
         assert_eq!(encode(&vec![shop; MAX_SHOPS + 1]), Err(ShopError::Shops { count: 65 }));

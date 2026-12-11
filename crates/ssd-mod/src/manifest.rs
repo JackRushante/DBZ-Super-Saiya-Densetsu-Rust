@@ -274,6 +274,9 @@ pub struct FaceEntry {
 pub struct TriggersEntry {
     /// The file of the triggers, relative to the pack's folder or zip root.
     pub file: String,
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
 }
 
 /// A `[[tables]]` entry: the file `file` (relative to the pack) holds data tables in the form of [`crate::tables`].
@@ -316,6 +319,9 @@ pub struct MapEntry {
     pub id: u8,
     /// The Tiled map file (`.tmj`, JSON), relative to the pack's folder or zip root.
     pub file: String,
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
 }
 
 /// A `[[messages]]` entry: the file `file` (relative to the pack) holds messages in the `[[message]]` form of
@@ -380,6 +386,9 @@ pub struct SceneEntry {
     pub id: u16,
     /// The file of the script, relative to the pack's folder or zip root.
     pub file: String,
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
 }
 
 /// A version, `major.minor.patch`; ordered by major, then minor, then patch.
@@ -455,7 +464,10 @@ file = "data/script-082.bin"
     fn a_scene_entry_parses_and_a_misspelt_key_in_it_is_refused() {
         let text = format!("{EXAMPLE}\n[[scene]]\nid = 82\nfile = \"scenes/82.scene\"\n");
         let manifest: Manifest = toml::from_str(&text).unwrap();
-        assert_eq!(manifest.scene, [SceneEntry { id: 82, file: "scenes/82.scene".into() }]);
+        assert_eq!(
+            manifest.scene,
+            [SceneEntry { id: 82, file: "scenes/82.scene".into(), chapters: Vec::new() }]
+        );
         let misspelt = text.replace("file =", "fiel =");
         assert!(toml::from_str::<Manifest>(&misspelt).is_err(), "an unknown key in [[scene]]");
         let plain: Manifest = toml::from_str(EXAMPLE).unwrap();
@@ -480,7 +492,10 @@ file = "data/script-082.bin"
     fn a_triggers_entry_parses_and_a_misspelt_key_in_it_is_refused() {
         let text = format!("{EXAMPLE}\n[[triggers]]\nfile = \"triggers.toml\"\n");
         let manifest: Manifest = toml::from_str(&text).unwrap();
-        assert_eq!(manifest.triggers, [TriggersEntry { file: "triggers.toml".into() }]);
+        assert_eq!(
+            manifest.triggers,
+            [TriggersEntry { file: "triggers.toml".into(), chapters: Vec::new() }]
+        );
         let misspelt = text.replace("file =", "fiel =");
         assert!(toml::from_str::<Manifest>(&misspelt).is_err(), "an unknown key in [[triggers]]");
         let plain: Manifest = toml::from_str(EXAMPLE).unwrap();
@@ -566,8 +581,27 @@ file = "data/script-082.bin"
         );
         let written = toml::to_string(&manifest).unwrap();
         assert_eq!(toml::from_str::<Manifest>(&written).unwrap(), manifest);
-        let elsewhere = format!("{EXAMPLE}\n[[triggers]]\nfile = \"t\"\nchapters = [\"c1\"]\n");
-        assert!(toml::from_str::<Manifest>(&elsewhere).is_err(), "triggers take no scope");
+    }
+
+    #[test]
+    fn a_chapter_scope_parses_on_scenes_maps_and_triggers() {
+        let text = format!(
+            "{EXAMPLE}\n[[scene]]\nid = 82\nfile = \"a\"\n\
+             [[scene]]\nid = 83\nfile = \"s\"\nchapters = [\"c1\", \"c2\"]\n\
+             [[map]]\nid = 64\nfile = \"m\"\nchapters = [\"c1\"]\n\
+             [[triggers]]\nfile = \"t\"\nchapters = [\"c2\"]\n"
+        );
+        let manifest: Manifest = toml::from_str(&text).unwrap();
+        assert!(manifest.scene[0].chapters.is_empty(), "no scope: every session");
+        assert_eq!(manifest.scene[1].chapters, ["c1", "c2"]);
+        assert_eq!(manifest.map[0].chapters, ["c1"]);
+        assert_eq!(manifest.triggers[0].chapters, ["c2"]);
+        let written = toml::to_string(&manifest).unwrap();
+        assert_eq!(toml::from_str::<Manifest>(&written).unwrap(), manifest);
+        // An entry without a scope is written as it was.
+        let plain = format!("{EXAMPLE}\n[[map]]\nid = 64\nfile = \"m\"\n");
+        let plain: Manifest = toml::from_str(&plain).unwrap();
+        assert!(!toml::to_string(&plain).unwrap().contains("chapters"));
     }
 
     #[test]

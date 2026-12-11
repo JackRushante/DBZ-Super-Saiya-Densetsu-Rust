@@ -1,0 +1,15 @@
+# The flight into the western island (map 101): Piccolo alone follows Seventeen's ki. Started by the Room's end
+# (scene 217).
+scene to_islands_west:
+    gomap $80, 101, 232, 320
+    fade $0f
+    wait $08
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 232, 496
+    sound $88
+    effect $0a
+    gomap $80, 101, 232, 496
+    wait $08
+    end

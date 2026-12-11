@@ -1,0 +1,66 @@
+# The rocky coast (map 103, stills 62 and 63): Vegeta alone against the perfect Cell (189, a story loss; the Final
+# Flash starts the interlude of scene 229), Trunks with the Ultra card (190, a story loss) and Cell's explanation, the
+# announcement of the tournament. The party comes back without Goku and Gohan, who are in the Room, and the chapter is
+# completed. Extended flags 265, 266 and 109.
+const ultra = 62
+const announce = 63
+const vegeta = 7
+const trunks = 9
+const goku = 0
+const gohan = 1
+
+scene coast_perfect:
+    theme cell
+    text 3745
+    party.set vegeta
+    saiyan.next vegeta
+    battle.interlude 229, move, 7, 121
+    # A story loss, over in six rounds at most.
+    battle.hold 6
+    battle.lose 189, $00, won_v, lost_v
+won_v:
+    text 3746
+    jump rise
+lost_v:
+    text 3747
+rise:
+    flagx.set 265
+    text 3748
+    text 3749
+    text 3750
+    still ultra, top
+    wait $30
+    text 3751
+    still.off
+    wait $20
+    party.set trunks
+    saiyan.next trunks
+    # The same for Ultra Trunks.
+    battle.hold 6
+    battle.lose 190, $00, won_t, lost_t
+won_t:
+    text 3752
+    jump explain
+lost_t:
+    text 3753
+explain:
+    flagx.set 266
+    text 3754
+    text 3755
+    text 3756
+    text 3757
+    still announce, top
+    wait $30
+    text 3758
+    text 3759
+    text 3760
+    still.off
+    wait $20
+    text 3761
+    text 3762
+    flagx.set 109
+    party.back
+    leave goku
+    leave gohan
+    chapter.complete
+    end

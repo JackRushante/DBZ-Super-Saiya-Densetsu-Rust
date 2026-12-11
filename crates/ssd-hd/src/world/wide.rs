@@ -2036,7 +2036,9 @@ impl Chunk {
                 let world_at = world
                     .filter(|_| !outside[v])
                     .map(|w| map_sample(regs, w.state.camera, entry.scanline, window_x, mosaic[1]));
+                let behind = || renderer.bg_behind(regs, v);
                 let probe = Probe {
+                    behind: &behind,
                     rendered: &renderer.main.rendered[v],
                     plan_as: &plan_as,
                     layer_colour: &layer_colour,

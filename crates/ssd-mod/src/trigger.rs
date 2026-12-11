@@ -153,12 +153,11 @@ struct RawTrigger {
 pub fn parse(text: &str) -> Result<Vec<Trigger>, TriggerError> {
     let table: toml::Table =
         toml::from_str(text).map_err(|error| TriggerError::File(error.to_string()))?;
-    if let Some(key) = table
-        .keys()
-        .find(|key| !matches!(key.as_str(), "trigger" | "door" | "shop" | "machine" | "gravity"))
-    {
+    if let Some(key) = table.keys().find(|key| {
+        !matches!(key.as_str(), "trigger" | "door" | "shop" | "machine" | "gravity" | "ladder")
+    }) {
         return Err(TriggerError::File(format!(
-            "the key `{key}` is not `trigger`, `door`, `shop`, `machine` or `gravity`: a triggers file holds `[[trigger]]`, `[[door]]`, `[[shop]]`, `[[machine]]` and `[[gravity]]` tables"
+            "the key `{key}` is not `trigger`, `door`, `shop`, `machine`, `gravity` or `ladder`: a triggers file holds `[[trigger]]`, `[[door]]`, `[[shop]]`, `[[machine]]`, `[[gravity]]` and `[[ladder]]` tables"
         )));
     }
     let Some(value) = table.get("trigger") else { return Ok(Vec::new()) };

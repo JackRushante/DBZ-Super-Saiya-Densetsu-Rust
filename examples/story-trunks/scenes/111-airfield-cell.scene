@@ -1,0 +1,43 @@
+# The party against the first Cell on the runway: won at 60 percent of his HP or lost, the story goes on the same. The
+# Solar Flare, his flight (extended flag 129 takes his figure off the runway), and Krillin with the two
+# children under the wing (extended flag 104). Then the first part ends (scene 87).
+const cell_group = 159
+const flare = 43
+const airfield = 44
+
+scene airfield_cell:
+    theme cell
+    text 2730
+    text 2731
+    text 2732
+    # Twenty rounds at the most: Cell has what he came for.
+    battle.hold 20
+    battle.until 60
+    battle.lose cell_group, $00, after, after
+after:
+    theme cell
+    text 2740
+    still flare, none
+    wait $20
+    text 2741
+    text 2742
+    text 2743
+    flagx.set 129
+    still.off
+    wait $30
+    theme story
+    text 2750
+    text 2751
+    text 2752
+    text 2753
+    fade $8f
+    wait $30
+    flagx.set 104
+    fade $0f
+    wait $20
+    text 2754
+    text 2755
+    text 2756
+    text 2757
+    scene 87
+    end

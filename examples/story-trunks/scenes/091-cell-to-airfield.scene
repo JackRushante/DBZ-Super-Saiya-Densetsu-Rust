@@ -1,0 +1,15 @@
+# The flight into the airfield town (map 96): the party comes down onto the place's way in. Started by the choice of
+# a take-off (scenes/083 to 086).
+scene to_airfield:
+    gomap $80, 96, 40, 336
+    fade $0f
+    wait $08
+    effect $09
+    zero $01db
+    sound $08
+    fly.to 40, 512
+    sound $88
+    effect $0a
+    gomap $80, 96, 40, 512
+    wait $08
+    end

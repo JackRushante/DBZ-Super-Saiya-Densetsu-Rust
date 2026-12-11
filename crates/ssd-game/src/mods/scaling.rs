@@ -449,6 +449,14 @@ fn take_kind(ctx: &mut Ctx<'_>) -> Kind {
     if random { Kind::Random } else { Kind::Story }
 }
 
+/// The record builder is about to run again in the battle in progress, for an enemy's next form (`unit_form`): the battle stays
+/// the kind it is (the pick's mark, which a random encounter's first build took, is put back).
+pub(super) fn rebuild_same_kind(ctx: &mut Ctx<'_>) {
+    if kind_live(ctx) && ctx.peek8(KIND_AT) == 1 {
+        ctx.write8(PENDING_AT, 1);
+    }
+}
+
 /// The kind of the battle whose records were built last.
 fn stored_kind(ctx: &Ctx<'_>) -> Kind {
     if kind_live(ctx) && ctx.peek8(KIND_AT) == 1 { Kind::Random } else { Kind::Story }
@@ -458,7 +466,11 @@ fn stored_kind(ctx: &Ctx<'_>) -> Kind {
 /// maximum KI, and BP. The loop's own start is mirrored (slot 0 is not visited for an even count), and a slot whose flags are
 /// zero, or whose level is zero (a unit row of a party member), is left as it is.
 fn stats_wrapper(ctx: &mut Ctx<'_>) {
+    // A battle's records are built: no enemy has changed form in it yet (`unit_form` puts its bytes back for its own build).
+    super::unit_form::battle_start(&mut super::scene_ext::Cpu(&mut *ctx));
     let kind = take_kind(ctx);
+    // A battle begins with nobody charging a move.
+    super::moves::new_battle(&mut super::scene_ext::Cpu(&mut *ctx));
     // The builder has just written every enemy record anew, so a high part is this build's or none at all.
     let mut highs = [0_u16; ENEMY_SLOTS as usize];
     if let Some((scaling, party)) = active(ctx) {
@@ -580,6 +592,8 @@ fn floor_wrapper(ctx: &mut Ctx<'_>) {
 /// alive). With the scaling an enemy has thousands of HP, and one hit may do that: the HP is then set to the scaled floor and the
 /// carry set, so that the original goes on as for a hit that left the enemy alive, and `05:A4F5` makes it withdraw.
 fn lethal_wrapper(ctx: &mut Ctx<'_>) {
+    // The drain of a pack's attack reads the HP the subtraction left, before a floor puts it back.
+    super::cell::damaged(&mut super::scene_ext::Cpu(&mut *ctx));
     if ctx.y() == SIDE_B as u16 {
         let unit = ctx.peek8(SIDE_B + UNIT);
         let hp = ctx.peek16(SIDE_B + HP);
@@ -590,6 +604,15 @@ fn lethal_wrapper(ctx: &mut Ctx<'_>) {
             ctx.write16(SIDE_B + HP, scaled);
             ctx.set_c(true);
         }
+    }
+    // An enemy with a next form stays standing at its floor, and changes at the attack's end (`unit_form`).
+    let lethal = !ctx.c() || ctx.peek16(SIDE_B + HP) == 0;
+    let target = u32::from(ctx.y()) | 0x7E_0000;
+    if super::unit_form::hit(&mut super::scene_ext::Cpu(&mut *ctx), target, lethal) {
+        ctx.set_c(true);
+    } else if super::interludes::hit(&mut super::scene_ext::Cpu(&mut *ctx), target, lethal) {
+        // The fighter of an interlude still to play stands with 1 HP (`interludes`).
+        ctx.set_c(true);
     }
     ctx.resume_at(LETHAL_KEY);
 }

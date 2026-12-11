@@ -95,6 +95,10 @@ fn amount(ctx: &Ctx<'_>) -> Option<u32> {
         levels += u32::from(ctx.peek8(record + RECORD_LEVEL));
         classes += u32::from(ctx.peek8(record + RECORD_CLASS));
     }
+    // The forms an enemy left behind in the battle count as enemies beaten (`forms`).
+    let (left, left_levels, left_classes) =
+        super::unit_form::left_behind(|address| ctx.peek8(address));
+    (count, levels, classes) = (count + left, levels + left_levels, classes + left_classes);
     if count == 0 {
         return None;
     }

@@ -2,7 +2,7 @@
 # Makes my-music.ssdpack from the audio files in tracks/ (see README.txt). Linux, macOS, Termux.
 set -euo pipefail
 
-themes="title recap story field battle boss tension menace hype sad victory"
+themes="title recap story field battle boss tension menace hype sad victory cell room games awakening"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tracks="$here/tracks"
 output="$here/my-music.ssdpack"

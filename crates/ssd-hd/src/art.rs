@@ -87,6 +87,16 @@ pub(crate) const STAND_IN: u32 = 1 << 29;
 /// Set in the index of an object drawn upside down: for a pose the game shows flipped top to bottom.
 pub(crate) const FLIP: u32 = 1 << 28;
 
+/// Set in the index of a pose of the field drawn by a variant that names its pixels' key: the rest is the variant's
+/// index among the data packs' (see [`keyed_name`]).
+pub(crate) const KEYED: u32 = 1 << 27;
+
+/// The art a variant names to draw a figure of the field the HD art has no picture for, by the key of its pixels (the
+/// walking figures' take-offs and flights).
+fn keyed_name(key: u64) -> String {
+    format!("field-key-{key:016x}")
+}
+
 /// The index of the object `at` names, without the mirror, flip and stand-in bits (never [`SHADOW`]).
 pub(crate) fn real(at: u32) -> usize {
     (at & !(MIRROR | STAND_IN | FLIP)) as usize
@@ -116,6 +126,10 @@ const STRIPY_PARTIAL: u32 = 200;
 /// screen's edge shows, for it to be taken for a piece of that pose.
 const CUT_MIN_SHARE: u32 = 30;
 
+/// How much bigger (pixels, besides a quarter of the stripes' box) than a fade's stripes the pose that holds them may be,
+/// for a fighter whose unit has art of its own ([`ArtState::holding`]).
+const FADE_SLACK: usize = 8;
+
 /// The same for a fighter whose unit has art of its own ([`ArtState::own_pose_at_the_edge`]): only that unit's poses are
 /// looked among, so a sliver of a few columns is never drawn as anyone else.
 const OWN_CUT_MIN_SHARE: u32 = 10;
@@ -124,6 +138,9 @@ const OWN_CUT_MIN_SHARE: u32 = 10;
 /// the picture, or that reaches this line (the menus are below), may lack all that is above or below it.
 const BATTLE_TOP_CUT: i32 = 16;
 const BATTLE_BOTTOM_CUT: i32 = 167;
+
+/// The least share (per cent) of a fade's stripes the closest drawing of the unit must hold ([`closest_stripes`]).
+const CLOSEST_MIN_SHARE: u32 = 80;
 
 /// A cut fighter looked for among its unit's poses: its key, the unit and its place.
 type OwnCut = (u64, ssd_mod::pose::Condition, (i32, i32));
@@ -435,6 +452,9 @@ const EXTENDED_MARKER: usize = 0x1_FCFC;
 /// The party records: nine of them from `$0B00`, `$20` bytes each, the unit in the second byte.
 const PARTY_RECORDS: usize = 0x0B00;
 const RECORD_STRIDE: usize = 0x20;
+/// A record's flags (the first byte: `$C0` and up is in use) and its character.
+const RECORD_IN_USE: u8 = 0xC0;
+const RECORD_CHARACTER: usize = 0x1C;
 const PARTY_SLOTS: usize = 9;
 /// The unit of Super Saiyan Goku.
 const SUPER_SAIYAN_GOKU: u8 = 0x3B;
@@ -470,6 +490,10 @@ const IN_BATTLE: u8 = 0x40;
 const SPRITE_ENEMIES: usize = 3;
 const PARTY_SIDE_UNIT: usize = 0x1401;
 const ENEMY_SIDE_UNIT: usize = 0x1441;
+/// The refusal scene's two bytes: the animation playing (`$1421`, its bit 7 set on the first frame) and its mark. The mark
+/// alone is not enough: other animations (an Exploding Wave) put the same value there.
+const REFUSAL_ANIMATION: usize = 0x1421;
+const REFUSAL: u8 = 0x24;
 const REFUSAL_SCENE: usize = 0x1422;
 const REFUSING: u8 = 0x42;
 /// The conditions a pack's pose variants name (`[[pose_variant]]`, `ssd_mod::pose::Condition`), as the game's work RAM of a
@@ -487,14 +511,20 @@ pub struct Conditions {
     extended: [u64; 32],
     kaioken: bool,
     super_saiyan_goku: bool,
+    /// The character of the party's first fighter, when the first record is in use.
+    leader: Option<u8>,
     /// A battle's Kamehameha is playing.
     kamehameha: bool,
     units: [Option<u8>; 8],
     /// The units of the enemies drawn as BG tiles at the two ends of the formation, left and right.
     ends: [Option<u8>; 2],
+    /// The forms the enemies have just left ([`ssd_mod::pose::LEFT_FORMS`]): the unit now and the unit before.
+    left: [Option<(u8, u8)>; 5],
     closeup: Option<u8>,
     /// A battle in a mode of the field's: being left, or under its menu (see [`formation_on_screen`]).
     off_view: bool,
+    /// The game is in a battle (`$0061`).
+    battle: bool,
     /// The scene still on screen ([`ssd_mod::still`]).
     still: Option<ssd_mod::still::State>,
     /// The map the party is on (`$01A0`): the battle backgrounds of a data pack's maps are drawn by it.
@@ -532,18 +562,42 @@ impl Conditions {
             extended,
             kaioken: on && goku,
             super_saiyan_goku: goku,
+            leader: wram
+                .get(PARTY_RECORDS)
+                .filter(|&&flags| flags >= RECORD_IN_USE)
+                .and_then(|_| wram.get(PARTY_RECORDS + RECORD_CHARACTER))
+                .copied(),
             kamehameha: attacking_unit(wram).is_some()
                 && wram.get(BATTLE_ANIMATION) == Some(&KAMEHAMEHA),
             units: palette_units(wram),
             ends: end_units(wram),
+            left: {
+                let at = (ssd_mod::pose::LEFT_FORMS - 0x7E_0000) as usize;
+                let notes = wram.get(at..at + ssd_mod::pose::LEFT_LEN);
+                notes.map_or([None; 5], ssd_mod::pose::left_forms)
+            },
             closeup: attacking_unit(wram),
             off_view: leaving_battle(wram) || in_battle_menu(wram),
+            battle: wram.get(GAME_MODE) == Some(&IN_A_BATTLE),
             still: {
                 let at = (ssd_mod::still::STATE - 0x7E_0000) as usize;
                 wram.get(at..at + ssd_mod::still::STATE_LEN)
                     .and_then(ssd_mod::still::State::from_bytes)
             },
         }
+    }
+
+    /// The conditions with each unit that has just changed form taken for the form it left; `None` when no unit on the
+    /// screen has. A pose the new form has no variant for is the left form's, still on screen.
+    fn before_the_change(self) -> Option<Self> {
+        let before = |unit: Option<u8>| {
+            let unit = unit?;
+            self.left.iter().flatten().find(|(now, _)| *now == unit).map(|&(_, before)| before)
+        };
+        let units = self.units.map(before);
+        let ends = self.ends.map(before);
+        let any = units.iter().chain(&ends).any(Option::is_some);
+        any.then_some(Self { units, ends, ..self })
     }
 
     /// Whether the frame, in the main loop state `state` (`$0024`), is one of the field's. A battle being left or under
@@ -589,6 +643,7 @@ impl Conditions {
         match condition {
             ssd_mod::pose::Condition::Kaioken => self.kaioken,
             ssd_mod::pose::Condition::Always => true,
+            ssd_mod::pose::Condition::Leader(character) => self.leader == Some(character),
             ssd_mod::pose::Condition::Unit(unit) => {
                 let named = if pose.bg {
                     Some(&self.ends[usize::from(pose.org.0 + pose.w as i32 / 2 >= middle)])
@@ -666,7 +721,7 @@ fn end_units(wram: &[u8]) -> [Option<u8>; 2] {
 
 /// The unit of the fighter each OBJ palette shows, by the main loop's state (`docs/re/data/battle.md`, "Which fighter a
 /// palette shows"). In the formation view the palettes 1 to 3 are the enemies of the first three slots that are in the
-/// battle. In an action palette 1 is the party side (nobody while the refusal scene's byte is set) and palette 2 the enemy
+/// battle. In an action palette 1 is the party side (nobody during the refusal scene) and palette 2 the enemy
 /// side. A battle being left (mode 0, the game still in a battle) shows the formation as it fades out, and one whose menu
 /// has been opened (mode 3) shows it under and after the menu's windows. No other state and no other palette names a
 /// fighter.
@@ -683,7 +738,9 @@ fn palette_units(wram: &[u8]) -> [Option<u8>; 8] {
             }
         }
         Some(ACTION_VIEW) => {
-            if byte(REFUSAL_SCENE) != Some(REFUSING) {
+            let refusal = byte(REFUSAL_ANIMATION).is_some_and(|id| id & 0x7F == REFUSAL)
+                && byte(REFUSAL_SCENE) == Some(REFUSING);
+            if !refusal {
                 units[1] = byte(PARTY_SIDE_UNIT);
             }
             units[2] = byte(ENEMY_SIDE_UNIT);
@@ -1175,7 +1232,9 @@ impl ArtState {
             let plan_as = |layer, palette| r.plan_as(regs, x, layer, palette);
             let layer_colour = |bg| r.bg_colour(regs, bg, x);
             let layer_index = |bg| r.bg_index(regs, bg, x);
+            let behind = || r.bg_behind(regs, x);
             let probe = Probe {
+                behind: &behind,
                 rendered: &r.main.rendered[x],
                 plan_as: &plan_as,
                 layer_colour: &layer_colour,
@@ -1256,6 +1315,7 @@ impl ArtState {
                         bgart::Kind::Layer => b'L',
                         bgart::Kind::Hidden => b'H',
                         bgart::Kind::Object => b'B',
+                        bgart::Kind::Covered => b'C',
                     }
                 };
                 let picture = if pixel.picture == NO_PICTURE { None } else { Some(pixel.picture) };
@@ -1423,6 +1483,26 @@ impl ArtState {
         let free = |pose: &Pose, taken: u128| (pose.sprites & !pose.excluded) & taken == 0;
         let mut placed: Vec<Option<(Pose, u32)>> = vec![None; found.len()];
         let mut sources: Vec<ArtSource> = vec![ArtSource::None; found.len()];
+        // A figure of the field with no art drawn by the variant that names it, and the walking figure the packs redraw
+        // as the one who leads: first, before another reading of the same sprites (as an effect's, which can be the
+        // figure with its shadow) takes them for another's picture
+        if !self.conditions.battle {
+            for (n, pose) in found.iter().enumerate() {
+                if placed[n].is_some() || !pose.field || pose.shadow || !free(pose, taken) {
+                    continue;
+                }
+                if let Some(index) = self.keyed_variant(pose) {
+                    taken |= pose.sprites;
+                    placed[n] = Some((pose.clone(), KEYED | index));
+                    sources[n] = ArtSource::Exact;
+                } else if let Some((at, mirrored)) = self.leaders_figure(pose, &rows[n]) {
+                    taken |= pose.sprites;
+                    let placed_at = if mirrored { at | MIRROR } else { at };
+                    placed[n] = Some((self.placed(pose, at, &rows[n], false), placed_at));
+                    sources[n] = if mirrored { ArtSource::Mirror } else { ArtSource::Exact };
+                }
+            }
+        }
         // First the poses whose pixels the index has a key for (the art made for the exact pose),
         // in the order of the frame; then the ground shadows; then the poses found by their shape
         // or as part of another pose (a fade-in, a cut by the screen's edge)
@@ -1441,8 +1521,11 @@ impl ArtState {
             if pose.shadow || !free(pose, taken) {
                 continue;
             }
-            // The pack draws this unit's pose as another one, whatever art the pose has
-            if let Some((whole, at)) = self.stand_in_for(pose, &rows[n], true) {
+            // The pack draws this unit's pose as another one, whatever art the pose has, unless it draws the pose
+            // itself for the unit
+            if !self.drawn_itself(pose, &rows[n])
+                && let Some((whole, at)) = self.stand_in_for(pose, &rows[n], true)
+            {
                 taken |= pose.sprites & !pose.excluded;
                 placed[n] = Some((whole, at));
                 sources[n] = ArtSource::Held;
@@ -1497,24 +1580,31 @@ impl ArtState {
             if placed[n].is_some() || pose.shadow || !free(pose, taken) || is_picture(pose) {
                 continue;
             }
+            // In a battle the sprites are also read as groups of the field: those are no field figure, and are
+            // never taken for a picture of the field by its shape or as a part of it (an energy ball is as round
+            // as a spaceship seen from far)
+            if pose.field && self.conditions.battle {
+                continue;
+            }
             // A pose of the sprites of a colour variant (their tiles are the same, the key is
             // not: an effect's reads its colours) is the pose of the same shape
-            let (found_pose, at, shaped) = match self.shaped(pose) {
-                Some(at) => (pose.clone(), at, true),
-                // Only a pose the capture would have left out is a part of another one: a fade-in's
-                // stripes or a sprite the screen's edge cuts. A whole pose that has no art (a spike
-                // of Porunga's shoulder) is missing, never drawn as some other fighter's piece
-                None if (pose.fighter || pose.cut)
-                    && stats[n].opaque >= partial::MIN_OPAQUE
-                    && (pose.cut || stats[n].stripy >= STRIPY_PARTIAL) =>
-                {
-                    match self.holding(pose, &rows[n]) {
-                        Some((held, at)) => (held, at, false),
-                        None => continue,
+            let (found_pose, at, shaped) =
+                match self.shaped(pose).filter(|&at| self.may_stand_for(at, pose)) {
+                    Some(at) => (pose.clone(), at, true),
+                    // Only a pose the capture would have left out is a part of another one: a fade-in's
+                    // stripes or a sprite the screen's edge cuts. A whole pose that has no art (a spike
+                    // of Porunga's shoulder) is missing, never drawn as some other fighter's piece
+                    None if (pose.fighter || pose.cut)
+                        && stats[n].opaque >= partial::MIN_OPAQUE
+                        && (pose.cut || stats[n].stripy >= STRIPY_PARTIAL) =>
+                    {
+                        match self.holding(pose, &rows[n]) {
+                            Some((held, at)) => (held, at, false),
+                            None => continue,
+                        }
                     }
-                }
-                None => continue,
-            };
+                    None => continue,
+                };
             taken |= pose.sprites;
             placed[n] = Some((self.placed(&found_pose, at, &rows[n], shaped), at));
             sources[n] = if shaped { ArtSource::Shaped } else { ArtSource::Held };
@@ -1535,18 +1625,26 @@ impl ArtState {
         }
         // Art that cannot be loaded (a missing or unreadable file) draws nothing, and its sprites
         // are not hidden: they stay as the game draws them
-        let wanted: Vec<(Pose, u32)> =
-            placed.iter().flatten().filter(|(_, at)| *at != SHADOW).cloned().collect();
+        let wanted: Vec<(Pose, u32)> = placed
+            .iter()
+            .flatten()
+            .filter(|(_, at)| *at != SHADOW && at & KEYED == 0)
+            .cloned()
+            .collect();
         self.prefetch(&std::collections::BTreeSet::new(), &wanted);
         let mut matches: Vec<(Pose, u32)> = Vec::new();
         for (n, slot) in placed.into_iter().enumerate() {
             if let Some((pose, at)) = slot {
-                if at != SHADOW && self.object(at).is_none() {
+                if at != SHADOW && at & KEYED == 0 && self.object(at).is_none() {
                     continue;
                 }
                 stats[n].matched = true;
                 stats[n].recoloured = pose.recolour.is_some();
-                if at != SHADOW {
+                if at != SHADOW && at & KEYED != 0 {
+                    stats[n].source = sources[n];
+                    let index = (at & !KEYED) as usize;
+                    stats[n].variant = Some(self.pack.variants[index].file.clone());
+                } else if at != SHADOW {
                     stats[n].source = sources[n];
                     stats[n].art = Some(real(at) as u32);
                     stats[n].variant = self.variant_file(at, &pose);
@@ -1718,6 +1816,12 @@ impl ArtState {
         // The poses a pose variant replaces: drawn by the variant, after the others
         let mut replaced: Vec<(&Pose, Arc<Image>, i32)> = Vec::new();
         for (pose, at) in found.iter().filter(|(_, at)| *at != SHADOW) {
+            if at & KEYED != 0 {
+                if let Some((image, margin)) = self.keyed_image((at & !KEYED) as usize, pose) {
+                    replaced.push((pose, image, margin));
+                }
+                continue;
+            }
             if let Some((image, margin)) = self.pose_variant(*at, pose) {
                 replaced.push((pose, image, margin));
                 continue;
@@ -2016,7 +2120,7 @@ impl ArtState {
         let new_objects: std::collections::BTreeSet<u32> = found
             .iter()
             .map(|(_, at)| *at)
-            .filter(|at| *at != SHADOW && !self.objects.contains_key(at))
+            .filter(|at| *at != SHADOW && at & KEYED == 0 && !self.objects.contains_key(at))
             .collect();
         if new_pictures.len() + new_objects.len() < 2 {
             return;
@@ -2066,11 +2170,25 @@ impl ArtState {
         object: &crate::art_index::Object,
         at: u32,
     ) -> Option<Arc<Image>> {
+        let size = (usize::from(object.width), usize::from(object.height));
+        self.load_boxed(variant, size, at)
+    }
+
+    /// The picture of a variant over a box of `size` game pixels, as [`ArtState::load_variant`] reads it.
+    fn load_boxed(
+        &self,
+        variant: &PoseVariant,
+        size: (usize, usize),
+        at: u32,
+    ) -> Option<Arc<Image>> {
         let margin = variant.margin as usize;
-        let (w, h) =
-            (usize::from(object.width) + 2 * margin, usize::from(object.height) + 2 * margin);
+        let (w, h) = (size.0 + 2 * margin, size.1 + 2 * margin);
         let refused = |reason: String| {
-            log::warn!("the pose variant {} of {} is not drawn: {reason}", variant.file, object.id);
+            log::warn!(
+                "the pose variant {} of {} is not drawn: {reason}",
+                variant.file,
+                variant.art
+            );
         };
         let bytes = match std::fs::read(self.pack.dir.join(&variant.file)) {
             Ok(bytes) => bytes,
@@ -2120,6 +2238,19 @@ impl ArtState {
             };
             Some(resolve::PoseRef { key, mirror: Some(other), field: false })
         })
+    }
+
+    /// Whether the data packs have a drawing of their own for the art of `pose` under a condition that holds: it
+    /// comes before a stand-in, which is for a unit with no drawing of the pose. Which poses have one depends on the
+    /// HD pack: a newer one holds more of them.
+    fn drawn_itself(&self, pose: &Pose, row: &[[u8; 3]; 16]) -> bool {
+        let unit = self.unit_for(pose, row);
+        let (Some(at), _) = self.exact_art(pose, row, unit.as_ref()) else {
+            return false;
+        };
+        let id = &self.pack.art.objects()[at as usize].id;
+        self.chosen_variant(&self.pack.variants, id, pose)
+            .is_some_and(|n| self.pack.variants[n].when != ssd_mod::pose::Condition::Always)
     }
 
     /// The art of the stand-in of `pose` and the pose to draw it as: the whole object, its bottom edge on the bottom
@@ -2175,6 +2306,41 @@ impl ArtState {
     /// ([`Pack::pose_art`]): the own art is drawn only where no data pack's variant of the object holds, or its picture is not
     /// drawn (see [`ArtState::load_variant`]). `None` when no variant holds for the object, or no picture is drawn: the object
     /// is then drawn as it is.
+    /// The art made for the field pose `pose`, and whether it is drawn mirrored, when the data packs redraw it for the
+    /// one who leads (`leader N`).
+    fn leaders_figure(&self, pose: &Pose, row: &[[u8; 3]; 16]) -> Option<(u32, bool)> {
+        self.conditions.leader?;
+        let unit = self.unit_for(pose, row);
+        let (at, mirrored) = self.exact_art(pose, row, unit.as_ref());
+        let at = at?;
+        let id = &self.pack.art.objects()[at as usize].id;
+        let index = self.chosen_variant(&self.pack.variants, id, pose)?;
+        matches!(self.pack.variants[index].when, ssd_mod::pose::Condition::Leader(_))
+            .then_some((at, mirrored))
+    }
+
+    /// The data packs' variant that names `pose` by its key and holds, when its picture can be drawn over it.
+    fn keyed_variant(&mut self, pose: &Pose) -> Option<u32> {
+        let index = self.chosen_variant(&self.pack.variants, &keyed_name(pose.key), pose)?;
+        self.keyed_image(index, pose)?;
+        u32::try_from(index).ok()
+    }
+
+    /// The picture of the data packs' variant `index` over the box of `pose`, and its margin.
+    fn keyed_image(&mut self, index: usize, pose: &Pose) -> Option<(Arc<Image>, i32)> {
+        let pack = Arc::clone(&self.pack);
+        let variant = &pack.variants[index];
+        let loaded = match self.pose_images.get(&(index, KEYED)) {
+            Some(loaded) => loaded.clone(),
+            None => {
+                let loaded = self.load_boxed(variant, (pose.w, pose.h), 0);
+                self.pose_images.insert((index, KEYED), loaded.clone());
+                loaded
+            }
+        };
+        loaded.map(|image| (image, variant.margin as i32))
+    }
+
     fn pose_variant(&mut self, at: u32, pose: &Pose) -> Option<(Arc<Image>, i32)> {
         let pack = Arc::clone(&self.pack);
         let object = &pack.art.objects()[real(at)];
@@ -2202,17 +2368,20 @@ impl ArtState {
         None
     }
 
-    /// The variant of `variants` that draws the object `id` for `pose` under the frame's conditions.
+    /// The variant of `variants` that draws the object `id` for `pose` under the frame's conditions; with none for the
+    /// units on screen, the one of the form a unit has just left ([`Conditions::before_the_change`]).
     fn chosen_variant(&self, variants: &[PoseVariant], id: &str, pose: &Pose) -> Option<usize> {
-        let holding: Vec<usize> = (0..variants.len())
-            .filter(|&index| {
-                let variant = &variants[index];
-                variant.art == id
-                    && self.conditions.holds(variant.when, pose, self.width as i32 / 2)
-            })
-            .collect();
-        let chosen = ssd_mod::pose::drawn(holding.iter().map(|&index| variants[index].when))?;
-        Some(holding[chosen])
+        let chosen = |conditions: Conditions| {
+            let holding: Vec<usize> = (0..variants.len())
+                .filter(|&index| {
+                    let variant = &variants[index];
+                    variant.art == id && conditions.holds(variant.when, pose, self.width as i32 / 2)
+                })
+                .collect();
+            let drawn = ssd_mod::pose::drawn(holding.iter().map(|&index| variants[index].when))?;
+            Some(holding[drawn])
+        };
+        chosen(self.conditions).or_else(|| chosen(self.conditions.before_the_change()?))
     }
 
     /// The file of the variant [`ArtState::pose_variant`] draws for `pose` from object `at` (a data pack's before the
@@ -2235,23 +2404,63 @@ impl ArtState {
         self.objects.insert(at, image);
     }
 
+    /// The unit of the fighter `pose` and the art the packs give it, when they give it any.
+    fn art_of_the_unit(&self, pose: &Pose) -> Option<(u8, std::collections::HashSet<&str>)> {
+        if !pose.fighter || pose.bg || pose.field {
+            return None;
+        }
+        let unit = (*self.conditions.units.get(usize::from(pose.palette))?)?;
+        let own = ssd_mod::pose::Condition::Unit(unit);
+        let drawn: std::collections::HashSet<&str> =
+            self.pack.variants.iter().filter(|v| v.when == own).map(|v| v.art.as_str()).collect();
+        (!drawn.is_empty()).then_some((unit, drawn))
+    }
+
+    /// Whether the art `at` may stand for `pose` when it is not the art made for its pixels: a fighter whose unit has
+    /// art of its own is never drawn as anyone else (a fade's stripes fit into many poses).
+    fn may_stand_for(&self, at: u32, pose: &Pose) -> bool {
+        self.art_of_the_unit(pose).is_none_or(|(_, drawn)| {
+            drawn.contains(self.pack.art.objects()[at as usize].id.as_str())
+        })
+    }
+
     /// The pose of the index that holds the partial fighter `pose` (see [`partial::containing`]),
     /// as the pose to draw: the holding pose's silhouette placed where the partial one's pixels
     /// fall on it, with the art's object index. The answer is kept by the partial pose's key.
     fn holding(&mut self, pose: &Pose, row: &[[u8; 3]; 16]) -> Option<(Pose, u32)> {
-        let found = match self.partials.get(&pose.key) {
+        let unit = self.art_of_the_unit(pose).map(|(unit, _)| unit);
+        // (the answer is the unit's as much as the pose's)
+        let memo = pose.key ^ unit.map_or(0, |unit| (u64::from(unit) + 1) << 48 | 0xA5);
+        let found = match self.partials.get(&memo) {
             Some(found) => *found,
             None => {
-                let found = partial::containing(&self.pack.art, row, pose);
+                // A fade's stripes span the figure they are cut from: for a unit with art of its own, the pose
+                // that holds them has about their box, never a much bigger one (a close-up whose two hands hold them)
+                let fade = stripy_permille(pose) >= STRIPY_PARTIAL;
+                let fits = |object: &crate::art_index::Object| {
+                    !fade
+                        || usize::from(object.width) <= pose.w * 5 / 4 + FADE_SLACK
+                            && usize::from(object.height) <= pose.h * 5 / 4 + FADE_SLACK
+                };
+                let found = match self.art_of_the_unit(pose) {
+                    Some((_, drawn)) => either_facing(&self.pack.art, pose, |seen, _| {
+                        partial::containing_among(&self.pack.art, row, seen, |object| {
+                            drawn.contains(object.id.as_str()) && fits(object)
+                        })
+                    })
+                    // (the closest drawing is within a few pixels of the pose's box: never a much bigger one)
+                    .or_else(|| closest_stripes(&self.pack.art, pose, &drawn)),
+                    None => partial::containing(&self.pack.art, row, pose),
+                };
                 if self.partials.len() >= PARTIAL_CACHE {
                     self.partials.clear();
                 }
-                self.partials.insert(pose.key, found);
+                self.partials.insert(memo, found);
                 found
             }
         };
         let (at, dx, dy) = found?;
-        let object = &self.pack.art.objects()[at as usize];
+        let object = &self.pack.art.objects()[real(at)];
         // A sprite the screen's edge cuts shows a good part of its pose: a few pixels that fit
         // into some big art (a speed line's end) are not a piece of it
         if stripy_permille(pose) < STRIPY_PARTIAL {
@@ -2300,18 +2509,21 @@ impl ArtState {
                 let enough =
                     shown.arr.iter().filter(|&&c| c != 0).count() >= partial::MIN_OPAQUE as usize;
                 let found = if enough && !drawn.is_empty() {
-                    partial::covered(
-                        &self.pack.art,
-                        row,
-                        &shown,
-                        OWN_CUT_MIN_SHARE,
-                        |object| drawn.contains(object.id.as_str()),
-                        |x, y| {
-                            past(shown.org.0 + x)
-                                || top && shown.org.1 + y < pose.org.1
-                                || bottom && shown.org.1 + y >= BATTLE_BOTTOM_CUT
-                        },
-                    )
+                    either_facing(&self.pack.art, &shown, |seen, mirrored| {
+                        partial::covered(
+                            &self.pack.art,
+                            row,
+                            seen,
+                            OWN_CUT_MIN_SHARE,
+                            |object| drawn.contains(object.id.as_str()),
+                            |x, y| {
+                                let x = if mirrored { seen.w as i32 - 1 - x } else { x };
+                                past(shown.org.0 + x)
+                                    || top && shown.org.1 + y < pose.org.1
+                                    || bottom && shown.org.1 + y >= BATTLE_BOTTOM_CUT
+                            },
+                        )
+                    })
                 } else {
                     None
                 };
@@ -2326,11 +2538,14 @@ impl ArtState {
         Some((self.whole_pose(&shown, at, (dx, dy)), at))
     }
 
-    /// The pose of object `at` placed so that `pose`'s top-left pixel falls on its pixel `(dx, dy)`.
+    /// The pose of object `at` (mirrored when `at` says so) placed so that `pose`'s top-left pixel falls on its pixel
+    /// `(dx, dy)`.
     fn whole_pose(&self, pose: &Pose, at: u32, (dx, dy): (i32, i32)) -> Pose {
-        let object = &self.pack.art.objects()[at as usize];
+        let object = &self.pack.art.objects()[real(at)];
         let (w, h) = (usize::from(object.width), usize::from(object.height));
-        let arr = (0..h * w).map(|n| u8::from(object.opaque_at(n % w, n / w))).collect();
+        let mirrored = at & MIRROR != 0;
+        let column = |x: usize| if mirrored { w - 1 - x } else { x };
+        let arr = (0..h * w).map(|n| u8::from(object.opaque_at(column(n % w), n / w))).collect();
         Pose { arr, w, h, org: (pose.org.0 - dx, pose.org.1 - dy), ..pose.clone() }
     }
 
@@ -2346,7 +2561,7 @@ impl ArtState {
     /// `shaped`: the object was found by its shape, not its key, so its colours are not known to
     /// differ and its palette may be unknown (it is then read from the pose).
     fn variant_row(&self, at: u32, row: &[[u8; 3]; 16], shaped: bool) -> Option<recolour::Variant> {
-        let object = &self.pack.art.objects()[at as usize];
+        let object = &self.pack.art.objects()[real(at)];
         if object.luma {
             return None;
         }
@@ -2785,6 +3000,61 @@ pub(crate) fn pose_rows(found: &[(Pose, u32)], height: usize) -> Option<(usize, 
         rows = Some(rows.map_or(span, |(a, b)| (a.min(span.0), b.max(span.1))));
     }
     rows.map(|(a, b)| (a.clamp(0, height as i32) as usize, b.clamp(0, height as i32) as usize))
+}
+
+/// The art that holds the piece of a fighter `pose` as it is seen or facing the other way, as `find` looks for it (given
+/// the pose to look for and whether it is the mirrored one): the smaller silhouette of the two answers, the pose as seen
+/// among equals. The HD art of a body was captured facing one way, and a unit that borrows it may face the other. A
+/// mirrored answer has [`MIRROR`] on the object, and its place is in the object's box mirrored.
+fn either_facing(
+    index: &crate::art_index::ArtIndex,
+    pose: &Pose,
+    find: impl Fn(&Pose, bool) -> Option<(u32, i32, i32)>,
+) -> Option<(u32, i32, i32)> {
+    let seen = find(pose, false);
+    let other = find(&flipped(pose), true).map(|(at, dx, dy)| {
+        let width = i32::from(index.objects()[at as usize].width);
+        (at | MIRROR, width - pose.w as i32 - dx, dy)
+    });
+    let size = |found: &(u32, i32, i32)| index.objects()[real(found.0)].opaque();
+    match (seen, other) {
+        (Some(seen), Some(other)) => Some(if size(&other) < size(&seen) { other } else { seen }),
+        (seen, other) => seen.or(other),
+    }
+}
+
+/// For a fade's stripes that no drawing of the unit holds whole (a frame the HD art has no picture of): the unit's
+/// drawing that holds most of them, either way round (see [`partial::closest`]), so that the borrowed fighter never shows.
+fn closest_stripes(
+    index: &crate::art_index::ArtIndex,
+    pose: &Pose,
+    drawn: &std::collections::HashSet<&str>,
+) -> Option<(u32, i32, i32)> {
+    if stripy_permille(pose) < STRIPY_PARTIAL {
+        return None;
+    }
+    let find = |seen: &Pose| {
+        partial::closest(index, seen, CLOSEST_MIN_SHARE, |object| {
+            drawn.contains(object.id.as_str())
+        })
+    };
+    let straight = find(pose);
+    let other = find(&flipped(pose)).map(|(held, at, dx, dy)| {
+        let width = i32::from(index.objects()[at as usize].width);
+        (held, at | MIRROR, width - pose.w as i32 - dx, dy)
+    });
+    let best = match (straight, other) {
+        (Some(a), Some(b)) => Some(if b.0 > a.0 { b } else { a }),
+        (a, b) => a.or(b),
+    };
+    best.map(|(_, at, dx, dy)| (at, dx, dy))
+}
+
+/// `pose` facing the other way: its rows read right to left.
+fn flipped(pose: &Pose) -> Pose {
+    let mut flipped = pose.clone();
+    flipped.arr = pose.arr.chunks(pose.w).flat_map(|row| row.iter().rev()).copied().collect();
+    flipped
 }
 
 /// The part of `pose` above the picture's line `line`, in the box of its opaque pixels. `None` when it has none there.

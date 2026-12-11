@@ -1,0 +1,38 @@
+# The music of "The Boy from the Future" (docs/mods/music.md); the fallbacks are in themes.toml.
+
+# Walking: the wasteland (64), the town and its shop and house (86 to 88) and the crater (90). The shop and the house have
+# the town's theme, so the track goes on through a door and does not start again on the way out.
+[[map]]
+maps = [64, 86, 87, 88, 90]
+theme = "field"
+
+# The cave (89) is tense.
+[[map]]
+maps = [89]
+theme = "tension"
+
+# The chapter's opening (82).
+[[scene]]
+scenes = [82]
+theme = "recap"
+
+# The enemy shows itself: the warning (86).
+[[scene]]
+scenes = [86]
+theme = "tension"
+
+# The villains' scenes: King Cold's soldiers and the landing (83, 84), the streak over the town and Bulma landing (148,
+# 149).
+[[scene]]
+scenes = [83, 84, 148, 149]
+theme = "menace"
+
+# Long talks: Goku's return (85), the wait (150), Goku's pod (151) and the farewell (152).
+[[scene]]
+scenes = [85, 150, 151, 152]
+theme = "story"
+
+# The bosses: Mecha Frieza (116), King Cold (117), Goku's test (118). Every other battle is a `battle`.
+[[battle]]
+groups = [116, 117, 118]
+theme = "boss"

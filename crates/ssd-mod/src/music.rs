@@ -11,6 +11,7 @@
 //! ```toml
 //! [fallback]                  # the original's song of each theme, 1 to 13; a theme without one keeps the game's own song
 //! boss = 9
+//! cell = "menace"             # or another theme's name: it stands in (its track, else its song), one step only
 //!
 //! [[map]]                     # walking on these pack maps (64 to 127) plays the theme
 //! maps = [65, 71]
@@ -25,8 +26,10 @@
 //! theme = "boss"              # every other battle of a pack group or on a pack map plays "battle"
 //! ```
 //!
-//! The data item: [`THEMES`]`.len()` bytes of fallback songs (0: none) in the order of the names, then three lists, each a
-//! count byte and that many pairs `key, theme`: the maps, the scenes and the groups, each sorted by key.
+//! The data item: [`FIRST_THEMES`] bytes of fallbacks in the order of the names (0: none; 1 to 13: a song; [`STAND_IN`]
+//! with a theme's code: that theme stands in), then three lists, each a count byte and that many pairs `key, theme`: the
+//! maps, the scenes and the groups, each sorted by key. The fallbacks of the later themes are the same bytes in an item of
+//! their own, slot [`MORE_SLOT`], which a set that gives none does not have: its images are as they were before them.
 
 use crate::{Manifest, Pack, PackError};
 use serde::de::{self, Deserializer, Visitor};
@@ -36,10 +39,29 @@ use std::fmt;
 
 /// The slot of `Family::Triggers` that holds the cues.
 pub const SLOT: u16 = 6;
+/// The slot of the fallbacks of the themes past the first [`FIRST_THEMES`].
+pub const MORE_SLOT: u16 = 8;
+/// The themes whose fallbacks are in the item of the cues; the later ones' are in [`MORE_SLOT`].
+pub const FIRST_THEMES: usize = 11;
+/// The bit of a fallback byte that names a theme standing in (its code is in the other bits), not a song.
+pub const STAND_IN: u8 = 0x80;
 /// The themes, in the order of their codes: the code of `THEMES[i]` is `i + 1`.
-pub const THEMES: [&str; 11] = [
-    "recap", "story", "field", "battle", "boss", "tension", "sad", "victory", "menace", "hype",
+pub const THEMES: [&str; 15] = [
+    "recap",
+    "story",
+    "field",
+    "battle",
+    "boss",
+    "tension",
+    "sad",
+    "victory",
+    "menace",
+    "hype",
     "title",
+    "cell",
+    "room",
+    "games",
+    "awakening",
 ];
 /// The code of no theme.
 pub const NONE: u8 = 0;
@@ -72,7 +94,7 @@ pub fn name(code: u8) -> Option<&'static str> {
 /// The cues of a set.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Cues {
-    /// The fallback song of each theme, 0 for none.
+    /// The fallback of each theme: a song, [`STAND_IN`] with a theme's code, or 0 for none.
     pub fallback: [u8; THEMES.len()],
     /// Map id to theme code.
     pub maps: BTreeMap<u8, u8>,
@@ -117,13 +139,41 @@ impl Cues {
         Ok(())
     }
 
+    /// A stand-in is one step: the theme it names does not itself stand on another.
+    ///
+    /// # Errors
+    ///
+    /// A theme that stands on one that stands on a theme (or on itself).
+    pub fn stand_ins(&self) -> Result<(), String> {
+        for (theme, &byte) in THEMES.iter().zip(&self.fallback) {
+            if byte & STAND_IN == 0 {
+                continue;
+            }
+            let named = usize::from(byte & !STAND_IN) - 1;
+            if self.fallback[named] & STAND_IN != 0 {
+                return Err(format!(
+                    "fallback {theme}: `{}` stands in for another theme itself (one step only)",
+                    THEMES[named]
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// The item of the later themes' fallbacks ([`MORE_SLOT`]); `None` when they have none.
+    #[must_use]
+    pub fn encode_more(&self) -> Option<Vec<u8>> {
+        let more = &self.fallback[FIRST_THEMES..];
+        more.iter().any(|&byte| byte != 0).then(|| more.to_vec())
+    }
+
     /// The data item (see the module documentation).
     ///
     /// # Errors
     ///
     /// A list longer than its count byte holds.
     pub fn encode(&self) -> Result<Vec<u8>, String> {
-        let mut bytes = self.fallback.to_vec();
+        let mut bytes = self.fallback[..FIRST_THEMES].to_vec();
         for (what, list) in
             [("maps", &self.maps), ("scenes", &self.scenes), ("groups", &self.groups)]
         {
@@ -140,13 +190,20 @@ impl Cues {
 #[serde(deny_unknown_fields)]
 struct RawCues {
     #[serde(default)]
-    fallback: BTreeMap<String, i64>,
+    fallback: BTreeMap<String, RawFallback>,
     #[serde(default)]
     map: Vec<RawMap>,
     #[serde(default)]
     scene: Vec<RawScene>,
     #[serde(default)]
     battle: Vec<RawBattle>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawFallback {
+    Song(i64),
+    Theme(String),
 }
 
 #[derive(Deserialize)]
@@ -209,14 +266,18 @@ fn keys(
 pub fn parse(text: &str) -> Result<Cues, String> {
     let raw: RawCues = toml::from_str(text).map_err(|error| error.to_string())?;
     let mut cues = Cues::default();
-    for (word, song) in &raw.fallback {
+    for (word, fallback) in &raw.fallback {
         let theme = theme_of("fallback", word, false)?;
-        let song = u8::try_from(*song)
-            .ok()
-            .filter(|_| SONGS.contains(song))
-            .ok_or_else(|| format!("fallback {word}: song {song} is not 1 to 13"))?;
-        cues.fallback[usize::from(theme - 1)] = song;
+        let byte = match fallback {
+            RawFallback::Song(song) => u8::try_from(*song)
+                .ok()
+                .filter(|_| SONGS.contains(song))
+                .ok_or_else(|| format!("fallback {word}: song {song} is not 1 to 13"))?,
+            RawFallback::Theme(named) => STAND_IN | theme_of("fallback", named, false)?,
+        };
+        cues.fallback[usize::from(theme - 1)] = byte;
     }
+    cues.stand_ins()?;
     for entry in &raw.map {
         let theme = theme_of("[[map]]", &entry.theme, false)?;
         keys("map", &mut cues.maps, &entry.maps, FIRST_PACK_MAP, 127, theme)?;
@@ -305,6 +366,9 @@ pub struct MusicSettings {
 pub struct ThemesEntry {
     /// The file, relative to the pack.
     pub file: String,
+    /// The chapters the entry is limited to (see [`crate::applies`]); empty: every session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<String>,
 }
 
 /// Whether the manifest carries tracks and nothing else: such a pack is host data and changes nothing of the game.
@@ -422,14 +486,18 @@ theme = "boss"
         assert_eq!(code("battle"), Some(BATTLE));
         assert_eq!(name(5), Some("boss"));
         assert_eq!((code("menace"), code("hype"), code("title")), (Some(9), Some(10), Some(TITLE)));
-        assert_eq!(name(12), None);
+        assert_eq!(
+            (code("cell"), code("room"), code("games"), code("awakening")),
+            (Some(12), Some(13), Some(14), Some(15))
+        );
+        assert_eq!(name(16), None);
         assert_eq!((code("nope"), name(NONE), name(OFF)), (None, None, None));
     }
 
     #[test]
     fn a_cue_file_parses_and_encodes_sorted() {
         let cues = parse(CUES).unwrap();
-        assert_eq!(cues.fallback, [2, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(cues.fallback, [2, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(
             cues.encode().unwrap(),
             [
@@ -456,6 +524,78 @@ theme = "boss"
             let error = parse(text).unwrap_err();
             assert!(error.contains(wanted), "{text}: {error}");
         }
+    }
+
+    #[test]
+    fn a_theme_may_stand_in_for_another_by_name() {
+        let cues = parse(
+            "[fallback]
+cell = \"menace\"
+menace = 12
+boss = \"hype\"",
+        )
+        .unwrap();
+        let cell = usize::from(code("cell").unwrap() - 1);
+        assert_eq!(cues.fallback[cell], STAND_IN | code("menace").unwrap());
+        assert_eq!(cues.fallback[usize::from(code("boss").unwrap() - 1)], STAND_IN | 0x0A);
+        // The first themes' item is as it was; the later ones' fallbacks are an item of their own.
+        let plain = parse(
+            "[fallback]
+menace = 12",
+        )
+        .unwrap();
+        assert_eq!(plain.encode().unwrap(), [0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0]);
+        assert_eq!(plain.encode_more(), None);
+        assert_eq!(
+            cues.encode().unwrap()[..FIRST_THEMES],
+            [0, 0, 0, 0, STAND_IN | 0x0A, 0, 0, 0, 12, 0, 0]
+        );
+        assert_eq!(cues.encode_more(), Some(vec![STAND_IN | 0x09, 0, 0, 0]));
+    }
+
+    #[test]
+    fn a_stand_in_is_one_step_to_a_known_theme() {
+        for (text, wanted) in [
+            (
+                "[fallback]
+cell = \"menac\"",
+                "no theme `menac`",
+            ),
+            (
+                "[fallback]
+cell = \"title\"",
+                "title screen",
+            ),
+            (
+                "[fallback]
+cell = \"cell\"",
+                "one step",
+            ),
+            (
+                "[fallback]
+cell = \"room\"
+room = \"tension\"",
+                "one step",
+            ),
+        ] {
+            let error = parse(text).unwrap_err();
+            assert!(error.contains(wanted), "{text}: {error}");
+        }
+        // The same over two files, which each parse alone.
+        let mut cues = parse(
+            "[fallback]
+cell = \"menace\"",
+        )
+        .unwrap();
+        cues.merge(
+            &parse(
+                "[fallback]
+menace = \"sad\"",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert!(cues.stand_ins().unwrap_err().contains("one step"));
     }
 
     #[test]
@@ -524,7 +664,7 @@ theme = "boss"
         let rom = crate::testing::rom();
         let story = crate::testing::pack("story.pack", "1.0.0", &[("face", 1, &[1, 2, 3])]);
         let mut cued = story.clone();
-        cued.manifest.themes.push(ThemesEntry { file: "themes.toml".into() });
+        cued.manifest.themes.push(ThemesEntry { file: "themes.toml".into(), chapters: Vec::new() });
         cued.files.insert("themes.toml".into(), CUES.as_bytes().to_vec());
         let music = tracks("music.a", &[("boss", "b.ogg")]);
         assert!(only_tracks(&music.manifest) && !only_tracks(&story.manifest));
@@ -537,6 +677,73 @@ theme = "boss"
         assert_eq!(read(item + 4), 9, "the fallback of boss");
         let bare = crate::build(&rom, &[story], None).unwrap();
         assert_ne!(bare.set_id, plain.set_id, "the cues are data of the set");
+    }
+
+    /// A pack with a `[[themes]]` file per `(file, chapters, text)`.
+    fn cued(list: &[(&str, &[&str], &str)]) -> Pack {
+        let mut pack = crate::testing::pack("story.pack", "1.0.0", &[("face", 1, &[1, 2, 3])]);
+        for &(file, chapters, text) in list {
+            pack.manifest.themes.push(ThemesEntry {
+                file: file.to_owned(),
+                chapters: chapters.iter().map(|id| (*id).to_owned()).collect(),
+            });
+            pack.files.insert(file.to_owned(), text.as_bytes().to_vec());
+        }
+        pack
+    }
+
+    #[test]
+    fn a_themes_file_limited_to_chapters_gives_its_cues_to_their_sessions_alone() {
+        let pack = cued(&[
+            ("themes.toml", &[], "[fallback]\nboss = 9"),
+            ("a.toml", &["a"], "[[scene]]\nscenes = [82]\ntheme = \"recap\""),
+            ("b.toml", &["b"], "[[scene]]\nscenes = [82]\ntheme = \"menace\""),
+        ]);
+        pack.check_cues().unwrap();
+        let scene = |chapter| pack.compiled_cues(chapter).unwrap().scenes.get(&82).copied();
+        assert_eq!(scene(None), None, "the main story has none of them");
+        assert_eq!(scene(Some("a")), code("recap"));
+        assert_eq!(scene(Some("b")), code("menace"));
+        assert_eq!(scene(Some("c")), None);
+        for chapter in [None, Some("a"), Some("b")] {
+            assert_eq!(pack.compiled_cues(chapter).unwrap().fallback[4], 9, "{chapter:?}");
+        }
+        let rom = crate::testing::rom();
+        let a = crate::build(&rom, std::slice::from_ref(&pack), Some("a")).unwrap();
+        let b = crate::build(&rom, std::slice::from_ref(&pack), Some("b")).unwrap();
+        let scene_of = |image: &crate::Image| {
+            let read = |at: u32| image.bytes[crate::image::file_offset(at)];
+            let item = crate::find(read, crate::Family::Triggers, SLOT).expect("the cues");
+            // The fallbacks, no map, one scene.
+            let at = item + FIRST_THEMES as u32;
+            assert_eq!((read(at), read(at + 1)), (0, 1));
+            (read(at + 2), read(at + 3))
+        };
+        assert_eq!(scene_of(&a), (82, code("recap").unwrap()));
+        assert_eq!(scene_of(&b), (82, code("menace").unwrap()));
+        // Two files of one session that disagree are refused, whichever session it is.
+        let twice = cued(&[
+            ("a.toml", &["a"], "[[scene]]\nscenes = [82]\ntheme = \"recap\""),
+            ("ab.toml", &["a", "b"], "[[scene]]\nscenes = [82]\ntheme = \"menace\""),
+        ]);
+        let refused = twice.check_cues().unwrap_err().to_string();
+        assert!(refused.contains("scene 82") && refused.contains("ab.toml"), "{refused}");
+        let everywhere = cued(&[
+            ("a.toml", &["a"], "[[scene]]\nscenes = [82]\ntheme = \"recap\""),
+            ("all.toml", &[], "[[scene]]\nscenes = [82]\ntheme = \"menace\""),
+        ]);
+        assert!(everywhere.check_cues().is_err());
+    }
+
+    #[test]
+    fn a_themes_entry_without_chapters_writes_as_it_did() {
+        #[derive(Deserialize, Serialize)]
+        struct File {
+            themes: Vec<ThemesEntry>,
+        }
+        let file: File = toml::from_str("[[themes]]\nfile = \"themes.toml\"").unwrap();
+        assert_eq!(file.themes[0].chapters, Vec::<String>::new());
+        assert_eq!(toml::to_string(&file).unwrap(), "[[themes]]\nfile = \"themes.toml\"\n");
     }
 
     #[test]

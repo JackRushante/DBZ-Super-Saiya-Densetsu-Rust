@@ -28,17 +28,17 @@ pub struct Nav {
 }
 
 impl Nav {
-    pub fn new(rom: &[u8], pack: &ssd_mod::Pack) -> Self {
+    /// The ground of the maps of `pack` in the session of `chapter`.
+    pub fn new(rom: &[u8], pack: &ssd_mod::Pack, chapter: Option<&str>) -> Self {
         let doors: Vec<_> = pack
-            .manifest
-            .triggers
-            .iter()
+            .session_triggers(chapter)
             .flat_map(|entry| pack.doors(entry).unwrap().unwrap_or_default())
             .collect();
         let mut maps = BTreeMap::new();
-        for entry in &pack.manifest.map {
+        for entry in pack.manifest.map.iter().filter(|e| ssd_mod::applies(&e.chapters, chapter)) {
             let Some(map) = pack.map(entry).unwrap() else { continue };
-            let Some((width, open)) = ssd_mod::home::open_quarters(rom, pack, entry.id) else {
+            let open = ssd_mod::home::session_open_quarters(rom, pack, chapter, entry.id);
+            let Some((width, open)) = open else {
                 continue;
             };
             let people = map.objects.iter().map(|o| (o.x, o.y)).collect();

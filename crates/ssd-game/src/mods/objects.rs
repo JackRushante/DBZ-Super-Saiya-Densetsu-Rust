@@ -21,6 +21,8 @@
 //!   in 8 bits (so an id is at most 127). The table is the objects', the units' or the attacks', and the wrapper serves
 //!   all three: a pack's new id is past the end of its table, and the name's copy takes its length from what it finds
 //!   there, so it would run over the buffer into the state of the scene in progress.
+//! - `01:D0F5`, `01:D103`, `01:D111`: the index of a name slot, doubled in 8 bits, about to go into `Y`. A pack's unit from
+//!   128 up gets the whole doubled id back, so [`SLOT_NAME_KEY`] names it and not the unit 128 below.
 //! - `01:C55C` and `01:C694`: the attribute byte in `A`, about to go into the list's entry; `X` is the id.
 //! - `01:CAE4`, `03:A79B`, `03:A937`: the price in `A` (the Item screen's box, the shop's sale and purchase).
 //! - `01:DF13` (M8 X16): the first step of the boost's effect (`01:DF03`).
@@ -40,6 +42,8 @@ use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind, RoutineFn};
 
 pub(super) const NAME_KEY: u32 = 0x01_C52C;
 pub(super) const SLOT_NAME_KEY: u32 = 0x01_D15F;
+/// The `TAY` of each of a message's three name slots, after the index was doubled.
+pub(super) const SLOT_INDEX_KEYS: [u32; 3] = [0x01_D0F5, 0x01_D103, 0x01_D111];
 pub(super) const ATTRIBUTE_LIST_KEY: u32 = 0x01_C55C;
 pub(super) const ATTRIBUTE_ADD_KEY: u32 = 0x01_C694;
 pub(super) const PRICE_BOX_KEY: u32 = 0x01_CAE4;
@@ -156,6 +160,44 @@ fn slot_name_wrapper(ctx: &mut Ctx<'_>) {
         send_pointer(ctx, address);
     }
     ctx.resume_at(SLOT_NAME_KEY);
+}
+
+/// The type of a name slot that holds a unit (bit 7 of its second byte).
+const UNIT_SLOT: u8 = 0x80;
+/// `message_name_slots`: the index and the type of each of the three slots.
+const NAME_SLOTS: u32 = 0x7E_1640;
+
+/// The doubled index of a slot the game's 8-bit doubling would cut: a pack's unit from 128 up.
+fn wide_slot_index(
+    index: u8,
+    kind: u8,
+    overlay: impl Fn(Family, u16) -> Option<u32>,
+) -> Option<u16> {
+    let id = u16::from(index);
+    (kind & UNIT_SLOT != 0 && index >= 128 && overlay(Family::UnitName, id).is_some())
+        .then_some(id * 2)
+}
+
+fn slot_index(ctx: &mut Ctx<'_>, slot: usize) {
+    let at = NAME_SLOTS + 2 * slot as u32;
+    let wide =
+        wide_slot_index(ctx.peek8(at), ctx.peek8(at + 1), |family, id| overlay(ctx, family, id));
+    if let Some(index) = wide {
+        ctx.set_a(index);
+    }
+    ctx.resume_at(SLOT_INDEX_KEYS[slot]);
+}
+
+fn slot_index_0_wrapper(ctx: &mut Ctx<'_>) {
+    slot_index(ctx, 0);
+}
+
+fn slot_index_1_wrapper(ctx: &mut Ctx<'_>) {
+    slot_index(ctx, 1);
+}
+
+fn slot_index_2_wrapper(ctx: &mut Ctx<'_>) {
+    slot_index(ctx, 2);
 }
 
 /// The attribute byte of the object `X`.
@@ -278,9 +320,12 @@ pub(super) fn hook_entries() -> Vec<HookEntry> {
         bound: None,
         budget_frames: None,
     };
-    let named: [(&str, u32, RoutineFn); 10] = [
+    let named: [(&str, u32, RoutineFn); 13] = [
         ("mod_object_name", NAME_KEY, name_wrapper),
         ("mod_object_slot_name", SLOT_NAME_KEY, slot_name_wrapper),
+        ("mod_name_slot_index_0", SLOT_INDEX_KEYS[0], slot_index_0_wrapper),
+        ("mod_name_slot_index_1", SLOT_INDEX_KEYS[1], slot_index_1_wrapper),
+        ("mod_name_slot_index_2", SLOT_INDEX_KEYS[2], slot_index_2_wrapper),
         ("mod_object_attribute_list", ATTRIBUTE_LIST_KEY, attribute_list_wrapper),
         ("mod_object_attribute_add", ATTRIBUTE_ADD_KEY, attribute_add_wrapper),
         ("mod_object_price_box", PRICE_BOX_KEY, price_box_wrapper),
@@ -323,13 +368,25 @@ mod tests {
         assert_eq!(name(0xB204, 40), None, "the fourth table is not a pack's");
     }
 
+    /// The game doubles a slot's index in 8 bits, so a unit from 128 up would be named as the unit 128 below it.
+    #[test]
+    fn a_message_keeps_the_whole_id_of_a_packs_unit_from_128_up() {
+        let overlay = |family: Family, id: u16| {
+            (family == Family::UnitName && (id == 127 || id == 131)).then_some(0x20_9100)
+        };
+        assert_eq!(wide_slot_index(131, 0x80, overlay), Some(262));
+        assert_eq!(wide_slot_index(127, 0x80, overlay), None, "the game's own doubling holds it");
+        assert_eq!(wide_slot_index(131, 0x40, overlay), None, "an object's slot");
+        assert_eq!(wide_slot_index(130, 0x80, overlay), None, "a unit no pack gives");
+    }
+
     #[test]
     fn each_behaviour_key_has_its_own_entry_and_no_key_is_twice() {
         let entries = hook_entries();
         let mut keys: Vec<u32> = entries.iter().map(|entry| entry.key).collect();
         keys.sort_unstable();
         keys.dedup();
-        assert_eq!(keys.len(), 10 + BEHAVIOUR_KEYS.len());
+        assert_eq!(keys.len(), 13 + BEHAVIOUR_KEYS.len());
         for key in BEHAVIOUR_KEYS {
             let name = format!("mod_object_like_{key:06x}");
             assert!(entries.iter().any(|entry| entry.key == key && entry.name == name), "{name}");

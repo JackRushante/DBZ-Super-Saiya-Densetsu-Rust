@@ -1,0 +1,91 @@
+# "Perfect Cell": the lines of the places of the second part (scenes 180 to 209): the Room, the islands, the coast,
+# the Lookout and Kame House. Messages 3400 to 3599. Bulma has no portrait: she speaks in narration windows.
+
+[[message]]
+id = 3400
+window = "narration"
+pages = [["\"This is no weather for a", "swim,\" says Bulma. \"Keep", "your eyes on the sky.\""]]
+
+[[message]]
+id = 3401
+window = "dialogue"
+portrait = 171
+pages = [["\"Gohan, eat before", "you go. I will not", "have you fight", "hungry.\""]]
+
+[[message]]
+id = 3410
+window = "narration"
+pages = [["Two beds, side by side.", "The sheets are cold and", "stiff."]]
+
+[[message]]
+id = 3411
+window = "narration"
+pages = [["Out here a year goes by", "while one day passes", "below."]]
+
+[[message]]
+id = 3412
+window = "narration"
+pages = [["A great hourglass. Its", "sand runs without a", "sound."]]
+
+[[message]]
+id = 3413
+window = "narration"
+pages = [["It measures the year in", "here. Nobody can turn it", "back."]]
+
+[[message]]
+id = 3414
+window = "narration"
+pages = [["Flour, water and a cold", "box. Enough for two", "for a whole year."]]
+
+[[message]]
+id = 3415
+window = "narration"
+pages = [["Nothing sweet. Nothing", "anyone would choose."]]
+
+[[message]]
+id = 3420
+window = "narration"
+pages = [["White ground, white sky,", "and the house the only", "thing left to see."]]
+
+[[message]]
+id = 3421
+window = "narration"
+pages = [["The air is thin and heavy", "at once. Better not lose", "sight of the house."]]
+
+[[message]]
+id = 3430
+window = "narration"
+pages = [["Across the water, island", "after island, and not a", "single boat."]]
+
+[[message]]
+id = 3431
+window = "narration"
+pages = [["The birds are gone from", "these shores. Something", "has frightened them."]]
+
+[[message]]
+id = 3440
+window = "narration"
+pages = [["Footprints in the sand.", "Somebody light of step", "was here not long ago."]]
+
+[[message]]
+id = 3450
+window = "narration"
+pages = [["The waves break hard on", "the rocks. Nothing else", "moves along the coast."]]
+
+[[message]]
+id = 3460
+window = "dialogue"
+portrait = 180
+pages = [["\"Welcome. The Room", "is behind that", "door. One day here", "is a whole year", "inside.\""]]
+
+[[message]]
+id = 3461
+window = "dialogue"
+portrait = 180
+pages = [["\"Only two may go", "in at a time.", "Please do not", "break the door.\""]]
+
+[[message]]
+id = 3470
+window = "dialogue"
+portrait = 184
+pages = [["\"So you are all", "off to the Lookout.", "An old man like me", "will mind the", "house.\""]]
