@@ -1672,6 +1672,24 @@ with lines that say how to present it, before its columns:
     #name<TAB>the language's name in itself (without it, the code; zh-hk keeps 繁體中文（香港）)
     #font<TAB>the start of the font file's name to take first, such as NotoSansTC (without it, Noto Sans HK, then TC)
 
+The data packs' messages are numbered from the same first string index in the main story and in each chapter
+(`docs/mods/text.md`), so a plain key such as `str3:0xAD` is another message in each chapter. A row can name the
+message instead: `msg:<chapter>:<id>`, where `<chapter>` is the chapter's `id` in its pack's `chapters.toml` and `<id>`
+the message's `id` in the pack's messages file, with `/p2`, `/p3`... for the next pages as for the plain keys. The ids
+are written by the pack's authors and stay when a message is added, so the key keeps working with the next versions of
+the pack. For example, with the Story Chapters pack (the key column, then the text column, separated by a tab):
+
+    msg:trunks:1200     the opening narration of "The Boy from the Future", string str3:0xAD in that chapter
+    msg:androids:460    the opening narration of "The Androids", string str3:0xAD there too
+    msg:androids:460/p2 its second page
+    str3:0xAD           a plain key: read where no msg: row gives str3:0xAD, here in "Perfect Cell" (its message 2400)
+
+A `msg:` row is read in its chapter's session only, and there it wins over the plain key of the same page, page by
+page: a page of the message that has no `msg:` row keeps the plain key's text. The main story and the other chapters
+read the plain keys as before. A `msg:` row whose chapter, message or page the session does not have, or whose key is
+not of that form, has no effect: the plain keys read as if it were not in the file. A file without `msg:` rows reads
+as it always did.
+
 The choice is kept in `ssd.settings` as the code (`access.language=zh-hk`); the index the first versions kept is turned
 into the code the first time the file is read.
 
