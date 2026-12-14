@@ -33,6 +33,13 @@ const LIST_BYTES: usize = 2 * LIST_FULL;
 const OBJECTS: usize = 40;
 /// `game_mode` of the Game Over screen (`$24`, main loop mode `$0D`; bit 7 is the mode's init flag).
 const GAME_OVER_MODE: u8 = 0x0D;
+/// The scene of Gohan's practice fight with Piccolo in the cave (`scene_id`). Losing that fight is no Game Over: the init
+/// of mode `$0D` (`00:9535`) first asks `00:9569`, which is true with a scene under way (bit 7 of `state_1648`) and this
+/// scene, and then goes back to the main loop (`00:8B7A`) instead of the screen; the story goes on (Piccolo sends Gohan
+/// to the spring) while the mode stays `$0D` until the next battle.
+const PRACTICE_SCENE: u8 = 0x04;
+/// Bit 7 of `state_1648`: a scene is under way.
+const SCENE_UNDER_WAY: u8 = 0x80;
 
 /// One entry of the list as the keeper last wrote it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,6 +71,8 @@ pub struct Keeper {
     sale: bool,
     /// The Game Over screen was up at the last frame: the run is over, and the frame after it is the boot.
     over: bool,
+    /// The mode `$0D` of the last frame is a lost practice fight ([`PRACTICE_SCENE`]), not the Game Over screen.
+    practice: bool,
 }
 
 impl Keeper {
@@ -78,6 +87,7 @@ impl Keeper {
             front: None,
             sale: false,
             over: false,
+            practice: false,
         }
     }
 
@@ -189,12 +199,24 @@ impl Keeper {
     /// the save it loads, and a New Game one of its own list, as at the first bind. Without this, the list the boot
     /// empties would read as every card used, and a Continue of the save the run was bound to would write the reduced
     /// bag over the list the game has just read from it. Returns whether the frame is part of that end.
+    ///
+    /// A lost practice fight sets the same mode with no screen, as the original tells (see [`PRACTICE_SCENE`]): the
+    /// keeper asks what the original asks when the mode becomes `$0D`, and keeps the run going until the mode leaves it.
     fn run_over(&mut self, wram: &[u8]) -> bool {
-        let mode = wram.get(d::GAME_MODE as usize - 0x7E_0000).copied().unwrap_or(0);
-        if mode & 0x7F == GAME_OVER_MODE {
+        let read = |address: u32| wram.get(address as usize - 0x7E_0000).copied().unwrap_or(0);
+        if read(d::GAME_MODE) & 0x7F == GAME_OVER_MODE {
+            if !self.over
+                && (self.practice
+                    || (read(d::STATE_1648) & SCENE_UNDER_WAY != 0
+                        && read(d::SCENE_ID) == PRACTICE_SCENE))
+            {
+                self.practice = true;
+                return false;
+            }
             self.over = true;
             return true;
         }
+        self.practice = false;
         if !self.over {
             return false;
         }
@@ -1034,6 +1056,64 @@ mod tests {
             "no card of the lost run is carried over"
         );
         assert_eq!(keeper.bound_save(), None, "the new game is bound to no save yet");
+    }
+
+    fn set_scene(ram: &mut [u8], state: u8, scene: u8) {
+        ram[d::STATE_1648 as usize - 0x7E_0000] = state;
+        ram[d::SCENE_ID as usize - 0x7E_0000] = scene;
+    }
+
+    #[test]
+    fn losing_the_practice_fight_is_no_game_over_and_keeps_the_bag() {
+        // Gohan (one card) and two of another stack, a save the run is bound to.
+        let sram = sram_with_slot(&[26, 2, 2], 40);
+        let sidecar = Sidecar::empty();
+        let mut ram = wram_with(&[26, 2, 2], 40);
+        let mut keeper = Keeper::new(Rules::default());
+        keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+        // Piccolo's practice fight in the cave is lost: mode `$0D` in the practice scene, and the story goes on.
+        set_scene(&mut ram, SCENE_UNDER_WAY, PRACTICE_SCENE);
+        set_mode(&mut ram, GAME_OVER_MODE);
+        keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+        assert!(keeper.bound(), "no Game Over: the run goes on");
+        // The scene moves on while the mode stays `$0D`, and the keeper keeps the list: a Scouter is picked up.
+        set_scene(&mut ram, 0, 0x14);
+        let count = read_list(&ram).len();
+        ram[d::ITEM_LIST as usize - 0x7E_0000 + 2 * count] = 16;
+        ram[d::ITEM_COUNT as usize - 0x7E_0000] = count as u8 + 1;
+        keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+        assert_eq!(
+            units(&keeper, &[26, 2, 16]),
+            [1, 2, 1],
+            "the list is kept while the mode stays"
+        );
+        // The next battle starts: the bag is still the run's.
+        set_mode(&mut ram, 2);
+        keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+        assert!(keeper.bound(), "the first frame of the next battle keeps the bag");
+        assert_eq!(units(&keeper, &[26, 2, 16]), [1, 2, 1]);
+        assert_eq!(keeper.bound_save().map(|(slot, _)| slot), Some(0), "and its save");
+    }
+
+    #[test]
+    fn a_lost_battle_in_another_scene_is_still_a_game_over() {
+        for (state, scene) in [(SCENE_UNDER_WAY, 0x05), (0, PRACTICE_SCENE), (0, 0)] {
+            let sram = sram_with_slot(&[26, 2, 2], 40);
+            let sidecar = Sidecar::empty();
+            let mut ram = wram_with(&[26, 2, 2], 40);
+            let mut keeper = Keeper::new(Rules::default());
+            keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+            set_scene(&mut ram, state, scene);
+            set_mode(&mut ram, GAME_OVER_MODE);
+            keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+            // The screen is up for a while: a scene that starts under it does not make it a practice fight.
+            set_scene(&mut ram, SCENE_UNDER_WAY, PRACTICE_SCENE);
+            keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+            ram[d::ITEM_COUNT as usize - 0x7E_0000] = 0;
+            set_mode(&mut ram, 0);
+            keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+            assert!(!keeper.bound(), "state {state:#04X}, scene {scene:#04X}: the run is over");
+        }
     }
 
     #[test]

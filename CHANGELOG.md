@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.1 (2026-12-14)
+
+Two small changes in Remastered. The packs stay as they are: the Story Chapters pack 0.12.0 of 0.7.0 and the
+HD pack of 0.3.17 work with this version.
+
+- Remastered: losing Gohan's practice fight with Piccolo in the cave is no longer taken for a Game Over (#28). The
+  story goes on there, as in the original, but at the next battle the bag was rebuilt from the original's item list (one
+  card of each kind) and the cheats went back to off. Now the bag and the cheats stay as they were. Thanks to lming888
+  for the report and the trace.
+- Music packs: the `battle`, `boss`, `victory`, `field` and `story` tracks now also replace the original game's songs in
+  the main story, not only in the story chapters (#29): the battle song, the last fight's, the victory song, the songs
+  of the maps and the story's interludes. A song or a theme with no track keeps the game's own music, and without such
+  a track nothing changes. Thanks to dbz401 for the idea.
+
 ## 0.7.0 (2026-12-11)
 
 The third story chapter, "Perfect Cell". The Story Chapters pack, `story-trunks.ssdpack`, is now 0.12.0 and needs this

@@ -29,8 +29,10 @@ FFMPEG
     Termux: pkg install ffmpeg zip
 
 WHEN EACH THEME PLAYS
-  The title theme plays on the title screen. All the others play in the story chapters (a separate
-  data pack); the original game's story always keeps its own music.
+  The title theme plays on the title screen. In the original game's story, five themes replace its
+  own songs: battle (its battle song), boss (the last fight against Frieza), victory (its victory
+  song), field (the world map, the towns and the other maps) and story (the story's interludes). All
+  the themes play in the story chapters (a separate data pack).
 
   Theme    When it plays                                        What fits
   -------  ---------------------------------------------------  --------------------------
@@ -50,8 +52,8 @@ WHEN EACH THEME PLAYS
   games    A tournament and its fights (else: boss)             big, driving
   awakening  A new power breaks out (else: hype)                explosive
 
-  A theme you leave out keeps the game's music. One exception: outside battles, a track of yours
-  that is already playing may go on into a moment that has none.
+  A theme you leave out keeps the game's music. One exception, in the story chapters: outside
+  battles, a track of yours that is already playing may go on into a moment that has none.
 
 THE PROJECT OWNER'S PICKS
   What the maintainer uses, from the anime's score by Shunsuke Kikuchi (titles only: find them

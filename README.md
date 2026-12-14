@@ -472,8 +472,8 @@ Making your own: the format of a pack is in [`docs/mods/`](docs/mods/README.md),
 ### Your own music
 
 **The game ships no recorded music, and there is no music pack to download.** Without one it plays its own songs. To
-hear your own tracks (on the title screen and in the story chapters; the original story keeps its music), build a pack
-from audio files you own with the **`music-kit`** folder of the Windows download
+hear your own tracks (on the title screen, in the story chapters, and in the original story for its battles, bosses,
+victories, maps and interludes), build a pack from audio files you own with the **`music-kit`** folder of the Windows download
 ([`tools/music-kit`](tools/music-kit/) in the repository, with a script for Linux, macOS and Termux too):
 
 1. Put your files in `music-kit/tracks`, each named after the theme it plays (`title.mp3`, `boss.ogg`, ...). Any number

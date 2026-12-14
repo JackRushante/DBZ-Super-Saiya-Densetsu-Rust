@@ -461,8 +461,8 @@ that waits.
 A data pack adds or replaces game data in Enhanced mode: maps, scenes, text, tables, art and chapters. The Classic game is
 never changed by packs, and a pack holds no code. The pack format and its pages are in `docs/mods/README.md`.
 
-A **music pack** gives the title screen and the moments of a chapter recorded tracks (Ogg Vorbis) instead of the game's
-songs. The game ships no recorded music and no music pack: without one it plays its own songs. Players build a pack from
+A **music pack** gives the title screen, the moments of a chapter and the original story's battles, maps and interludes
+recorded tracks (Ogg Vorbis) instead of the game's songs. The game ships no recorded music and no music pack: without one it plays its own songs. Players build a pack from
 audio files they own with `tools/music-kit` (the `music-kit` folder of the Windows download):
 
 1. Put the files in `tracks/`, each named after the theme it plays (`README.txt` of the kit lists the themes).

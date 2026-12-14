@@ -2,7 +2,8 @@
 
 A chapter can say what kind of moment is on the screen, with a **theme**, and a **music pack** can give a theme a recorded
 track. Without music packs, the theme plays a song of the original game, so a chapter is complete with none at all.
-Like every pack, both work in Enhanced mode only.
+In the main story the original's own songs stand for five of the themes, so a music pack's tracks replace them there too
+("The original's songs in the main story"). Like every pack, both work in Enhanced mode only.
 
 ## The themes
 
@@ -27,6 +28,9 @@ Like every pack, both work in Enhanced mode only.
 `title` is a track alone: no cue, `theme` command or fallback names it, and it needs no chapter pack. With it, the
 title's own songs are not sent and the track plays from the title through the saved games (whose own song is kept back
 until they are left); without it, and in Classic mode, the original's title music plays. A chapter's session has no title.
+
+`story`, `field`, `battle`, `boss` and `victory` are also the themes of the original's songs in the main story, where no
+chapter pack or cue is needed: a music pack with one of them is enough.
 
 ## A music pack
 
@@ -106,7 +110,7 @@ The theme of a moment is the first of these:
 
 1. **In a battle** (`game_mode` 2, 4 or `$0C`, the stage of some attacks and power-ups): the theme of the encounter group; else `battle`, for any other group of the pack and for any battle on
    a pack map. From the game's victory song to the end of the battle the theme is `victory`. A battle of the original on an
-   original map has no theme.
+   original map has no theme in a chapter's session; in the main story its song gives it one (see below).
 2. **In a scene:** the last `theme` command of the scene; else the cue of the scene's number.
 3. **On a pack map:** the map's cue.
 
@@ -175,9 +179,38 @@ The songs of the original, by the number a fallback takes, and the sound bank th
 A fallback whose bank is not loaded is not played: the game's own music stays. So a theme heard both on the map and in a
 battle needs a song of the right bank for each, or a track.
 
+## The original's songs in the main story
+
+The main story has no cues of its own, and a chapter pack is not needed in it: its moments take their theme from the song the game
+asks for, by the table above:
+
+| Song of the original | Theme |
+|---|---|
+| 1, in a battle | `battle` |
+| 6, in a battle | `boss` |
+| 2, in a battle, and until the battle ends | `victory` |
+| 3, 4, 7, 9, 10, 12, on the map | `field` |
+| 5, in the story's transitions | `story` |
+
+If a music pack has the track of that theme, the track plays in place of the song; the game's music is silent and its
+sound effects are heard. The rules of "What is heard" hold, with these differences:
+
+- A theme with no track, and a song that has no theme (the jingles, the encounter's sting, the title's saved games), keep the
+  game's own music exactly as without music packs. There is no fallback song and no stand-in: a `field` track does not
+  go on into the interlude, whose own song plays, and in a battle a track is never carried over from the map.
+- A stop or a fade that the game asks for ends the track, which does not start again before the game's next song.
+- The Status page (the menus' full screen) keeps the track that plays, as everywhere.
+- Without a track of any of these five themes the main story is not touched at all: saves, save states and replays
+  are the same as without the music pack.
+
+In a chapter's session none of this applies: its cues, fallbacks and tracks decide, and a battle or a map of the original
+keeps the game's own music, as before. Where a chapter pack's cues give a theme to a map of the main story, that theme
+holds there and the songs give way to it.
+
 ## The examples' cues
 
 `examples/story-trunks/themes.toml` gives every session these fallbacks: `recap` 5, `story` 4, `tension` 12, `boss` 6,
 `menace` 12, `hype` 5. The cues of each chapter are in its own file: `themes-trunks.toml`, `themes-androids.toml` and
-`themes-cell.toml`, each limited to its chapter; the main story has none. `field`, `battle` and `victory` keep the game's own music. `cell`, `room`, `games`
+`themes-cell.toml`, each limited to its chapter; the main story has none. `field`, `battle` and `victory` keep the game's own music in the chapters (in the main story a music
+pack's tracks of these themes replace the original's songs). `cell`, `room`, `games`
 and `awakening` stand in for `menace`, `tension`, `boss` and `hype`.

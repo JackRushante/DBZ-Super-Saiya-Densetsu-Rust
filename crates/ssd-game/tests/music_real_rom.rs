@@ -2,6 +2,10 @@
 //! a boss battle, once with no music pack (the fallback songs play) and once as a host with the tracks (the game's music
 //! is silent, its effects are not).
 //!
+//! The main story, with no pack at all, is played from the reference replay `battle` (`.work/replays`, or the folder
+//! `SSD_REPLAY_DIR`): the world map, an ordinary random battle, its victory and the map again. A music pack's tracks of the
+//! original's themes replace the game's songs there.
+//!
 //! Needs the game's ROM:
 //! `SSD_ROM_PATH=... cargo test -p ssd-game --release --test music_real_rom -- --ignored --nocapture`.
 
@@ -10,6 +14,7 @@ use ssd_game::mods::music;
 use ssd_mod::chapter::Source;
 use ssd_oracle::{
     AudioSink, DEFAULT_WRAM_SEED, HookTable, HostEvent, Joypad, Machine, MemorySaveStore,
+    NullAudio, Replay,
 };
 
 const GAME_MODE: usize = 0x24;
@@ -361,4 +366,127 @@ fn the_field_menus_screens_keep_the_maps_track() {
     println!("modes seen {modes:02X?}, cuts {:02X?}", &cut[..cut.len().min(12)]);
     assert!(modes.contains(&3), "the status page was opened: {modes:02X?}");
     assert!(cut.is_empty(), "{} frames cut the track", cut.len());
+}
+
+/// The themes of the original's songs, and the state block's marker (`$7F:F9C0`).
+const FIELD: u8 = 3;
+const BATTLE: u8 = 4;
+const VICTORY: u8 = 8;
+const STATE: usize = 0x1_F9C0;
+const FADE_OUT: u8 = 0x84;
+
+/// One frame of the main story, as seen after it ran.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Seen {
+    frame: u64,
+    mode: u8,
+    /// The last command the sound sender gave the music port.
+    sent: u8,
+    theme: Option<u8>,
+    marked: bool,
+}
+
+/// Plays the reference replay `battle` (the map, a random battle of the original, its victory) on the ROM alone with the
+/// mods' hooks (`hooked`) or without any, telling the host's tracks (`mask`) every frame as the app does; returns what each
+/// frame showed and the work RAM at the end.
+fn story(mask: u16, hooked: bool) -> (Vec<Seen>, Vec<u8>) {
+    let rom = rom();
+    let dir = std::env::var("SSD_REPLAY_DIR")
+        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../.work/replays").to_owned());
+    let bytes = std::fs::read(format!("{dir}/battle.ssdreplay")).expect("the reference replay");
+    let replay =
+        Replay::from_bytes(&bytes, ssd_rom::crc32(&rom), ssd_oracle::CORE_VERSION).unwrap();
+    let mut machine = replay.power_on(rom).unwrap();
+    if hooked {
+        let mut table = HookTable::new();
+        ssd_game::mods::install(&mut table);
+        ssd_game::cheats::install(&mut table);
+        machine.set_hook_table(Some(table));
+    }
+    let mut seen = Vec::new();
+    while machine.frame_count() < replay.frames() {
+        if hooked
+            && let Some(HostEvent::Wram { address, bytes }) =
+                music::host_write(machine.wram(), mask)
+        {
+            machine.write_wram(address, &bytes).unwrap();
+        }
+        let frame = machine.frame_count();
+        machine.run_frame(replay.input(frame), &mut NullAudio).unwrap();
+        let wram = machine.wram();
+        seen.push(Seen {
+            frame,
+            mode: wram[GAME_MODE] & 0x7F,
+            sent: wram[SENT],
+            theme: music::playing(wram),
+            marked: &wram[STATE..STATE + 4] == b"SSDt",
+        });
+    }
+    (seen, machine.wram().to_vec())
+}
+
+fn in_battle(mode: u8) -> bool {
+    matches!(mode, 2 | 4 | 0x0C)
+}
+
+/// Without music packs the main story is the original's: the game's songs go out as ever, the music state is never marked,
+/// and the whole work RAM of every frame is the one of a machine with no hooks at all.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH) and the reference replay `battle`"]
+fn the_main_story_with_no_track_is_the_original() {
+    let (seen, wram) = story(0, true);
+    let (plain, plain_wram) = story(0, false);
+    assert!(seen.iter().all(|one| !one.marked && one.theme.is_none()), "the state is never marked");
+    assert_eq!(
+        seen.iter().map(|one| (one.mode, one.sent)).collect::<Vec<_>>(),
+        plain.iter().map(|one| (one.mode, one.sent)).collect::<Vec<_>>(),
+        "the same commands in the same frames"
+    );
+    assert!(wram == plain_wram, "the same work RAM at the end");
+    let sent: Vec<u8> = seen.iter().map(|one| one.sent).collect();
+    for song in [3, 0x0D, 1, 2] {
+        assert!(sent.contains(&song), "the game sends song {song:02X}");
+    }
+    assert!(seen.iter().any(|one| in_battle(one.mode) && one.sent == 1), "the battle's song");
+}
+
+/// With the tracks of `battle` and `victory`: the battle has its track, the game's battle song never goes out, and from the
+/// victory song to the end of the battle the track is `victory`; the map keeps the game's songs.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH) and the reference replay `battle`"]
+fn in_the_main_story_the_battle_and_victory_tracks_replace_the_games_songs() {
+    let (seen, _) = story(1 << (BATTLE - 1) | 1 << (VICTORY - 1), true);
+    let battle: Vec<&Seen> = seen.iter().filter(|one| in_battle(one.mode)).collect();
+    assert!(!battle.is_empty(), "a battle was fought");
+    println!("battle frames {}..{}", battle[0].frame, battle[battle.len() - 1].frame);
+    assert!(seen.iter().all(|one| one.sent != 1), "the game's battle song never goes out");
+    assert!(seen.iter().any(|one| one.sent == 3), "the map's song, there being no `field` track");
+    assert!(
+        seen.iter().filter(|one| !in_battle(one.mode)).all(|one| one.theme.is_none()),
+        "no track outside the battle"
+    );
+    let first = battle.iter().position(|one| one.theme == Some(BATTLE)).expect("the battle track");
+    let won = battle.iter().position(|one| one.theme == Some(VICTORY)).expect("the victory track");
+    assert!(first < won, "the battle's track, then the victory's");
+    assert!(battle[first..won].iter().all(|one| one.theme == Some(BATTLE)), "one track, unbroken");
+    assert!(battle[won..].iter().all(|one| one.theme == Some(VICTORY)), "until the battle ends");
+    assert!(battle[first].sent != 1 && battle[first..].iter().any(|one| one.sent == FADE_OUT));
+    // The game's jingle is not heard: after the victory song's frame the port gets no song again before the map's.
+    let last = seen.last().unwrap();
+    assert_eq!((last.sent, last.theme), (3, None), "the map's song is the game's again");
+}
+
+/// With the tracks of `field` alone: the map has its track (the world map is mode 6), the battle keeps the game's own
+/// songs, and the map's track is back after it.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH) and the reference replay `battle`"]
+fn in_the_main_story_the_field_track_plays_on_the_map_and_gives_way_to_the_games_battle() {
+    let (seen, _) = story(1 << (FIELD - 1), true);
+    let battle: Vec<&Seen> = seen.iter().filter(|one| in_battle(one.mode)).collect();
+    assert!(seen.iter().any(|one| one.mode == 6 && one.theme == Some(FIELD)), "the world map");
+    assert!(battle.iter().all(|one| one.theme.is_none()), "no track in the battle");
+    assert!(battle.iter().any(|one| one.sent == 1), "the game's battle song");
+    assert!(battle.iter().any(|one| one.sent == 2), "the game's jingle");
+    let last = seen.last().unwrap();
+    assert_eq!(last.theme, Some(FIELD), "the map's track again after the battle");
 }
