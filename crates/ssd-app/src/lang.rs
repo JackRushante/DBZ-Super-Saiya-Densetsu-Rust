@@ -9,6 +9,8 @@
 //! the player is offered (`zh-hk.tsv` is Traditional Chinese for Hong Kong, as it always was), named by the file's
 //! `#name` line and drawn with the font its `#font` line names first ([`ssd_catalogue::translation::Header`]).
 //! Without a translation, or for a key it lacks, the text stays English; a missing file is said once in the log.
+//! The rows that key a chapter's message (`msg:<chapter>:<id>`) are read with the session of the run
+//! ([`configure_session`]): the chapter's own, over the plain keys; none in the main story.
 
 use crate::paths;
 use ssd_catalogue::translation::{Header, Translation};
@@ -25,6 +27,8 @@ static OVERRIDE: Mutex<Option<Language>> = Mutex::new(None);
 /// The translations, each read on the first use of its language (`None` inside: looked for and not found, or
 /// unreadable), and forgotten by [`configure`]: Android runs the game more than once in a process.
 static TABLE: Mutex<Vec<(Language, Option<Arc<Translation>>)>> = Mutex::new(Vec::new());
+/// The session of the run, which a translation's `msg:` rows are read for ([`configure_session`]).
+static SESSION: Mutex<Session> = Mutex::new(Session { chapter: None, messages: Vec::new() });
 /// The HD menus' words of each language, read and forgotten as [`TABLE`] is.
 static UI_TABLE: Mutex<Vec<(Language, Option<Arc<UiText>>)>> = Mutex::new(Vec::new());
 /// The font of the HD menus (the language the run starts in, see [`cjk_font`]), read on first use and kept (the
@@ -32,6 +36,15 @@ static UI_TABLE: Mutex<Vec<(Language, Option<Arc<UiText>>)>> = Mutex::new(Vec::n
 static FONT: Mutex<Lookup<Arc<[u8]>>> = Mutex::new(Lookup::Unread);
 /// The fonts made for the translations' text, by font file, on first use.
 static FACES: Mutex<Vec<(PathBuf, Option<Arc<ChineseFace>>)>> = Mutex::new(Vec::new());
+
+/// A session, as a translation reads it.
+struct Session {
+    /// The chapter; `None`, the main story.
+    chapter: Option<String>,
+    /// Each message of the data packs by id, with the table and the index of its string
+    /// (`ssd_mod::Image::message_strings`).
+    messages: Vec<(u16, u8, u16)>,
+}
 
 /// A file looked for once: not yet, or found (`Some`) or not.
 enum Lookup<T> {
@@ -75,6 +88,29 @@ pub fn configure(language: Option<Language>) {
     TABLE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
     UI_TABLE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
 }
+
+/// Sets the session of the run, which the translations are read for: its chapter (`None`: the main story) and the
+/// messages of its data packs, by id with the table and the index of each one's string
+/// (`ssd_mod::Image::message_strings`). A translation read for another session is forgotten.
+pub fn configure_session(chapter: Option<String>, messages: Vec<(u16, u8, u16)>) {
+    *SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
+        Session { chapter, messages };
+    TABLE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+}
+
+/// `table` as the session of the run reads it: the `msg:` rows of its chapter over the plain keys of their strings,
+/// the others left out ([`Translation::in_session`]).
+fn in_session(table: Translation) -> Translation {
+    let session = SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    table.in_session(session.chapter.as_deref(), |id| {
+        session
+            .messages
+            .iter()
+            .find(|&&(message, ..)| message == id)
+            .map(|&(_, table, index)| (table, index))
+    })
+}
+
 /// The language the command line gave, if it gave one.
 pub fn overridden() -> Option<Language> {
     *OVERRIDE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -214,7 +250,7 @@ pub fn translation(language: Language) -> Option<Arc<Translation>> {
             log::warn!("no {file} in {}: the text stays English", looked.join(" or "));
             return None;
         };
-        match Translation::read(&path) {
+        match Translation::read(&path).map(in_session) {
             Ok(table) => {
                 log::info!("translation: {} texts from {}", table.len(), path.display());
                 Some(Arc::new(table))
@@ -543,5 +579,29 @@ mod tests {
         let codes: Vec<&str> = found.iter().map(|known| known.locale.language.code()).collect();
         assert_eq!(codes, ["zh-tw"], "the file named as a code is the language");
         assert_eq!(found[0].locale.name, "Right");
+    }
+
+    #[test]
+    fn a_chapter_session_reads_its_messages_rows_and_the_main_story_the_plain_keys() {
+        let _guard =
+            crate::paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _lang = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let dir = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", dir.path()) };
+        let text = "key\tzh\nstr3:0xAD\t主線\nmsg:c1:1200\t第一章\nmsg:c2:460\t第二章\n";
+        std::fs::write(dir.path().join("xx.tsv"), text).unwrap();
+        let language = Language::from_code("xx").unwrap();
+        configure(None);
+        let read = |chapter: Option<&str>, messages: Vec<(u16, u8, u16)>| {
+            configure_session(chapter.map(str::to_owned), messages);
+            translation(language).unwrap().text("str3:0xAD").map(str::to_owned)
+        };
+        assert_eq!(read(Some("c1"), vec![(1200, 3, 0xAD)]).as_deref(), Some("第一章"));
+        assert_eq!(read(Some("c2"), vec![(460, 3, 0xAD)]).as_deref(), Some("第二章"));
+        assert_eq!(read(None, Vec::new()).as_deref(), Some("主線"), "the main story");
+        configure_session(None, Vec::new());
+        configure(None);
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
     }
 }

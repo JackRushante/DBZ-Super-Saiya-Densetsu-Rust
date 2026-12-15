@@ -377,10 +377,12 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
     let faces = loaded.image.as_ref().map_or_else(Vec::new, |image| image.faces.clone());
     let cast = loaded.image.as_ref().map_or_else(Vec::new, |image| image.cast.clone());
     let commands = loaded.image.as_ref().map(ssd_mod::Image::commands).unwrap_or_default();
+    let messages = loaded.image.as_ref().map(ssd_mod::Image::message_strings).unwrap_or_default();
     let overlays = loaded.overlays;
     session.set_packs(loaded.image);
     music::configure(loaded.music);
     lang::configure(cli.lang);
+    lang::configure_session(chapter::id(), messages);
     // The chapter's fresh files: a run that persists writes them, any other keeps them in memory (see `chapter`).
     if let Err(error) = chapter::write_fresh() {
         loading::failed(persists(&cli), &format!("chapter: {error:#}"));

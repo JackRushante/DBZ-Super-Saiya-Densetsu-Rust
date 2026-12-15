@@ -77,7 +77,6 @@ pub fn configure(session: Option<Session>) {
 }
 
 /// The id of the chapter this run plays, in a chapter session.
-#[cfg(any(target_os = "android", test))]
 pub fn id() -> Option<String> {
     with_session(|session| session.id.clone())
 }
