@@ -395,14 +395,13 @@ pub fn split(bp: u64) -> (u32, u16) {
     ((bp & 0xFF_FFFF) as u32, (bp >> 24) as u16)
 }
 
-/// The party's high parts in the order a load puts the records: the save's list names the records in use (flags `$C0` or
-/// more) in slot order, so a record the list leaves out (a member knocked out) moves those below it up. The parts of the
-/// other slots follow.
-fn in_load_order(wram: &[u8], high: &mut [u8]) {
-    let in_use = |slot: &u32| wram[at(party_record(*slot))] >= 0xC0;
-    let parts: Vec<[u8; 2]> = (0..PARTY_SLOTS)
-        .filter(in_use)
-        .chain((0..PARTY_SLOTS).filter(|slot| !in_use(slot)))
+/// The party's high parts in the order a load puts the records: `listed`, the slots of the save's list in its order, then
+/// the other slots.
+fn in_load_order(listed: &[u32], high: &mut [u8]) {
+    let parts: Vec<[u8; 2]> = listed
+        .iter()
+        .copied()
+        .chain((0..PARTY_SLOTS).filter(|slot| !listed.contains(slot)))
         .map(|slot| {
             let from = PARTY_HIGH + 2 * slot as usize;
             [high[from], high[from + 1]]
@@ -413,10 +412,18 @@ fn in_load_order(wram: &[u8], high: &mut [u8]) {
     }
 }
 
-/// The mod state of a save made now: each part with its marker, the bytes as they are in `wram`, but the party's high
-/// parts in the order of a load ([`in_load_order`]).
+/// The mod state of a save the game makes now ([`capture_listed`]): its save's list names the records in use (flags `$C0`
+/// or more) in slot order, so a record the list leaves out (a member knocked out) moves those below it up.
 #[must_use]
 pub fn capture(wram: &[u8]) -> ModState {
+    let in_use = |slot: &u32| wram[at(party_record(*slot))] >= 0xC0;
+    capture_listed(wram, &(0..PARTY_SLOTS).filter(in_use).collect::<Vec<_>>())
+}
+
+/// The mod state of a save made now whose list names the party's slots `listed`: each part with its marker, the bytes as
+/// they are in `wram`, but the party's high parts in the order of a load ([`in_load_order`]).
+#[must_use]
+pub fn capture_listed(wram: &[u8], listed: &[u32]) -> ModState {
     let flags = flags_live(wram).then(|| {
         let at = at(FLAGS);
         wram[at..at + FLAG_BYTES].to_vec()
@@ -424,7 +431,7 @@ pub fn capture(wram: &[u8]) -> ModState {
     let high = block_live(wram).then(|| {
         let at = at(BLOCK);
         let mut high = wram[at..at + HIGH_BYTES].to_vec();
-        in_load_order(wram, &mut high);
+        in_load_order(listed, &mut high);
         let aside = &wram[at + ASIDE + 4..at + ASIDE + 4 + ASIDE_BYTES];
         if aside_live(wram) && aside.iter().any(|&byte| byte != 0) {
             high.extend_from_slice(aside);

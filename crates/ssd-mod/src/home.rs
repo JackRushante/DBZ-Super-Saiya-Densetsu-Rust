@@ -398,6 +398,10 @@ mod tests {
 
     /// The example chapter is offered on a fresh install: it waits for no finished game and no cheat.
     #[test]
+    #[cfg_attr(
+        not(story_drawings),
+        ignore = "needs the story pack's drawings (see CONTRIBUTING.md)"
+    )]
     fn the_example_chapter_is_open_to_everyone() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
         let pack = crate::Pack::open(std::path::Path::new(dir)).unwrap();
@@ -739,6 +743,10 @@ mod tests {
     /// The way down through Gero's lab (68, 77, 78, 69) is plain doors both ways: a way out that uses the return point
     /// (`back`) would lead a floor wrong, for one place only is kept.
     #[test]
+    #[cfg_attr(
+        not(story_drawings),
+        ignore = "needs the story pack's drawings (see CONTRIBUTING.md)"
+    )]
     fn no_door_of_the_lab_uses_the_return_point() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
         let pack = crate::Pack::open(std::path::Path::new(dir)).unwrap();
@@ -846,6 +854,10 @@ mod tests {
     /// The Proto Android's room has no random battles. A zone is tested with the camera's block (the camera is 128 pixels
     /// left of and 120 above the leader), so every place of the room, from the foot of its mouth down, is checked.
     #[test]
+    #[cfg_attr(
+        not(story_drawings),
+        ignore = "needs the story pack's drawings (see CONTRIBUTING.md)"
+    )]
     fn the_proto_androids_room_has_no_zone() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
         let pack = crate::Pack::open(std::path::Path::new(dir)).unwrap();
@@ -930,6 +942,10 @@ mod tests {
     /// The three shops of the villages: each interior has its keeper as object 0, a counter that sells and buys, and no
     /// battle indoors.
     #[test]
+    #[cfg_attr(
+        not(story_drawings),
+        ignore = "needs the story pack's drawings (see CONTRIBUTING.md)"
+    )]
     fn the_villages_have_a_shop_each_and_no_zone_indoors() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
         let pack = crate::Pack::open(std::path::Path::new(dir)).unwrap();
@@ -978,6 +994,10 @@ mod tests {
     /// Kame House in the pack's data: Chi-Chi takes the medicine at Goku's house and the party flies to the island, Goku
     /// recovers in the room of Kame House, and the road east of the countryside opens once he has.
     #[test]
+    #[cfg_attr(
+        not(story_drawings),
+        ignore = "needs the story pack's drawings (see CONTRIBUTING.md)"
+    )]
     fn goku_recovers_at_kame_house() {
         use crate::trigger::{Condition, Test};
         let on = |flag| Condition { test: Test::FlagX(flag), negated: false };
@@ -1019,10 +1039,16 @@ mod tests {
         let into = doors.iter().find(|d| d.map == 81).expect("the door of Kame House");
         let to = into.dest.expect("a way in");
         assert_eq!((to.map, to.x, to.y), (82, 256, 328));
-        let out = doors.iter().find(|d| d.map == 82).expect("the mat");
-        let back = out.dest.expect("a fallback");
-        assert!(out.back);
-        assert_eq!((back.map, back.x, back.y), (81, 384, 264));
+        // Once the radio has called, a scene has put the party in the room: the way out is the island, whatever door was
+        // saved before the flight. Before that, the usual way back.
+        let mats: Vec<_> = doors.iter().filter(|d| d.map == 82).collect();
+        let [called, usual] = mats[..] else { panic!("two doors on the mat") };
+        assert_eq!((called.back, &called.conditions), (false, &vec![on(52)]));
+        assert!(usual.back && usual.conditions.is_empty());
+        for mat in mats {
+            let to = mat.dest.expect("a place to go");
+            assert_eq!((to.map, to.x, to.y), (81, 384, 264));
+        }
         // Goku lies in one bed at a time, and Chi-Chi is where he is.
         let prop = |map: u8| {
             let mut props = pack.manifest.map_prop.iter().filter(|p| p.map == map);
@@ -1043,6 +1069,10 @@ mod tests {
     /// The two small things the integration added: a Medkit in a dead end of the lab's first floor, found once, and a line
     /// at the countryside's way south before the story's end.
     #[test]
+    #[cfg_attr(
+        not(story_drawings),
+        ignore = "needs the story pack's drawings (see CONTRIBUTING.md)"
+    )]
     fn the_lab_cabinet_is_taken_once_and_the_south_path_answers() {
         use crate::trigger::{Condition, Test};
         let on = |flag| Condition { test: Test::FlagX(flag), negated: false };
@@ -1064,6 +1094,10 @@ mod tests {
     /// A trigger keeps the party's stay while the leader is in its rectangle, and no other starts meanwhile
     /// (`ssd_game::mods::triggers`): the arrival scenes of a map with more to find hold the arrival only, not the map.
     #[test]
+    #[cfg_attr(
+        not(story_drawings),
+        ignore = "needs the story pack's drawings (see CONTRIBUTING.md)"
+    )]
     fn an_arrival_scene_does_not_hold_the_other_triggers_of_its_map() {
         let pack = crate::Pack::open(story_dir()).unwrap();
         let overlap = |[ax, ay, aw, ah]: [u16; 4], [bx, by, bw, bh]: [u16; 4]| {
@@ -1086,6 +1120,10 @@ mod tests {
 
     /// Bulma waits by the time machine to be spoken to: no place to talk to her from starts the machine's scene.
     #[test]
+    #[cfg_attr(
+        not(story_drawings),
+        ignore = "needs the story pack's drawings (see CONTRIBUTING.md)"
+    )]
     fn bulma_can_be_spoken_to_before_the_machine() {
         let pack = crate::Pack::open(story_dir()).unwrap();
         let triggers = pack.compiled_triggers(Some("androids")).unwrap();

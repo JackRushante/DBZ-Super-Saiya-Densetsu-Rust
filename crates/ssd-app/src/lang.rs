@@ -9,6 +9,8 @@
 //! the player is offered (`zh-hk.tsv` is Traditional Chinese for Hong Kong, as it always was), named by the file's
 //! `#name` line and drawn with the font its `#font` line names first ([`ssd_catalogue::translation::Header`]).
 //! Without a translation, or for a key it lacks, the text stays English; a missing file is said once in the log.
+//! The rows that key a chapter's message (`msg:<chapter>:<id>`) are read with the session of the run
+//! ([`configure_session`]): the chapter's own, over the plain keys; none in the main story.
 
 use crate::paths;
 use ssd_catalogue::translation::{Header, Translation};
@@ -17,7 +19,7 @@ use ssd_menus::Language;
 use ssd_menus::language::Locale;
 use ssd_menus::options::Values;
 use ssd_menus::ui_text::UiText;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 /// The language `--lang` gave, which wins over the PC file for the run.
@@ -25,30 +27,24 @@ static OVERRIDE: Mutex<Option<Language>> = Mutex::new(None);
 /// The translations, each read on the first use of its language (`None` inside: looked for and not found, or
 /// unreadable), and forgotten by [`configure`]: Android runs the game more than once in a process.
 static TABLE: Mutex<Vec<(Language, Option<Arc<Translation>>)>> = Mutex::new(Vec::new());
+/// The session of the run, which a translation's `msg:` rows are read for ([`configure_session`]).
+static SESSION: Mutex<Session> = Mutex::new(Session { chapter: None, messages: Vec::new() });
 /// The HD menus' words of each language, read and forgotten as [`TABLE`] is.
 static UI_TABLE: Mutex<Vec<(Language, Option<Arc<UiText>>)>> = Mutex::new(Vec::new());
-/// The font of the HD menus (the language the run starts in, see [`cjk_font`]), read on first use and kept (the
-/// windows' fonts are made from it).
-static FONT: Mutex<Lookup<Arc<[u8]>>> = Mutex::new(Lookup::Unread);
+/// A font file's bytes, shared.
+type FontData = Arc<[u8]>;
+/// The font of the HD menus for each language (see [`cjk_font`]), read on first use and kept.
+static FONT: Mutex<Vec<(Language, Option<FontData>)>> = Mutex::new(Vec::new());
 /// The fonts made for the translations' text, by font file, on first use.
-static FACES: Mutex<Vec<(PathBuf, Option<Arc<ChineseFace>>)>> = Mutex::new(Vec::new());
+static FACES: Mutex<Vec<(Font, Option<Arc<ChineseFace>>)>> = Mutex::new(Vec::new());
 
-/// A file looked for once: not yet, or found (`Some`) or not.
-enum Lookup<T> {
-    Unread,
-    Read(Option<T>),
-}
-
-/// The value of `slot`, read with `read` on first use.
-fn looked_up<T: Clone>(slot: &Mutex<Lookup<T>>, read: impl FnOnce() -> Option<T>) -> Option<T> {
-    let mut slot = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Lookup::Unread = *slot {
-        *slot = Lookup::Read(read());
-    }
-    match &*slot {
-        Lookup::Read(value) => value.clone(),
-        Lookup::Unread => None,
-    }
+/// A session, as a translation reads it.
+struct Session {
+    /// The chapter; `None`, the main story.
+    chapter: Option<String>,
+    /// Each message of the data packs by id, with the table and the index of its string
+    /// (`ssd_mod::Image::message_strings`).
+    messages: Vec<(u16, u8, u16)>,
 }
 
 /// The value of `key` in `slot`, read with `read` on the first use of `key`.
@@ -74,7 +70,31 @@ pub fn configure(language: Option<Language>) {
     *OVERRIDE.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = language;
     TABLE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
     UI_TABLE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+    *CHOSEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
 }
+
+/// Sets the session of the run, which the translations are read for: its chapter (`None`: the main story) and the
+/// messages of its data packs, by id with the table and the index of each one's string
+/// (`ssd_mod::Image::message_strings`). A translation read for another session is forgotten.
+pub fn configure_session(chapter: Option<String>, messages: Vec<(u16, u8, u16)>) {
+    *SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
+        Session { chapter, messages };
+    TABLE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+}
+
+/// `table` as the session of the run reads it: the `msg:` rows of its chapter over the plain keys of their strings,
+/// the others left out ([`Translation::in_session`]).
+fn in_session(table: Translation) -> Translation {
+    let session = SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    table.in_session(session.chapter.as_deref(), |id| {
+        session
+            .messages
+            .iter()
+            .find(|&&(message, ..)| message == id)
+            .map(|&(_, table, index)| (table, index))
+    })
+}
+
 /// The language the command line gave, if it gave one.
 pub fn overridden() -> Option<Language> {
     *OVERRIDE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -188,12 +208,25 @@ fn code_of(stem: &str) -> String {
     code.trim_matches('-').to_owned()
 }
 
-/// The translations of `places` the player can be offered: those with a font to draw them ([`find_font`]).
+/// The translations of `places`: all of them, the one without a font to draw it ([`font_for`]) under a name that says
+/// which font is missing (its text stays English).
 fn offered_in(places: &[PathBuf]) -> Vec<Locale> {
     found_in(places)
         .into_iter()
-        .filter(|known| find_font(places, known.font.as_deref()).is_some())
-        .map(|known| known.locale)
+        .map(|known| {
+            let mut locale = known.locale;
+            if font_for(places, known.font.as_deref()).is_none() {
+                let wanted = known.font.as_deref().filter(|name| !name.is_empty());
+                // A name in another script may be the very thing that cannot be drawn.
+                let name = if locale.name.is_ascii() {
+                    locale.name.as_str()
+                } else {
+                    locale.language.code()
+                };
+                locale.name = format!("{name}: missing font {}", wanted.unwrap_or("NotoSansHK"));
+            }
+            locale
+        })
         .collect()
 }
 
@@ -214,7 +247,7 @@ pub fn translation(language: Language) -> Option<Arc<Translation>> {
             log::warn!("no {file} in {}: the text stays English", looked.join(" or "));
             return None;
         };
-        match Translation::read(&path) {
+        match Translation::read(&path).map(in_session) {
             Ok(table) => {
                 log::info!("translation: {} texts from {}", table.len(), path.display());
                 Some(Arc::new(table))
@@ -290,18 +323,59 @@ fn find_font(places: &[PathBuf], first: Option<&str>) -> Option<PathBuf> {
         .map(|(_, path)| path)
 }
 
-/// The font file of `language` in `places`: the one its translation's `#font` names first, else as the search has
-/// always been (see [`font_rank`]).
-fn font_of(places: &[PathBuf], language: Language) -> Option<PathBuf> {
+/// A font of a translation: a file of the player's, or one built into the game.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Font {
+    File(PathBuf),
+    BuiltIn(&'static str, &'static [u8]),
+}
+
+/// The font built into the game whose name starts with `name` (any case), for a translation that names it.
+fn built_in(name: &str) -> Option<Font> {
+    let fonts: [(&str, &[u8]); 4] = [
+        ("dotgothic16", crate::theme::DOT_GOTHIC_16),
+        ("sharetechmono", ssd_hd::font::SHARE_TECH_MONO),
+        ("ibmplexsans", crate::theme::IBM_PLEX_SANS),
+        ("jetbrainsmono", crate::theme::JETBRAINS_MONO),
+    ];
+    let name = name.to_ascii_lowercase();
+    fonts
+        .into_iter()
+        .find(|(family, _)| name.starts_with(family))
+        .map(|(family, bytes)| Font::BuiltIn(family, bytes))
+}
+
+/// The font of a translation whose file names `first`: the player's file of that name, else the built-in font of that
+/// name, else what [`find_font`] finds.
+fn font_for(places: &[PathBuf], first: Option<&str>) -> Option<Font> {
+    let found = find_font(places, first);
+    let named = |path: &PathBuf| {
+        let rank =
+            path.file_name().and_then(|name| name.to_str()).and_then(|n| font_rank(n, first));
+        rank.is_some_and(|rank| rank < 2)
+    };
+    match found {
+        Some(path) if named(&path) => Some(Font::File(path)),
+        found => first.and_then(built_in).or_else(|| found.map(Font::File)),
+    }
+}
+
+/// The font of `language` in `places`: the one its translation's `#font` names first, else as the search has
+/// always been (see [`font_for`]).
+fn font_of(places: &[PathBuf], language: Language) -> Option<Font> {
     let first = table_file(language)
         .and_then(|file| find_in(places, &file))
         .and_then(|path| Header::read(&path).ok().flatten())
         .and_then(|header| header.font);
-    find_font(places, first.as_deref())
+    font_for(places, first.as_deref())
 }
 
-/// The bytes of the font file `path`; `None` when it cannot be read (said in the log).
-fn read_font(path: &Path) -> Option<Arc<[u8]>> {
+/// The bytes of `font`; `None` when its file cannot be read (said in the log).
+fn read_font(font: &Font) -> Option<Arc<[u8]>> {
+    let path = match font {
+        Font::BuiltIn(_, bytes) => return Some(Arc::from(*bytes)),
+        Font::File(path) => path,
+    };
     match std::fs::read(path) {
         Ok(bytes) => {
             log::info!("translation font: {}", path.display());
@@ -314,20 +388,34 @@ fn read_font(path: &Path) -> Option<Arc<[u8]>> {
     }
 }
 
-/// The bytes of the font of the language the run starts in (the command line's, else the PC file's; see
-/// [`font_of`]), read on first use; `None` when there is none (said once in the log). The HD menus take it as a
-/// fallback of their font for the run, and the languages' names are drawn with it.
+/// The language chosen while the game runs (the Options' Language row), which the HD menus' font follows.
+static CHOSEN: Mutex<Option<Language>> = Mutex::new(None);
+
+/// The text is now drawn in `language`: see [`cjk_font`].
+pub fn choose_font(language: Language) {
+    *CHOSEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(language);
+}
+
+/// The language chosen since the run started, if one was: the windows make their fonts again when it changes.
+pub fn chosen_font() -> Option<Language> {
+    *CHOSEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The bytes of the font of the language of the text (the one chosen in the run, else the command line's, else the
+/// PC file's; see [`font_of`]), each read on first use; `None` when there is none (said once in the log). The HD menus
+/// take it as a fallback of their font, and the languages' names are drawn with it.
 pub fn cjk_font() -> Option<Arc<[u8]>> {
-    looked_up(&FONT, || {
-        let language = effective(&crate::options::read_settings().unwrap_or_default());
-        let Some(path) = font_of(&places(), language) else {
+    let language = chosen_font()
+        .unwrap_or_else(|| effective(&crate::options::read_settings().unwrap_or_default()));
+    looked_up_for(&FONT, language, || {
+        let Some(font) = font_of(&places(), language) else {
             log::info!(
                 "no fonts/NotoSansHK-*.otf (or the font a translation names) in the data folder: no translation \
                  can be drawn"
             );
             return None;
         };
-        read_font(&path)
+        read_font(&font)
     })
 }
 
@@ -336,19 +424,16 @@ pub fn cjk_font() -> Option<Arc<[u8]>> {
 /// English, and without the translation or a font (the text stays English).
 pub fn overlay(language: Language, rom: &[u8]) -> Option<Arc<Overlay>> {
     let table = translation(language)?;
-    let Some(path) = font_of(&places(), language) else {
+    let Some(font) = font_of(&places(), language) else {
         log::warn!("no font for {}: the text stays English", language.code());
         return None;
     };
-    let face = looked_up_for(&FACES, path.clone(), || {
-        let bytes = read_font(&path)?;
+    let face = looked_up_for(&FACES, font.clone(), || {
+        let bytes = read_font(&font)?;
         match ChineseFace::new(bytes.to_vec()) {
             Ok(face) => Some(Arc::new(face)),
             Err(error) => {
-                log::warn!(
-                    "the font {} cannot be read ({error}): the text stays English",
-                    path.display()
-                );
+                log::warn!("the font {font:?} cannot be read ({error}): the text stays English");
                 None
             }
         }
@@ -448,14 +533,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let places = [dir.path().to_path_buf()];
         std::fs::write(dir.path().join("xx.tsv"), made_up("#font\tMadeUpSans\n")).unwrap();
-        assert!(offered_in(&places).is_empty(), "no font: nothing can be drawn");
+        let names: Vec<String> = offered_in(&places).into_iter().map(|l| l.name).collect();
+        assert_eq!(names.len(), 1, "listed, so that the player knows why");
+        assert!(names[0].ends_with("missing font MadeUpSans"), "{names:?}");
         let fonts = dir.path().join("fonts");
         std::fs::create_dir(&fonts).unwrap();
         std::fs::write(fonts.join("MadeUpSans-Regular.ttf"), b"x").unwrap();
         let offered = offered_in(&places);
         assert_eq!(offered, [Locale::unnamed(Language::from_code("xx").unwrap())]);
         std::fs::write(dir.path().join("zh-hk.tsv"), made_up("")).unwrap();
-        assert_eq!(offered_in(&places).len(), 1, "Hong Kong has no font of its own here");
+        let hong_kong = offered_in(&places).pop().unwrap().name;
+        assert!(hong_kong.ends_with("missing font NotoSansHK"), "{hong_kong}");
         std::fs::write(fonts.join("NotoSansTC-Regular.otf"), b"x").unwrap();
         let codes: Vec<&str> =
             offered_in(&places).iter().map(|locale| locale.language.code()).collect();
@@ -515,8 +603,15 @@ mod tests {
         std::fs::write(dir.path().join("xx.tsv"), made_up("#font\tNotoSansTC\n")).unwrap();
         std::fs::write(dir.path().join("zh-hk.tsv"), made_up("")).unwrap();
         let xx = Language::from_code("xx").unwrap();
-        assert_eq!(font_of(&places, xx), Some(fonts.join("NotoSansTC-Regular.otf")));
-        assert_eq!(font_of(&places, Language::ZH_HK), Some(fonts.join("NotoSansHK-Medium.otf")));
+        let file = |name: &str| Some(Font::File(fonts.join(name)));
+        assert_eq!(font_of(&places, xx), file("NotoSansTC-Regular.otf"));
+        assert_eq!(font_of(&places, Language::ZH_HK), file("NotoSansHK-Medium.otf"));
+        // A font built into the game needs no file of the player's.
+        assert!(matches!(
+            font_for(&places, Some("DotGothic16")),
+            Some(Font::BuiltIn("dotgothic16", _))
+        ));
+        assert!(matches!(font_for(&[], Some("sharetechmono")), Some(Font::BuiltIn(..))));
     }
 
     #[test]
@@ -543,5 +638,29 @@ mod tests {
         let codes: Vec<&str> = found.iter().map(|known| known.locale.language.code()).collect();
         assert_eq!(codes, ["zh-tw"], "the file named as a code is the language");
         assert_eq!(found[0].locale.name, "Right");
+    }
+
+    #[test]
+    fn a_chapter_session_reads_its_messages_rows_and_the_main_story_the_plain_keys() {
+        let _guard =
+            crate::paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _lang = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let dir = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", dir.path()) };
+        let text = "key\tzh\nstr3:0xAD\t主線\nmsg:c1:1200\t第一章\nmsg:c2:460\t第二章\n";
+        std::fs::write(dir.path().join("xx.tsv"), text).unwrap();
+        let language = Language::from_code("xx").unwrap();
+        configure(None);
+        let read = |chapter: Option<&str>, messages: Vec<(u16, u8, u16)>| {
+            configure_session(chapter.map(str::to_owned), messages);
+            translation(language).unwrap().text("str3:0xAD").map(str::to_owned)
+        };
+        assert_eq!(read(Some("c1"), vec![(1200, 3, 0xAD)]).as_deref(), Some("第一章"));
+        assert_eq!(read(Some("c2"), vec![(460, 3, 0xAD)]).as_deref(), Some("第二章"));
+        assert_eq!(read(None, Vec::new()).as_deref(), Some("主線"), "the main story");
+        configure_session(None, Vec::new());
+        configure(None);
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
     }
 }

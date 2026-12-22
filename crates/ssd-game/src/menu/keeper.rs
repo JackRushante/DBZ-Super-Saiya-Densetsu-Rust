@@ -9,6 +9,7 @@
 //! ([`Bag::project`]), so the original always sees the list the bag implies.
 
 use crate::data as d;
+use crate::mods::chapter::LOAD_SLOT;
 use ssd_menus::bag::{Bag, Class, LIST_FULL, Rules, Sidecar};
 use ssd_menus::{Labels, ObjectLabel};
 use ssd_oracle::HostEvent;
@@ -40,6 +41,19 @@ const GAME_OVER_MODE: u8 = 0x0D;
 const PRACTICE_SCENE: u8 = 0x04;
 /// Bit 7 of `state_1648`: a scene is under way.
 const SCENE_UNDER_WAY: u8 = 0x80;
+/// The word after the page in work RAM: the slot loader (`03:E5FC`) copies the page of a slot with the word that follows
+/// it, the slot's checksum, and nothing else of the game writes it.
+const LOADED_CHECKSUM: u32 = 0x7E_01FE;
+/// The number of members of the party, 0 until a game starts.
+const PARTY_COUNT: u32 = 0x7E_01BB;
+/// `game_mode` of the title, as the boot sets it: with no party in work RAM no game has started.
+const TITLE_MODE: u8 = 0x87;
+/// `game_mode` of Continue's "Which slot?" list, which loads each of the three slots in turn to draw it, and of its "Load
+/// game?" question, a map mode while [`CONTINUE_STEP`] is not 0.
+const CONTINUE_MODE: u8 = 0x0E;
+const QUESTION_MODE: u8 = 0x03;
+/// The step of Continue (`$0D8D`): 0 on the list and in the game, 1 and 2 on the question. Only Continue writes it.
+const CONTINUE_STEP: u32 = 0x7E_0D8D;
 
 /// One entry of the list as the keeper last wrote it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,12 +70,55 @@ struct Save {
     checksum: u16,
 }
 
+/// What the slot loader (`03:E5FC`) left in work RAM of the save it copied: the slot it was asked for ([`LOAD_SLOT`]) and
+/// the slot's checksum word ([`LOADED_CHECKSUM`]). The boot clears both and only the loader sets them again, so they name
+/// the save a run started from for as long as it lasts, whatever its list and its money are by then; a new game has 0 in
+/// both. The save's list and money do not name it: two slots can hold the same, and a run passes through the list of
+/// another slot, or through its own saved list again, by using and finding objects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Loaded {
+    slot: u8,
+    checksum: u16,
+}
+
+impl Loaded {
+    fn of(wram: &[u8]) -> Self {
+        let read = |address: u32| wram.get(address as usize - 0x7E_0000).copied().unwrap_or(0);
+        Self {
+            slot: read(LOAD_SLOT),
+            checksum: u16::from_le_bytes([read(LOADED_CHECKSUM), read(LOADED_CHECKSUM + 1)]),
+        }
+    }
+
+    /// The slot of `sram` that is still the save that was loaded.
+    fn save(self, sram: &[u8]) -> Option<Save> {
+        let Self { slot, checksum } = self;
+        (usize::from(slot) < ssd_save::SLOT_COUNT && good_checksum(sram, slot) == Some(checksum))
+            .then_some(Save { slot, checksum })
+    }
+}
+
+/// Whether the game is between two runs: on the title, or in Continue before the Yes of "Load game?". Work RAM holds no
+/// run then, though Continue leaves in it the save of each slot it draws.
+pub(super) fn between_runs(wram: &[u8]) -> bool {
+    let read = |address: u32| wram.get(address as usize - 0x7E_0000).copied().unwrap_or(0);
+    let mode = read(d::GAME_MODE);
+    let no_party = || read(d::PARTY_RECORDS) == 0 && read(PARTY_COUNT) == 0;
+    (mode == TITLE_MODE && no_party())
+        || mode & 0x7F == CONTINUE_MODE
+        || (mode & 0x7F == QUESTION_MODE && read(CONTINUE_STEP) != 0)
+}
+
 /// The bag of a run and the list the original sees of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Keeper {
     rules: Rules,
     bag: Option<Bag>,
     save: Option<Save>,
+    /// The save the run was loaded from when the bag was bound ([`Loaded`]): another one is another run.
+    loaded: Loaded,
+    /// The bag is a replay's ([`Keeper::bind_recorded`]): the replay binds it again itself at each load.
+    recorded: bool,
     shown: Vec<Shown>,
     /// The stack a use staged at the top of the list, kept there until the use is over ([`Keeper::release`]): the
     /// original's effect finds its entry by its row, so the list does not move under it (a wish of Porunga changes the
@@ -83,6 +140,8 @@ impl Keeper {
             rules,
             bag: None,
             save: None,
+            loaded: Loaded { slot: 0, checksum: 0 },
+            recorded: false,
             shown: Vec::new(),
             front: None,
             sale: false,
@@ -109,12 +168,23 @@ impl Keeper {
         self.bag.as_ref()
     }
 
-    /// Binds the bag to the save the game runs on, when it is not bound yet. The game runs on a save
-    /// when its work RAM is the save's copy: the item list, the count and the money of a slot match.
-    /// Then the slot's sidecar bag is taken if the sidecar has one for the slot's checksum; a save
-    /// changed by another way rebuilds the bag from the list. Without such a slot, a `fresh` bind (a
-    /// new game in the field) rebuilds the bag from the list too. Returns the bind event and the
-    /// list's writes, or nothing when there is nothing to bind yet.
+    /// Lets the bag go when the run it was bound in is over: the game is on the title or in Continue ([`between_runs`]),
+    /// or it has loaded a save since. The next [`Keeper::bind`] starts from what the game holds then. A replay's bag
+    /// stays: the replay has the binds of its loads.
+    pub fn follow_run(&mut self, wram: &[u8]) {
+        if self.bag.is_some()
+            && !self.recorded
+            && (between_runs(wram) || self.loaded != Loaded::of(wram))
+        {
+            *self = Self::new(self.rules);
+        }
+    }
+
+    /// Binds the bag to the save the game runs on, when it is not bound yet. That save is the one the game loaded
+    /// ([`Loaded`]), while the slot still holds it and work RAM has its list and its money. Then the slot's sidecar bag
+    /// is taken if the sidecar has one for the slot's checksum; for a save changed by another way the bag is made again
+    /// from the list. Without such a slot, a `fresh` bind (a new game in the field) makes the bag
+    /// from the list too. Returns the bind event and the list's writes, or nothing when there is nothing to bind yet.
     pub fn bind(
         &mut self,
         wram: &[u8],
@@ -123,18 +193,16 @@ impl Keeper {
         sidecar: &Sidecar,
         fresh: bool,
     ) -> Vec<HostEvent> {
-        if self.bag.is_some() {
+        if self.bag.is_some() || between_runs(wram) {
             return Vec::new();
         }
         let listed = read_list(wram);
-        let matched = sram.and_then(|sram| {
-            (0..3_u8)
-                .find(|&slot| good(sram, slot) && slot_matches(sram, slot, wram))
-                .map(|slot| (slot, checksum_of(sram, slot)))
-        });
-        let bag = match matched {
-            Some((slot, checksum)) => {
-                self.save = Some(Save { slot, checksum });
+        let loaded = Loaded::of(wram);
+        let save = sram
+            .and_then(|sram| loaded.save(sram).filter(|save| slot_matches(sram, save.slot, wram)));
+        let bag = match save {
+            Some(Save { slot, checksum }) => {
+                self.save = save;
                 sidecar
                     .bag_for(slot, checksum)
                     .cloned()
@@ -147,11 +215,20 @@ impl Keeper {
                     })
                     .unwrap_or_else(|| self.rebuild(&listed, labels))
             }
-            None if fresh && list_is_sane(wram, labels) => self.rebuild(&listed, labels),
+            None if fresh && list_is_sane(wram, labels) => {
+                if loaded.checksum != 0 {
+                    log::warn!(
+                        "the game runs on a save that slot {} does not hold any more: its bag is made again from the game's own list, one card for each of its rows",
+                        u32::from(loaded.slot) + 1
+                    );
+                }
+                self.rebuild(&listed, labels)
+            }
             None => return Vec::new(),
         };
         let payload = bag.to_bytes();
         self.bag = Some(bag);
+        self.loaded = loaded;
         let mut events = vec![HostEvent::App { tag: BIND_TAG, payload }];
         events.extend(self.project(wram, labels, None));
         events
@@ -170,6 +247,8 @@ impl Keeper {
         labels: &Labels,
     ) -> Result<Vec<HostEvent>, String> {
         self.bag = Some(Bag::from_bytes(payload)?);
+        self.loaded = Loaded::of(wram);
+        self.recorded = true;
         Ok(self.project(wram, labels, None))
     }
 
@@ -187,6 +266,7 @@ impl Keeper {
         let payload = bag.to_bytes();
         self.bag = Some(bag);
         self.save = save.map(|(slot, checksum)| Save { slot, checksum });
+        self.loaded = Loaded::of(wram);
         self.front = None;
         self.over = false;
         let mut events = vec![HostEvent::App { tag: BIND_TAG, payload }];
@@ -227,13 +307,7 @@ impl Keeper {
     /// The bag as the list's entries of the original: each stack as the list shows it.
     /// The list is compared with the one the keeper last wrote; what the original added or took
     /// is the bag's, and the list is written back as the bag projects it. The writes are the host's.
-    pub fn sync(
-        &mut self,
-        wram: &[u8],
-        labels: &Labels,
-        sram: Option<&[u8]>,
-        sidecar: &Sidecar,
-    ) -> Vec<HostEvent> {
+    pub fn sync(&mut self, wram: &[u8], labels: &Labels) -> Vec<HostEvent> {
         if self.bag.is_none() || self.run_over(wram) {
             return Vec::new();
         }
@@ -251,21 +325,12 @@ impl Keeper {
         if same {
             return Vec::new();
         }
-        // The game copied a save into work RAM (a Continue after a game over, which goes through
-        // the title screen again). Of the save the bag is bound to, the list is written back as the
-        // bag has it. Of another save, the game now holds that save, so the bag is the save's (the
-        // sidecar's bag for its checksum, else a rebuild from its list), as at the first bind.
-        let copied = sram.and_then(|sram| {
-            (0..3_u8)
-                .find(|&slot| good(sram, slot) && slot_matches(sram, slot, wram))
-                .map(|slot| Save { slot, checksum: checksum_of(sram, slot) })
-        });
-        if let Some(copied) = copied {
-            if self.save == Some(copied) {
-                return self.project(wram, labels, None);
-            }
-            self.bag = None;
-            return self.bind(wram, labels, sram, sidecar, false);
+        // A load under a replay's bag (any other bag has been let go, [`Keeper::follow_run`]): the list is the save's,
+        // not a change of the bag, and the replay binds the bag of that load.
+        let loaded = Loaded::of(wram);
+        if self.loaded != loaded {
+            self.loaded = loaded;
+            return self.project(wram, labels, None);
         }
         let Some(bag) = self.bag.as_mut() else { return Vec::new() };
         let (removed, added) = diff(&self.shown, &listed);
@@ -294,19 +359,12 @@ impl Keeper {
     /// with one unit less, or the row is gone with the last unit). The shop has made its own copy of the list for its
     /// Sell screen ([`d::SHOP_STOCK`]) by then, one entry short, and redraws the screen from it: the copy is written
     /// as the list too, so the screen keeps the rows of the stacks that still have units.
-    pub fn sync_shop(
-        &mut self,
-        wram: &[u8],
-        labels: &Labels,
-        sram: Option<&[u8]>,
-        sidecar: &Sidecar,
-        pending: bool,
-    ) -> Vec<HostEvent> {
+    pub fn sync_shop(&mut self, wram: &[u8], labels: &Labels, pending: bool) -> Vec<HostEvent> {
         if pending {
             self.sale = true;
             return Vec::new();
         }
-        let mut events = self.sync(wram, labels, sram, sidecar);
+        let mut events = self.sync(wram, labels);
         if std::mem::take(&mut self.sale) {
             events.extend(self.stock_writes(wram, labels));
         }
@@ -383,30 +441,26 @@ impl Keeper {
         self.front = None;
     }
 
-    /// Whether the bag's save changed: `Some` with the slot, the new checksum word and the bag, when
-    /// the bound slot holds a new save (its checksum word changed) or a save that is the bag's list
-    /// is written for the first time. The sidecar keeps that bag for the save.
-    pub fn saved(&mut self, sram: Option<&[u8]>, wram: &[u8]) -> Option<(u8, u16, Bag)> {
-        let sram = sram?;
+    /// The bag to keep for a save the game wrote: the slot, its checksum word and the bag. That is the slot of the Save
+    /// that has just completed (`completed`, its slot and checksum word), also when it is not the run's own; without
+    /// one, the run's own slot when its checksum word changed. A run with no save of its own (a new game) belongs to
+    /// the slot of its first Save, and to none before, however much a slot looks like it.
+    pub fn saved(
+        &mut self,
+        sram: Option<&[u8]>,
+        completed: Option<(u8, u16)>,
+    ) -> Option<(u8, u16, Bag)> {
         let bag = self.bag.as_ref()?;
-        match self.save {
-            Some(save) if good(sram, save.slot) => {
-                let checksum = checksum_of(sram, save.slot);
-                if checksum == save.checksum {
-                    return None;
-                }
-                self.save = Some(Save { slot: save.slot, checksum });
-                Some((save.slot, checksum, bag.clone()))
-            }
-            Some(_) => None,
-            None => {
-                let slot =
-                    (0..3_u8).find(|&slot| good(sram, slot) && slot_matches(sram, slot, wram))?;
-                let checksum = checksum_of(sram, slot);
-                self.save = Some(Save { slot, checksum });
-                Some((slot, checksum, bag.clone()))
-            }
+        let own = self.save;
+        let (slot, checksum) = completed.or_else(|| {
+            let own = own?;
+            let checksum = good_checksum(sram?, own.slot)?;
+            (checksum != own.checksum).then_some((own.slot, checksum))
+        })?;
+        if own.is_none_or(|own| own.slot == slot) {
+            self.save = Some(Save { slot, checksum });
         }
+        Some((slot, checksum, bag.clone()))
     }
 
     /// A bag of the list's entries, as a new game's bag: each entry is a unit, and the entries the
@@ -771,10 +825,7 @@ mod tests {
         assert_eq!(bag.stacks().len(), 2, "two Bulmas are one stack");
         assert_eq!(bag.units_of(2), 2);
         assert_eq!(read_list(&ram), [(2, 0), (16, 0)], "the list shows the stacks");
-        assert!(
-            keeper.sync(&ram, &labels, None, &Sidecar::empty()).is_empty(),
-            "nothing changed since"
-        );
+        assert!(keeper.sync(&ram, &labels).is_empty(), "nothing changed since");
     }
 
     #[test]
@@ -792,7 +843,7 @@ mod tests {
         // The original sells the row 0: it compacts the list, the stack keeps two units and the row stays.
         ram[d::ITEM_LIST as usize - 0x7E_0000..][..2].copy_from_slice(&[16, 0]);
         ram[d::ITEM_COUNT as usize - 0x7E_0000] = 1;
-        let events = keeper.sync(&ram, &labels, None, &sidecar);
+        let events = keeper.sync(&ram, &labels);
         apply(&mut ram, &events);
         assert_eq!(read_list(&ram), [(2, 0), (16, 0)], "the list shows the stack again");
         assert_eq!(keeper.count_at(&ram, 0), Some(2), "one unit sold");
@@ -800,7 +851,7 @@ mod tests {
         // The last unit of the single sells the row away.
         ram[d::ITEM_LIST as usize - 0x7E_0000..][..2].copy_from_slice(&[2, 0]);
         ram[d::ITEM_COUNT as usize - 0x7E_0000] = 1;
-        let events = keeper.sync(&ram, &labels, None, &sidecar);
+        let events = keeper.sync(&ram, &labels);
         apply(&mut ram, &events);
         assert_eq!(read_list(&ram), [(2, 0)], "the sold single leaves the list");
         assert_eq!(keeper.count_at(&ram, 0), Some(2));
@@ -820,7 +871,7 @@ mod tests {
         apply(&mut ram, &events);
         // The shop took the count down and left the list as it was: in transit, the bag does not follow.
         ram[d::ITEM_COUNT as usize - 0x7E_0000] = 1;
-        let events = keeper.sync_shop(&ram, &labels, None, &sidecar, true);
+        let events = keeper.sync_shop(&ram, &labels, true);
         assert!(events.is_empty(), "nothing is written while the sale runs");
         assert_eq!(keeper.bag().unwrap().units_of(2), 3);
         assert_eq!(
@@ -831,7 +882,7 @@ mod tests {
         // The shop took the sold entry out: one unit of the stack is gone, the row stays, and the shop's copy of
         // the list for its screen shows the rows again.
         ram[d::ITEM_LIST as usize - 0x7E_0000..][..2].copy_from_slice(&[16, 0]);
-        let events = keeper.sync_shop(&ram, &labels, None, &sidecar, false);
+        let events = keeper.sync_shop(&ram, &labels, false);
         apply(&mut ram, &events);
         assert_eq!(keeper.bag().unwrap().units_of(2), 2);
         assert_eq!(read_list(&ram), [(2, 0), (16, 0)]);
@@ -840,7 +891,7 @@ mod tests {
         assert_eq!(ram[d::SHOP_STOCK_COUNT as usize - 0x7E_0000], 2);
         // Only the frame after a sale writes it: the stock of a Buy list is not the bag's.
         ram[stock] = 9;
-        let events = keeper.sync_shop(&ram, &labels, None, &sidecar, false);
+        let events = keeper.sync_shop(&ram, &labels, false);
         assert_eq!(events.len(), 0, "the stock of a Buy list is left alone");
         assert_eq!(ram[stock], 9);
     }
@@ -856,7 +907,7 @@ mod tests {
         ram[d::ITEM_LIST as usize - 0x7E_0000 + 2] = 2;
         ram[d::ITEM_LIST as usize - 0x7E_0000 + 4] = 16;
         ram[d::ITEM_COUNT as usize - 0x7E_0000] = 3;
-        let events = keeper.sync(&ram, &labels, None, &Sidecar::empty());
+        let events = keeper.sync(&ram, &labels);
         apply(&mut ram, &events);
         assert_eq!(keeper.bag().unwrap().units_of(2), 2);
         assert_eq!(keeper.bag().unwrap().stacks().len(), 2);
@@ -871,7 +922,7 @@ mod tests {
         let events = keeper.bind(&ram, &labels, None, &Sidecar::empty(), true);
         apply(&mut ram, &events);
         keeper.bag.as_mut().unwrap().add(2, 0, Class::of(2, false)).unwrap();
-        let events = keeper.sync(&ram, &labels, None, &Sidecar::empty());
+        let events = keeper.sync(&ram, &labels);
         apply(&mut ram, &events);
         let staged = keeper.bag().unwrap().stacks()[0].id;
         let events = keeper.stage(&ram, &labels, staged);
@@ -880,7 +931,7 @@ mod tests {
         // The original's use removes row 0.
         ram[d::ITEM_LIST as usize - 0x7E_0000] = 16;
         ram[d::ITEM_COUNT as usize - 0x7E_0000] = 1;
-        let events = keeper.sync(&ram, &labels, None, &Sidecar::empty());
+        let events = keeper.sync(&ram, &labels);
         apply(&mut ram, &events);
         assert_eq!(keeper.bag().unwrap().units_of(2), 1, "one Bulma was used");
         assert_eq!(keeper.bag().unwrap().units_of(16), 1);
@@ -896,7 +947,7 @@ mod tests {
         apply(&mut ram, &events);
         ram[d::ITEM_LIST as usize - 0x7E_0000 + 2] = 16;
         ram[d::ITEM_COUNT as usize - 0x7E_0000] = 2;
-        let events = keeper.sync(&ram, &labels, None, &Sidecar::empty());
+        let events = keeper.sync(&ram, &labels);
         apply(&mut ram, &events);
         assert_eq!(keeper.bag().unwrap().stacks().len(), 1, "the Scouter has no slot");
         assert_eq!(read_list(&ram), [(2, 0)], "and the list does not show it");
@@ -922,7 +973,7 @@ mod tests {
         assert_eq!(read_list(&ram), [(15, 0x0300)], "the list shows the stack as one entry");
         // The original uses one wish: the entry's state word goes to two wishes left.
         set_extra(&mut ram, 0, 0x0200);
-        let events = keeper.sync(&ram, &labels, None, &Sidecar::empty());
+        let events = keeper.sync(&ram, &labels);
         apply(&mut ram, &events);
         let bag = keeper.bag().unwrap();
         assert_eq!(bag.stacks().len(), 2, "one unit takes the new state, the rest keep the old");
@@ -932,10 +983,7 @@ mod tests {
         sidecar.store(0, 7, bag);
         let back = Sidecar::from_bytes(&sidecar.to_bytes()).unwrap();
         assert_eq!(back.bag_for(0, 7), Some(bag), "the sidecar keeps both stacks");
-        assert!(
-            keeper.sync(&ram, &labels, None, &Sidecar::empty()).is_empty(),
-            "nothing changed since"
-        );
+        assert!(keeper.sync(&ram, &labels).is_empty(), "nothing changed since");
     }
 
     #[test]
@@ -978,8 +1026,8 @@ mod tests {
         sram
     }
 
-    /// One frame of the driver's keeping: a bind while there is no bag (`fresh` as the driver computes it), else a
-    /// sync; the writes go into work RAM.
+    /// One frame of the driver's keeping: the bag of a run that is over is let go, then a bind while there is no bag
+    /// (`fresh` as the driver computes it), else a sync; the writes go into work RAM.
     fn keep(
         keeper: &mut Keeper,
         ram: &mut [u8],
@@ -988,12 +1036,19 @@ mod tests {
         fresh: bool,
     ) {
         let labels = Labels::default();
+        keeper.follow_run(ram);
         let events = if keeper.bound() {
-            keeper.sync(ram, &labels, sram, sidecar)
+            keeper.sync(ram, &labels)
         } else {
             keeper.bind(ram, &labels, sram, sidecar, fresh)
         };
         apply(ram, &events);
+    }
+
+    /// What the loader leaves of slot `slot` of `sram` in work RAM besides the save itself: the slot and its checksum.
+    fn set_loaded(ram: &mut [u8], sram: &[u8], slot: u8) {
+        ram[0x0D8E] = slot;
+        ram[0x01FE..0x0200].copy_from_slice(&checksum_of(sram, slot).to_le_bytes());
     }
 
     fn set_mode(ram: &mut [u8], mode: u8) {
@@ -1012,6 +1067,7 @@ mod tests {
         let sram = sram_with_slot(&[26, 2, 2], 40);
         let sidecar = Sidecar::empty();
         let mut ram = wram_with(&[26, 2, 2], 40);
+        set_loaded(&mut ram, &sram, 0);
         let mut keeper = Keeper::new(Rules::default());
         keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
         assert_eq!(units(&keeper, &[26, 2]), [1, 2], "the run is bound to the save");
@@ -1028,6 +1084,7 @@ mod tests {
         assert!(!keeper.bound(), "the title has no list to bind");
         // Continue of the same slot: the game copies the save into work RAM.
         ram = wram_with(&[26, 2, 2], 40);
+        set_loaded(&mut ram, &sram, 0);
         keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
         assert_eq!(units(&keeper, &[26, 2]), [1, 2], "the bag is what the save holds");
         assert_eq!(read_list(&ram), [(26, 0), (2, 0)], "and so is the list");
@@ -1040,6 +1097,7 @@ mod tests {
         let sram = sram_with_slot(&[26, 2, 2], 0);
         let sidecar = Sidecar::empty();
         let mut ram = wram_with(&[26, 2, 2], 0);
+        set_loaded(&mut ram, &sram, 0);
         let mut keeper = Keeper::new(Rules::default());
         keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
         set_mode(&mut ram, GAME_OVER_MODE);
@@ -1069,6 +1127,7 @@ mod tests {
         let sram = sram_with_slot(&[26, 2, 2], 40);
         let sidecar = Sidecar::empty();
         let mut ram = wram_with(&[26, 2, 2], 40);
+        set_loaded(&mut ram, &sram, 0);
         let mut keeper = Keeper::new(Rules::default());
         keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
         // Piccolo's practice fight in the cave is lost: mode `$0D` in the practice scene, and the story goes on.
@@ -1101,6 +1160,7 @@ mod tests {
             let sram = sram_with_slot(&[26, 2, 2], 40);
             let sidecar = Sidecar::empty();
             let mut ram = wram_with(&[26, 2, 2], 40);
+            set_loaded(&mut ram, &sram, 0);
             let mut keeper = Keeper::new(Rules::default());
             keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
             set_scene(&mut ram, state, scene);
@@ -1114,6 +1174,119 @@ mod tests {
             keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
             assert!(!keeper.bound(), "state {state:#04X}, scene {scene:#04X}: the run is over");
         }
+    }
+
+    /// The game's own item changes: `object` is added at the end of the list, or its first entry is taken out.
+    fn gain(ram: &mut [u8], object: u8) {
+        let count = read_list(ram).len();
+        ram[d::ITEM_LIST as usize - 0x7E_0000 + 2 * count] = object;
+        ram[d::ITEM_COUNT as usize - 0x7E_0000] = count as u8 + 1;
+    }
+
+    fn lose(ram: &mut [u8], object: u8) {
+        let mut list = read_list(ram);
+        let at = list.iter().position(|&(id, _)| id == object).expect("an entry of the object");
+        list.remove(at);
+        for (index, &(id, _)) in list.iter().enumerate() {
+            ram[d::ITEM_LIST as usize - 0x7E_0000 + 2 * index] = id;
+        }
+        ram[d::ITEM_COUNT as usize - 0x7E_0000] = list.len() as u8;
+    }
+
+    #[test]
+    fn a_list_back_to_the_saved_one_is_a_use_and_a_find_and_not_a_load() {
+        let sram = sram_with_slot(&[2, 3], 40);
+        let sidecar = Sidecar::empty();
+        let run = || {
+            let mut ram = wram_with(&[2, 3], 40);
+            set_loaded(&mut ram, &sram, 0);
+            let mut keeper = Keeper::new(Rules::default());
+            keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+            (ram, keeper)
+        };
+        // A 9 is won and used: the list is the saved one again, and the 9 is gone.
+        let (mut ram, mut keeper) = run();
+        gain(&mut ram, 9);
+        keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+        assert_eq!(units(&keeper, &[9]), [1]);
+        lose(&mut ram, 9);
+        keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+        assert_eq!(units(&keeper, &[2, 3, 9]), [1, 1, 0], "the 9 was used");
+        assert_eq!(read_list(&ram), [(2, 0), (3, 0)]);
+        // The last 3 is used and another is won: the list is the saved one again, with the new 3.
+        let (mut ram, mut keeper) = run();
+        lose(&mut ram, 3);
+        keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+        assert_eq!(units(&keeper, &[3]), [0]);
+        gain(&mut ram, 3);
+        keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+        assert_eq!(units(&keeper, &[2, 3]), [1, 1], "the new 3 is in the bag");
+    }
+
+    #[test]
+    fn continue_binds_after_the_yes_and_not_the_saves_its_list_passes_through() {
+        // A save of the original's own list, with two rows of the same object: the bag stacks them.
+        let sram = sram_with_slot(&[2, 2, 3], 40);
+        let sidecar = Sidecar::empty();
+        let mut keeper = Keeper::new(Rules::default());
+        let load = |mode: u8, step: u8| {
+            let mut ram = wram_with(&[2, 2, 3], 40);
+            set_loaded(&mut ram, &sram, 0);
+            set_mode(&mut ram, mode);
+            ram[CONTINUE_STEP as usize - 0x7E_0000] = step;
+            ram
+        };
+        // "Which slot?" loads the slots to draw them, and "Load game?" loads the one chosen, twice with its Yes.
+        for (mode, step) in [(CONTINUE_MODE, 0), (CONTINUE_MODE | 0x80, 1), (QUESTION_MODE, 2)] {
+            let mut ram = load(mode, step);
+            keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+            assert!(!keeper.bound(), "mode {mode:#04X}, step {step}: no run yet");
+            assert_eq!(read_list(&ram).len(), 3, "and the list is left as it is");
+        }
+        let mut ram = load(0, 0);
+        keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+        assert_eq!(units(&keeper, &[2, 3]), [2, 1]);
+        assert_eq!(read_list(&ram), [(2, 0), (3, 0)]);
+        // A map mode of the game with the same number as the question's keeps the run.
+        set_mode(&mut ram, QUESTION_MODE);
+        keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+        assert_eq!(units(&keeper, &[2, 3]), [2, 1]);
+    }
+
+    #[test]
+    fn the_title_ends_the_run_without_a_game_over_too() {
+        // The end of a chapter and the endings go back to the boot with no Game Over.
+        let sram = sram_with_slot(&[26, 2, 2], 0);
+        let sidecar = Sidecar::empty();
+        let mut ram = wram_with(&[26, 2, 2], 0);
+        let mut keeper = Keeper::new(Rules::default());
+        keep(&mut keeper, &mut ram, Some(&sram), &sidecar, true);
+        assert_eq!((keeper.bound(), keeper.bound_save()), (true, None), "a new game");
+        ram = wram_with(&[], 0);
+        set_mode(&mut ram, TITLE_MODE);
+        keep(&mut keeper, &mut ram, Some(&sram), &sidecar, false);
+        assert!(!keeper.bound(), "the title has no run");
+        ram = wram_with(&[16], 0);
+        keep(&mut keeper, &mut ram, Some(&sram), &sidecar, true);
+        assert_eq!(units(&keeper, &[16, 26, 2]), [1, 0, 0], "the next new game has its own bag");
+    }
+
+    #[test]
+    fn a_load_under_a_replays_bag_is_no_change_of_the_bag() {
+        let labels = Labels::default();
+        let mut bag = Bag::new(Rules::default());
+        for object in [2, 2, 3] {
+            bag.add(object, 0, Class::of(object, false)).unwrap();
+        }
+        let sram = sram_with_slot(&[2, 2, 3], 40);
+        let mut ram = wram_with(&[2, 3], 40);
+        let mut keeper = Keeper::new(Rules::default());
+        keeper.bind_recorded(&bag.to_bytes(), &ram, &labels).unwrap();
+        ram = wram_with(&[2, 2, 3], 40);
+        set_loaded(&mut ram, &sram, 0);
+        keep(&mut keeper, &mut ram, Some(&sram), &Sidecar::empty(), false);
+        assert_eq!(keeper.bag(), Some(&bag), "the replay binds the bag of that load itself");
+        assert_eq!(read_list(&ram), [(2, 0), (3, 0)]);
     }
 
     #[test]

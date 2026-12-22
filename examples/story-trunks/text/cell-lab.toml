@@ -15,7 +15,7 @@ pages = [["\"It's older than the", "floors above. And", "something is still", "r
 [[message]]
 id = 2902
 window = "dialogue"
-portrait = 1
+portrait = 167
 pages = [["\"Not only machines.", "Something is", "breathing in the", "dark. Stay", "together.\""]]
 
 [[message]]
@@ -50,7 +50,7 @@ pages = [["\"To be complete he", "must absorb 17 and", "18. In his time", "they 
 [[message]]
 id = 2910
 window = "dialogue"
-portrait = 1
+portrait = 167
 pages = [["\"It is what he told", "me. Every word was", "true.\""]]
 
 [[message]]
@@ -95,7 +95,7 @@ pages = [["\"Subject Cell is not", "to be disturbed.", "Intruders will be", "rem
 [[message]]
 id = 2919
 window = "dialogue"
-portrait = 1
+portrait = 167
 pages = [["\"One of the old", "man's failures.", "Even those he put", "to work.\""]]
 
 [[message]]
@@ -207,7 +207,7 @@ pages = [["\"Is that all? On", "your feet. You", "leave your left", "side open.\
 id = 2942
 window = "dialogue"
 portrait = 150
-pages = [["\"You noticed...", "Thank you, father.\""]]
+pages = [["\"You noticed...", "Thank you, Father.\""]]
 
 [[message]]
 id = 2943
@@ -268,7 +268,7 @@ pages = [["\"We didn't do that.", "Something pushed it", "open from inside.\""]]
 [[message]]
 id = 2956
 window = "dialogue"
-portrait = 1
+portrait = 167
 pages = [["\"Gero's hole.", "Something has", "crawled out of it", "since you left.\""]]
 
 [[message]]

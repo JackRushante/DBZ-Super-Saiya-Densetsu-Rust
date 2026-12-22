@@ -329,8 +329,8 @@ fn leave_behind(ctx: &mut Ctx<'_>, slot: u32) {
     add(ctx, LEFT_CLASSES, ctx.peek8(record + CLASS));
 }
 
-/// The record builder for `slot` alone, with `unit`: the other slots' flags, wide BP parts and this module's bytes are put
-/// back after it.
+/// The record builder for `slot` alone, with `unit`: the other slots' flags, wide BP parts, the charged moves and this
+/// module's bytes are put back after it.
 fn build(ctx: &mut Ctx<'_>, slot: u32, unit: u8) {
     let record = enemy_record(slot);
     let others: Vec<u32> = (0..ENEMY_SLOTS).filter(|&other| other != slot).collect();
@@ -349,7 +349,9 @@ fn build(ctx: &mut Ctx<'_>, slot: u32, unit: u8) {
         ctx.write16(high(slot), 0);
     }
     super::scaling::rebuild_same_kind(ctx);
+    let charges = super::moves::charges(&Cpu(&mut *ctx));
     call(ctx, BUILD);
+    super::moves::put_back(&mut Cpu(&mut *ctx), charges.as_ref(), slot);
     for (k, &other) in others.iter().enumerate() {
         ctx.write8(enemy_record(other), flags[k]);
         if live {

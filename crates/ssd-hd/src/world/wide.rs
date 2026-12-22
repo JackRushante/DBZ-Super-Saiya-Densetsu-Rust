@@ -438,6 +438,13 @@ impl WideRenderer {
         self.art = pack.map(|pack| Box::new(ArtState::new(pack)));
     }
 
+    /// Forgets the pictures of the art read so far (the system is low on memory): each is read again when shown.
+    pub fn drop_art_pictures(&mut self) {
+        if let Some(art) = self.art.as_mut() {
+            art.drop_pictures();
+        }
+    }
+
     /// Makes [`WideRenderer::render_hd`] measure the colours the poses draw against the
     /// original's ([`crate::ArtStats::drawn`]).
     pub fn set_art_measure(&mut self, on: bool) {
@@ -1644,6 +1651,12 @@ impl WideRun {
     pub fn set_art(&mut self, pack: Option<Arc<Pack>>) {
         self.shared = None;
         self.renderer().set_art(pack);
+    }
+
+    /// [`WideRenderer::drop_art_pictures`].
+    pub fn drop_art_pictures(&mut self) {
+        self.shared = None;
+        self.renderer().drop_art_pictures();
     }
 
     /// Makes the Enhanced pictures of a scale of 2 or more draw the game's UI text from `font`.

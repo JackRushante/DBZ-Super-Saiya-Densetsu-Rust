@@ -31,7 +31,7 @@ pub const TITLE_KEY: u32 = 0x00_9D97;
 const CONTINUE: u8 = 0xFF;
 /// The slot loader (`03:E5FC`, `RTL`): copies the save slot named by [`LOAD_SLOT`] into work RAM and builds the party.
 const LOAD: u32 = 0x03_E5FC;
-const LOAD_SLOT: u32 = 0x7E_0D8E;
+pub(crate) const LOAD_SLOT: u32 = 0x7E_0D8E;
 /// `game_mode`, and the value that makes the main loop run mode 0's init, the ordinary map load.
 const GAME_MODE: u32 = 0x7E_0024;
 const LOAD_THE_MAP: u8 = 0x80;
@@ -235,7 +235,8 @@ pub struct EndSave {
 /// The save the game's save routine (`03:E556`) would make of `wram` now (`docs/re/data/save-format.md`): the image and the
 /// page as they are, each party record copied to its character's place in the image, the party's list, the leader's
 /// position copied for the load, then the mark, the checksum and the backup copy of [`ssd_save::SaveFile::set_slot`]. The
-/// mod state ([`super::state::capture`]) is keyed to its checksum. `None` when no party record is live.
+/// mod state ([`super::state::capture_listed`]) is keyed to its checksum. A member who is down is in this party (the game's
+/// own list leaves him out). `None` when no party record is live.
 #[must_use]
 pub fn end_save(wram: &[u8]) -> Option<EndSave> {
     use ssd_menus::mods_state::ModsSidecar;
@@ -248,7 +249,7 @@ pub fn end_save(wram: &[u8]) -> Option<EndSave> {
     for (at, &byte) in page.iter().enumerate().take(ssd_save::PAGE_LEN - 2) {
         slot.set_page_byte(at, byte);
     }
-    let mut party = Vec::new();
+    let (mut party, mut listed) = (Vec::new(), Vec::new());
     for member in 0..ssd_save::PARTY_MAX {
         let at = PARTY_RECORDS + member * ssd_save::RECORD_LEN;
         let record = wram.get(at..at + ssd_save::RECORD_LEN)?;
@@ -260,6 +261,7 @@ pub fn end_save(wram: &[u8]) -> Option<EndSave> {
         copy.0.copy_from_slice(record);
         slot.set_record(id, &copy).ok()?;
         party.push(id);
+        listed.push(member as u32);
     }
     if party.is_empty() {
         return None;
@@ -272,7 +274,7 @@ pub fn end_save(wram: &[u8]) -> Option<EndSave> {
     file.set_slot(0, &slot).ok()?;
     let at = ssd_save::SLOT_BASES[0] + ssd_save::CHECKSUM_OFFSET;
     let sum = u16::from_le_bytes([file.as_bytes()[at], file.as_bytes()[at + 1]]);
-    let state = super::state::capture(wram);
+    let state = super::state::capture_listed(wram, &listed);
     let mods = (!state.is_empty()).then(|| {
         let mut sidecar = ModsSidecar::empty();
         sidecar.store(0, sum, state);
@@ -386,6 +388,29 @@ mod tests {
         let sum_at = ssd_save::SLOT_BASES[0] + ssd_save::CHECKSUM_OFFSET;
         let sum = u16::from_le_bytes([save.sram[sum_at], save.sram[sum_at + 1]]);
         assert_eq!(sidecar.entry_for(0, sum).unwrap().high.as_ref().unwrap()[0], 5);
+    }
+
+    #[test]
+    fn an_end_save_keeps_each_members_wide_bp_when_one_is_knocked_out() {
+        use super::super::state::{BLOCK, MARKER, MARKER_AT, PARTY_HIGH};
+        let mut wram = party_wram();
+        let mut put = |at: usize, bytes: &[u8]| wram[at..at + bytes.len()].copy_from_slice(bytes);
+        for (member, (flags, id, high)) in
+            [(0x80, 1, 10_u16), (0xC0, 2, 20)].into_iter().enumerate()
+        {
+            let record = PARTY_RECORDS + member * ssd_save::RECORD_LEN;
+            put(record, &[flags]);
+            put(record + 0x1C, &[id]);
+            let block = (BLOCK - 0x7E_0000) as usize + PARTY_HIGH;
+            put(block + 2 * member, &high.to_le_bytes());
+        }
+        put((MARKER_AT - 0x7E_0000) as usize, &MARKER);
+        let save = end_save(&wram).unwrap();
+        let slot = ssd_save::SaveFile::from_bytes(&save.sram).unwrap().slot(0).unwrap();
+        assert_eq!(slot.party(), [1, 2], "the one who is down is in the party of the end");
+        let mods = ssd_menus::mods_state::ModsSidecar::from_bytes(&save.mods.unwrap()).unwrap();
+        let high = mods.saves[0].state.high.as_ref().unwrap();
+        assert_eq!(high[PARTY_HIGH..PARTY_HIGH + 4], [10, 0, 20, 0], "each has his own");
     }
 
     #[test]

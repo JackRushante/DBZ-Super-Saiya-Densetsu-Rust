@@ -156,7 +156,13 @@ fn publish_check(allow_no_rom: bool) -> anyhow::Result<ExitCode> {
                             path: p.clone(),
                             reason: format!("contains ROM bytes at offset {off}"),
                         });
-                    } else if publish_check::is_literal_scanned(p)
+                    } else if publish_check::is_archive(&data) {
+                        findings.push(publish_check::Finding {
+                            path: p.clone(),
+                            reason: "an archive under another name: it cannot be checked"
+                                .to_owned(),
+                        });
+                    } else if publish_check::is_text(&data)
                         && let Some(line) = index.find_literal(&data)
                     {
                         findings.push(publish_check::Finding {

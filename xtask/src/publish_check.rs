@@ -31,6 +31,14 @@ const FORBIDDEN_EXT: &[&str] = &[
     "orig",
     "tmp",
 ];
+/// Archives: what is inside one is not scanned, so none is part of the repository.
+const ARCHIVE_EXT: &[&str] =
+    &["zip", "ssdpack", "7z", "rar", "gz", "tgz", "tar", "xz", "bz2", "zst", "apk", "aab", "jar"];
+/// Signing keys and other private keys, and files of settings that hold them.
+const KEY_EXT: &[&str] = &["pem", "key", "keystore", "jks", "p12", "pfx", "ppk", "env"];
+const KEY_NAMES: &[&str] = &["id_rsa", "id_ed25519", "id_ecdsa", "keystore.properties"];
+/// The one archive of the repository: Gradle's wrapper, vetted by its content ([`VETTED`]).
+const VETTED_ARCHIVE: &str = "android/gradle/wrapper/gradle-wrapper.jar";
 /// Recorded sound: a music pack's tracks are the player's own and never part of the repository or the public tree.
 const AUDIO_EXT: &[&str] = &["ogg", "oga", "mp3", "wav", "flac", "opus", "m4a"];
 const IMAGE_EXT: &[&str] = &["png", "jpg", "jpeg", "bmp", "gif", "webp"];
@@ -60,7 +68,17 @@ pub fn check_paths(paths: &[String]) -> Vec<Finding> {
                 found_reason
             } else {
                 let ext = lower.rsplit_once('.').map_or("", |(_, e)| e);
-                if FORBIDDEN_EXT.contains(&ext) || lower.ends_with('~') {
+                let name = segments.last().copied().unwrap_or_default();
+                if KEY_EXT.contains(&ext) || KEY_NAMES.contains(&name) {
+                    Some("key or credentials file")
+                } else if ARCHIVE_EXT.contains(&ext) && p != VETTED_ARCHIVE {
+                    Some("archive: what is inside it cannot be checked")
+                } else if lower.starts_with("docs/media/")
+                    && !IMAGE_EXT.contains(&ext)
+                    && name != ".gitkeep"
+                {
+                    Some("docs/media/ holds pictures only")
+                } else if FORBIDDEN_EXT.contains(&ext) || lower.ends_with('~') {
                     Some("ROM-derived or scratch file type")
                 } else if AUDIO_EXT.contains(&ext) {
                     Some("recorded audio: a music pack is private and stays out of the repository")
@@ -87,6 +105,12 @@ pub fn check_paths(paths: &[String]) -> Vec<Finding> {
     out
 }
 
+/// Whether `data` starts as a zip or gzip file does, whatever its name says.
+#[must_use]
+pub fn is_archive(data: &[u8]) -> bool {
+    data.starts_with(b"PK\x03\x04") || data.starts_with(&[0x1F, 0x8B])
+}
+
 /// Third-party files vetted by hand and exempt from the ROM scan, by path and CRC32 of their exact
 /// content: binary fonts (OFL) contain structured 16-byte runs (UTF-16 name tables, ascending
 /// glyph indices) that can also occur in the ROM. Any other content at these paths is scanned as
@@ -99,6 +123,8 @@ pub const VETTED: &[(&str, u32)] = &[
     ("assets/fonts/DotGothic16-Regular.ttf", 0x3225_1781),
     // Share Tech Mono (SIL OFL 1.1, Carrois Type Design): Google Fonts' copy; the HD text of the game.
     ("assets/fonts/ShareTechMono-Regular.ttf", 0x1D7A_0035),
+    // Gradle's wrapper jar, as the wrapper task writes it.
+    (VETTED_ARCHIVE, 0xA09E_013A),
 ];
 
 /// Whether `data` is the vetted content of `path` ([`VETTED`]).
@@ -150,22 +176,47 @@ impl RomIndex {
     /// Line where the first byte-literal run of `text` that contains ROM bytes starts, looking at
     /// the runs with comments as breaks first and then at the runs that see through comments.
     pub fn find_literal(&self, text: &[u8]) -> Option<usize> {
-        [Comments::Break, Comments::Skip].into_iter().find_map(|comments| {
-            literal_runs(text, comments)
-                .into_iter()
-                .find(|run| self.find_run(&run.bytes).is_some())
-                .map(|run| line_at(text, run.start))
-        })
+        let in_rom = |run: &LiteralRun| self.find_run(&run.bytes).is_some();
+        [Comments::Break, Comments::Skip]
+            .into_iter()
+            .find_map(|comments| literal_runs(text, comments).into_iter().find(in_rom))
+            .or_else(|| dump_runs(text).into_iter().find(in_rom))
+            .map(|run| line_at(text, run.start))
     }
 }
 
-/// Extensions of the tracked files whose byte literals are scanned.
-const LITERAL_EXT: &[&str] = &["rs", "toml", "md", "txt"];
+/// Whether `data` is text, which may carry ROM tables written out: every text file is scanned for them, whatever its
+/// name.
+pub fn is_text(data: &[u8]) -> bool {
+    !data.contains(&0) && std::str::from_utf8(data).is_ok()
+}
 
-/// Whether `path` is a source or text file that may carry ROM tables pasted as literals.
-pub fn is_literal_scanned(path: &str) -> bool {
-    let lower = path.to_ascii_lowercase();
-    lower.rsplit_once('.').is_some_and(|(_, ext)| LITERAL_EXT.contains(&ext))
+/// The runs of bytes written as hex digits alone, as a memory dump has them (`2E 8F 07 | 82 8F`, `2E8F07828F`).
+pub fn dump_runs(text: &[u8]) -> Vec<LiteralRun> {
+    let mut runs = Vec::new();
+    let mut open: Option<(usize, Vec<u8>)> = None;
+    let mut i = 0;
+    while i < text.len() {
+        if !is_ident_byte(text[i]) {
+            if !is_separator(text[i]) {
+                close_run(&mut open, &mut runs);
+            }
+            i += 1;
+            continue;
+        }
+        let end = i + text[i..].iter().take_while(|&&b| is_ident_byte(b)).count();
+        let word = &text[i..end];
+        if word.len().is_multiple_of(2) && word.iter().all(u8::is_ascii_hexdigit) {
+            let digit = |b: u8| char::from(b).to_digit(16).expect("a hex digit") as u8;
+            let bytes = word.chunks(2).map(|pair| digit(pair[0]) << 4 | digit(pair[1]));
+            open.get_or_insert_with(|| (i, Vec::new())).1.extend(bytes);
+        } else {
+            close_run(&mut open, &mut runs);
+        }
+        i = end;
+    }
+    close_run(&mut open, &mut runs);
+    runs
 }
 
 /// A run of byte literals found in a source file, with the offset where it starts.
@@ -202,12 +253,19 @@ fn is_separator(b: u8) -> bool {
         || matches!(b, b',' | b';' | b'&' | b'|' | b'[' | b']' | b'(' | b')' | b'{' | b'}')
 }
 
-/// `0xN`, `0xNN`, optionally with `_` digit separators and a `u8` suffix.
+/// `0xN`, `0xNN` and the assembler's `$NN`, optionally with `_` digit separators and a `u8` suffix.
 fn hex_token(text: &[u8], start: usize) -> Option<(Token, usize)> {
-    if !text[start..].starts_with(b"0x") || (start > 0 && is_ident_byte(text[start - 1])) {
+    let prefix = if text[start..].starts_with(b"0x") {
+        2
+    } else if text[start] == b'$' {
+        1
+    } else {
+        return None;
+    };
+    if start > 0 && is_ident_byte(text[start - 1]) {
         return None;
     }
-    let digits_start = start + 2;
+    let digits_start = start + prefix;
     let digits_end = digits_start
         + text[digits_start..].iter().take_while(|&&b| b.is_ascii_hexdigit() || b == b'_').count();
     let end = digits_end + text[digits_end..].iter().take_while(|&&b| is_ident_byte(b)).count();
@@ -494,13 +552,53 @@ mod tests {
     }
 
     #[test]
-    fn literal_scan_applies_to_source_and_text_files() {
-        for p in ["a/b.rs", "Cargo.toml", "docs/x.md", "notes.txt", "A/B.RS", "re/symbols.TOML"] {
-            assert!(is_literal_scanned(p), "{p}");
+    fn every_text_file_is_scanned_for_literals() {
+        assert!(is_text(b"const x = 1;\n"));
+        assert!(!is_text(&[b'a', 0, b'b']));
+        assert!(!is_text(&[0xFF, 0xFE, 0x41]));
+    }
+
+    #[test]
+    fn finds_rom_bytes_written_as_a_dump_or_in_assembler_notation() {
+        let rom = fake_rom();
+        let index = RomIndex::new(&rom);
+        let part = &rom[1000..1024];
+        let rows = part
+            .chunks(3)
+            .map(|row| row.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" "));
+        let dump = format!("(SEEN dump `{}`),\n", rows.collect::<Vec<_>>().join(" | "));
+        assert_eq!(index.find_literal(dump.as_bytes()), Some(1));
+        let packed = part.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().concat();
+        assert_eq!(index.find_literal(format!("x\n{packed}\n").as_bytes()), Some(2));
+        let asm = part.iter().map(|b| format!("${b:02X}")).collect::<Vec<_>>().join(",");
+        assert_eq!(index.find_literal(format!(".db {asm}").as_bytes()), Some(1));
+        // Other bytes written so are nobody's.
+        assert_eq!(
+            index.find_literal(b"0f 1e 2d 3c 4b 5a 69 78 87 96 a5 b4 c3 d2 e1 f0 11 22"),
+            None
+        );
+    }
+
+    #[test]
+    fn keys_and_archives_are_not_part_of_the_repository() {
+        let flagged = |path: &str| !check_paths(&s(&[path])).is_empty();
+        for path in [
+            "a/rom.zip",
+            "story.ssdpack",
+            "x.tar.gz",
+            "android/release.keystore",
+            "a/upload.jks",
+            "certs/site.PEM",
+            "home/id_ed25519",
+            ".env",
+            "docs/media/notes.txt",
+        ] {
+            assert!(flagged(path), "{path}");
         }
-        for p in ["Cargo.lock", "a.png", "x.rs.bak", "rs", "docs/readme"] {
-            assert!(!is_literal_scanned(p), "{p}");
+        for path in [VETTED_ARCHIVE, "docs/media/.gitkeep", "docs/media/cmp-a.png", "src/key.rs"] {
+            assert!(!flagged(path), "{path}");
         }
+        assert!(is_archive(b"PK\x03\x04rest") && !is_archive(b"plain"));
     }
 
     #[test]

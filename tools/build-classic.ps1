@@ -18,6 +18,15 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+# The program names the source files it was built from: without the builder's folders, which hold a user name.
+# (The later of two prefixes that match wins.)
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+$env:CARGO_ENCODED_RUSTFLAGS = @(
+    "--remap-path-prefix=$HOME=home"
+    "--remap-path-prefix=$cargoHome=cargo"
+    "--remap-path-prefix=$root=."
+) -join [char]0x1f
+
 cargo build --release -p ssd-app
 if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
 

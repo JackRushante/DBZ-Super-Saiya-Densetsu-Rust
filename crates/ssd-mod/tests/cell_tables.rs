@@ -92,6 +92,7 @@ fn the_creatures_have_their_order_of_strength() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_group_of_the_slice_names_units_of_the_cell_session() {
     let slots = session(Some("cell"));
     let known =
@@ -110,6 +111,7 @@ fn every_group_of_the_slice_names_units_of_the_cell_session() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_random_picks_have_the_originals_shares_and_the_basement_more_insects() {
     let slots = session(Some("cell"));
     let insects = |picks: [u8; 8]| {
@@ -128,6 +130,7 @@ fn the_random_picks_have_the_originals_shares_and_the_basement_more_insects() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn object_47_is_a_story_object_of_the_cell_session_alone() {
     let find = |name| session(name).into_iter().find(|s| s.family == Family::Object && s.id == 47);
     let plans = find(Some("cell")).expect("Gero's plans");
@@ -141,6 +144,7 @@ fn object_47_is_a_story_object_of_the_cell_session_alone() {
 
 /// A pack unit without a face of its own is portrayed by the unit it borrows its picture from.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_enemy_of_the_cell_session_has_its_own_battle_face() {
     let pack = Pack::open(Path::new(DIR)).unwrap();
     let missing: Vec<u8> = session(Some("cell"))
@@ -157,6 +161,7 @@ fn every_enemy_of_the_cell_session_has_its_own_battle_face() {
 /// The insect borrows the poses of a unit the original fights alone: only a formation's centre draws them, which is the
 /// first unit of a group of one, three or five.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_winged_insect_stands_only_in_the_centre_of_a_formation() {
     let slots = session(Some("cell"));
     for group in 159..=177_u8 {
@@ -172,6 +177,7 @@ const SECOND: u8 = 138;
 const PERFECT: u8 = 139;
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_groups_of_slice_2_are_the_fights_of_the_story() {
     let slots = session(Some("cell"));
     let wanted: [(u8, u8); 10] = [
@@ -231,6 +237,7 @@ fn the_moves_of_slice_2_are_in_the_lists_of_those_who_use_them() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_lists_added_to_other_files_units_are_in_the_cell_session_alone() {
     let appends = |name| {
         session(name)

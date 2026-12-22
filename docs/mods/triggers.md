@@ -122,7 +122,9 @@ start, a `gomap` or a door's own `to`: such an arrival goes through the door at 
 **A way in** keeps where the party goes in from: the map, the leader's exact position, its facing and the door's number (the
 number is kept and never read, see below). This return point is part of the mod state, so a save made inside the house keeps it (it is written to the save's `ssd.mods`
 sidecar with the extended flags) and a load brings it back. One return point is kept: a way in taken from inside an interior
-replaces it, so interiors do not nest.
+replaces it, so interiors do not nest. A door between two maps under the open sky that is a way in saves the point too, and a
+scene's `gomap` leaves it as it is: a way out taken after a scene has moved the party goes back to that older point. Where a
+scene puts the party in a house, give the house a door with a place of its own for the flags the scene sets.
 
 **A way out** (`back = true`) takes the party to the place and facing the last way in saved, and forgets it. Its own `facing`
 replaces the saved one. If no way in was taken (a chapter that starts inside a house, an old save), a way out that also has

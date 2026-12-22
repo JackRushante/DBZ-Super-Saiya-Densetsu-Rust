@@ -49,6 +49,7 @@ fn overlap([ax, ay, aw, ah]: [u16; 4], [bx, by, bw, bh]: [u16; 4]) -> bool {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_door_leads_to_its_room_and_every_room_has_its_way_out() {
     let pack = pack();
     let (triggers, doors, _) = places(&pack);
@@ -84,6 +85,7 @@ fn every_door_leads_to_its_room_and_every_room_has_its_way_out() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_trigger_has_its_scene_and_every_line_its_message() {
     let pack = pack();
     let (triggers, _, shops) = places(&pack);
@@ -118,6 +120,7 @@ fn every_trigger_has_its_scene_and_every_line_its_message() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn each_emptied_home_has_its_looks_and_between_them_one_capsule_and_a_few_zeni() {
     let pack = pack();
     let (triggers, _, _) = places(&pack);
@@ -141,6 +144,7 @@ fn each_emptied_home_has_its_looks_and_between_them_one_capsule_and_a_few_zeni()
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_airfields_shop_sells_what_the_empty_one_does_not() {
     let pack = pack();
     let (_, _, shops) = places(&pack);

@@ -340,6 +340,36 @@ fn hold_counts_the_rounds_through_a_change() {
     assert_eq!(held.rounds, 3, "{held:?}");
 }
 
+/// `$7F:FB5E`: the mark of the charged moves, the kind of the turn, and the first two entries (`mods::moves`).
+const CHARGES: u32 = 0x7F_FB5E;
+const CHARGE_ENTRIES: u32 = 0x7F_FBE6;
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_change_of_form_leaves_the_others_their_charged_moves() {
+    let mut run = Run::start(|_| {});
+    run.machine.write_wram(ENEMY, &[0]).unwrap();
+    run.machine.write_wram(SCENE_ID, &[82]).unwrap();
+    run.machine.write_wram(SCENE_STATE, &[0x80]).unwrap();
+    for frame in 0..60_000_u32 {
+        let standing = run.byte(ENEMY) & 0x40 != 0;
+        if standing && run.enemy().0 == 106 {
+            assert_eq!(run.byte(CHARGES), b'C', "the charges are still there");
+            assert_eq!(run.word(CHARGE_ENTRIES), 0x0102, "Piccolo's");
+            assert_eq!(run.word(CHARGE_ENTRIES + 2), 0, "the new form has not begun one");
+            return;
+        }
+        if standing && run.enemy().0 == 105 {
+            // Piccolo (character 2) and the enemy of slot 0 have a charged move ready (command 1) all the while.
+            run.machine.write_wram(CHARGES, b"C\0").unwrap();
+            run.machine.write_wram(CHARGE_ENTRIES, &[2, 1, 0x80, 1]).unwrap();
+        }
+        let a = frame % 32 < 4;
+        run.machine.run_frame(Joypad { a, ..Joypad::default() }, &mut NullAudio).unwrap();
+    }
+    panic!("the enemy did not change");
+}
+
 /// The enemy slot and unit of the change the test's hook makes once, at the end of the first round.
 static CALLED: AtomicU8 = AtomicU8::new(0);
 /// `05:9768`: the routine a round's end calls.

@@ -57,10 +57,10 @@ blocks.
 
 ### Blocks
 
-The blocks of the original are a tileset of 120 tiles (`$00` to `$77`): tile `t` is block `t`. The tool
 `counter` is a wall the party can talk across: the quarters of a shop's counter. It is the original's value `44`; on a pack
 map the talk reaches 32 pixels past the usual spot (the original: 16), so that a shopkeeper can stand behind a deep counter.
 
+The blocks of the original are a tileset of 120 tiles (`$00` to `$77`): tile `t` is block `t`. The tool
 `cargo run --release -p xtask -- mod-tileset <folder>` writes one, `blocks.tsj` with `blocks.png`, rendered from the
 game's own art, so that an author can paint with the blocks. The folder must be under the repository's `.work/`
 directory or outside the repository; the tool refuses any other place. The picture is only an aid to painting:

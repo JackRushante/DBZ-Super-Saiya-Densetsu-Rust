@@ -49,6 +49,7 @@ fn one_trigger(pack: &Pack, scene: u16) -> Trigger {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn bulma_lands_once_and_never_in_a_save_past_the_vanguard() {
     let pack = pack();
     let scene = source(&pack, 149);
@@ -84,6 +85,7 @@ fn bulma_lands_once_and_never_in_a_save_past_the_vanguard() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_vanguard_scene_opens_on_the_ships_still() {
     let scene = source(&pack(), 83);
     let still = scene.find("still 27,").expect("still 27");
@@ -92,6 +94,7 @@ fn the_vanguard_scene_opens_on_the_ships_still() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_capsules_of_the_wasteland_and_the_cave_are_taken_once_each() {
     let pack = pack();
     // A Medkit, an Armor and, deepest, a Senzu.
@@ -116,6 +119,7 @@ fn the_capsules_of_the_wasteland_and_the_cave_are_taken_once_each() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_camp_stands_round_the_ship_until_the_landing_is_won() {
     let pack = pack();
     let props = |name: &str| -> Vec<_> {
@@ -154,6 +158,7 @@ fn the_camp_stands_round_the_ship_until_the_landing_is_won() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_cave_has_its_two_chambers_pool_and_the_way_back_to_the_wasteland() {
     let pack = pack();
     let doors: Vec<_> =
@@ -187,6 +192,7 @@ fn the_way_back_to_the_town_is_open_across_its_passage() {
 
 /// The cave's door is the mouth's own cells, as drawn (the leader walks as high as y 454 before the rock).
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_cave_mouths_door_is_the_mouth_alone() {
     let pack = pack();
     let doors: Vec<_> =

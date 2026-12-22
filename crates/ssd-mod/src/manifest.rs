@@ -348,6 +348,10 @@ pub struct PackInfo {
     pub version: String,
     /// The CRC32 (hexadecimal) of the 1 MiB ROM the pack is for.
     pub game: String,
+    /// The first version of the game that can read the pack, `major.minor.patch` (optional): an older game says to
+    /// update instead of refusing what it does not know. Read before the rest of the manifest.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub needs_game: String,
     /// Who made the pack, as the loader screen shows it (optional).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub author: String,

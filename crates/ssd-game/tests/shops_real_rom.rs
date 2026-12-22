@@ -99,6 +99,9 @@ struct Watch {
     problems: Vec<String>,
 }
 
+/// The packs written so far: the tests run at the same time, and each pack has a folder of its own.
+static PACKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 impl Run {
     /// The test chapter with its pack shop (`shops`: the shopkeeper's talk is the shop's) or, without one, the original's own
     /// shop (the main story's): the shopkeeper's talk starts the original's shopkeeper message, and `items` is the bag.
@@ -139,7 +142,7 @@ impl Run {
         let dir = std::env::temp_dir().join(format!(
             "ssd-shops-pack-{}-{}",
             std::process::id(),
-            u8::from(shops) + 2 * u8::from(!own.is_empty())
+            PACKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
         std::fs::create_dir_all(&dir).unwrap();
         for (name, bytes) in [

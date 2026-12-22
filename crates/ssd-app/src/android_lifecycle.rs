@@ -13,25 +13,15 @@ pub fn path() -> PathBuf {
     crate::chapter::state_dir().join("background.ssdstate")
 }
 
-/// Writes the state of `machine` (through a temporary file, so a kill never leaves a truncated one).
-pub fn save(machine: &Machine) -> anyhow::Result<()> {
-    let path = path();
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let tmp = path.with_extension("tmp");
-    let written =
-        std::fs::write(&tmp, machine.save_state()).and_then(|()| std::fs::rename(&tmp, &path));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    Ok(written?)
+/// Writes the state of `machine` and the HD menus' part of it, `session` (see [`crate::saves::write_state`]).
+pub fn save(machine: &Machine, session: Option<&[u8]>) -> anyhow::Result<()> {
+    crate::saves::write_state(&path(), &machine.save_state(), session)
 }
 
 /// Removes the file, and the HD menus' part beside it.
 pub fn discard() {
     let _ = std::fs::remove_file(path());
-    let _ = std::fs::remove_file(path().with_extension("hd"));
+    let _ = std::fs::remove_file(crate::saves::session_path(&path()));
 }
 
 /// What [`take`] found.
@@ -88,7 +78,7 @@ mod tests {
         unsafe { std::env::set_var("SSD_DATA_DIR", data.path()) };
         crate::chapter::configure(None);
 
-        save(&machine(sram_counter_rom(), 30)).unwrap();
+        save(&machine(sram_counter_rom(), 30), None).unwrap();
         let mut same = machine(sram_counter_rom(), 1);
         assert_eq!(take(&mut same), Kept::Loaded);
         assert_eq!(same.frame_count(), 30);
@@ -96,7 +86,7 @@ mod tests {
         assert_eq!(take(&mut same), Kept::None);
 
         // The same game with its data packs updated: another image.
-        save(&machine(sram_counter_rom(), 30)).unwrap();
+        save(&machine(sram_counter_rom(), 30), None).unwrap();
         let mut updated = machine(updated_pack_rom(), 1);
         let sram = updated.sram().unwrap().to_vec();
         assert_eq!(take(&mut updated), Kept::Refused { other_data: true });

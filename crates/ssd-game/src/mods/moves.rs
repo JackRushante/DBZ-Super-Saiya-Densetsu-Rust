@@ -11,7 +11,8 @@
 //!
 //! The mod state block holds who is charging (seven entries of two bytes: the fighter and the target, then the move; 0:
 //! free; five at `+E6` to `+EF` and two at `+8C` to `+8F`) under a mark (`+5E`), and the kind of the turn under way
-//! (`+5F`). None of it is saved, and a battle starts with none ([`new_battle`]).
+//! (`+5F`). None of it is saved, and a battle starts with none ([`new_battle`]); an enemy's change of form
+//! ends only its own ([`put_back`]).
 
 use super::scene_ext::{Bus, Cpu};
 use super::state::{BLOCK, ENEMY_SLOTS, PARTY_SLOTS, enemy_record, party_record, side_record};
@@ -192,6 +193,36 @@ pub(super) fn charged(bus: &impl Bus, enemy: bool, offset: u32) -> Option<u8> {
 pub(super) fn new_battle(bus: &mut impl Bus) {
     if marked(bus) {
         store(bus, MARK_AT, 0);
+    }
+}
+
+/// Who is charging, and the kind of the turn under way.
+pub(super) struct Charges {
+    entries: [[u8; 2]; ENTRY_COUNT],
+    kind: u8,
+}
+
+/// The charges of the battle in progress, for [`put_back`]; `None` when nobody has charged a move in it.
+pub(super) fn charges(bus: &impl Bus) -> Option<Charges> {
+    let mut places = places();
+    marked(bus).then(|| Charges {
+        entries: std::array::from_fn(|_| {
+            places.next().map_or([0; 2], |at| [bus.read(at), bus.read(at + 1)])
+        }),
+        kind: kind(bus),
+    })
+}
+
+/// The record builder has run again in the battle in progress, for the next form of the enemy of `slot`, and ended every
+/// charge as a battle's start does ([`new_battle`]): the others' are put back. The enemy that changed has none.
+pub(super) fn put_back(bus: &mut impl Bus, charges: Option<&Charges>, slot: u32) {
+    let Some(charges) = charges else { return };
+    mark(bus);
+    set_kind(bus, charges.kind);
+    for (at, &[who, command]) in places().zip(&charges.entries) {
+        let changed = who & !0x70 == ENEMY | slot as u8;
+        bus.write(at, if changed { 0 } else { who });
+        bus.write(at + 1, if changed { 0 } else { command });
     }
 }
 
@@ -615,6 +646,27 @@ mod tests {
         assert_eq!(charged(&memory, false, 0), Some(FLASH));
         new_battle(&mut memory);
         assert_eq!(charged(&memory, false, 0), None);
+    }
+
+    #[test]
+    fn a_change_of_form_ends_only_the_charge_of_the_enemy_that_changes() {
+        let mut memory = battle(FLASH);
+        assert!(charges(&memory).is_none());
+        put_back(&mut memory, None, 0);
+        assert!(!marked(&memory), "nobody charged: nothing to put back");
+        turn(&mut memory);
+        for slot in [0, 2] {
+            assert!(note(&mut memory, ENEMY | slot, 3, FLASH));
+        }
+        set_kind(&mut memory, RELEASES);
+        let kept = charges(&memory);
+        new_battle(&mut memory);
+        put_back(&mut memory, kept.as_ref(), 2);
+        assert_eq!(charged(&memory, false, 0x20), Some(FLASH), "the party's");
+        assert_eq!(charged(&memory, true, 0), Some(FLASH), "another enemy's");
+        assert_eq!(charged(&memory, true, 0x40), None, "the new form's");
+        assert_eq!(entry(&memory, ENEMY).map(|(_, target, _)| target), Some(3));
+        assert_eq!(kind(&memory), RELEASES, "the turn under way goes on");
     }
 
     #[test]

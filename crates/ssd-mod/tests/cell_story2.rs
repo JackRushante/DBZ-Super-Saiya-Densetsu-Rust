@@ -58,6 +58,7 @@ fn operands<'a>(script: &'a str, command: &'a str) -> impl Iterator<Item = Vec<&
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_trigger_has_its_scene_and_the_take_off_places_have_theirs() {
     let pack = pack();
     let scenes: BTreeSet<u16> = story_scenes(&pack).iter().map(|s| s.0).collect();
@@ -85,6 +86,7 @@ fn every_trigger_has_its_scene_and_the_take_off_places_have_theirs() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_scene_has_its_lines_and_no_line_is_left_unsaid() {
     let pack = pack();
     let messages: toml::Table = read("text/cell-story2.toml").parse().unwrap();
@@ -124,6 +126,7 @@ fn every_scene_has_its_lines_and_no_line_is_left_unsaid() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_scene_jumps_to_scenes_and_maps_the_chapter_has() {
     let pack = pack();
     let all: BTreeSet<u16> =
@@ -144,6 +147,7 @@ fn every_scene_jumps_to_scenes_and_maps_the_chapter_has() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_flag_is_in_its_range() {
     let pack = pack();
     for (_, file, script) in story_scenes(&pack) {

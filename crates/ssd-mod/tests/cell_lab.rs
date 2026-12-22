@@ -36,6 +36,7 @@ fn scenes(pack: &Pack) -> BTreeSet<u16> {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_lab_the_basement_and_the_canyon_are_maps_of_the_chapter() {
     let pack = pack();
     for id in MAPS {
@@ -44,6 +45,7 @@ fn the_lab_the_basement_and_the_canyon_are_maps_of_the_chapter() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_copies_of_the_androids_maps_are_the_same_ground() {
     let pack = pack();
     for id in [67, 68, 69, 77, 78] {
@@ -68,6 +70,7 @@ fn the_copies_of_the_androids_maps_are_the_same_ground() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_random_battles_are_the_escaped_creatures() {
     let pack = pack();
     for id in MAPS {
@@ -90,6 +93,7 @@ fn the_random_battles_are_the_escaped_creatures() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_ways_go_from_the_mountains_to_the_basement_and_back() {
     let pack = pack();
     let entry = pack.session_triggers(CELL).find(|e| e.file == "triggers-cell-lab.toml").unwrap();
@@ -116,6 +120,7 @@ fn the_ways_go_from_the_mountains_to_the_basement_and_back() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_scene_started_exists_and_the_flight_mouths_have_no_trigger() {
     let pack = pack();
     let scenes = scenes(&pack);
@@ -139,6 +144,7 @@ fn every_scene_started_exists_and_the_flight_mouths_have_no_trigger() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_line_of_the_scenes_has_its_message() {
     let pack = pack();
     let messages: toml::Table = read("text/cell-lab.toml").parse().unwrap();

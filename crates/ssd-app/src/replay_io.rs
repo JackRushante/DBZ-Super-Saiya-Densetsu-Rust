@@ -554,6 +554,7 @@ mod tests {
                 name: "Test".to_owned(),
                 version: "1.0.0".to_owned(),
                 game: format!("{:08X}", ssd_rom::crc32(rom)),
+                needs_game: String::new(),
                 author: String::new(),
                 description: String::new(),
             },

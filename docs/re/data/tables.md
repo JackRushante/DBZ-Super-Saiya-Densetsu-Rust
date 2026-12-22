@@ -87,7 +87,7 @@ subtraction at `03:B2AB`; for `jump` (`03:B044`/`03:AE8D`) INFERRED the same). M
 (a) message number -> list: `01:D3C0` reads `message_lists` (24-bit, `$0738`), so the whole table can be replaced by writing
 `$0738/$073A` (this is what `00:8078`, `05:97B2` do); the per-id overlay needs the hook at `01:D3D5`.
 (b) list word -> string (table, index): `D0nn` selects the table with `message_table` (8-bit), the string index is a word.
-(c) string address: `07:8F16` holds 8 x (word, bank) (SEEN dump `2E 8F 07 | 82 8F 07 | 00 80 06 | 26 92 07 | 74 93 07 | 86 93 07 | 8A 93 07 | 8E 93 07`),
+(c) string address: `07:8F16` holds 8 x (word, bank) (SEEN),
 so each table can be moved to any bank by editing that 24-bit entry, and the strings must be in the table's bank
 (`[$00],Y` with `$02` the table bank). New strings past a table's end need the per-string hook `01:CF61`.
 The battle messages are built in WRAM (`$14E2`, `05:9391`) and use table 1 (`battle_message_pointers`): same path.

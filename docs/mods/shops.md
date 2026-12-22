@@ -145,6 +145,5 @@ in it. The shop works the same outdoors.
 
 ## What this version does not do
 
-- The shopkeeper's words are the original's: a pack cannot give a shop its own.
 - The Sell list shows the whole bag; the objects nothing can be paid for are refused when chosen, not left off the list.
 - The state of a shop is not saved: a shop is a screen of its own, and the game cannot be saved while it is open.

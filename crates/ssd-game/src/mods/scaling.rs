@@ -538,6 +538,13 @@ fn unit_row(ctx: &Ctx<'_>, unit: u16) -> Option<u32> {
     })
 }
 
+/// The battle's EXP `sum` (24 bits) with the `reward` the original has just added replaced by `paid`. It stops at its 24
+/// bits, where the original's sum starts again from zero.
+fn battle_exp(sum: u32, reward: u32, paid: u32) -> u32 {
+    let before = sum.wrapping_sub(reward) & MAX_EXP as u32;
+    before.saturating_add(paid).min(MAX_EXP as u32)
+}
+
 /// `1D:8C66`: one defeated enemy's reward has been added to the battle's EXP. What was added is the EXP of the unit's row,
 /// the pack's for a unit that has one (`super::tables`; `X` still holds 14 times the unit); the scaled reward replaces it. A
 /// unit without a row, or whose row has no level, is left as it is.
@@ -555,8 +562,8 @@ fn exp_wrapper(ctx: &mut Ctx<'_>) {
                 if let Some(trial) = trial_of(ctx) {
                     paid = super::gravity::percent(u64::from(paid), trial.exp, MAX_EXP) as u32;
                 }
-                let total = peek24(ctx, BATTLE_EXP).wrapping_sub(reward).wrapping_add(paid);
-                write24(ctx, BATTLE_EXP, total & 0xFF_FFFF);
+                let total = battle_exp(peek24(ctx, BATTLE_EXP), reward, paid);
+                write24(ctx, BATTLE_EXP, total);
             }
         }
     }
@@ -734,6 +741,18 @@ mod tests {
             assert_eq!(entry.mode, HookMode::Patch, "{}", entry.name);
             assert_eq!(entry.cycles, Some(0), "{}", entry.name);
         }
+    }
+
+    #[test]
+    fn the_battles_exp_stops_at_its_24_bits() {
+        assert_eq!(battle_exp(1_500, 500, 40_000), 41_000);
+        // Two enemies that pay ten million each: past the 24 bits the sum started again from zero.
+        let first = battle_exp(500, 500, 10_000_000);
+        assert_eq!(first, 10_000_000);
+        assert_eq!(battle_exp(first + 500, 500, 10_000_000), 0xFF_FFFF);
+        // The original's own addition went past them.
+        assert_eq!(battle_exp((0xFF_FFFF + 500) & 0xFF_FFFF, 500, 100), 0xFF_FFFF);
+        assert_eq!(battle_exp((0xFF_FF00 + 500) & 0xFF_FFFF, 500, 100), 0xFF_FF64);
     }
 
     #[test]

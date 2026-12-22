@@ -768,6 +768,10 @@ const MODS_LIST: f32 = 620.0;
 /// The height of a row of the list, and the top of the first one under the window's top.
 const MODS_ROW: f32 = 50.0;
 const MODS_ROWS_TOP: f32 = 62.0;
+/// The room of the header over the chapters.
+const MODS_HEADER: f32 = 34.0;
+/// How far under the first row a row may stand and be clear of the note and Apply at the window's foot.
+const MODS_ROOM: f32 = 395.0;
 /// The side of a pack's on and off box.
 const MODS_BOX: f32 = 22.0;
 /// The text of a pack's name and of a detail's title, and of the other lines of the details.
@@ -827,9 +831,19 @@ fn mods_list(list: &mut DrawList, view: &ModsView, window: Rect) {
         Align::Left,
     );
     list.text(window.x + 390.0, window.y + 36.0, "Version", SMALL_TEXT, palette::GREY, Align::Left);
-    let mut line = 0;
-    for pack in &view.packs {
-        let middle = window.y + MODS_ROWS_TOP + MODS_ROW * line as f32 + 13.0;
+    // Where each line stands under the first row: the packs, "Install a pack...", then the chapters under their header.
+    // A list longer than the window scrolls, a line at a time, to keep the cursor's line on it.
+    let header = if view.chapters.is_empty() { 0.0 } else { MODS_HEADER };
+    let rows = view.install_line() + 1 + view.chapters.len();
+    let under = |line: usize| {
+        MODS_ROW * line as f32 + if line > view.install_line() { header } else { 0.0 }
+    };
+    let first = (0..rows).find(|&line| under(view.cursor) - under(line) <= MODS_ROOM).unwrap_or(0);
+    let skipped = under(first);
+    let shown = |line: usize| line >= first && under(line) - skipped <= MODS_ROOM;
+    let middle_of = |line: usize| window.y + MODS_ROWS_TOP + under(line) - skipped + 13.0;
+    for (line, pack) in view.packs.iter().enumerate().filter(|&(line, _)| shown(line)) {
+        let middle = middle_of(line);
         mods_row_band(list, view, line, window, middle);
         let refused = pack.state == PackState::Refused;
         let box_rect = Rect::new(window.x + 50.0, middle - MODS_BOX / 2.0, MODS_BOX, MODS_BOX);
@@ -873,34 +887,40 @@ fn mods_list(list: &mut DrawList, view: &ModsView, window: Rect) {
             palette::GREY,
             Align::Left,
         );
-        line += 1;
     }
-    let middle = window.y + MODS_ROWS_TOP + MODS_ROW * line as f32 + 13.0;
-    mods_row_band(list, view, view.install_line(), window, middle);
-    list.text(
-        window.x + 50.0,
-        middle,
-        "+ Install a pack...",
-        MODS_NAME_TEXT,
-        palette::DARK_RED,
-        Align::Left,
-    );
-    line += 1;
-    let mut chapter_top = window.y + MODS_ROWS_TOP + MODS_ROW * line as f32;
-    if !view.chapters.is_empty() {
+    if shown(view.install_line()) {
+        let middle = middle_of(view.install_line());
+        mods_row_band(list, view, view.install_line(), window, middle);
+        list.text(
+            window.x + 50.0,
+            middle,
+            "+ Install a pack...",
+            MODS_NAME_TEXT,
+            palette::DARK_RED,
+            Align::Left,
+        );
+    }
+    // The header stands over the first chapter, where both are on the window.
+    let chapters_top = view.install_line() + 1;
+    if !view.chapters.is_empty()
+        && shown(chapters_top)
+        && middle_of(chapters_top) - header > window.y + MODS_ROWS_TOP
+    {
         list.text(
             x + 10.0,
-            chapter_top + 10.0,
+            middle_of(chapters_top) - 37.0,
             "-- Chapters --",
             MODS_LINE_TEXT,
             palette::DARK_RED,
             Align::Left,
         );
-        chapter_top += 34.0;
     }
     for (at, chapter) in view.chapters.iter().enumerate() {
         let index = view.install_line() + 1 + at;
-        let middle = chapter_top + MODS_ROW * at as f32 + 13.0;
+        if !shown(index) {
+            continue;
+        }
+        let middle = middle_of(index);
         mods_row_band(list, view, index, window, middle);
         let colour = if chapter.locked { palette::GREY } else { palette::BLACK };
         list.text(
@@ -929,6 +949,14 @@ fn mods_list(list: &mut DrawList, view: &ModsView, window: Rect) {
                 list.push(Op::Line { from, to, width: 4.0, color: TICK });
             }
         }
+    }
+    let right = window.right() - 24.0;
+    if first > 0 {
+        list.text(right, window.y + 36.0, "more above", SMALL_TEXT, palette::GREY, Align::Right);
+    }
+    if !shown(rows - 1) {
+        let y = window.bottom() - 100.0;
+        list.text(right, y, "more below", SMALL_TEXT, palette::GREY, Align::Right);
     }
     list.text(
         window.x + 40.0,
@@ -3176,6 +3204,46 @@ mod tests {
             state,
             reason: reason.map(str::to_owned),
             saves: false,
+        }
+    }
+
+    #[test]
+    fn a_long_list_of_data_packs_scrolls_with_the_cursor_and_stays_in_its_window() {
+        let mut view = mods_view(0, None);
+        view.packs =
+            (0..12).map(|n| pack_line(&format!("Pack {n}"), PackState::Off, None)).collect();
+        let chapters = view.chapters.len();
+        for cursor in 0..=view.packs.len() + chapters {
+            view.cursor = cursor;
+            let list = mods_screen(&view);
+            // The rows of the list: every text left of the details, over the note at the foot.
+            let rows: Vec<(f32, String)> = list
+                .texts()
+                .filter(|&(x, y, text)| {
+                    x < MODS_EDGE + MODS_LIST
+                        && y > MODS_TOP + MODS_ROWS_TOP
+                        && y < MODS_BOTTOM - 100.0
+                        && !text.starts_with("more ")
+                })
+                .map(|(_, y, text)| (y, text.to_owned()))
+                .collect();
+            let under: Vec<&str> = list
+                .texts()
+                .filter(|&(x, y, _)| {
+                    x < MODS_EDGE + MODS_LIST && y > MODS_BOTTOM - 100.0 && y < MODS_BOTTOM
+                })
+                .map(|(.., text)| text)
+                .collect();
+            assert_eq!(under, ["Apply"], "nothing runs into the foot at line {cursor}");
+            let band = list.ops().iter().find_map(|op| match op {
+                Op::Cursor { y, .. } => Some(*y + CURSOR_HEIGHT / 2.0),
+                _ => None,
+            });
+            let at = band.expect("the cursor is on a line");
+            assert!(
+                rows.iter().any(|(y, _)| (y - at).abs() < 1.0),
+                "line {cursor} shows: {rows:?}"
+            );
         }
     }
 

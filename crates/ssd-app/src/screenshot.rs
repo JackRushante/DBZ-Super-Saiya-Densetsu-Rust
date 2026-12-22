@@ -38,7 +38,15 @@ impl Stamp {
     /// The local time now (UTC when the system cannot tell).
     #[must_use]
     pub fn now() -> Self {
-        local_now().unwrap_or_else(|| utc_of(unix_seconds()))
+        Self::of(std::time::SystemTime::now())
+    }
+
+    /// The local time of `time` (UTC when the system cannot tell).
+    #[must_use]
+    pub fn of(time: std::time::SystemTime) -> Self {
+        let since = time.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        local(i64::try_from(since.as_nanos()).unwrap_or(0))
+            .unwrap_or_else(|| utc_of(i64::try_from(since.as_secs()).unwrap_or(0)))
     }
 }
 
@@ -115,14 +123,9 @@ pub fn state_name(png: &Path) -> PathBuf {
 /// The folder or the file cannot be written.
 pub fn save_state(png: &Path, state: &[u8]) -> std::io::Result<PathBuf> {
     let path = state_name(png);
-    let tmp = path.with_extension("ssdstate.tmp");
-    let written = std::fs::write(&tmp, state)
-        .and_then(|()| std::fs::rename(&tmp, &path))
-        .map_err(|e| std::io::Error::new(e.kind(), format!("writing {}: {e}", path.display())));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    written.map(|()| path)
+    ssd_oracle::write_atomic(&path, state)
+        .map_err(|e| std::io::Error::new(e.kind(), format!("writing {}: {e}", path.display())))?;
+    Ok(path)
 }
 
 /// The pixels of a frame as RGBA bytes.
@@ -138,12 +141,6 @@ pub fn notice(result: &std::io::Result<(PathBuf, PathBuf)>) -> String {
         Ok((png, _state)) => format!("Screenshot + state saved: {}", png.display()),
         Err(e) => format!("Screenshot failed: {e}"),
     }
-}
-
-fn unix_seconds() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
 }
 
 /// The UTC calendar time of `seconds` since the Unix epoch.
@@ -172,11 +169,10 @@ pub fn utc_of(seconds: i64) -> Stamp {
     }
 }
 
-/// The local time by SDL.
+/// The local time by SDL of `nanoseconds` since the Unix epoch.
 #[allow(unsafe_code)]
-fn local_now() -> Option<Stamp> {
-    use sdl3::sys::time::{SDL_DateTime, SDL_GetCurrentTime, SDL_TimeToDateTime};
-    let mut ticks = 0;
+fn local(nanoseconds: i64) -> Option<Stamp> {
+    use sdl3::sys::time::{SDL_DateTime, SDL_TimeToDateTime};
     let mut dt = SDL_DateTime {
         year: 0,
         month: 0,
@@ -188,10 +184,8 @@ fn local_now() -> Option<Stamp> {
         day_of_week: 0,
         utc_offset: 0,
     };
-    // SAFETY: both calls write only through the pointers given, which are valid for the call.
-    let ok = unsafe {
-        SDL_GetCurrentTime(&raw mut ticks) && SDL_TimeToDateTime(ticks, &raw mut dt, true)
-    };
+    // SAFETY: the call writes only through the pointer given, which is valid for the call.
+    let ok = unsafe { SDL_TimeToDateTime(nanoseconds, &raw mut dt, true) };
     ok.then(|| Stamp {
         year: dt.year,
         month: u32::try_from(dt.month).unwrap_or(1),

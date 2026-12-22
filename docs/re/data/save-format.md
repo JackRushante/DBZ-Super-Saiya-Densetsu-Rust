@@ -40,6 +40,12 @@ A slot is a copy of two areas of the game's memory, with a checksum over them:
 - **Load** (`03:E5FC`, from the Continue menu): copies the image to `$7E:2800` and the page to `$0100`, then
   rebuilds the party records (see below), restores the follower's position into the direct page and the
   leader's from the saved copy, and fixes a few state bytes for the place.
+- **Which save a run was loaded from**: the loader takes the slot (0 to 2) from `$7E:0D8E` and copies the slot's checksum
+  word with the page, to `$01FE`. The boot clears both, only Continue writes the first, and nothing else writes the
+  second (a Save leaves it as it is), so the two name the save a run started from for as long as it lasts; a new game
+  has 0 in both. Continue's slot list loads the three slots in turn to draw them, and "Load game?" loads the chosen one
+  before it is answered and again at its Yes. The menus' bag, cheats and mod state are bound to a save by this pair, not
+  by its item list: two slots can hold the same list and the same money.
 
 Writing a slot the way the game does (mark, checksum, both copies) is `ssd_save::SaveFile::set_slot`; reading
 one with a wrong main copy and a good backup gives the backup, as the game does.

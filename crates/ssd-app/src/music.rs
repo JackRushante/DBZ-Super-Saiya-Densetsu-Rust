@@ -3,9 +3,11 @@
 //! adds it to the samples handed to the speakers. Nothing here reaches the machine but the one write that says which
 //! themes have a track ([`mask`]).
 
+use crate::vorbis_check;
 use lewton::inside_ogg::OggStreamReader;
 use std::fs::File;
 use std::io::BufReader;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -102,7 +104,12 @@ type Reader = OggStreamReader<BufReader<File>>;
 
 fn open(path: &Path) -> Result<Reader, String> {
     let file = File::open(path).map_err(|e| e.to_string())?;
-    let reader = OggStreamReader::new(BufReader::new(file)).map_err(|e| e.to_string())?;
+    vorbis_check::headers(BufReader::new(file))?;
+    let file = File::open(path).map_err(|e| e.to_string())?;
+    // A header damaged in other ways can make the decoder panic: the track is left out, the game goes on.
+    let reader = catch_unwind(|| OggStreamReader::new(BufReader::new(file)))
+        .map_err(|_| "its headers cannot be decoded".to_owned())?
+        .map_err(|e| e.to_string())?;
     if reader.ident_hdr.audio_sample_rate == 0 || reader.ident_hdr.audio_channels == 0 {
         return Err("no sound in it".to_owned());
     }
@@ -161,7 +168,13 @@ impl Voice {
     fn decode_to(&mut self, frames: usize) {
         while self.decoded.len() < frames {
             let Some(reader) = self.reader.as_mut() else { return };
-            match reader.read_dec_packet_itl() {
+            let decoded = catch_unwind(AssertUnwindSafe(|| reader.read_dec_packet_itl()));
+            let Ok(packet) = decoded else {
+                log::warn!("a track stops decoding: its data cannot be read");
+                self.reader = None;
+                return;
+            };
+            match packet {
                 Ok(Some(samples)) => {
                     let channels = self.channels;
                     self.decoded.extend(
@@ -451,5 +464,60 @@ file = \"{file}\"
             out.iter().all(|&s| (s - 0.25).abs() < 1e-9),
             "at volume zero the game's samples are as they were"
         );
+    }
+
+    /// The checksum of an Ogg page (its own four bytes at zero).
+    fn page_crc(page: &[u8]) -> u32 {
+        page.iter().fold(0_u32, |mut crc, &byte| {
+            crc ^= u32::from(byte) << 24;
+            for _ in 0..8 {
+                crc = (crc << 1) ^ if crc & 0x8000_0000 != 0 { 0x04C1_1DB7 } else { 0 };
+            }
+            crc
+        })
+    }
+
+    /// `ogg` with `bytes` written `after` bytes past the first `find`, its page's checksum made right again.
+    fn patched(ogg: &[u8], find: &[u8], after: usize, bytes: &[u8]) -> Vec<u8> {
+        let mut out = ogg.to_vec();
+        let at = out.windows(find.len()).position(|w| w == find).unwrap() + after;
+        out[at..at + bytes.len()].copy_from_slice(bytes);
+        let page = out[..at].windows(4).rposition(|w| w == b"OggS").unwrap();
+        let segments = usize::from(out[page + 26]);
+        let body: usize =
+            out[page + 27..page + 27 + segments].iter().map(|&n| usize::from(n)).sum();
+        let end = page + 27 + segments + body;
+        out[page + 22..page + 26].fill(0);
+        let crc = page_crc(&out[page..end]);
+        out[page + 22..page + 26].copy_from_slice(&crc.to_le_bytes());
+        out
+    }
+
+    /// A damaged header names lengths of gigabytes: the track is left out before the decoder asks for that memory (which
+    /// ends the game, with no error to catch).
+    #[test]
+    fn a_track_whose_header_asks_for_more_than_it_holds_is_not_played() {
+        let dir = tempfile::tempdir().unwrap();
+        let good = tone(22_050, &[(500.0, 200)]);
+        let path = dir.path().join("t.ogg");
+        std::fs::write(&path, &good).unwrap();
+        open(&path).unwrap();
+        let huge = 0xFFFF_FFF0_u32.to_le_bytes();
+        let codebook = b"\x05vorbis";
+        for (what, bytes) in [
+            ("vendor length", patched(&good, b"\x03vorbis", 7, &huge)),
+            // After the vendor's name, which starts with its own length.
+            ("comment count", {
+                let at = good.windows(7).position(|w| w == b"\x03vorbis").unwrap() + 7;
+                let vendor = u32::from_le_bytes(good[at..at + 4].try_into().unwrap());
+                patched(&good, b"\x03vorbis", 11 + vendor as usize, &huge)
+            }),
+            // The first codebook, after the count: its sync, 2 bytes of dimensions, 3 of entries.
+            ("codebook", patched(&good, codebook, 8 + 3, &[0xFF; 5])),
+        ] {
+            std::fs::write(&path, &bytes).unwrap();
+            let why = open(&path).err().unwrap_or_default();
+            assert!(why.contains("header"), "{what}: {why:?}");
+        }
     }
 }

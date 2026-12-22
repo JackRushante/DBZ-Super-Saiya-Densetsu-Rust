@@ -3,7 +3,8 @@
 Thanks for looking. The project is a Rust rewrite of a 1992 game, and the one rule that matters more
 than any other is: **nothing from the game goes into this repository.** Not graphics, not text, not
 tables, not disassembly, not screenshots of the original, not a save, not a replay. The game is read
-from the player's own ROM at run time.
+from the player's own ROM at run time. The one exception is the few pictures of `docs/media/` that show
+Classic beside Remastered for the README; no others are added without the maintainer asking for them.
 
 Everyone works with their own copy of the game. ROMs, patched ROMs and anything extracted from them
 (graphics, music, text dumps) are never shared in issues or discussions, and a pull request
@@ -38,6 +39,8 @@ cargo xtask publish-check
 - Do not run `cargo fmt --all`: the vendored emulator under `third_party/jgenesis` must stay
   byte-identical to upstream, apart from the patches listed in `third_party/jgenesis/PATCHES.md`
   (each patch is its own commit and has an entry there).
+- The story pack's drawings are not in the repository. Without them, the tests of `ssd-mod` that build
+  the whole pack are skipped; `docs/mods/writing-a-chapter.md` says where to take them from.
 - Tests that need the ROM read `SSD_ROM_PATH` and are `#[ignore]`d; run them with
   `cargo test -p ssd-rom -p ssd-oracle -p ssd-game -p ssd-app -p ssd-catalogue -p ssd-save -- --ignored`.
 - Anything that can change what the original game does (the emulation core, a Rust routine, the

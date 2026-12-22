@@ -457,6 +457,7 @@ mod tests {
         let mut mods = ModsSidecar::empty();
         mods.store(0, checksum, ModState { levels: Some(levels.clone()), ..ModState::default() });
         assert_eq!(level_of(&mods), 300, "Goku's wide level");
+        let mut mods = ModsSidecar::empty();
         mods.store(
             0,
             checksum.wrapping_add(1),

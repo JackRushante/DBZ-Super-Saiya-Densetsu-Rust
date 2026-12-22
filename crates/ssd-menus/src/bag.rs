@@ -379,10 +379,12 @@ impl Sidecar {
             .map(|saved| &saved.bag)
     }
 
-    /// Stores `bag` for `slot` with `checksum`, replacing the slot's older bag.
+    /// Stores `bag` for `slot` with `checksum`. The bags of the slot's last saves before this one stay (see
+    /// [`crate::KEPT_PER_SLOT`]).
     pub fn store(&mut self, slot: u8, checksum: u16, bag: &Bag) {
-        self.saves.retain(|saved| saved.slot != slot);
+        self.saves.retain(|saved| (saved.slot, saved.checksum) != (slot, checksum));
         self.saves.push(SavedBag { slot, checksum, bag: bag.clone() });
+        crate::keep_newest(&mut self.saves, slot, |saved| saved.slot);
     }
 }
 
@@ -655,6 +657,12 @@ mod tests {
         assert_eq!(back.bag_for(1, 0xBEEF), Some(&bag));
         assert_eq!(back.bag_for(1, 0xBEEE), None, "another save's checksum has no bag");
         assert_eq!(back.bag_for(0, 0xBEEF), None, "another slot has no bag");
+        // The next saves of the slot: the one on the disk until then still finds its bag.
+        sidecar.store(1, 0xBEF0, &bag_with(6));
+        assert_eq!(sidecar.bag_for(1, 0xBEEF), Some(&bag));
+        sidecar.store(1, 0xBEEF, &bag_with(7));
+        assert_eq!(sidecar.saves.len(), 2, "a save written again has one bag");
+        assert_eq!(sidecar.bag_for(1, 0xBEEF), Some(&bag_with(7)));
     }
 
     #[test]

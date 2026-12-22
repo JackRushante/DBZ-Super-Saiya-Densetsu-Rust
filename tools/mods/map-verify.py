@@ -690,7 +690,8 @@ def check_doors(pack: Pack, m: Map, report: Report):
         if buildings or edge or drawn or any(DOOR_FEATURES.match(root(m.cells[cy][cx][0])) for cx, cy in around):
             continue
         wider = rect_cells(m, [x - CELL, y - CELL, w + 2 * CELL, h + 2 * CELL])
-        if d.get("back"):
+        # A way out of a room. With a `back` door on the same mat, a door that names its map is the same way out.
+        if d.get("back") or any(b.get("back") and b["rect"] == d["rect"] for b in doors):
             if not any(not m.free[2 * cy:2 * cy + 2, 2 * cx:2 * cx + 2].all() for cx, cy in wider):
                 report.fail("C4", (x // CELL, y // CELL), f"the way out {d['rect']} is in the middle of open ground")
         else:

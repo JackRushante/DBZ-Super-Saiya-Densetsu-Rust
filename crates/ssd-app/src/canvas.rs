@@ -112,6 +112,8 @@ pub struct Pass {
 
 /// The egui context, the egui-wgpu renderer and the game textures, on one device.
 pub struct Canvas {
+    /// The language whose font the interface has ([`crate::lang::chosen_font`]).
+    font: Option<ssd_menus::Language>,
     egui: egui::Context,
     renderer: egui_wgpu::Renderer,
     /// One texture per game view (the frame of the run, and the two of a verification).
@@ -213,7 +215,8 @@ impl Canvas {
         );
         let egui = egui::Context::default();
         crate::theme::install(&egui);
-        Self { egui, renderer, games: Vec::new(), device, queue }
+        let font = crate::lang::chosen_font();
+        Self { egui, renderer, games: Vec::new(), device, queue, font }
     }
 
     /// The egui context: what the interface knows between passes (focus, the memory of layouts).
@@ -307,6 +310,11 @@ impl Canvas {
         views: &[GameView<'_>],
         mut ui: impl FnMut(&mut egui::Ui, &[GameImage]),
     ) -> Pass {
+        // Another language chosen in the Options: its own font.
+        if self.font != crate::lang::chosen_font() {
+            self.font = crate::lang::chosen_font();
+            crate::theme::install(&self.egui);
+        }
         let games: Vec<GameImage> =
             views.iter().enumerate().map(|(slot, view)| self.game_image(slot, view)).collect();
         let mut output = self.egui.run_ui(raw, |root| ui(root, &games));

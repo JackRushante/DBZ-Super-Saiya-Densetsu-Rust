@@ -269,11 +269,6 @@ fn walk(dir: &Path) -> anyhow::Result<Vec<String>> {
     Ok(out)
 }
 
-/// Whether a path of the public tree may be an image: `assets/` and `docs/media/`.
-fn is_media(path: &str) -> bool {
-    path.starts_with("docs/media/")
-}
-
 /// The scan of the tree under `out`: the `publish-check` rules and the rules of the commit.
 fn scan(
     out: &Path,
@@ -289,15 +284,19 @@ fn scan(
         if publish_check::is_vetted(path, &data) {
             continue;
         }
-        if let Some(index) = rom
-            && !is_media(path)
-        {
+        if publish_check::is_archive(&data) {
+            findings.push(Finding {
+                path: path.clone(),
+                reason: "an archive under another name: it cannot be checked".to_owned(),
+            });
+        }
+        if let Some(index) = rom {
             if let Some(offset) = index.find_run(&data) {
                 findings.push(Finding {
                     path: path.clone(),
                     reason: format!("contains ROM bytes at offset {offset}"),
                 });
-            } else if publish_check::is_literal_scanned(path)
+            } else if publish_check::is_text(&data)
                 && let Some(line) = index.find_literal(&data)
             {
                 findings.push(Finding {

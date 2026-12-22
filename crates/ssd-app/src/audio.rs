@@ -101,37 +101,55 @@ where
 impl Audio {
     /// Opens the default playback device; never fails, falling back to muted output.
     pub fn open(sdl: &sdl3::Sdl) -> Audio {
-        open_with(|| {
-            let audio = sdl.audio().map_err(|e| e.to_string())?;
-            let spec = sdl3::audio::AudioSpec {
-                freq: Some(FREQUENCY as i32),
-                channels: Some(2),
-                format: Some(sdl3::audio::AudioFormat::f32_sys()),
-            };
-            let device = audio.open_playback_device(&spec).map_err(|e| e.to_string())?;
-            let stream = device.open_device_stream(Some(&spec)).map_err(|e| e.to_string())?;
-            // What the device really is: its rate and how many sample frames it takes at a time.
-            let mut real = sdl3::sys::audio::SDL_AudioSpec::default();
-            let mut frames = 0;
-            // SAFETY: the stream is alive; SDL fills the two out values.
-            let known = unsafe {
-                let id = sdl3::sys::audio::SDL_GetAudioStreamDevice(stream.raw());
-                sdl3::sys::audio::SDL_GetAudioDeviceFormat(id, &raw mut real, &raw mut frames)
-            };
-            if known {
-                log::info!(
-                    "sound device: {} Hz, {} channels, {frames} sample frames at a time ({:.1} ms)",
-                    real.freq,
-                    real.channels,
-                    frames as f32 * 1000.0 / real.freq.max(1) as f32
-                );
-            }
-            // Prime the target's worth of silence so the first frames do not find the device dry.
-            let silence = vec![0.0_f32; (FREQUENCY as f32 * TARGET_MS / 1000.0) as usize * 2];
-            stream.put_data_f32(&silence).map_err(|e| e.to_string())?;
-            stream.resume().map_err(|e| e.to_string())?; // device streams start paused
-            Ok(stream)
-        })
+        open_with(|| Self::stream(sdl))
+    }
+
+    /// A playback device appeared: a muted output opens it. One that plays is left as it is (SDL moves it to the
+    /// system's default device by itself).
+    pub fn reopen(&mut self, sdl: &sdl3::Sdl) {
+        self.reopen_with(|| Self::stream(sdl));
+    }
+
+    fn reopen_with<F>(&mut self, open: F)
+    where
+        F: FnOnce() -> Result<sdl3::audio::AudioStreamOwner, String>,
+    {
+        if self.stream.is_none() {
+            // The volume and the tracks stay as they were.
+            self.stream = open_with(open).stream;
+        }
+    }
+
+    fn stream(sdl: &sdl3::Sdl) -> Result<sdl3::audio::AudioStreamOwner, String> {
+        let audio = sdl.audio().map_err(|e| e.to_string())?;
+        let spec = sdl3::audio::AudioSpec {
+            freq: Some(FREQUENCY as i32),
+            channels: Some(2),
+            format: Some(sdl3::audio::AudioFormat::f32_sys()),
+        };
+        let device = audio.open_playback_device(&spec).map_err(|e| e.to_string())?;
+        let stream = device.open_device_stream(Some(&spec)).map_err(|e| e.to_string())?;
+        // What the device really is: its rate and how many sample frames it takes at a time.
+        let mut real = sdl3::sys::audio::SDL_AudioSpec::default();
+        let mut frames = 0;
+        // SAFETY: the stream is alive; SDL fills the two out values.
+        let known = unsafe {
+            let id = sdl3::sys::audio::SDL_GetAudioStreamDevice(stream.raw());
+            sdl3::sys::audio::SDL_GetAudioDeviceFormat(id, &raw mut real, &raw mut frames)
+        };
+        if known {
+            log::info!(
+                "sound device: {} Hz, {} channels, {frames} sample frames at a time ({:.1} ms)",
+                real.freq,
+                real.channels,
+                frames as f32 * 1000.0 / real.freq.max(1) as f32
+            );
+        }
+        // Prime the target's worth of silence so the first frames do not find the device dry.
+        let silence = vec![0.0_f32; (FREQUENCY as f32 * TARGET_MS / 1000.0) as usize * 2];
+        stream.put_data_f32(&silence).map_err(|e| e.to_string())?;
+        stream.resume().map_err(|e| e.to_string())?; // device streams start paused
+        Ok(stream)
     }
 
     /// A muted output, with no device: what a run without sound has (the bench).

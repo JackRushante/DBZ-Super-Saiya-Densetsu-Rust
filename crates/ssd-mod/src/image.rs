@@ -134,6 +134,25 @@ impl Image {
             units: slots(Family::UnitName),
         }
     }
+
+    /// The messages of the packs in this image's session, by id: each with the table and the index of its string, read
+    /// from its list (see [`text::Compiled::list`]). What a translation keys a chapter's message by
+    /// (`ssd_catalogue::translation`).
+    #[must_use]
+    pub fn message_strings(&self) -> Vec<(u16, u8, u16)> {
+        let lists = self.placements.iter().filter(|placement| placement.family == Family::Message);
+        lists
+            .filter_map(|placement| {
+                let at = file_offset(placement.address);
+                match *self.bytes.get(at..at + placement.len as usize)? {
+                    [table, 0xD0, low, high, 0xFF, 0xFF] => {
+                        Some((placement.id, table, u16::from_le_bytes([low, high])))
+                    }
+                    _ => None,
+                }
+            })
+            .collect()
+    }
 }
 
 /// A slot of the cast of the session's chapter, as the application shows it.
@@ -2041,6 +2060,34 @@ scene = 1
             [0x03, 0xD0, 0xA7, 0x00, 0xFF, 0xFF]
         );
         assert_eq!(at(&image.bytes, place(Family::String3, 167).address, 5).to_vec(), string);
+        assert_eq!(
+            image.message_strings(),
+            [(400, 2, 0x16F), (401, 3, 0xA7), (402, 2, 0x16E)],
+            "each message with the table and the index of its string, by id"
+        );
+    }
+
+    #[test]
+    fn each_chapter_gives_its_messages_strings_from_the_same_first_index() {
+        let rom = rom();
+        let shared = message(401, "dialogue", "ok.");
+        let mut pack = messages_pack("story.pack", "1.0.0", &shared);
+        for (chapter, id) in [("c1", 1200), ("c2", 460)] {
+            let file = format!("text/{chapter}.toml");
+            pack.files.insert(file.clone(), message(id, "narration", "ok.").into_bytes());
+            pack.manifest
+                .messages
+                .push(crate::MessagesEntry { file, chapters: vec![chapter.into()] });
+        }
+        let packs = [with_chapters(pack, &["c1", "c2"])];
+        let strings = |chapter| build(&rom, &packs, chapter).unwrap().message_strings();
+        assert_eq!(strings(None), [(401, 2, 366)]);
+        assert_eq!(strings(Some("c1")), [(401, 2, 366), (1200, 3, 167)]);
+        assert_eq!(
+            strings(Some("c2")),
+            [(401, 2, 366), (460, 3, 167)],
+            "the same string as c1's 1200"
+        );
     }
 
     #[test]

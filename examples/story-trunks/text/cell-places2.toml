@@ -10,7 +10,7 @@ pages = [["\"This is no weather for a", "swim,\" says Bulma. \"Keep", "your eyes
 id = 3401
 window = "dialogue"
 portrait = 171
-pages = [["\"Gohan, eat before", "you go. I will not", "have you fight", "hungry.\""]]
+pages = [["\"Gohan has to eat", "before a fight. I", "will not let him", "go hungry.\""]]
 
 [[message]]
 id = 3410

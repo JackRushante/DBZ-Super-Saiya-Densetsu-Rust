@@ -246,7 +246,7 @@ the list until the last unit is sold. The bag lives in `saves/ssd.bag` beside th
 keyed by the slot's checksum: a save changed by Classic play rebuilds its bag from the game's list; a file that cannot
 be read is kept as `ssd.bag.bad` and the bags are rebuilt). A save state keeps the bag and the cheats beside it
 (`states/slotN.hd`, `Hd::session_bytes`), and loading the state brings them back; a state without that file rebuilds
-the bag from the game's list when the field is free.
+the bag from the game's list when the field is free. The saves themselves stay as they are: see "Saves".
 In a battle the Item command opens the same Item screen over the battle: the bag with its counts and pages, the
 stacks a battle can use in full colour and the others greyed out (the original answers "can't use" for those). A use
 stages the chosen stack first on the original's list, which takes it through its own battle item code, and the steps
@@ -299,8 +299,8 @@ marked "not in the party"), then the bag's **All**, **Ally cards** and **Tools**
   objects: adding or removing one asks first, with the cursor on Cancel.
 - **Finishing.** Start (or B, once something changed) asks "Write / Discard / Keep editing", with the cursor on Keep editing. Write
   stores the slot as the game's Save does (mark, checksum, backup copy), and keeps the slot's bag, cheats, options and mod state linked
-  to it; the slot gets the CHEATS badge. Nothing is written until then. The edit is made in the machine's battery save and flushed to
-  `ssd.sav`.
+  to it; the slot gets the CHEATS badge. Nothing is written until then. The edit is made in the machine's battery save and written to
+  `ssd.sav` as a Save is, after a copy of the save before it (see "Saves").
 
 A refusal shows as one short line in the foot of the screen. With the touch controls the same buttons work (Select and Start are on
 the layout).
@@ -726,7 +726,8 @@ Next: a gamepad-aware first launch, a check of the touch controls on a phone
 
 Saves, save states and the ROM cache live in `%LOCALAPPDATA%\dbz-ssd-recompiled\`:
 
-- `saves\` — battery saves (and `saves\chapters\<id>\`, the saves of a chapter of a data pack)
+- `saves\` — battery saves (and `saves\chapters\<id>\`, the saves of a chapter of a data pack); `backups\` in each of these
+  folders has the last ten versions of its save (see "Saves")
 - `states\slotN.ssdstate` — save states, one file per slot (N = 1–4); a chapter has its own, `saves\chapters\<id>\states\`
 - `logs\` — the game's log, one file per session (see "Reporting bugs")
 - `cache\rom\canonical.sfc` — the identified, normalised ROM
@@ -805,7 +806,9 @@ battle command screen, an attack, three of the ending) are drawn at 4x from the 
 means and the edge strength of 128 x 128 pixel cells, and the centre of the edges), not with its bytes: the GPU's
 rounding moves the signature by less than one step and passes, while a blanked cell, a shifted or recoloured
 picture or a filter fails (see the test's module documentation):
-`cargo test -p ssd-app --release --test hd_snapshots -- --ignored`.
+`cargo test -p ssd-app --release --test hd_snapshots -- --ignored`. `make-replays` records some of the replays it
+reads, `tools/saves/secrets.sh` the `secret-*` ones; a frame whose replay is not there is listed apart and the others are
+compared.
 
 Symbols need the symbols file (see "Symbols" below). Nothing is paced: the header shows the rate the window runs at
 (60.1 fps). `--ui-size` takes `WIDTHxHEIGHT`, each side from 1 to 4096 (default 1440x900). The PNG is stored
@@ -1672,6 +1675,24 @@ with lines that say how to present it, before its columns:
     #name<TAB>the language's name in itself (without it, the code; zh-hk keeps 繁體中文（香港）)
     #font<TAB>the start of the font file's name to take first, such as NotoSansTC (without it, Noto Sans HK, then TC)
 
+The data packs' messages are numbered from the same first string index in the main story and in each chapter
+(`docs/mods/text.md`), so a plain key such as `str3:0xAD` is another message in each chapter. A row can name the
+message instead: `msg:<chapter>:<id>`, where `<chapter>` is the chapter's `id` in its pack's `chapters.toml` and `<id>`
+the message's `id` in the pack's messages file, with `/p2`, `/p3`... for the next pages as for the plain keys. The ids
+are written by the pack's authors and stay when a message is added, so the key keeps working with the next versions of
+the pack. For example, with the Story Chapters pack (the key column, then the text column, separated by a tab):
+
+    msg:trunks:1200     the opening narration of "The Boy from the Future", string str3:0xAD in that chapter
+    msg:androids:460    the opening narration of "The Androids", string str3:0xAD there too
+    msg:androids:460/p2 its second page
+    str3:0xAD           a plain key: read where no msg: row gives str3:0xAD, here in "Perfect Cell" (its message 2400)
+
+A `msg:` row is read in its chapter's session only, and there it wins over the plain key of the same page, page by
+page: a page of the message that has no `msg:` row keeps the plain key's text. The main story and the other chapters
+read the plain keys as before. A `msg:` row whose chapter, message or page the session does not have, or whose key is
+not of that form, has no effect: the plain keys read as if it were not in the file. A file without `msg:` rows reads
+as it always did.
+
 The choice is kept in `ssd.settings` as the code (`access.language=zh-hk`); the index the first versions kept is turned
 into the code the first time the file is read.
 
@@ -1682,6 +1703,33 @@ position, each with a checksum and a backup copy; `docs/re/data/save-format.md` 
 known of each field, and `crates/ssd-save` reads and writes it (`SaveFile`, `Slot`; with a real file,
 `SSD_SAVE_PATH=... cargo test -p ssd-save -- --ignored` checks the round trip). A save file is the player's
 own data and is never tracked (`*.sav` is on the forbidden list of `publish-check`).
+
+**Beside it** are the files of what the cartridge has no room for: `ssd.bag`, `ssd.cheats`, `ssd.mods` and `ssd.options`. Their
+entries are keyed by the slot and its checksum, and each file keeps those of a slot's last four saves. A run belongs to the slot
+the game loaded (or saved to last), never to one that only looks like it. An entry that is missing is not made up in silence: the
+log says which file lacks it, and what the game uses instead.
+
+**Writing.** Every file is written whole under another name, brought to the disk and then renamed over the old one
+(`ssd_oracle::write_atomic`). At the end of a Save the files beside the save go first and `ssd.sav` last, so a run cut short
+leaves the old save or the new one, each with its entries. When a file cannot be written (a full disk, a folder with no
+permission) the game goes on: a notice says so, the save waits in memory, and the game tries again every five seconds and once
+more when it closes.
+
+**Copies.** Before `ssd.sav` is written over, the save that is there and the files beside it are copied to
+`backups\<number>-<date>-<time>\` in the same folder (`saves\`, or the folder of a chapter); the date is that of the save in the
+copy. The newest ten stay, and the same save is never there twice. To put one back by hand:
+
+1. Close the game.
+2. Copy the files that are in `saves\` (`ssd.sav`, `ssd.bag`, `ssd.cheats`, `ssd.mods`, `ssd.options`) to another place, in case you
+   want them again, and delete them from `saves\`.
+3. Copy all the files of the chosen folder of `backups\` into `saves\`. A copy has only the files that were there: all of them
+   belong together.
+4. Start the game and choose Continue. For a chapter, do the same in `saves\chapters\<id>\`.
+
+**Save states.** A state is the whole console, battery save included. In Remastered, loading one keeps the saves the cartridge has
+now: a state goes back to a moment of the game, not to the saves of that moment. The game that goes on from it has the bag, the
+cheats and the options of the state; a slot saved later keeps its own until you save over it. Classic loads a state as the
+console was, saves included, and so do recordings, replays and the tools.
 
     cargo run --release -p xtask -- save-dump <file.sav>
     cargo run --release -p xtask -- save-edit <in.sav> <out.sav> [--slot N] [--to-slot N] [--set field=value ...]

@@ -259,6 +259,10 @@ mod tests {
     /// Every map of the story pack says what it fights before, so that none is on the meadow of its `palette_like` by
     /// accident: a `like` (an original map's background) or its own far picture, which hides the meadow's near layer.
     #[test]
+    #[cfg_attr(
+        not(story_drawings),
+        ignore = "needs the story pack's drawings (see CONTRIBUTING.md)"
+    )]
     fn every_map_of_the_story_pack_names_its_battle_background() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
         let pack = Pack::open(std::path::Path::new(dir)).unwrap();
@@ -286,6 +290,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(story_drawings),
+        ignore = "needs the story pack's drawings (see CONTRIBUTING.md)"
+    )]
     fn the_fused_piccolo_has_a_face_of_his_own_in_the_androids() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/story-trunks");
         let pack = Pack::open(std::path::Path::new(dir)).unwrap();

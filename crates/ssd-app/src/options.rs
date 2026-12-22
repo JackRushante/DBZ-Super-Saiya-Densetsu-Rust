@@ -17,7 +17,7 @@ pub mod controls;
 
 pub mod video;
 
-const SLOTS_FILE: &str = "ssd.options";
+pub const SLOTS_FILE: &str = "ssd.options";
 const SETTINGS_FILE: &str = "ssd.settings";
 
 /// The slot file's path: beside the battery save its slots are of (the saves directory, or a chapter's folder).
@@ -36,20 +36,25 @@ fn read_or_aside<T>(
     path: &Path,
     parse: impl Fn(&str) -> Result<T, String>,
 ) -> anyhow::Result<Option<T>> {
+    let aside = |why: &str| {
+        let mut aside = path.as_os_str().to_owned();
+        aside.push(".bad");
+        log::warn!("{}: {why}; kept as {}", path.display(), Path::new(&aside).display());
+        if let Err(error) = std::fs::rename(path, &aside) {
+            log::warn!("{error}");
+        }
+        None
+    };
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(match parse(&text) {
             Ok(value) => Some(value),
-            Err(error) => {
-                let mut aside = path.as_os_str().to_owned();
-                aside.push(".bad");
-                log::warn!("{}: {error}; kept as {}", path.display(), Path::new(&aside).display());
-                if let Err(error) = std::fs::rename(path, &aside) {
-                    log::warn!("{error}");
-                }
-                None
-            }
+            Err(error) => aside(&error),
         }),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        // Not text at all: a damaged file, like one that does not parse.
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+            Ok(aside(&error.to_string()))
+        }
         Err(error) => Err(error).with_context(|| format!("reading {}", path.display())),
     }
 }
@@ -136,6 +141,10 @@ mod tests {
         assert_eq!(read_slots().unwrap(), SlotOptions::empty());
         assert!(slots_path().with_file_name("ssd.options.bad").exists());
         assert!(!slots_path().exists(), "the damaged file was moved");
+        // A file that is not text is damaged too, and the run is not refused.
+        std::fs::write(settings_path(), [0xFF, 0xFE, 0x00, 0x9C]).unwrap();
+        assert_eq!(read_settings().unwrap(), Values::new());
+        assert!(settings_path().with_file_name("ssd.settings.bad").exists());
         paths::set_persistent(false);
         unsafe { std::env::remove_var("SSD_DATA_DIR") };
     }

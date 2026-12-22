@@ -19,7 +19,7 @@
             android:exported="true"
             android:screenOrientation="fullSensor"
             android:launchMode="singleTask"
-            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|screenLayout|uiMode|smallestScreenSize|density|navigation|colorMode"
+            android:configChanges="keyboardHidden|keyboard|orientation|screenSize|screenLayout|uiMode|smallestScreenSize|density|navigation|colorMode|locale|layoutDirection|fontScale|fontWeightAdjustment|grammaticalGender"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

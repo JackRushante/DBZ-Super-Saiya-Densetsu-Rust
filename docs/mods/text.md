@@ -114,6 +114,11 @@ The packs of a set are numbered in the order of their ids; within a pack, the me
 their messages files and the messages of each file are given. So the same set of packs always gets the same indices,
 whatever the order it is loaded in.
 
+Each session numbers its strings from these first indices again, so in two chapters the same index is two different
+messages, and a message added to a file moves the indices of the messages after it. A translation keys a chapter's
+message by its chapter and its id instead, `msg:<chapter>:<id>` (the [developer guide](../DEVELOPER.md), "Headless
+reverse-engineering tools", `text-dump`): an id, once given, is best kept for the same message.
+
 ## Errors
 
 Each error names the message, the page and the line where it is, in plain words. The ones a messages file can give:

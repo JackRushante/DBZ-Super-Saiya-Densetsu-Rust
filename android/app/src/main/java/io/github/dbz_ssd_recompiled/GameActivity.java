@@ -45,6 +45,20 @@ public class GameActivity extends SDLActivity {
         requestRefreshRate();
     }
 
+    /**
+     * A finished game ends its process. Android otherwise keeps it, and the next launch would run the native code in it
+     * again, with everything the last run left set.
+     */
+    @Override
+    protected void onDestroy() {
+        boolean finished = isFinishing();
+        // SDL's part first: it ends the game's thread, which writes what it has to.
+        super.onDestroy();
+        if (finished) {
+            System.exit(0);
+        }
+    }
+
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);

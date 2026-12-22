@@ -123,6 +123,9 @@ fn the_finished_chapter_is_walked_to_the_island_city_and_back() {
         machine.write_wram(0x7E_0000 + LEADER as u32, &x.to_le_bytes()).unwrap();
         machine.write_wram(0x7E_0002 + LEADER as u32, &y.to_le_bytes()).unwrap();
         run(&mut machine, CHANGE);
+        if asks(&machine) {
+            choose(&mut machine, 0);
+        }
         assert_eq!(machine.wram()[MAP_ID], to, "from map {from} at ({x}, {y})");
         let leader = (word(&machine, LEADER), word(&machine, LEADER + 2));
         println!("map {from} ({x}, {y}) -> map {to} {leader:?}");
@@ -130,6 +133,75 @@ fn the_finished_chapter_is_walked_to_the_island_city_and_back() {
             leader, arrival,
             "the arrival from map {from} on map {to}, with no way taken at once"
         );
+    }
+}
+
+/// Whether the window of a `choose` is up (the selector's phase in the mod state block).
+fn asks(machine: &Machine) -> bool {
+    let at = (ssd_game::mods::state::BLOCK + 0xC0 - 0x7E_0000) as usize;
+    machine.wram()[at..at + 5] == *b"SSDg\x04"
+}
+
+/// Moves to the row `downs` below the first, takes it with A, and lets the map change.
+fn choose(machine: &mut Machine, downs: u32) {
+    let mut press = |pad: Joypad| {
+        for _ in 0..4 {
+            machine.run_frame(pad, &mut NullAudio).unwrap();
+        }
+        run(machine, 12);
+    };
+    for _ in 0..downs {
+        press(Joypad { down: true, ..Joypad::default() });
+    }
+    press(Joypad { a: true, ..Joypad::default() });
+    run(machine, CHANGE);
+}
+
+/// After the end the ways off the island and out of the old town's east side lead to two places each: the party is asked,
+/// on a screen that is not dark yet, each row leads where it says and the last one stays. From the far places there is a way back.
+/// `SSD_FRAMES=<dir>` writes the pictures of the two questions.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn after_the_end_the_party_says_where_it_flies() {
+    // The map, a place on its way out, the places of the rows, and the way back from the second one.
+    type Question = (u8, (u16, u16), [u8; 2], (u16, u16), u8);
+    const QUESTIONS: &[Question] =
+        &[(81, (384, 480), [72, 79], (16, 392), 81), (72, (752, 360), [76, 83], (400, 496), 72)];
+    let mut machine = finished();
+    let start = machine.save_state();
+    for &(from, exit, rows, way_back, back) in QUESTIONS {
+        machine.load_state(&start).unwrap();
+        go(&mut machine, from, exit);
+        choose(&mut machine, 2);
+        assert_eq!(machine.wram()[MAP_ID], from, "map {from}: the last row stays");
+        assert!(!asks(&machine), "map {from}: whoever stays is not asked again on the spot");
+        for (row, to) in (0_u32..).zip(rows) {
+            machine.load_state(&start).unwrap();
+            go(&mut machine, from, exit);
+            assert!(asks(&machine), "map {from}: the party is asked");
+            assert_eq!(machine.wram()[MAP_ID], from, "map {from}: it has not flown yet");
+            let frame = machine.frame();
+            let size = (frame.size.width * frame.size.height) as usize;
+            let lit = frame.pixels[..size].iter().filter(|c| c.r | c.g | c.b != 0).count();
+            if let Some(dir) = std::env::var_os("SSD_FRAMES") {
+                let rgba: Vec<u8> =
+                    frame.pixels[..size].iter().flat_map(|c| [c.r, c.g, c.b, 255]).collect();
+                let png =
+                    ssd_hd::png::encode_rgba_compressed(frame.size.width, frame.size.height, &rgba);
+                std::fs::write(PathBuf::from(dir).join(format!("question-{from}.png")), png)
+                    .unwrap();
+            }
+            assert!(
+                lit > size / 2,
+                "map {from}: the question is asked in the dark ({lit} of {size})"
+            );
+            choose(&mut machine, row);
+            assert_eq!(machine.wram()[MAP_ID], to, "map {from}, row {row}");
+            if row == 1 {
+                go(&mut machine, to, way_back);
+                assert_eq!(machine.wram()[MAP_ID], back, "the way back from map {to}");
+            }
+        }
     }
 }
 

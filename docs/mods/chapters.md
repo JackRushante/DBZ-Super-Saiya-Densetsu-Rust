@@ -167,7 +167,7 @@ battle power, as in the main story.
 
 The story's own objects stay behind: those with the story bit (AID) or that cannot be dropped, the Dragon Balls, and the
 objects the story hands out itself. Of the original's: **20, 23, 24, 26, 27, 31 and 32 to 39**. Of the story pack:
-**43** (Medicine), **44** (Remote) and **46** (Cape). An object the chapter's set does not know stays behind too. A
+**43** (Medicine), **44** (Remote), **46** (Cape) and **47**. An object the chapter's set does not know stays behind too. A
 chapter completed before `end.bag` existed brings one unit of each entry of its list.
 
 A **new start** has the chapter's `zeni` and `items` alone.
@@ -448,7 +448,7 @@ the scene goes on to its `end` and the party stays on the field, with every flag
 open the ways back across its maps once it is finished (triggers and doors `when` the last flag), and keep its story
 triggers off by their flags. The note says to explore and save: the chapter's own save has the finished story only once
 the player saves.
-Both chapters of `examples/story-trunks` end so: the first one's last scene (152, on the crater) sets flag 69, which
+The chapters of `examples/story-trunks` end so: the first one's last scene (152, on the crater) sets flag 69, which
 opens the way west back to the wasteland (`triggers-trunks-crater.toml`).
 
 The **end save** is the party as it stands when the scene ends, made as the game's save routine makes a slot (the party's

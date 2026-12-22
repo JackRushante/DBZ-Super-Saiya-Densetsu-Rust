@@ -26,6 +26,17 @@ x = 256
 y = 328
 facing = "up"
 
+# Once the radio has called (flag 52) the party was put in the room by a scene, and the point a door saved before the
+# flight may still be there: it comes out on the island.
+[[door]]
+map = 82
+rect = [240, 352, 32, 32]
+when = ["flagx 52"]
+to = 81
+x = 384
+y = 264
+facing = "down"
+
 [[door]]
 map = 82
 rect = [240, 352, 32, 32]

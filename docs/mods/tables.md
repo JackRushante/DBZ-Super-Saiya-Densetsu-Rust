@@ -295,7 +295,8 @@ back after the cost.
 the KI (and the `hp_cost`, and what a form of his adds to a move, [forms.md](forms.md)) here, and nothing at the blow, also when the game makes the blow a special attack. His next turn is the blow, at the target chosen on the first turn (the next one that
 stands, if it has fallen). He is not asked: the commands menu takes his card, whose values the blow has, and opens
 neither the list of moves nor the choice of a target; an enemy's choice is replaced. A fighter who is stunned or falls
-in between loses the charge, and what he paid. A charge ends with its battle. The blow has the attack's own power: give a
+in between loses the charge, and what he paid. A charge ends with its battle, and an enemy that changes form
+(`form_at`) loses its own; the other fighters keep theirs. The blow has the attack's own power: give a
 charged move a high `factor`. At most seven fighters charge at one time; an eighth makes the move at once. The plain attack (0) cannot be charged.
 
 The message is a message of the pack (`charge_message` is 368 to 16383), shown in the battle's window, 17 cells a line.

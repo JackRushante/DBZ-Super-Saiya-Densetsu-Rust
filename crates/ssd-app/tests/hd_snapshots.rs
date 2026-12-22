@@ -536,11 +536,18 @@ fn the_twelve_reference_frames_at_four_times_match_their_signatures() {
     std::fs::create_dir_all(&out_dir).unwrap();
     let data = tempfile::tempdir().unwrap();
     let mut problems = Vec::new();
+    // The frames whose replay is not there: said apart, and the others are compared all the same.
+    let mut missing = Vec::new();
     for (name, replay, frames, reference) in FRAMES {
+        let replay = replays.join(format!("{replay}.ssdreplay"));
+        if !replay.is_file() {
+            missing.push(format!("{name}: {}", replay.display()));
+            continue;
+        }
         let out = out_dir.join(format!("{name}.png"));
         let run = Command::new(env!("CARGO_BIN_EXE_ssd-recompiled"))
             .args(["--rom", &rom, "--replay"])
-            .arg(replays.join(format!("{replay}.ssdreplay")))
+            .arg(&replay)
             .args(["--headless-frames", &frames.to_string()])
             .args(["--hd-scale", "4", "--no-hd-font", "--ui-size", "1170x956", "--ui-snapshot"])
             .arg(&out)
@@ -562,7 +569,15 @@ fn the_twelve_reference_frames_at_four_times_match_their_signatures() {
         }
         problems.extend(check_rendered(name, width, height, &rgba, &expected));
     }
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let checked = FRAMES.len() - missing.len();
+    assert!(
+        problems.is_empty() && missing.is_empty(),
+        "{checked} of {} frames compared, {} differ:\n{}\nreplays not found (README, \"Developer commands\"):\n{}",
+        FRAMES.len(),
+        problems.len(),
+        problems.join("\n"),
+        missing.join("\n")
+    );
 }
 
 /// A stand-in for a frame: a dark ground with a gradient, blocks of 4 pixels in a few colours,

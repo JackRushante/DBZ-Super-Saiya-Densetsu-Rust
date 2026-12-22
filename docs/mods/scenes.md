@@ -20,7 +20,7 @@ replaces an original scene). Two scenes of one id, of one pack or of two, collid
 `[[scene]]` entry may be limited to chapters with `chapters` (`README.md`, "Chapter scope"): it is then in their sessions
 only, so each chapter has the ids from `82` up for its own scenes, and a trigger, a door or a scene command that starts
 scene `N` starts the session's scene `N`. `examples/story-trunks` uses `82` to `169`, `180` to `188` and `210` to `230`
-in "Perfect Cell", and `82` to `159` and `240` to `254` in the others.
+in "Perfect Cell", and `82` to `161` and `240` to `254` in the others.
 
 ```toml
 [[scene]]
@@ -68,7 +68,7 @@ A script that does not assemble refuses the pack, with the line and the column.
 | `jump <label>` | goes on at the label |
 | `call <label>`, `return` | a subroutine, with one return place |
 | `scene <id>` | goes on in another scene |
-| `join <character>` | the character joins the party; one who is not there from the start needs a record (the chapter's `roster`) |
+| `join <character>` | the character joins the party; one who is not there from the start needs a record (the chapter's `roster`). In a pack's scene, a `join` of a character who is in the party, or into a party of nine (its most), does nothing |
 | `gravity <won>, <lost>` | the gravity capsule's selector, then the trial of the gravity chosen: a story battle, as `battle.lose`; a loss goes to `<lost>` with no Game Over (`gravity.md`) |
 | `trial <ladder>, <trial>, <won>, <lost>` | one trial of a ladder of the pack: a story battle that gives levels when won; a loss goes to `<lost>` with no Game Over (`trials.md`) |
 | `leave <character>` | the character leaves the party: the record goes back to the roster, the others close up, and the next one leads if the leader leaves. Nothing happens for a character who is not in the party, or who is the only member left |
@@ -140,7 +140,8 @@ takes it. The selector is the gravity capsule's, so A is the only button that cl
 
 The item list holds 24 objects, and `item.give` adds nothing to a full one: it shows the game's "You can't carry any
 more." and the scene goes on. A gift must not be lost, so a scene asks with `item.room` before it gives, and sets the
-gift's flag only after the `item.give`:
+gift's flag only after the `item.give`. With the Enhanced bag, `item.room` of 4 or more always says no once the bag
+holds 21 stacks or more:
 
 ```
 scene old_man:
@@ -174,8 +175,8 @@ An ordinary `battle` lost in the same chapter is still a Game Over.
 battle (and a ladder's trial, `trials.md`) brings him back. After any other won fight (`battle`, a story battle or a
 gravity trial that is won, `battle.until` among them) he is out of the party for good, with no HP: neither
 `party.restore`, an object, a later story battle nor a save and load brings him back. A fighter of `battle.with` or
-`battle.with.lose` returns after the fight as he was before it. A fighter who falls in the last round of a fight is
-still in the party, with no HP, when it ends.
+`battle.with.lose` returns after the fight as he was before it. A fighter who falls in the last round of a won fight is
+out too. A `party.set` or a `party.back` that brings a fighter with no HP from the roster brings him with all of it.
 
 An **objective** ends a fight before one side has fallen. It is a command of its own, written right before the battle it
 is for (the two objectives may stand together; no label or other command between), and it holds for that battle only:

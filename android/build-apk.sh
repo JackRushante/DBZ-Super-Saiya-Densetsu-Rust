@@ -17,7 +17,17 @@ abis=("$@"); [ ${#abis[@]} -eq 0 ] && abis=(x86_64)
 # on a phone. Without debug info the library is ten times smaller.
 export CARGO_PROFILE_DEV_OPT_LEVEL="${CARGO_PROFILE_DEV_OPT_LEVEL:-3}" CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-0}"
 
+if [ "$profile" != debug ]; then
+    # The programs name the source files they were built from: without the builder's folders, which hold a user name.
+    # (The later of two prefixes that match wins.)
+    remap() { printf '%s' "--remap-path-prefix=$1=$2"; }
+    win() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+    CARGO_ENCODED_RUSTFLAGS="$(remap "$(win "$HOME")" home)"$'\x1f'"$(remap "$(win "${CARGO_HOME:-$HOME/.cargo}")" cargo)"$'\x1f'"$(remap "$(win "$PWD")" .)"
+    export CARGO_ENCODED_RUSTFLAGS
+fi
+
 jni=android/app/src/main/jniLibs
+target="${CARGO_TARGET_DIR:-target}"
 rm -rf "$jni"
 for abi in "${abis[@]}"; do
     case $abi in
@@ -28,8 +38,8 @@ for abi in "${abis[@]}"; do
     export CMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME:?}/build/cmake/android.toolchain.cmake" ANDROID_ABI="$abi" ANDROID_PLATFORM=android-26
     cargo ndk -t "$abi" -o "$jni" build -p ssd-android "${cargo_profile[@]}"
     # cargo-ndk copies libmain.so only; SDL's shared library is built by its build script.
-    sdl=$(ls -t target/"$triple"/"$profile"/build/sdl3-sys-*/out/lib/libSDL3.so 2>/dev/null | head -1 || true)
-    [ -n "$sdl" ] || sdl=$(find target/"$triple"/"$profile"/build -name libSDL3.so | head -1)
+    sdl=$(ls -t "$target"/"$triple"/"$profile"/build/sdl3-sys-*/out/lib/libSDL3.so 2>/dev/null | head -1 || true)
+    [ -n "$sdl" ] || sdl=$(find "$target"/"$triple"/"$profile"/build -name libSDL3.so | head -1)
     cp "$sdl" "$jni/$abi/libSDL3.so"
 done
 
@@ -38,6 +48,26 @@ sdl_java=$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/sdl3-src-*/SDL/and
 rm -rf android/app/src/main/java/org
 mkdir -p android/app/src/main/java/org/libsdl
 cp -r "$sdl_java" android/app/src/main/java/org/libsdl/app
+
+# The licences go into the APK with the program.
+licences=android/app/src/main/assets/licenses
+rm -rf "$licences"
+mkdir -p "$licences"
+for candidate in LICENSE tools/public/LICENSE; do
+    if [ -f "$candidate" ]; then cp "$candidate" "$licences/LICENSE.txt"; break; fi
+done
+for candidate in NOTICE.md tools/public/NOTICE.md; do
+    if [ -f "$candidate" ]; then cp "$candidate" "$licences/NOTICE.md"; break; fi
+done
+cp third_party/jgenesis/LICENSE "$licences/jgenesis-GPL-3.0.txt"
+cp assets/fonts/*-OFL.txt "$licences/"
+# On Windows `python3` can be the Store's placeholder, which only says that Python is missing: the first one that runs.
+python=""
+for candidate in python3 python; do
+    if "$candidate" -c "" >/dev/null 2>&1; then python="$candidate"; break; fi
+done
+[ -n "$python" ] || { echo "Python is needed to gather the licences (tools/licences.py)." >&2; exit 1; }
+"$python" tools/licences.py "$licences/THIRD-PARTY-LICENSES.txt" aarch64-linux-android x86_64-linux-android
 
 # Gradle packages an APK incrementally over the last one and never gives back the room of a bigger old library.
 rm -rf android/app/build/outputs/apk

@@ -61,11 +61,31 @@ impl UiText {
             .or_else(|| self.get(text))
     }
 
+    /// The translation of a run the screen cut to its room (`English te…`): that of the one row it starts, cut to the
+    /// same room.
+    fn cut(&self, text: &str) -> Option<String> {
+        let start = text.strip_suffix('\u{2026}').filter(|start| !start.is_empty())?;
+        let mut rows = self.whole.iter().filter(|(english, _)| english.starts_with(start));
+        let (_, translated) = rows.next()?;
+        if rows.next().is_some() {
+            return None;
+        }
+        let room = text.chars().count();
+        Some(if translated.chars().count() <= room {
+            translated.clone()
+        } else {
+            translated.chars().take(room - 1).chain(['\u{2026}']).collect()
+        })
+    }
+
     /// The translation of the run `text`; `None` when the table has neither it nor a pattern it fits.
     #[must_use]
     pub fn get(&self, text: &str) -> Option<String> {
         if let Some(translated) = self.whole.get(text) {
             return Some(translated.clone());
+        }
+        if let Some(translated) = self.cut(text) {
+            return Some(translated);
         }
         self.patterns.iter().find_map(|(pieces, translated)| {
             let holes = fill(pieces, text)?;
@@ -148,5 +168,15 @@ mod tests {
         let table = UiText::parse("\n# a note\nno tab here\nTalk\t對話\n");
         assert_eq!(table.len(), 1);
         assert!(UiText::parse("").is_empty());
+    }
+
+    #[test]
+    fn a_text_the_screen_cut_is_still_translated() {
+        let table = UiText::parse(
+            "Uninstall the pack\tDisinstalla il pacchetto\nUninstall\tTogli\nSave\tSalva\n",
+        );
+        assert_eq!(table.get("Uninstall the\u{2026}").as_deref(), Some("Disinstalla i\u{2026}"));
+        assert_eq!(table.get("Sa\u{2026}").as_deref(), Some("Sa\u{2026}"), "Salva, cut");
+        assert_eq!(table.get("Uninst\u{2026}"), None, "two rows start so");
     }
 }

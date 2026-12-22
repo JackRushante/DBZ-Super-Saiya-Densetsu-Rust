@@ -4,6 +4,7 @@ mod android_lifecycle;
 mod app;
 mod audio;
 mod auto_scale;
+mod backups;
 mod canvas;
 mod chapter;
 mod debugger;
@@ -46,6 +47,7 @@ mod turbo;
 mod ui;
 mod ui_script;
 mod video;
+mod vorbis_check;
 
 use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser};
@@ -77,6 +79,9 @@ const EXIT_PACKS: u8 = 8;
 #[derive(Parser)]
 #[command(name = "ssd-recompiled", about = "Dragon Ball Z: Super Saiya Densetsu Recompiled")]
 struct Cli {
+    /// The last start did not reach the title screen: this run has no data packs (not an option).
+    #[arg(skip)]
+    safe_start: bool,
     /// ROM to identify, normalise and cache (needed on first launch).
     #[arg(long)]
     rom: Option<PathBuf>,
@@ -261,7 +266,7 @@ pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
 
 fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
     let started = std::time::Instant::now();
-    let cli = Cli::parse_from(&args);
+    let mut cli = Cli::parse_from(&args);
     // A run that writes the player's files keeps its log; `SSD_LOG=1` makes any other keep it too.
     if persists(&cli) || std::env::var("SSD_LOG").is_ok_and(|v| v == "1") {
         logger::open();
@@ -350,6 +355,17 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
         logger::mark("ended");
         return ExitCode::SUCCESS;
     }
+    // A start that did not reach the title may well be a data pack's doing: this one goes without them, and says so.
+    if logger::take_unfinished()
+        && persists(&cli)
+        && cli.mode == ModeArg::Enhanced
+        && cli.mods.is_empty()
+        && cli.chapter.is_none()
+        && !ssd_mod::set::installed(&packs::mods_dir()).is_empty()
+    {
+        log::warn!("the last start did not reach the title: no data packs in this one");
+        cli.safe_start = true;
+    }
     // The packs and the HD pack, on a thread of their own while the screen says what the start is doing.
     let cli = Arc::new(cli);
     let work = {
@@ -377,10 +393,12 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
     let faces = loaded.image.as_ref().map_or_else(Vec::new, |image| image.faces.clone());
     let cast = loaded.image.as_ref().map_or_else(Vec::new, |image| image.cast.clone());
     let commands = loaded.image.as_ref().map(ssd_mod::Image::commands).unwrap_or_default();
+    let messages = loaded.image.as_ref().map(ssd_mod::Image::message_strings).unwrap_or_default();
     let overlays = loaded.overlays;
     session.set_packs(loaded.image);
     music::configure(loaded.music);
     lang::configure(cli.lang);
+    lang::configure_session(chapter::id(), messages);
     // The chapter's fresh files: a run that persists writes them, any other keeps them in memory (see `chapter`).
     if let Err(error) = chapter::write_fresh() {
         loading::failed(persists(&cli), &format!("chapter: {error:#}"));
@@ -493,6 +511,9 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
     code
 }
 
+/// What the run says when it goes without packs after a start that did not finish.
+const SAFE_START: &str = "The last start did not finish: the data packs are off this time.";
+
 /// A start that cannot go on: its exit code, and what the screen and the log say.
 #[derive(Debug)]
 struct Failure {
@@ -504,9 +525,12 @@ struct Failure {
 fn prepare(cli: &Cli, rom: &[u8]) -> Result<Loaded, Failure> {
     if cli.mode == ModeArg::Enhanced && persists(cli) {
         packs::clean_cache(&cli.mods);
-        packs::install_all(rom);
+        // Not after a start that failed: the install reads every pack, on or off.
+        if !cli.safe_start {
+            packs::install_all(rom);
+        }
     }
-    let loaded = load_packs(cli, rom)?;
+    let mut loaded = load_packs(cli, rom)?;
     if let Some(id) = cli.chapter.as_deref()
         && loaded.image.is_none()
     {
@@ -522,7 +546,11 @@ fn prepare(cli: &Cli, rom: &[u8]) -> Result<Loaded, Failure> {
     if cli.mode == ModeArg::Enhanced {
         let playing =
             cli.chapter.as_deref().and_then(|id| packs::chapter_name(id, &loaded.applied));
-        let catalog = packs::build(rom, &loaded.applied, loaded.notice.clone(), playing);
+        let catalog = if cli.safe_start {
+            packs::unread(loaded.notice.clone())
+        } else {
+            packs::build(rom, &loaded.applied, loaded.notice.clone(), playing)
+        };
         packs::configure(catalog, rom);
     }
     // The HD pack of the ROM, built from the art pack beside the game when the HD picture or the HD
@@ -540,10 +568,18 @@ fn prepare(cli: &Cli, rom: &[u8]) -> Result<Loaded, Failure> {
     if need != hd_install::Need::No {
         loading::step("Checking the HD pack...", None);
     }
-    if let Err(hd_install::Failed(message)) =
-        hd_install::ensure(rom, need, cli.install_hd_pack.as_deref(), cli.force_rom)
-    {
-        return Err(Failure { code: EXIT_HD_PACK, message: format!("HD pack: {message}") });
+    match hd_install::ensure(rom, need, cli.install_hd_pack.as_deref(), cli.force_rom) {
+        Ok(Some(why)) => {
+            let notice = loaded.notice.get_or_insert_default();
+            if !notice.is_empty() {
+                notice.push('\n');
+            }
+            notice.push_str(&why);
+        }
+        Ok(None) => {}
+        Err(hd_install::Failed(message)) => {
+            return Err(Failure { code: EXIT_HD_PACK, message: format!("HD pack: {message}") });
+        }
     }
     loading::step("Starting the game...", None);
     Ok(loaded)
@@ -575,6 +611,9 @@ fn load_packs(cli: &Cli, rom: &[u8]) -> Result<Loaded, Failure> {
         applied: Vec::new(),
         notice,
     };
+    if cli.safe_start {
+        return Ok(without(Some(SAFE_START.to_owned())));
+    }
     let refused = |message: String| Failure { code: EXIT_PACKS, message };
     let from_file =
         cli.mods.is_empty() && !cli.no_mods && cli.mode == ModeArg::Enhanced && persists(cli);
@@ -982,6 +1021,7 @@ mod tests {
         let write_saves = |args: &[&str]| {
             paths::set_persistent(persists(&parse(args)));
             saves::battery_saves().unwrap().persist("sav", &[0x5A; 8192]).unwrap();
+            saves::write_waiting().unwrap();
             hd::write_beside(&saves.join("ssd.bag"), b"bags").unwrap();
             hd::write_beside(&saves.join("ssd.cheats"), b"cheats").unwrap();
             hd::write_beside(&saves.join("ssd.mods"), b"mods").unwrap();
@@ -1075,6 +1115,33 @@ mod tests {
             assert!(notice.contains("cut.pack.ssdpack was not loaded"), "{notice}");
             assert!(notice.contains("Old was not loaded"), "{notice}");
         }
+        paths::set_persistent(false);
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
+    }
+
+    #[test]
+    fn a_start_that_did_not_finish_loads_no_pack_and_lists_them_unread() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", data.path()) };
+        let folder = packs::mods_dir().join("broken");
+        std::fs::create_dir_all(&folder).unwrap();
+        // Its scene file is damaged: a list that opened the pack would name the file, not the pack.
+        let manifest = "[pack]\nid = \"broken.pack\"\nname = \"Broken\"\nversion = \"1.0.0\"\ngame = \"0\"\n\
+                        [[scene]]\nid = 82\nfile = \"a\"\n";
+        std::fs::write(folder.join("pack.toml"), manifest).unwrap();
+        std::fs::write(folder.join("a"), "not a scene").unwrap();
+        paths::set_persistent(true);
+        packs::write_set(&["broken.pack".to_owned()]).unwrap();
+        let mut cli = parse(&["--mode", "enhanced"]);
+        cli.safe_start = true;
+        let Ok(loaded) = load_packs(&cli, &[]) else { panic!("the game starts") };
+        assert!(loaded.image.is_none() && loaded.applied.is_empty());
+        assert_eq!(loaded.notice.as_deref(), Some(SAFE_START));
+        let catalog = packs::unread(loaded.notice.clone());
+        assert_eq!((catalog.packs[0].name.as_str(), catalog.packs[0].on), ("Broken", false));
+        assert_eq!(packs::read_set().unwrap(), ["broken.pack"], "the set stays for the next start");
         paths::set_persistent(false);
         unsafe { std::env::remove_var("SSD_DATA_DIR") };
     }

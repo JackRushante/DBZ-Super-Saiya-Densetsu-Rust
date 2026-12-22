@@ -55,6 +55,8 @@ Copy-Item -LiteralPath (Join-Path $root 'third_party/jgenesis/LICENSE') `
     -Destination (Join-Path $OutDir 'licenses/jgenesis-GPL-3.0.txt')
 Get-ChildItem -LiteralPath (Join-Path $root 'assets/fonts') -Filter '*-OFL.txt' |
     Copy-Item -Destination (Join-Path $OutDir 'licenses')
+python (Join-Path $root 'tools/licences.py') (Join-Path $OutDir 'licenses/THIRD-PARTY-LICENSES.txt') x86_64-pc-windows-msvc
+if ($LASTEXITCODE -ne 0) { throw 'gathering the licences (tools/licences.py, needs Python) failed' }
 
 # The music pack kit, file by file: a player's own tracks beside the sources never get in
 $kit = Join-Path $root 'tools/music-kit'

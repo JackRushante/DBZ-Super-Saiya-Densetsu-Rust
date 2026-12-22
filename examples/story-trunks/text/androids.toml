@@ -980,7 +980,7 @@ pages = [["\"That ki... It is", "not human, and it", "is not an Android.", "Some
 id = 745
 window = "dialogue"
 portrait = 150
-pages = [["\"No... It cannot be.", "It is too soon.\""]]
+pages = [["\"What is that? I", "have never felt it", "before.\""]]
 
 [[message]]
 id = 755
@@ -1232,7 +1232,7 @@ pages = [["\"Even a Super", "Saiyan..."], ["This is how my world", "began to die
 id = 963
 window = "dialogue"
 portrait = 9
-pages = [["\"I can not get up...", "Trunks? Say", "something!\""]]
+pages = [["\"I cannot get up...", "Trunks? Say", "something!\""]]
 
 [[message]]
 id = 964
@@ -1285,7 +1285,7 @@ pages = [["\"Not one step out of", "that bed until you", "have eaten!\""]]
 id = 972
 window = "dialogue"
 portrait = 0
-pages = [["\"Stronger than all", "of us, huh?"], ["I can not wait to", "see them.\""]]
+pages = [["\"Stronger than all", "of us, huh?"], ["I cannot wait to", "see them.\""]]
 
 [[message]]
 id = 973

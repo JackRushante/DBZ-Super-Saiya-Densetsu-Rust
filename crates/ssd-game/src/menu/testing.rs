@@ -58,6 +58,9 @@ pub(crate) struct FakeMenu {
     pub strict: bool,
     /// The item list the game holds (object and state word of each entry), as the keeper last wrote it.
     pub list: Vec<(u8, u16)>,
+    /// The save slot the game loaded and its checksum word, as the slot loader leaves them in work RAM (`None`: a new
+    /// game, which has loaded none).
+    pub loaded: Option<(u8, u16)>,
     /// Frames until the original takes a press again (see [`FakeMenu::strict`]).
     quiet: u32,
     /// Frames until the timed change of the state (opening, take-off, the Item list).
@@ -127,6 +130,12 @@ impl FakeMenu {
             put(d::CONTEXT_61, 1);
         }
         put(d::ENCOUNTER_GROUP_INDEX, self.group);
+        if let Some((slot, checksum)) = self.loaded {
+            put(0x7E_0D8E, slot);
+            let [low, high] = checksum.to_le_bytes();
+            put(0x7E_01FE, low);
+            put(0x7E_01FF, high);
+        }
         for (index, &(object, extra)) in self.list.iter().enumerate() {
             put(d::ITEM_LIST + 2 * index as u32, object);
             let [low, high] = extra.to_le_bytes();

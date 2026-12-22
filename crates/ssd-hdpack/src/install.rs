@@ -22,9 +22,6 @@ const WORK: &str = "install-work";
 /// The lock of an install that is running.
 const LOCK: &str = "install.lock";
 
-/// A lock older than this is a crash's and is taken over.
-const STALE_LOCK_SECONDS: u64 = 3600;
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Installed {
     digest: String,
@@ -159,41 +156,33 @@ impl Files {
     }
 }
 
-/// A lock on the install of one ROM's pack, removed when it is dropped.
-struct Lock(PathBuf);
+/// A lock on the install of one ROM's pack, held until it is dropped. It is the system's lock on the file, not the
+/// file: a game closed in the middle of an install holds nothing, and the next launch installs.
+struct Lock(#[allow(dead_code)] std::fs::File, PathBuf);
 
 impl Lock {
     fn take(folder: &Path) -> anyhow::Result<Self> {
         let path = folder.join(LOCK);
-        for _ in 0..2 {
-            match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-                Ok(mut file) => {
-                    let _ = writeln!(file, "{}", std::process::id());
-                    return Ok(Self(path));
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    let age = std::fs::metadata(&path)
-                        .and_then(|meta| meta.modified())
-                        .ok()
-                        .and_then(|time| time.elapsed().ok())
-                        .map_or(u64::MAX, |age| age.as_secs());
-                    anyhow::ensure!(
-                        age >= STALE_LOCK_SECONDS,
-                        "another launch is installing the HD pack ({} exists)",
-                        path.display()
-                    );
-                    std::fs::remove_file(&path)?;
-                }
-                Err(e) => return Err(e.into()),
+        let mut file =
+            std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(&path)?;
+        match file.try_lock() {
+            Ok(()) => {
+                let _ = writeln!(file, "{}", std::process::id());
+                Ok(Self(file, path))
             }
+            Err(std::fs::TryLockError::WouldBlock) => anyhow::bail!(
+                "another launch is installing the HD pack ({} is locked)",
+                path.display()
+            ),
+            Err(std::fs::TryLockError::Error(error)) => Err(error.into()),
         }
-        anyhow::bail!("cannot take the lock {}", path.display())
     }
 }
 
 impl Drop for Lock {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        // Removed while it is still held; the lock goes with the file's handle.
+        let _ = std::fs::remove_file(&self.1);
     }
 }
 
@@ -577,6 +566,13 @@ digest = \"{digest}\"
             ssd_hd::pack::Pack::open(&pack).unwrap().pose_art.is_empty(),
             "a pack without bigger art has none"
         );
+    }
+
+    #[test]
+    fn a_lock_file_left_by_a_game_closed_during_the_install_does_not_block_the_next_one() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(LOCK), "4242\n").unwrap();
+        Lock::take(dir.path()).unwrap();
     }
 
     #[test]

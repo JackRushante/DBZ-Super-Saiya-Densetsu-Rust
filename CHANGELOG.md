@@ -1,5 +1,101 @@
 # Changelog
 
+## 0.7.2 (2026-12-22)
+
+A release of fixes, from a full audit of the code: your saves first, then the data packs, the menus' picture and the
+story chapters. The Story Chapters pack, `story-trunks.ssdpack`, is now 0.12.1: install it again from the Data packs
+screen, your chapter saves stay. The HD pack of 0.3.17 and the other packs work with this version.
+
+### Saves
+
+Saves of earlier versions open as before.
+
+- **Remastered: loading a save state no longer takes your saves back.** A state holds the saves of its moment, and loading
+  an old one put them back over everything you had saved since, in all three slots. Now your saves stay as they are: the
+  state only goes back to that moment of the game. If you then save, the slot you choose gets that game, with its own bag,
+  cheats and options. Classic is unchanged: there a state is the whole console, saves included.
+- **Automatic copies of your save.** Before a save is written over, the game copies the one that is there, with its bag,
+  cheats and options, to `saves\backups\`, and keeps the last ten. The story chapters have their own. The README says how to
+  put one back by hand.
+- **A save that cannot be written no longer closes the game.** With a full disk, for example, a notice says so, and the
+  game tries again every few seconds until the save is written. A save state that cannot be written is told too.
+- Remastered: two save slots with the same items and the same zeni are no longer taken for one another. The game could
+  give the bag, the cheats or the story's progress of one to the other, or lose an item just used or found.
+- Remastered: saving to another slot than the one you loaded keeps the whole bag there too. It was rebuilt from the
+  original's item list when you continued from that slot.
+- A power cut or a crash in the middle of a save leaves the old save or the new one, whole, each with its bag, cheats and
+  options. "Start again" in a story chapter no longer removes the old save before the new one is written.
+- The game's log says when the bag, the cheats or the options of a save are missing, instead of making them again in
+  silence.
+
+### Story chapters
+
+- The save at the end of a chapter keeps each fighter's own power level when one of them is down. They were swapped.
+- A fusion counts levels above 99: at level 150 the fused fighter had less than a third of his power.
+- A charged move is no longer lost when an enemy changes form in the same battle.
+- The EXP of a battle stops at its highest value instead of starting again from zero.
+- "The Androids": leaving Kame House after Goku's recovery no longer drops you in the farm village; after the ending
+  the island's jetty and the old town's east road ask where to go, so the villages and Karin's Tower can be
+  reached again.
+- "Perfect Cell": a fighter who fell in the Cell fights comes back healthy instead of vanishing at the next one; Gohan
+  no longer appears twice at the end of the first part; a character can no longer join twice or make a tenth member
+  (which froze the scene).
+- Story pack texts: the year in the Room of Spirit and Time now counts as one year, a few lines that contradicted the
+  story are rewritten, Piccolo has his fused face in the lab, and some English errors are fixed.
+
+### Data packs
+
+- Data packs: a downloaded pack can no longer write outside the game's folders, and a damaged or hostile one (a
+  picture or a zip far too large) is refused instead of stopping the game at every start.
+- Data packs: installing an update now takes effect even when the old file had another name; of two files of one pack
+  the later version counts and the list shows one line.
+- Data packs: an install that fails leaves the pack you had. A pack made for a newer game says to update the game.
+- If the last start did not reach the title screen, the next one runs without data packs and says so, so a bad pack
+  can be uninstalled from the Data packs screen. The start after that uses your packs again.
+- Data packs screen: with many packs the list scrolls instead of running over "Apply" and out of the window.
+- Music packs: a damaged track file is left out instead of closing the game.
+- HD pack: an art index that names a file outside its own folder is refused.
+- Closing the game while the HD pack is installing no longer blocks the next install for an hour.
+- The loading screen shows the steps of the HD pack's install, and says so if the HD art could not be installed.
+
+### Picture, controls, sound and Android
+
+- Remastered: with the 4:3 picture (Options > Video > Aspect) the menus no longer squeeze the map behind them, and the
+  map keeps the scanlines and the CRT filter while a menu is open.
+- Touch controls: the Data packs screen no longer shrinks the picture; only its windows keep clear of the controls.
+- The game no longer closes when the graphics driver restarts or is updated while it runs.
+- A gamepad's left stick moves like the d-pad, in eight directions.
+- With no audio device at start-up (headphones plugged in later, a monitor switched on late), the sound starts as soon
+  as one appears.
+- Android and low-memory PCs: the large HD backgrounds of the flying scenes are no longer all kept in memory, and the
+  HD art read so far is let go when the system runs short.
+- Android: changing the system language or font size no longer restarts the game, and leaving the game ends it for
+  good, so the next start is a clean one.
+- A damaged options file that is not even text is set aside and the defaults apply; it used to stop the game from
+  starting.
+- The game no longer warns that the last session did not end well when you only closed it during the first setup.
+
+### Translations
+
+- A translation file can key a story chapter's message by the chapter and the message's id,
+  `msg:<chapter>:<id>` (`/p2`, `/p3`... for the next pages), so each chapter shows its own text where a plain key is a
+  different line in each one (#27). The plain keys, and the files without `msg:` rows, work as before. Thanks to
+  lming888 for the idea and the code (#30).
+- A translation whose font is missing is listed with the name of the font it needs, and one that names a
+  font the game already has uses it.
+- The menus' font follows the language chosen in the Options without a restart, and a menu label the
+  screen had cut short is translated too.
+
+### For modders and contributors
+
+- On a fresh clone the tests that need the story pack's drawings are skipped with a note
+  instead of failing.
+- The checks that run before publishing now refuse archives and key files, read ROM bytes written as a memory dump or
+  in assembler notation in every text file, scan the README's pictures, and catch passwords written without quotes.
+- The Windows folder and the Android app carry the licence texts of everything they are built with; the README says
+  which release each download is on, and credits the contributors.
+- The programs no longer carry the folders of the computer that built them.
+
 ## 0.7.1 (2026-12-14)
 
 Two small changes in Remastered. The packs stay as they are: the Story Chapters pack 0.12.0 of 0.7.0 and the

@@ -41,7 +41,7 @@ pub use replay::{
     CORE_VERSION, HostEvent, MODE_CLASSIC, MODE_ENHANCED, ORACLE_REVISION, PackTag, Recorder,
     Replay, apply_events,
 };
-pub use savestore::{FsSaveStore, MemorySaveStore, SaveStore};
+pub use savestore::{FsSaveStore, MemorySaveStore, SaveStore, write_atomic, write_atomic_all};
 pub use sinks::{AudioSink, NullAudio};
 pub use snes_core::linelog::{
     CgramWrite, FrameLog, LineEntry, LineRegs, OamWrite, SpriteLine, VramWrite,

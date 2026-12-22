@@ -91,16 +91,22 @@ fn fresh_machine(
     Ok(machine)
 }
 
+/// The battery save of `machine` as it is now goes to its file: the core only hands it over every 30 frames.
+fn flush_saves(machine: &mut Machine) -> anyhow::Result<()> {
+    machine.flush_saves()?;
+    saves::write_waiting()
+}
+
 /// Ends a run: SRAM is flushed whether the run succeeded or not, since the core only writes it
 /// every 30 frames and the last half second of a save would be lost. The run's own error wins
 /// over a flush error.
 fn flush_after<T>(machine: &mut Machine, result: anyhow::Result<T>) -> anyhow::Result<T> {
-    match (result, machine.flush_saves()) {
+    match (result, flush_saves(machine)) {
         (Ok(value), Ok(())) => Ok(value),
         (Ok(_), Err(flush)) => Err(flush).context("saving SRAM"),
         (Err(error), Ok(())) => Err(error),
         (Err(error), Err(flush)) => {
-            log::warn!("saving SRAM after the error failed too: {flush}");
+            log::warn!("saving SRAM after the error failed too: {flush:#}");
             Err(error)
         }
     }
@@ -169,46 +175,16 @@ fn window_title(speed: Speed, slot: u8) -> String {
     format!("{} — ×{} — slot {}", crate::TITLE, speed.multiplier(), slot)
 }
 
-/// Writes the machine state to the slot file. The write goes through a temporary file so a crash
-/// or full disk never leaves a truncated state where a good one was.
-fn save_state(machine: &Machine, slot: u8) -> anyhow::Result<PathBuf> {
+/// Writes the machine state to the slot file, with the HD menus' part of it, `session` (see [`saves::write_state`]).
+fn save_state(machine: &Machine, slot: u8, session: Option<&[u8]>) -> anyhow::Result<PathBuf> {
     let path = hotkeys::state_path(slot);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-    }
-    let tmp = path.with_extension("ssdstate.tmp");
-    let written = std::fs::write(&tmp, machine.save_state())
-        .and_then(|()| std::fs::rename(&tmp, &path))
-        .with_context(|| format!("writing {}", path.display()));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    written.map(|()| path)
-}
-
-/// The file beside a state file that keeps the HD menus' part of the state (`slot1.hd` beside `slot1.ssdstate`).
-fn session_path(state: &std::path::Path) -> PathBuf {
-    state.with_extension("hd")
-}
-
-/// Writes the HD menus' part of the state at `state` beside it, or removes an older one (a Classic state has none).
-fn save_session(state: &std::path::Path, session: Option<&[u8]>) {
-    let path = session_path(state);
-    let written = match session {
-        Some(bytes) => std::fs::write(&path, bytes),
-        None => match std::fs::remove_file(&path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            other => other,
-        },
-    };
-    if let Err(e) = written {
-        log::warn!("the bag and the cheats of the state were not written: {e}");
-    }
+    saves::write_state(&path, &machine.save_state(), session)?;
+    Ok(path)
 }
 
 /// The HD menus' part of the state at `state`, if it has one.
 fn read_session(state: &std::path::Path) -> Option<Vec<u8>> {
-    std::fs::read(session_path(state)).ok()
+    std::fs::read(saves::session_path(state)).ok()
 }
 
 /// Loads the slot file; on any error the machine is left untouched.
@@ -216,6 +192,18 @@ fn load_state(machine: &mut Machine, slot: u8) -> anyhow::Result<()> {
     let path = hotkeys::state_path(slot);
     let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
     machine.load_state(&bytes).with_context(|| format!("loading {}", path.display()))
+}
+
+/// Puts the battery save `kept` back into the machine after a state was loaded over it (see [`saves::kept_battery`]).
+fn keep_battery_save(machine: &mut Machine, kept: &[u8]) {
+    let battery = saves::kept_battery(
+        kept,
+        machine.sram().unwrap_or_default(),
+        saves::slot_being_saved(machine.wram()),
+    );
+    if let Err(error) = machine.write_sram(0, &battery) {
+        log::warn!("the saves were not put back after the state: {error}");
+    }
 }
 
 /// What the windowed loop keeps between iterations besides the machine.
@@ -266,6 +254,8 @@ struct WindowState {
     kept_states: BTreeMap<u8, Vec<u8>>,
     /// The HD menus' part of each of those states (see [`Hd::session_bytes`]).
     kept_sessions: BTreeMap<u8, Vec<u8>>,
+    /// The player's save on its way to the disk.
+    saves: saves::Writes,
     /// The keys and buttons of the player's Controls page.
     bindings: Bindings,
     /// The Controls page changed the map: the keys held under the old one are let go.
@@ -336,6 +326,7 @@ impl WindowState {
             auto_scale: None,
             kept_states: BTreeMap::new(),
             kept_sessions: BTreeMap::new(),
+            saves: saves::Writes::default(),
             bindings: Bindings::default(),
             release_input: false,
             hd_swallow_a: false,
@@ -428,32 +419,20 @@ fn hd_frame(
     ensure_cheats(machine);
     hd.note_cheats(machine.wram());
     // The save editor: it opens only when no replay plays or records, and a write it made goes to the machine's cartridge save
-    // (flushed to `ssd.sav` at once) before its sidecar files, which `take_editor_commit` re-keyed, are written.
+    // and its sidecar files, which `take_editor_commit` re-keyed, are written; `ssd.sav` follows after the frame.
     hd.allow_editor(!playing && state.panel.replays.recording.is_none());
     hd.set_level_cap(ssd_game::mods::level_cap_in(|address| machine.peek(address).unwrap_or(0)));
     let rules = ssd_game::mods::chapter_levels_in(|address| machine.peek(address).unwrap_or(0));
     hd.set_level_curve(rules.map(|rules| rules.exp_at_48));
     if let Some(commit) = hd.take_editor_commit() {
-        match machine.write_sram(0, &commit.sram) {
-            Ok(()) => save_sram(machine),
-            Err(error) => {
-                log::warn!("the save editor's write did not reach the cartridge save: {error}");
-            }
+        if let Err(error) = machine.write_sram(0, &commit.sram) {
+            log::warn!("the save editor's write did not reach the cartridge save: {error}");
         }
-        for (what, result) in [
-            ("bags", hd.save_sidecar()),
-            ("cheats", hd.save_cheats_sidecar()),
-            ("mod state", hd.save_mods_sidecar()),
-            ("options", hd.save_options_sidecar()),
-        ] {
-            if let Err(error) = result {
-                log::warn!("the save editor's {what} file was not written: {error:#}");
-            }
-        }
+        state.saves.save(hd, saves::Beside::ALL);
     }
     hd.see(machine.wram(), machine.vram());
     let frame = hd.frame(machine.wram(), machine.sram(), live);
-    let (write_bags, write_cheats, write_mods) = sidecar_writes(&frame, playing);
+    let beside = sidecar_writes(&frame, playing);
     if let Some((slot, _)) = frame.saved_mods.filter(|_| !playing) {
         log::info!("game saved in slot {}", u32::from(slot) + 1);
     }
@@ -513,8 +492,9 @@ fn hd_frame(
             _ => {}
         }
     }
-    if write_bags && let Err(error) = hd.save_sidecar() {
-        log::warn!("{error:#}");
+    // The game finished a Save: a copy of the one before it, then the files beside it. `ssd.sav` follows (`run_frames`).
+    if beside.any() {
+        state.saves.save(hd, beside);
     }
     if let Some(values) = settings.as_ref() {
         hd.follow_language(values);
@@ -528,15 +508,6 @@ fn hd_frame(
     if let Some(settings) = settings
         && let Err(error) = crate::options::write_settings(&settings)
     {
-        log::warn!("{error:#}");
-    }
-    if write_cheats && let Err(error) = hd.save_options_sidecar() {
-        log::warn!("{error:#}");
-    }
-    if write_cheats && let Err(error) = hd.save_cheats_sidecar() {
-        log::warn!("{error:#}");
-    }
-    if write_mods && let Err(error) = hd.save_mods_sidecar() {
         log::warn!("{error:#}");
     }
     if let Some(values) = frame.video.as_ref() {
@@ -623,15 +594,14 @@ fn keep_chapter() {
     }
 }
 
-/// Which sidecar files a frame writes, as (the bags, the cheats, the mod state): the files of the saves the frame
-/// wrote, and none while a replay plays (the replay's own events carry the bookkeeping, and the saves' sidecars stay
-/// as they are).
-fn sidecar_writes(frame: &ssd_game::menu::driver::Frame, playing: bool) -> (bool, bool, bool) {
-    (
-        frame.saved.is_some() && !playing,
-        frame.saved_cheats.is_some() && !playing,
-        frame.saved_mods.is_some() && !playing,
-    )
+/// Which sidecar files a frame writes: the files of the saves the frame wrote, and none while a replay plays (the
+/// replay's own events carry the bookkeeping, and the saves' sidecars stay as they are).
+fn sidecar_writes(frame: &ssd_game::menu::driver::Frame, playing: bool) -> saves::Beside {
+    saves::Beside {
+        bags: frame.saved.is_some() && !playing,
+        cheats: frame.saved_cheats.is_some() && !playing,
+        mods: frame.saved_mods.is_some() && !playing,
+    }
 }
 
 /// Puts the cheat wrappers and the pack redirectors into the hook table of `machine` when the table lacks
@@ -645,6 +615,13 @@ fn ensure_cheats(machine: &mut Machine) {
     ssd_game::cheats::install(&mut table);
     ssd_game::mods::install(&mut table);
     machine.set_hook_table(Some(table));
+}
+
+/// The textures of the HD layer, with the `shape` the window gives the game's picture: a menu's backdrop is that picture.
+fn shaped_art(hd: Option<&mut Hd>, shape: filter::Shape) -> Option<&mut hd::Art> {
+    let art = hd?.art();
+    art.set_shape(shape);
+    Some(art)
 }
 
 /// The HD layer of a frame: the menu on screen, else the field's overlay, with the textures they paint with.
@@ -760,12 +737,13 @@ fn apply_controls(
             // The HD menus' part of the state (the bag, the cheats), which the machine's state does not hold.
             let session = state.hd.as_ref().and_then(Hd::session_bytes);
             if paths::persists() {
-                match save_state(machine, slot) {
-                    Ok(path) => {
-                        save_session(&path, session.as_deref());
-                        log::info!("state saved to {}", path.display());
+                match save_state(machine, slot, session.as_deref()) {
+                    Ok(path) => log::info!("state saved to {}", path.display()),
+                    Err(e) => {
+                        log::warn!("saving state failed: {e:#}");
+                        let reason = e.root_cause();
+                        state.saves.tell(format!("State {slot} was not saved ({reason})."));
                     }
-                    Err(e) => log::warn!("saving state failed: {e:#}"),
                 }
             } else {
                 // A run that does not persist keeps the state in memory: no state file is written.
@@ -778,6 +756,12 @@ fn apply_controls(
             }
         }
         Some(Effect::Load(slot)) => {
+            // In Remastered a state goes back in the game and not in the saves: the cartridge keeps the battery save it
+            // has now. In Classic a state is the console's whole state, its battery save included, as it always was.
+            let battery = state.hd.is_some().then(|| {
+                save_sram(machine);
+                machine.sram().map(<[u8]>::to_vec)
+            });
             // A state this run kept is loaded from memory; any other is read from the states folder.
             let (loaded, session) = match state.kept_states.get(&slot) {
                 Some(bytes) => (
@@ -788,17 +772,25 @@ fn apply_controls(
             };
             match loaded {
                 Ok(()) => {
+                    if let Some(battery) = battery.flatten() {
+                        keep_battery_save(machine, &battery);
+                    }
                     // The stop banner described the position the load has just left.
                     state.panel.debug.clear_banner();
                     // The HD menu and the bag described the game that was there: the state's own come back with it.
                     if let Some(hd) = state.hd.as_mut() {
                         hd.reset();
-                        if let Some(session) = &session
-                            && let Err(e) = hd.restore_session(session, machine)
-                        {
-                            log::warn!(
-                                "the bag and the cheats of the state were not restored: {e:#}"
-                            );
+                        match &session {
+                            Some(session) => {
+                                if let Err(e) = hd.restore_session(session, machine) {
+                                    log::warn!(
+                                        "the bag and the cheats of the state were not restored: {e:#}"
+                                    );
+                                }
+                            }
+                            None => log::warn!(
+                                "the state of slot {slot} has no bag and cheats beside it (slot{slot}.hd): they are those of the save it was made on, or start anew"
+                            ),
                         }
                     }
                     log::info!("state loaded from slot {slot}");
@@ -917,8 +909,8 @@ fn after_table_change(state: &mut WindowState, machine: &mut Machine) {
 /// Saves the SRAM of `machine` before it is replaced: the machine that takes its place may load the
 /// same save file.
 fn save_sram(machine: &mut Machine) {
-    if let Err(error) = machine.flush_saves() {
-        log::warn!("saving SRAM failed: {error}");
+    if let Err(error) = flush_saves(machine) {
+        log::warn!("saving SRAM failed: {error:#}");
     }
 }
 
@@ -1289,6 +1281,12 @@ fn run_frames(
             break;
         }
         ran += 1;
+        if state.saves.due(state.hd.is_some(), machine.wram()) {
+            if let Err(error) = machine.flush_saves() {
+                log::warn!("the cartridge's save was not handed over: {error}");
+            }
+            state.saves.write(state.hd.as_ref());
+        }
         state.journal.frame(machine.wram(), machine.sram().unwrap_or_default());
         if shown {
             note_pixels(state, machine, compose);
@@ -2146,6 +2144,8 @@ fn windowed_loop(
     ));
     machine.set_audio_frequency(audio::Audio::frequency());
     audio.set_music(music::library());
+    // Kept open although no device may answer: it says when one is plugged in.
+    let _devices = sdl.audio().inspect_err(|e| log::warn!("no sound subsystem: {e}")).ok();
     let mut events = sdl.event_pump()?;
     // Keyboard keeps working without gamepad support. Opened pads are kept alive here; SDL also
     // announces the pads already connected at start-up as `GamepadAdded` events.
@@ -2206,16 +2206,11 @@ fn windowed_loop(
                         video.suspend();
                         // The battery save as on desktop, then the whole state for a kill in the background.
                         save_sram(machine);
+                        state.saves.retry(state.hd.as_ref());
                         if paths::persists() && !session.is_active() && env.verify.is_none() {
-                            match crate::android_lifecycle::save(machine) {
-                                Ok(()) => {
-                                    let kept = state.hd.as_ref().and_then(Hd::session_bytes);
-                                    save_session(
-                                        &crate::android_lifecycle::path(),
-                                        kept.as_deref(),
-                                    );
-                                    log::info!("in the background: SRAM and state saved");
-                                }
+                            let kept = state.hd.as_ref().and_then(Hd::session_bytes);
+                            match crate::android_lifecycle::save(machine, kept.as_deref()) {
+                                Ok(()) => log::info!("in the background: SRAM and state saved"),
                                 Err(e) => log::warn!("saving the background state failed: {e:#}"),
                             }
                         }
@@ -2238,7 +2233,12 @@ fn windowed_loop(
                     }
                 }
                 #[cfg(target_os = "android")]
-                Event::AppLowMemory { .. } => log::warn!("the system is low on memory"),
+                Event::AppLowMemory { .. } => {
+                    log::warn!("the system is low on memory: the HD art read so far is let go");
+                    if let Some(hd) = state.hd.as_mut() {
+                        hd.low_memory();
+                    }
+                }
                 // The Android back key opens the touch MENU (and backs out of it).
                 Event::KeyDown { scancode: Some(Scancode::AcBack), repeat: false, .. }
                     if state.touch.enabled =>
@@ -2294,6 +2294,12 @@ fn windowed_loop(
                 Event::GamepadButtonUp { button, .. } => {
                     input.gamepad_button(&state.bindings, button, false);
                 }
+                Event::GamepadAxisMotion { axis, value, .. } => {
+                    if input.gamepad_axis(axis, value) {
+                        state.touch.pad_used();
+                    }
+                }
+                Event::AudioDeviceAdded { iscapture: false, .. } => audio.reopen(&sdl),
                 Event::GamepadAdded { which, .. } => {
                     if let Some(subsystem) = &gamepad_subsystem {
                         match subsystem.open(which) {
@@ -2566,6 +2572,9 @@ fn windowed_loop(
             refresh_replays(&mut state, &env);
         }
         let now = video.now();
+        if let Some(text) = state.saves.tick(state.hd.as_ref(), now) {
+            state.panel.push_long_notice(text, now);
+        }
         let rate = fps.add(now, frames_run);
         if state.touch.enabled && state.touch.settings.show_fps {
             let (queued_ms, gaps) = audio.health();
@@ -2615,7 +2624,7 @@ fn windowed_loop(
         let touch_view = state.touch.enabled.then_some(&state.touch);
         let on_packs = state.hd.as_ref().is_some_and(Hd::on_data_packs);
         let panel = &mut state.panel;
-        let mut hd_art = state.hd.as_mut().map(Hd::art);
+        let mut hd_art = shaped_art(state.hd.as_mut(), state.video.shape());
         let symbols = env.symbols();
         let shown: &Machine = machine;
         perf.report_frame(frame_started.elapsed(), pacer.frame_time);
@@ -2635,6 +2644,11 @@ fn windowed_loop(
             let layer = frame_layer(scene.as_ref(), overlay.as_ref(), art, on_packs);
             ui::draw(ui, &view, games, panel, &mut actions, layer);
         })?;
+        if video.take_rebuilt()
+            && let Some(art) = hd_art.as_deref_mut()
+        {
+            art.forget_textures();
+        }
 
         if let Some(kind) = state.shot.take() {
             let result = take_screenshot(
@@ -2667,6 +2681,8 @@ fn windowed_loop(
 
         pacer.wait(multiplier, requested, env.verify.is_some());
     }
+    // The last try for what could not be written (the battery save has its own, see `flush_after`).
+    state.saves.retry(state.hd.as_ref());
     Ok(())
 }
 
@@ -2847,7 +2863,7 @@ fn draw_snapshot(
     let overlay =
         state.hd.as_ref().and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
     let on_packs = state.hd.as_ref().is_some_and(Hd::on_data_packs);
-    let mut hd_art = state.hd.as_mut().map(Hd::art);
+    let mut hd_art = shaped_art(state.hd.as_mut(), state.video.shape());
     let view = View {
         status,
         controls: &controls,
@@ -3185,12 +3201,12 @@ mod tests {
         };
         assert_eq!(
             sidecar_writes(&frame, false),
-            (false, true, true),
+            saves::Beside { bags: false, cheats: true, mods: true },
             "a live run saves its cheats and mods"
         );
         assert_eq!(
             sidecar_writes(&frame, true),
-            (false, false, false),
+            saves::Beside::default(),
             "a replay keeps the sidecars"
         );
     }
@@ -3772,6 +3788,120 @@ mod tests {
     }
 
     #[test]
+    fn a_state_loaded_in_remastered_keeps_the_saves_and_in_classic_brings_its_own() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        paths::set_persistent(false);
+        let env = Env { rom: &[], switch: None, verify: None };
+        for remastered in [true, false] {
+            let (mut machine, store) = sram_counter_machine();
+            let mut state = window_state(HooksSwitch::Allowed);
+            state.hd = remastered.then(Hd::for_test);
+            let run = |machine: &mut Machine| {
+                for _ in 0..40 {
+                    machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
+                }
+            };
+            run(&mut machine);
+            let old = machine.sram().unwrap().to_vec();
+            apply_controls(PanelAction::SaveState, &mut state, &mut machine, &env);
+            run(&mut machine);
+            let new = machine.sram().unwrap().to_vec();
+            assert_ne!(old[0], new[0], "the game saved again since the state");
+            apply_controls(PanelAction::LoadState, &mut state, &mut machine, &env);
+            assert_eq!(machine.frame_count(), 40, "the game is back at the state");
+            let kept = machine.sram().unwrap().to_vec();
+            assert_eq!(kept == new, remastered, "the newer save is still there in Remastered");
+            assert_eq!(kept == old, !remastered, "a Classic state is the whole console");
+            machine.flush_saves().unwrap();
+            assert_eq!(store.get("sav"), Some(kept), "and the save file has the same");
+        }
+    }
+
+    /// A windowed run with its files in a folder of their own, for a test that holds [`paths::ENV_LOCK`].
+    fn persisting_in(data: &Path) {
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", data) };
+        crate::chapter::configure(None);
+        paths::set_persistent(true);
+    }
+
+    fn no_more_persisting() {
+        paths::set_persistent(false);
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
+    }
+
+    #[test]
+    fn a_save_file_that_cannot_be_written_does_not_end_the_game() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        persisting_in(data.path());
+        // A folder in the place of the temporary file: every write of `ssd.sav` fails, as on a full disk.
+        let blocked = paths::saves_dir().join("ssd.sav.tmp");
+        std::fs::create_dir_all(&blocked).unwrap();
+        let mut machine =
+            Machine::new(sram_counter_rom(), saves::battery_saves().unwrap()).unwrap();
+        let mut state = window_state(HooksSwitch::Allowed);
+        let mut session = Session::default();
+        let none = Joypad::default();
+        let mut run = |state: &mut WindowState, machine: &mut Machine| {
+            run_frames(state, machine, &mut session, None, none, &mut NullAudio, 40)
+                .expect("the game goes on")
+        };
+        assert_eq!(run(&mut state, &mut machine), 40);
+        let told = state.saves.tick(None, 100.0).expect("the player is told");
+        assert!(told.contains("could not be written"), "{told}");
+        assert_eq!(state.saves.tick(None, 101.0), None, "the notice is up");
+        // The game goes on saving; what waits is the last save, and a machine that starts now has it.
+        run(&mut state, &mut machine);
+        assert!(state.saves.tick(None, 110.0).is_some(), "tried again, and told again");
+        let sram = machine.sram().unwrap().to_vec();
+        assert!(flush_after(&mut machine, Ok(())).is_err(), "the end of the game says it too");
+        assert_eq!(saves::battery_saves().unwrap().load("sav").unwrap(), Some(sram.clone()));
+        // The disk takes it again.
+        std::fs::remove_dir(&blocked).unwrap();
+        assert_eq!(state.saves.tick(None, 111.0), None, "not yet time");
+        assert!(state.saves.tick(None, 120.0).is_some_and(|told| told.contains("written now")));
+        assert_eq!(std::fs::read(paths::saves_dir().join("ssd.sav")).unwrap(), sram);
+        assert_eq!(state.saves.tick(None, 130.0), None);
+        no_more_persisting();
+    }
+
+    #[test]
+    fn a_state_whose_bag_cannot_be_written_leaves_the_older_state_whole() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        persisting_in(data.path());
+        let (mut machine, _store) = sram_counter_machine();
+        let file = save_state(&machine, 1, Some(b"bag")).unwrap();
+        let old = std::fs::read(&file).unwrap();
+        assert_eq!(read_session(&file).as_deref(), Some(&b"bag"[..]));
+        machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
+        // Either file cannot be written, as on a full disk: a folder is in the place of its temporary file.
+        for blocked in ["slot1.hd.tmp", "slot1.ssdstate.tmp"] {
+            let blocked = file.with_file_name(blocked);
+            std::fs::create_dir(&blocked).unwrap();
+            assert!(save_state(&machine, 1, Some(b"new")).is_err());
+            assert!(std::fs::read(&file).unwrap() == old, "{}", blocked.display());
+            assert_eq!(read_session(&file).as_deref(), Some(&b"bag"[..]));
+            std::fs::remove_dir(&blocked).unwrap();
+        }
+        // The player reads it on the screen.
+        let env = Env { rom: &[], switch: None, verify: None };
+        let mut state = window_state(HooksSwitch::Allowed);
+        std::fs::create_dir(file.with_file_name("slot1.ssdstate.tmp")).unwrap();
+        apply_controls(PanelAction::SaveState, &mut state, &mut machine, &env);
+        let told = state.saves.tick(None, 1.0).expect("the player is told");
+        assert!(told.starts_with("State 1 was not saved"), "{told}");
+        // A state of Classic takes the place of both.
+        std::fs::remove_dir(file.with_file_name("slot1.ssdstate.tmp")).unwrap();
+        save_state(&machine, 1, None).unwrap();
+        assert_ne!(std::fs::read(&file).unwrap(), old);
+        assert_eq!(read_session(&file), None);
+        no_more_persisting();
+    }
+
+    #[test]
     fn a_slot_state_loads_on_its_own_data_and_is_refused_after_the_packs_are_updated() {
         let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let dir = tempfile::tempdir().unwrap();
@@ -3783,7 +3913,7 @@ mod tests {
         for _ in 0..30 {
             old.run_frame(Joypad::default(), &mut NullAudio).unwrap();
         }
-        save_state(&old, 1).unwrap();
+        save_state(&old, 1, None).unwrap();
 
         let mut same = machine(sram_counter_rom());
         load_state(&mut same, 1).unwrap();
@@ -3928,6 +4058,125 @@ mod tests {
         unsafe { std::env::remove_var("SSD_DATA_DIR") };
     }
 
+    /// The window's frames with the real game and its files in a folder of their own: a Continue and a Save of
+    /// Remastered, then another save in Classic. After every frame, as after a power cut there, the save on the disk has its
+    /// bag beside it; the save that was there before is in a copy, with its own files.
+    #[test]
+    #[ignore = "needs SSD_ROM_PATH"]
+    fn a_save_goes_to_the_disk_whole_after_a_copy_of_the_one_before_it() {
+        use ssd_menus::bag::{Bag, Class, Rules, Sidecar};
+        const SLOT: usize = 1;
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        let rom = std::fs::read(std::env::var("SSD_ROM_PATH").expect("SSD_ROM_PATH")).unwrap();
+        let rom = ssd_rom::normalize(&rom, None).unwrap().bytes;
+        let checksum = |sram: &[u8]| {
+            let at = ssd_save::SLOT_BASES[SLOT] + ssd_save::CHECKSUM_OFFSET;
+            u16::from_le_bytes([sram[at], sram[at + 1]])
+        };
+        // A save of the reference script, in the slot the run continues.
+        let mut machine =
+            Machine::new(rom.clone(), Box::new(ssd_oracle::MemorySaveStore::default())).unwrap();
+        while machine.frame_count() < ssd_game::scripts::MENUS_FRAMES {
+            let pad = ssd_game::scripts::menus_input(machine.frame_count());
+            machine.run_frame(pad, &mut NullAudio).unwrap();
+        }
+        let mut file = ssd_save::SaveFile::from_bytes(machine.sram().unwrap()).unwrap();
+        let mut slot = file.slot(0).unwrap();
+        slot.set_items(&[ssd_save::Item { id: 3, attr: 0xC0 }]).unwrap();
+        file.set_slot(SLOT, &slot).unwrap();
+        let first = file.as_bytes().to_vec();
+        let mut bag = Bag::new(Rules::default());
+        for _ in 0..5 {
+            bag.add(3, 0, Class::of(3, false)).unwrap();
+        }
+        let mut bags = Sidecar::empty();
+        bags.store(SLOT as u8, checksum(&first), &bag);
+
+        persisting_in(data.path());
+        let dir = paths::saves_dir();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ssd.sav"), &first).unwrap();
+        std::fs::write(dir.join("ssd.bag"), bags.to_bytes()).unwrap();
+        let on_disk = |name: &str| std::fs::read(dir.join(name)).unwrap();
+        let copies = || {
+            let mut copies: Vec<_> = std::fs::read_dir(dir.join("backups"))
+                .into_iter()
+                .flatten()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            copies.sort();
+            copies
+        };
+
+        let mut session = Session::default();
+        let mut machine = Machine::new(rom.clone(), saves::battery_saves().unwrap()).unwrap();
+        let mut state = window_state(HooksSwitch::Allowed);
+        state.hd = hd_layer(&rom, Ruleset::enhanced()).unwrap();
+        let mut press = |state: &mut WindowState, machine: &mut Machine, pad: Joypad, wait: u32| {
+            for k in 0..4 + wait {
+                let pad = if k < 4 { pad } else { Joypad::default() };
+                run_frames(state, machine, &mut session, None, pad, &mut NullAudio, 1).unwrap();
+                let bags = Sidecar::from_bytes(&on_disk("ssd.bag")).unwrap();
+                let bag = bags.bag_for(SLOT as u8, checksum(&on_disk("ssd.sav")));
+                assert_eq!(bag.map(Bag::units), Some(5), "frame {}", machine.frame_count());
+            }
+        };
+        let none = Joypad::default();
+        let (start, right) = (Joypad { start: true, ..none }, Joypad { right: true, ..none });
+        let (down, a) = (Joypad { down: true, ..none }, Joypad { a: true, ..none });
+        // The title's menu (its cursor is at $82, $FF on Continue), the slot, "Load game?".
+        let mut presses = 0;
+        while machine.wram()[0x82] != 0xFF {
+            assert!(presses < 40, "the title's menu is reached");
+            let first = presses % 2 == 1 && machine.frame_count() < 1_600;
+            press(&mut state, &mut machine, if first { start } else { right }, 156);
+            presses += 1;
+        }
+        press(&mut state, &mut machine, start, 156);
+        for _ in 0..SLOT {
+            press(&mut state, &mut machine, down, 30);
+        }
+        press(&mut state, &mut machine, a, 180);
+        press(&mut state, &mut machine, a, 200);
+        assert_eq!(state.hd.as_ref().unwrap().bag().map(Bag::units), Some(5));
+        assert!(copies().is_empty(), "nothing was saved");
+        // Menu > Save, over the same slot.
+        let mut keys = vec![ssd_menus::Key::Down; 4];
+        keys.push(ssd_menus::Key::Confirm);
+        keys.extend(keys.clone());
+        keys.extend([ssd_menus::Key::Down; SLOT]);
+        keys.extend([ssd_menus::Key::Confirm, ssd_menus::Key::Left, ssd_menus::Key::Confirm]);
+        press(&mut state, &mut machine, a, 60);
+        for key in keys {
+            state.hd.as_mut().unwrap().key(key, machine.wram());
+            press(&mut state, &mut machine, none, 40);
+        }
+        press(&mut state, &mut machine, none, 200);
+        let second = machine.sram().unwrap().to_vec();
+        assert_ne!(checksum(&second), checksum(&first), "the game saved");
+        assert_eq!(on_disk("ssd.sav"), second);
+        let kept = copies();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read(kept[0].join("ssd.sav")).unwrap(), first);
+        assert_eq!(std::fs::read(kept[0].join("ssd.bag")).unwrap(), bags.to_bytes());
+        flush_after(&mut machine, Ok(())).unwrap();
+
+        // The same folder in Classic: the cartridge has another save, which the core hands over within half a second.
+        let bags = on_disk("ssd.bag");
+        let mut machine = Machine::new(rom, saves::battery_saves().unwrap()).unwrap();
+        let mut state = window_state(HooksSwitch::Allowed);
+        machine.write_sram(0, &first).unwrap();
+        press(&mut state, &mut machine, none, 40);
+        assert_eq!(on_disk("ssd.sav"), first);
+        assert_eq!(on_disk("ssd.bag"), bags, "Classic leaves the files beside the save");
+        let kept = copies();
+        assert_eq!(kept.len(), 2, "one save, one copy");
+        assert_eq!(std::fs::read(kept[1].join("ssd.sav")).unwrap(), second);
+        assert_eq!(std::fs::read(kept[1].join("ssd.bag")).unwrap(), bags);
+        no_more_persisting();
+    }
+
     /// Needs `SSD_ROM_PATH` (canonical ROM); run with `cargo test -p ssd-app -- --ignored`.
     #[test]
     #[ignore = "needs SSD_ROM_PATH"]
@@ -3942,7 +4191,7 @@ mod tests {
             machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
         }
 
-        let path = save_state(&machine, 2).unwrap();
+        let path = save_state(&machine, 2, None).unwrap();
         assert_eq!(path, hotkeys::state_path(2));
         assert!(path.exists());
         assert!(!path.with_extension("ssdstate.tmp").exists(), "temp file is renamed away");
@@ -3968,7 +4217,7 @@ mod tests {
             returned: None,
         }));
         assert!(load_state(&mut machine, 2).is_err(), "the main game's state is not the chapter's");
-        let chapters = save_state(&machine, 5).unwrap();
+        let chapters = save_state(&machine, 5, None).unwrap();
         assert_eq!(chapters, dir.join("states").join("slot5.ssdstate"));
         crate::chapter::configure(None);
         assert!(load_state(&mut machine, 5).is_err(), "a chapter's state is not the main game's");

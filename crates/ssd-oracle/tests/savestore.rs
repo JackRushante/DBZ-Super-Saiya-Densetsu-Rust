@@ -1,4 +1,4 @@
-use ssd_oracle::{FsSaveStore, MemorySaveStore, SaveStore};
+use ssd_oracle::{FsSaveStore, MemorySaveStore, SaveStore, write_atomic, write_atomic_all};
 
 #[test]
 fn fs_save_store_round_trips_and_overwrites() {
@@ -34,4 +34,24 @@ fn memory_save_store_round_trips() {
     assert!(store.load("sav").unwrap().is_none());
     store.persist("sav", b"abc").unwrap();
     assert_eq!(store.load("sav").unwrap().as_deref(), Some(b"abc".as_slice()));
+}
+
+#[test]
+fn files_that_belong_together_are_all_written_or_none_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let (first, second) = (dir.path().join("a").join("one"), dir.path().join("two"));
+    write_atomic_all(&[(&first, b"1"), (&second, b"2")]).unwrap();
+    assert_eq!(
+        (std::fs::read(&first).unwrap(), std::fs::read(&second).unwrap()),
+        (b"1".to_vec(), b"2".to_vec())
+    );
+    // The second cannot be written (a folder is where its temporary file goes): the first keeps what it had.
+    std::fs::create_dir(dir.path().join("two.tmp")).unwrap();
+    assert!(write_atomic_all(&[(&first, b"new"), (&second, b"new")]).is_err());
+    assert_eq!(
+        (std::fs::read(&first).unwrap(), std::fs::read(&second).unwrap()),
+        (b"1".to_vec(), b"2".to_vec())
+    );
+    assert!(!dir.path().join("a").join("one.tmp").exists(), "no temporary file is left behind");
+    assert!(write_atomic(&second, b"new").is_err());
 }

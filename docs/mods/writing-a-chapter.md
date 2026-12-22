@@ -84,10 +84,11 @@ faces, map art, map props, features, pose variants), so that the pack leaves the
 whole range of ids and its own room for triggers, doors and shops. A map or a scene that two chapters use names both. Art
 that names a map by id (`[[map_art]]`, `[[map_prop]]`, `[[battle_background]]`) follows the map of the session. An entry without
 a scope is in every session, the main story's too, and takes its id from every other pack that is on.
-`story-trunks` gives every scene, map and triggers file its chapter; its messages are numbered from `400` to `1399`.
+`story-trunks` gives its scenes, maps and triggers files their chapter (one ladder's
+file has none); its messages are numbered from `400` to about `3800`.
 
 **One pack, several chapters.** A pack may hold more than one chapter, which then share what their scopes give them.
-`story-trunks` keeps its objects in a tables file of their own (`objects.toml`), limited to both chapters, while
+`story-trunks` keeps its objects in a tables file of their own (`objects.toml`), limited to its three chapters, while
 `tables.toml` stays the first chapter's. A trigger that ends a chapter must not hold the chapter's start: the end leads
 back into the chapter's save, which would end it again ([chapters.md](chapters.md#the-end-of-a-chapter)).
 
@@ -124,12 +125,12 @@ slot = 9
 name = "Trunks"
 face = 150
 unit = 105
-cap = 100
+cap = 999
 
 [chapter.cast.curve]
 hp = { a = 100, b = 25, c = 1.0 }
 ki = { a = 11.5, b = 0, c = 1.0 }
-bp = { a = 0, b = 180, c = 2.0 }
+bp = { a = 0, b = 120, c = 2.0 }
 exp = { a = -390, b = 390, c = 2.0 }
 tie = 9
 ```
@@ -304,8 +305,9 @@ cargo run --release -p xtask -- mod-art-audit <pack> --pack <installed HD pack> 
 copies such a folder into the pack with `tools/mods/story-art.py`, which is written for that pack alone. A second folder, with the Androids chapter's faces, stills and object pictures, may follow the first on its command line. `mod-art-audit` then
 fails on a missing pose or close-up and on a picture drawn in another pose than the one it replaces.
 
-**The art of the example is not in the repository.** To check or run `examples/story-trunks`, take the `art/` folder from the
-released `story-trunks.ssdpack` (a zip file) and copy it into the example's folder.
+**The drawings of the example are not in the repository.** To check, run or test `examples/story-trunks`, take the `art/`
+folder **and the PNG files under `tiles/`** from the released `story-trunks.ssdpack` (a zip file) and copy them into the
+example's folder. Without them the tests of `ssd-mod` that build the whole pack are skipped, and say so.
 
 ## 8. Check and play
 

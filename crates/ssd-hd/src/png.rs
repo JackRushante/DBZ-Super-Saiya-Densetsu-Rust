@@ -248,11 +248,21 @@ pub fn encode_webp_lossless(out: &mut Vec<u8>, rgba: &[u8], width: u32, height: 
         .expect("a lossless WebP");
 }
 
+/// Refuses a picture too large to decode ([`ssd_mod::derive::picture_fits`]), before its memory is asked for.
+fn fits(width: u32, height: u32) -> Result<(), String> {
+    if ssd_mod::derive::picture_fits(width, height) {
+        Ok(())
+    } else {
+        Err(format!("{width} x {height} pixels: the picture is too large"))
+    }
+}
+
 /// Decodes a WebP file (lossy or lossless, with or without alpha) to RGBA.
 fn read_webp(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let mut decoder =
         image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
     let (width, height) = decoder.dimensions();
+    fits(width, height)?;
     let mut buffer = vec![0; decoder.output_buffer_size().ok_or("the image is too large")?];
     decoder.read_image(&mut buffer).map_err(|e| e.to_string())?;
     let rgba = if decoder.has_alpha() {
@@ -277,6 +287,7 @@ pub fn read_rgba(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let mut decoder = ::png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(::png::Transformations::EXPAND);
     let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
+    fits(reader.info().width, reader.info().height)?;
     let mut buffer = vec![0; reader.output_buffer_size().ok_or("the image is too large")?];
     let info = reader.next_frame(&mut buffer).map_err(|e| e.to_string())?;
     if info.bit_depth != ::png::BitDepth::Eight {

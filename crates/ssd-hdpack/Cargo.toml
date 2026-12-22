@@ -8,6 +8,7 @@ publish = false
 anyhow = { workspace = true }
 ssd-catalogue = { workspace = true }   # the ROM's streams (graphics::lz_decode) and tables
 ssd-hd = { workspace = true }          # the pack's formats and the art indexes
+ssd-mod = { workspace = true }         # safe_relative: the names an art index writes
 ssd-rom = { workspace = true }         # crc32 of the ROM
 serde = { workspace = true }
 serde_json = { workspace = true }      # the art indexes

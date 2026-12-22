@@ -12,10 +12,11 @@ use crate::gravity::{self, Capsule};
 use crate::ladder::{self, Ladder};
 use crate::manifest::{
     ChaptersEntry, FieldSetEntry, Manifest, MapArtEntry, MapEntry, MessagesEntry, SceneEntry,
-    TablesEntry, TriggersEntry,
+    TablesEntry, TriggersEntry, Version,
 };
 use crate::map::{MapError, PackMap};
 use crate::music::{self, Cues};
+use crate::names::{safe_id, safe_relative};
 use crate::pose;
 use crate::scene::{Assembled, SceneError, assemble};
 use crate::shop::{self, Shop};
@@ -29,6 +30,9 @@ use std::path::{Path, PathBuf};
 
 /// The manifest's file name, at the root of a folder or a zip.
 pub(crate) const MANIFEST: &str = "pack.toml";
+
+/// The most bytes read of a zip's `pack.toml`.
+const MAX_MANIFEST_BYTES: u64 = 4 << 20;
 
 /// The bytes kept of a picture left in its folder or zip: its header, with the size (see
 /// [`crate::derive::picture_size`]).
@@ -82,6 +86,12 @@ impl Pack {
         }
         let mut pack =
             Self { manifest, files, art: LeftArt::default() }.with_indirect_files(|name| {
+                if !safe_relative(name) {
+                    return Err(PackError::Read {
+                        path: shown.clone(),
+                        message: unsafe_name(name),
+                    });
+                }
                 match std::fs::read(path.join(name)) {
                     Ok(bytes) => Ok(Some(bytes)),
                     Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
@@ -92,6 +102,9 @@ impl Pack {
                 }
             })?;
         for name in pack.left_names() {
+            if !safe_relative(&name) {
+                return Err(PackError::Read { path: shown, message: unsafe_name(&name) });
+            }
             let mut head = Vec::new();
             let read = std::fs::File::open(path.join(&name))
                 .and_then(|file| file.take(PICTURE_HEAD as u64).read_to_end(&mut head));
@@ -134,38 +147,41 @@ impl Pack {
         let mut text = String::new();
         archive
             .by_name(MANIFEST)
-            .and_then(|mut entry| Ok(entry.read_to_string(&mut text)?))
+            .and_then(|entry| Ok(entry.take(MAX_MANIFEST_BYTES).read_to_string(&mut text)?))
             .map_err(|e| read_error(format!("{MANIFEST}: {e}")))?;
         let manifest = parse_manifest(&shown, &text)?;
         let mut files = BTreeMap::new();
-        for name in named_files(&manifest) {
-            let read = archive.by_name(name).and_then(|mut file| {
-                let mut bytes = Vec::new();
-                file.read_to_end(&mut bytes)?;
-                Ok(bytes)
+        let mut held = 0_u64;
+        let mut entry_of = |name: &str| -> Result<Option<Vec<u8>>, PackError> {
+            let read = archive.by_name(name).and_then(|file| {
+                Ok(read_capped(file, MAX_ENTRY_BYTES.min(MAX_PACK_MEMORY - held))?)
             });
             match read {
                 Ok(bytes) => {
-                    files.insert(name.to_owned(), bytes);
+                    held += bytes.len() as u64;
+                    Ok(Some(bytes))
                 }
-                Err(zip::result::ZipError::FileNotFound) => {}
-                Err(e) => return Err(read_error(format!("{name}: {e}"))),
+                Err(zip::result::ZipError::FileNotFound) => Ok(None),
+                Err(e) => Err(read_error(format!("{name}: {e}"))),
+            }
+        };
+        for name in named_files(&manifest) {
+            if let Some(bytes) = entry_of(name)? {
+                files.insert(name.to_owned(), bytes);
             }
         }
         let mut pack =
             Self { manifest, files, art: LeftArt::default() }.with_indirect_files(|name| {
-                let read = archive.by_name(name).and_then(|mut file| {
-                    let mut bytes = Vec::new();
-                    file.read_to_end(&mut bytes)?;
-                    Ok(bytes)
-                });
-                match read {
-                    Ok(bytes) => Ok(Some(bytes)),
-                    Err(zip::result::ZipError::FileNotFound) => Ok(None),
-                    Err(e) => Err(read_error(format!("{name}: {e}"))),
+                if safe_relative(name) {
+                    entry_of(name)
+                } else {
+                    Err(read_error(unsafe_name(name)))
                 }
             })?;
         for name in pack.left_names() {
+            if !safe_relative(&name) {
+                return Err(read_error(unsafe_name(&name)));
+            }
             let read = archive.by_name(&name).and_then(|file| {
                 let mut head = Vec::new();
                 file.take(PICTURE_HEAD as u64).read_to_end(&mut head)?;
@@ -208,7 +224,7 @@ impl Pack {
             zip::ZipArchive::new(file)
                 .map_err(|e| read_error(e.to_string()))?
                 .by_name(MANIFEST)
-                .and_then(|mut entry| Ok(entry.read_to_string(&mut text)?))
+                .and_then(|entry| Ok(entry.take(MAX_MANIFEST_BYTES).read_to_string(&mut text)?))
                 .map_err(|e| read_error(format!("{MANIFEST}: {e}")))?;
         }
         parse_manifest(&shown, &text)
@@ -269,11 +285,7 @@ impl Pack {
             let read = match &mut archive {
                 Some(archive) => archive
                     .by_name(name)
-                    .and_then(|mut file| {
-                        let mut bytes = Vec::new();
-                        file.read_to_end(&mut bytes)?;
-                        Ok(bytes)
-                    })
+                    .and_then(|file| Ok(read_capped(file, MAX_ENTRY_BYTES)?))
                     .map_err(|e| e.to_string()),
                 None => std::fs::read(source.join(name)).map_err(|e| e.to_string()),
             };
@@ -961,8 +973,71 @@ fn named_files(manifest: &Manifest) -> impl Iterator<Item = &str> {
 }
 
 fn parse_manifest(shown: &str, text: &str) -> Result<Manifest, PackError> {
-    toml::from_str(text)
-        .map_err(|e| PackError::Manifest { path: shown.to_owned(), message: e.to_string() })
+    // Read before the rest: a pack for a later game may hold tables and keys this one does not know.
+    let needed = toml::from_str::<toml::Table>(text)
+        .ok()
+        .and_then(|table| Version::parse(table.get("pack")?.get("needs_game")?.as_str()?));
+    if let Some(version) = needed
+        && game_version().is_some_and(|game| version > game)
+    {
+        return Err(PackError::NeedsGame { path: shown.to_owned(), version });
+    }
+    let manifest: Manifest = toml::from_str(text)
+        .map_err(|e| PackError::Manifest { path: shown.to_owned(), message: e.to_string() })?;
+    // The id and the version name files and folders of the player's disk: nothing uses them before this.
+    let info = &manifest.pack;
+    if !safe_id(&info.id) {
+        return Err(PackError::BadId { pack: info.id.clone(), id: info.id.clone() });
+    }
+    if Version::parse(&info.version).is_none() {
+        return Err(PackError::BadVersion { pack: info.id.clone(), text: info.version.clone() });
+    }
+    let art = manifest.map_art.iter().map(|entry| entry.tiles.as_str());
+    let poses = manifest.pose_variant.iter().map(|entry| entry.file.as_str());
+    let props = manifest.map_prop.iter().map(|entry| entry.file.as_str());
+    let stills = manifest.still.iter().map(|entry| entry.file.as_str());
+    let battles = manifest.battle_background.iter().filter_map(|entry| entry.file.as_deref());
+    let tracks = manifest.track.iter().map(|entry| entry.file.as_str());
+    let mut names = named_files(&manifest)
+        .chain(art)
+        .chain(poses)
+        .chain(props)
+        .chain(stills)
+        .chain(battles)
+        .chain(tracks);
+    let outside = names.find(|name| !safe_relative(name)).map(str::to_owned);
+    drop(names);
+    if let Some(name) = outside {
+        return Err(PackError::Manifest { path: shown.to_owned(), message: unsafe_name(&name) });
+    }
+    Ok(manifest)
+}
+
+fn unsafe_name(name: &str) -> String {
+    format!("`{name}` is not a file inside the pack")
+}
+
+/// The version of the game this build is, the one of the Android package (it follows the releases).
+fn game_version() -> Option<Version> {
+    include_str!("../../../android/app/build.gradle")
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("versionName "))
+        .and_then(|name| Version::parse(name.trim_matches(['\'', '"'])))
+}
+
+/// The largest file of a pack read into memory, and the most all of them may hold together: a zip says little with few
+/// bytes, and the game must refuse it before the memory is full.
+const MAX_ENTRY_BYTES: u64 = 256 << 20;
+const MAX_PACK_MEMORY: u64 = 1 << 30;
+
+/// The whole of `reader`, up to `limit` bytes.
+fn read_capped(reader: impl Read, limit: u64) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    reader.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(std::io::Error::other(format!("larger than {} MB", limit >> 20)));
+    }
+    Ok(bytes)
 }
 
 #[cfg(test)]

@@ -504,29 +504,33 @@ fn install_pack_from(uri: &str, dir: &Path, sender: &Sender<Msg>) -> Result<Opti
     })
     .map_err(|e| e.to_string())
     .and_then(|()| {
-        if let Ok(pack) = ssd_mod::Pack::from_zip(&zip) {
+        let read = ssd_mod::Pack::from_zip(&zip);
+        // A data pack this game cannot read is said so, not taken for an HD pack.
+        if let Err(
+            error @ (ssd_mod::PackError::NeedsGame { .. }
+            | ssd_mod::PackError::Manifest { .. }
+            | ssd_mod::PackError::BadId { .. }
+            | ssd_mod::PackError::BadVersion { .. }),
+        ) = &read
+        {
+            return Err(crate::packs::unread_text(error));
+        }
+        if let Ok(pack) = read {
             let mods = crate::packs::mods_dir();
             let dest = mods.join(format!("{}.ssdpack", pack.manifest.pack.id));
             // Renamed, not copied (the same internal storage): a run cut short leaves no half pack there.
             std::fs::create_dir_all(&mods)
                 .and_then(|()| std::fs::rename(&zip, &dest))
                 .map_err(|e| format!("the mod cannot be put in the mods folder: {e}"))?;
+            crate::packs::remove_other_copies(&pack.manifest.pack.id, &dest);
             return Ok(Some(pack.manifest.pack.name));
         }
         let source = install::find_source(Some(&zip), None).ok_or("this is not an HD pack")?;
         let cache = paths::data_dir().join("cache");
         let mut say = |line: &str| {
             log::info!("HD pack: {line}");
-            let percent = line
-                .rsplit_once(", ")
-                .and_then(|(_, tail)| tail.strip_suffix('%'))
-                .and_then(|figure| figure.parse::<u8>().ok());
-            if line.contains("unpacking the art") {
-                status("Unpacking the art...", percent);
-            } else if line.contains("reading your ROM") {
-                status("Building the graphics from your ROM...", None);
-            } else if line.contains("putting the art") {
-                status("Putting the art in place...", None);
+            if let Some((step, percent)) = crate::hd_install::step_of(line) {
+                status(step, percent);
             }
         };
         match install::install(&rom, &source, &cache, &mut say, false) {

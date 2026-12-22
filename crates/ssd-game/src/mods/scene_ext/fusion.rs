@@ -63,14 +63,26 @@ fn row(bus: &impl Bus, unit: u8) -> Option<Row> {
 impl Row {
     /// The row's HP, KI and BP for a member of `level`: as they are at the row's level or below it, and above it the form's
     /// rise `(level + 5) / (row level + 5)` (BP: its cube). A row without a level is taken as it is.
-    fn for_level(&self, level: u8) -> (u16, u16, u64) {
-        if self.level == 0 || level <= self.level {
+    fn for_level(&self, level: u16) -> (u16, u16, u64) {
+        if self.level == 0 || level <= u16::from(self.level) {
             return (self.hp, self.ki, u64::from(self.bp));
         }
         let (up, down) = (u64::from(level) + 5, u64::from(self.level) + 5);
         let linear = |value: u16| (u64::from(value) * up / down).min(u64::from(u16::MAX)) as u16;
-        (linear(self.hp), linear(self.ki), u64::from(self.bp) * up.pow(3) / down.pow(3))
+        let bp = u128::from(self.bp) * u128::from(up).pow(3) / u128::from(down).pow(3);
+        (linear(self.hp), linear(self.ki), u64::try_from(bp).unwrap_or(u64::MAX))
     }
+}
+
+/// The level of `character`, whose record has `byte`: past 99 it is in the mod state (`levels::effective_level`, read here
+/// through the bus).
+fn level_of(bus: &impl Bus, character: u8, byte: u8) -> u16 {
+    let live = (state::LEVELS_MARKER_AT..).zip(state::LEVELS_MARK).all(|(at, b)| bus.read(at) == b);
+    if character >= state::CHARACTERS || !live {
+        return u16::from(byte);
+    }
+    let at = state::wide_level_at(character);
+    state::level_agreeing(u16::from_le_bytes([bus.read(at), bus.read(at + 1)]), byte)
 }
 
 /// A current value after its maximum went from `old_max` to `new_max`: the same share of it, and still standing when it
@@ -89,7 +101,7 @@ pub(super) fn fuse(bus: &mut impl Bus, character: u8, unit: u8) {
     let Some(slot) = party_slot(bus, character) else { return };
     let Some(row) = row(bus, unit) else { return };
     let (mut record, high) = slot_record(bus, slot);
-    let (hp, ki, bp) = row.for_level(record[LEVEL_AT]);
+    let (hp, ki, bp) = row.for_level(level_of(bus, character, record[LEVEL_AT]));
     let word = |record: &[u8; RECORD], at: usize| u16::from_le_bytes([record[at], record[at + 1]]);
     let set = |record: &mut [u8; RECORD], at: usize, value: u16| {
         record[at..at + 2].copy_from_slice(&value.to_le_bytes());
@@ -174,6 +186,27 @@ mod tests {
         // Half the HP and half the KI before, half after.
         assert_eq!(u16::from_le_bytes([record[HP_AT], record[HP_AT + 1]]), 257);
         assert_eq!(u16::from_le_bytes([record[KI_AT], record[KI_AT + 1]]), 58);
+    }
+
+    #[test]
+    fn a_level_above_99_counts_whole() {
+        let mut memory = piccolo();
+        memory.write(PARTY + RECORD as u32 + LEVEL_AT as u32, 99);
+        write_bytes(&mut memory, state::LEVELS_MARKER_AT, &state::LEVELS_MARK);
+        write_bytes(&mut memory, state::wide_level_at(2), &150_u16.to_le_bytes());
+        fuse(&mut memory, 2, KAMI);
+        let bp = |memory: &Memory| {
+            let record = record(memory);
+            u32::from_le_bytes([record[BP_AT], record[BP_AT + 1], record[BP_AT + 2], 0])
+        };
+        assert_eq!(bp(&memory), 434_271, "5 000 * (155 / 35)^3: level 150, not 99");
+        assert_eq!(record(&memory)[LEVEL_AT], 99, "the record's byte stays");
+        // A wide level the byte does not agree with is an older one's: the byte counts.
+        let mut memory = piccolo();
+        write_bytes(&mut memory, state::LEVELS_MARKER_AT, &state::LEVELS_MARK);
+        write_bytes(&mut memory, state::wide_level_at(2), &150_u16.to_le_bytes());
+        fuse(&mut memory, 2, KAMI);
+        assert_eq!(bp(&memory), 5_000 * 45 * 45 * 45 / (35 * 35 * 35));
     }
 
     #[test]

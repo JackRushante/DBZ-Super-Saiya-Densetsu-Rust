@@ -11,7 +11,8 @@ WHAT YOU NEED
         (checksum fixed: CRC-32 A8CF4F2A, or not fixed: CRC-32 3BB02A05), or
       * the Japanese Rev 1 ROM (CRC-32 ADE7B968) together with the Klepto v1.02 patch (dbz102.ips).
     The file may have a 512-byte copier header; the game removes it.
-  - For the Remastered mode: hd-pack.zip, from the same page you got this folder from.
+  - For the Remastered mode: hd-pack.zip, from
+    https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/releases/download/v0.3.17/hd-pack.zip
 
 FIRST TIME (under a minute)
   1. Drag your ROM file onto "Set up my ROM.bat" (for the Japanese ROM, select the ROM and

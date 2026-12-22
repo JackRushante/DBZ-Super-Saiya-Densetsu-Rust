@@ -33,6 +33,7 @@ fn apart(one: [u16; 4], other: [u16; 4]) -> bool {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_places_are_maps_of_the_chapter_alone_with_no_random_battles() {
     let pack = pack();
     for id in MAPS {
@@ -49,6 +50,7 @@ fn the_places_are_maps_of_the_chapter_alone_with_no_random_battles() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_door_has_its_other_end() {
     let pack = pack();
     let entry = pack.session_triggers(CELL).find(|e| e.file == TRIGGERS).unwrap();
@@ -67,6 +69,7 @@ fn every_door_has_its_other_end() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_trigger_has_its_scene_and_leaves_the_take_off_places_free() {
     let pack = pack();
     let scenes: BTreeSet<u16> =
@@ -92,6 +95,7 @@ fn every_trigger_has_its_scene_and_leaves_the_take_off_places_free() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_line_of_the_places_has_its_message() {
     let pack = pack();
     let messages: toml::Table = read("text/cell-places2.toml").parse().unwrap();

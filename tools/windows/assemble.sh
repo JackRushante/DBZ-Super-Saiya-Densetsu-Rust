@@ -40,6 +40,13 @@ for candidate in "$root/NOTICE.md" "$root/tools/public/NOTICE.md"; do
 done
 cp "$root/third_party/jgenesis/LICENSE" "$out/licenses/jgenesis-GPL-3.0.txt"
 cp "$root"/assets/fonts/*-OFL.txt "$out/licenses/"
+# On Windows `python3` can be the Store's placeholder, which only says that Python is missing: the first one that runs.
+python=""
+for candidate in python3 python; do
+    if "$candidate" -c "" >/dev/null 2>&1; then python="$candidate"; break; fi
+done
+[ -n "$python" ] || { echo "Python is needed to gather the licences (tools/licences.py)." >&2; exit 1; }
+"$python" "$root/tools/licences.py" "$out/licenses/THIRD-PARTY-LICENSES.txt" x86_64-pc-windows-msvc
 
 # The music pack kit, file by file: a player's own tracks beside the sources never get in
 mkdir -p "$out/music-kit/tracks"

@@ -6,7 +6,10 @@
 //! cached ROM the first time they are drawn and kept as egui textures for the run. The field as it
 //! was when the menu opened is kept too: it is the backdrop the HD paints behind its windows.
 
+use crate::canvas::GameView;
+use crate::filter::{self, Shape};
 use crate::paths;
+use crate::saves::Beside;
 use crate::theme;
 use anyhow::Context;
 use ssd_catalogue::{Catalogue, Portrait, RomView, face_portrait, object_portrait, pack_portrait};
@@ -323,6 +326,7 @@ impl Hd {
     /// exists and cannot be read.
     pub fn new(rom: &[u8], ruleset: Ruleset) -> anyhow::Result<Self> {
         let catalogue = Catalogue::from_rom(rom)?;
+        log_missing_files();
         let sidecar = read_sidecar()?;
         let (faces, mut cast) = crate::hd_art::pack_faces_and_cast();
         let objects = crate::packs::objects();
@@ -379,6 +383,7 @@ impl Hd {
                 textures: HashMap::new(),
                 faces,
                 field: None,
+                shape: Shape::default(),
                 backdrop: None,
             },
             wide: {
@@ -429,6 +434,7 @@ impl Hd {
         self.wide.set_overlay(crate::lang::overlay(language, &self.rom));
         self.table = table;
         self.ui_text = crate::lang::ui_text(language);
+        crate::lang::choose_font(language);
     }
 
     /// The PC file now holds `values` (the Options changed a row): a new choice of the Language row takes effect at
@@ -467,12 +473,32 @@ impl Hd {
         self.driver.set_binding(Binding::Recorded);
     }
 
+    /// Writes the files beside the battery save that `files` names. Every one is tried: what is returned is those that
+    /// could not be written, and the last error.
+    pub fn write_files(&self, files: Beside) -> (Beside, Option<anyhow::Error>) {
+        let mut failed = None;
+        let mut write = |wanted: bool, write: &dyn Fn() -> anyhow::Result<()>| {
+            let error = if wanted { write().err() } else { None };
+            let left = error.is_some();
+            failed = error.or(failed.take());
+            left
+        };
+        let left = Beside {
+            bags: write(files.bags, &|| self.save_sidecar()),
+            cheats: write(files.cheats, &|| {
+                self.save_options_sidecar().and(self.save_cheats_sidecar())
+            }),
+            mods: write(files.mods, &|| self.save_mods_sidecar()),
+        };
+        (left, failed)
+    }
+
     /// Writes the sidecar file of the bags (after a save changed one).
     ///
     /// # Errors
     ///
     /// The file cannot be written.
-    pub fn save_sidecar(&self) -> anyhow::Result<()> {
+    fn save_sidecar(&self) -> anyhow::Result<()> {
         write_beside(&sidecar_path(), &self.driver.sidecar().to_bytes())
     }
 
@@ -481,7 +507,7 @@ impl Hd {
     /// # Errors
     ///
     /// The file cannot be written.
-    pub fn save_cheats_sidecar(&self) -> anyhow::Result<()> {
+    fn save_cheats_sidecar(&self) -> anyhow::Result<()> {
         write_beside(&cheats_sidecar_path(), &self.driver.cheat_sidecar().to_bytes())
     }
 
@@ -490,7 +516,7 @@ impl Hd {
     /// # Errors
     ///
     /// The file cannot be written.
-    pub fn save_mods_sidecar(&self) -> anyhow::Result<()> {
+    fn save_mods_sidecar(&self) -> anyhow::Result<()> {
         write_beside(&mods_sidecar_path(), &self.driver.mods_sidecar().to_bytes())
     }
 
@@ -499,7 +525,7 @@ impl Hd {
     /// # Errors
     ///
     /// The file cannot be written.
-    pub fn save_options_sidecar(&self) -> anyhow::Result<()> {
+    fn save_options_sidecar(&self) -> anyhow::Result<()> {
         crate::options::write_slots(self.driver.option_slots())
     }
 
@@ -820,8 +846,10 @@ impl Hd {
         bytes: &[u8],
         machine: &mut ssd_oracle::Machine,
     ) -> anyhow::Result<()> {
-        let events =
-            self.driver.restore_session(bytes, machine.wram()).map_err(anyhow::Error::msg)?;
+        let events = self
+            .driver
+            .restore_session(bytes, machine.wram(), machine.sram())
+            .map_err(anyhow::Error::msg)?;
         ssd_oracle::apply_events(machine, &events)?;
         Ok(())
     }
@@ -885,6 +913,12 @@ impl Hd {
     /// view only follows its work RAM, so the frame drawn next starts from the right state.
     pub fn skip_frame(&mut self, wram: &[u8]) {
         self.wide.skip(wram);
+    }
+
+    /// The system is low on memory: the HD art read so far is let go.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub fn low_memory(&mut self) {
+        self.wide.drop_art_pictures();
     }
 
     /// The Enhanced picture for a fast-forward, which shows its pictures a window frame late:
@@ -1027,8 +1061,10 @@ pub struct Art {
     /// The faces of the data packs of the run: they stand for the ROM's faces of their indexes.
     faces: Vec<ssd_mod::FaceArt>,
     field: Option<FieldImage>,
-    /// The texture of the field at a generation, uploaded when it is first painted.
-    backdrop: Option<(u64, egui::TextureHandle)>,
+    /// What the window does to the game's picture (the 4:3 crop, the filters): the backdrop gets the same.
+    shape: Shape,
+    /// The texture of the field at a generation and in a shape, uploaded when it is first painted.
+    backdrop: Option<(u64, Shape, egui::TextureHandle)>,
 }
 
 impl Art {
@@ -1046,8 +1082,24 @@ impl Art {
             textures: HashMap::new(),
             faces: Vec::new(),
             field: None,
+            shape: Shape::default(),
             backdrop: None,
         }
+    }
+
+    /// Forgets the textures made so far: the interface they were made on is gone (the graphics device was lost).
+    pub fn forget_textures(&mut self) {
+        self.card_textures.clear();
+        self.symbol_textures.clear();
+        self.hand_textures.clear();
+        self.textures.clear();
+        self.backdrop = None;
+    }
+
+    /// The shape the window gives the game's picture from now on: the backdrop is painted in the same rect, so it is
+    /// cropped and filtered the same way.
+    pub fn set_shape(&mut self, shape: Shape) {
+        self.shape = shape;
     }
 
     /// Copies the frame as the backdrop (a new generation each time).
@@ -1078,25 +1130,45 @@ impl Art {
     /// before any field was copied. It is painted over the game picture, in the same rect.
     fn backdrop(&mut self, ctx: &egui::Context) -> Option<egui::TextureId> {
         let field = self.field.as_ref()?;
-        let (width, height, rgba) = match &field.source {
-            FieldSource::Pixels { width, height, rgba } => (*width, *height, rgba.as_slice()),
+        let (width, height, rgba, logical) = match &field.source {
+            FieldSource::Pixels { width, height, rgba } => (*width, *height, rgba.as_slice(), None),
             FieldSource::Picture(shared) => {
                 let picture = &shared.picture.picture;
-                (picture.width, picture.height, picture.rgba.as_slice())
+                let logical = picture.logical;
+                (
+                    picture.width,
+                    picture.height,
+                    picture.rgba.as_slice(),
+                    Some([logical.x, logical.y, logical.width, logical.height]),
+                )
             }
         };
         if width == 0 || height == 0 {
             return None;
         }
-        let stale =
-            self.backdrop.as_ref().is_none_or(|(generation, _)| *generation != field.generation);
+        let stale = self.backdrop.as_ref().is_none_or(|(generation, shape, _)| {
+            *generation != field.generation || *shape != self.shape
+        });
         if stale {
-            let image =
-                egui::ColorImage::from_rgba_unmultiplied([width as usize, height as usize], rgba);
+            let view = GameView {
+                rgba,
+                width,
+                height,
+                pixel_aspect: 1.0,
+                smooth: false,
+                logical,
+                serial: None,
+            };
+            let mut shaped = Vec::new();
+            let view = filter::shape(view, self.shape, &mut shaped);
+            let image = egui::ColorImage::from_rgba_unmultiplied(
+                [view.width as usize, view.height as usize],
+                view.rgba,
+            );
             let texture = ctx.load_texture("field backdrop", image, egui::TextureOptions::NEAREST);
-            self.backdrop = Some((field.generation, texture));
+            self.backdrop = Some((field.generation, self.shape, texture));
         }
-        self.backdrop.as_ref().map(|(_, texture)| texture.id())
+        self.backdrop.as_ref().map(|(_, _, texture)| texture.id())
     }
 
     /// The texture of the preview card with the Z corners given and its size in pixels, drawn from the pack's
@@ -1233,20 +1305,32 @@ fn mods_sidecar_path() -> PathBuf {
     crate::chapter::battery_dir().join(MODS_SIDECAR)
 }
 
-/// Writes `bytes` to `path`: beside the file and renamed over it, so a crash never leaves half a file. The writer
-/// of the player's sidecar and option files: a run that does not persist writes nothing (see [`paths::persists`]).
+/// Writes `bytes` to `path`, whole or not at all (see [`ssd_oracle::write_atomic`]). The writer of the player's sidecar
+/// and option files: a run that does not persist writes nothing (see [`paths::persists`]).
 pub(crate) fn write_beside(path: &std::path::Path, bytes: &[u8]) -> anyhow::Result<()> {
     if !paths::persists() {
         return Ok(());
     }
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    ssd_oracle::write_atomic(path, bytes).with_context(|| format!("writing {}", path.display()))
+}
+
+/// Says in the log which files are not beside a battery save that has a game in it, and what stands in for them. (An entry
+/// that is missing in a file that is there is told when its save is loaded, by the menus' driver.)
+fn log_missing_files() {
+    let dir = crate::chapter::battery_dir();
+    if !std::fs::read(dir.join("ssd.sav")).is_ok_and(|sram| holds_a_game(&sram)) {
+        return;
     }
-    let mut name = path.as_os_str().to_owned();
-    name.push(".tmp");
-    let partial = PathBuf::from(name);
-    std::fs::write(&partial, bytes).with_context(|| format!("writing {}", partial.display()))?;
-    std::fs::rename(&partial, path).with_context(|| format!("replacing {}", path.display()))
+    for (name, instead) in [
+        (SIDECAR, "each bag is made again from the game's own item list"),
+        (CHEATS_SIDECAR, "the cheats of every save are off"),
+        (crate::options::SLOTS_FILE, "every save has the default game options"),
+        (MODS_SIDECAR, "no save has the state of data packs"),
+    ] {
+        if !dir.join(name).exists() {
+            log::warn!("{name} is not beside the saves in {}: {instead}", dir.display());
+        }
+    }
 }
 
 /// The cheats' sidecar: empty when the file does not exist yet. A file that is not a cheats file (damaged,
@@ -1418,6 +1502,19 @@ impl Fit {
 /// painting is clipped to the picture as well, so nothing can be drawn over the letterbox.
 pub fn paint(ui: &egui::Ui, picture: egui::Rect, list: &DrawList, art: &mut Art) {
     paint_fit(ui, picture, &Fit::new(picture), list, art);
+}
+
+/// [`paint`] with the logical layout kept inside `clear`, the part of the screen no touch control is over: the backdrop
+/// still covers the whole picture, so the picture does not change size when such a menu opens.
+pub fn paint_clear(
+    ui: &egui::Ui,
+    picture: egui::Rect,
+    clear: Option<egui::Rect>,
+    list: &DrawList,
+    art: &mut Art,
+) {
+    let within = clear.map_or(picture, |clear| picture.intersect(clear));
+    paint_fit(ui, picture, &Fit::new(within), list, art);
 }
 
 /// [`paint`] with the fit of the list's own logical space.
@@ -1643,7 +1740,98 @@ fn portrait(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::filter::Filters;
     use ssd_menus::Style;
+    use std::sync::Arc;
+
+    /// An Enhanced 16:9 picture whose pixels are all different, with the original window in its middle.
+    fn a_wide_picture() -> SharedHd {
+        let (width, height) = (12_u32, 4_u32);
+        let rgba = (0..width * height).flat_map(|n| [n as u8, 200 - n as u8, 7, 255]).collect();
+        let logical = ssd_hd::Rect { x: 3, y: 0, width: 6, height: 4 };
+        SharedHd::new(WideHd {
+            picture: ssd_hd::HdFrame { rgba, width, height, scale: 1, logical },
+            scene: ssd_hd::world::Scene::Field,
+            logical: ssd_hd::world::Rect::default(),
+            hud: ssd_hd::world::Rect::default(),
+            stats: ssd_hd::world::WideStats::default(),
+        })
+    }
+
+    /// The pixels and the size of the backdrop as the menus paint it.
+    fn painted_backdrop(art: &mut Art) -> ([usize; 2], Vec<u8>) {
+        let ctx = egui::Context::default();
+        let id = art.backdrop(&ctx).expect("a field is kept");
+        let textures = ctx.tex_manager();
+        let mut delta = textures.write().take_delta();
+        let deltas = delta.set.remove(&id).expect("the backdrop is uploaded");
+        delta.clear();
+        let image = match &deltas.last().expect("one upload").image {
+            egui::ImageData::Color(image) => Arc::clone(image),
+        };
+        (image.size, image.pixels.iter().flat_map(egui::Color32::to_array).collect())
+    }
+
+    #[test]
+    fn the_backdrop_of_a_menu_is_the_picture_the_window_shows_in_every_shape() {
+        let picture = a_wide_picture();
+        for crop in [false, true] {
+            for filters in [Filters::default(), Filters { scanlines: 2, crt: 1 }] {
+                let shape = Shape { crop, filters };
+                let mut art = Art::empty();
+                art.note_field_shared(&picture);
+                art.set_shape(shape);
+                let (size, pixels) = painted_backdrop(&mut art);
+
+                let hd = &picture.picture.picture;
+                let logical = hd.logical;
+                let live = GameView {
+                    rgba: &hd.rgba,
+                    width: hd.width,
+                    height: hd.height,
+                    pixel_aspect: 1.0,
+                    smooth: false,
+                    logical: Some([logical.x, logical.y, logical.width, logical.height]),
+                    serial: None,
+                };
+                let mut buffer = Vec::new();
+                let live = filter::shape(live, shape, &mut buffer);
+                assert_eq!(size, [live.width as usize, live.height as usize], "{shape:?}");
+                assert_eq!(pixels, live.rgba, "{shape:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_menu_kept_clear_of_the_touch_controls_leaves_the_picture_as_it_is() {
+        let at = |x: f32, y: f32, w: f32, h: f32| {
+            egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h))
+        };
+        let picture = at(85.0, 0.0, 754.0, 424.0);
+        let clear = at(170.0, 0.0, 600.0, 380.0);
+        let mut list = DrawList::new();
+        list.push(Op::Backdrop);
+        list.fill(Rect::new(0.0, 0.0, layout::WIDTH, layout::HEIGHT), palette::ORANGE);
+        let mut art = Art::empty();
+        art.note_field_shared(&a_wide_picture());
+        let ctx = egui::Context::default();
+        let raw = egui::RawInput {
+            screen_rect: Some(at(0.0, 0.0, 924.0, 424.0)),
+            ..egui::RawInput::default()
+        };
+        let mut output =
+            ctx.run_ui(raw, |ui| paint_clear(ui, picture, Some(clear), &list, &mut art));
+        output.textures_delta.clear();
+        let bounds: Vec<egui::Rect> = output
+            .shapes
+            .iter()
+            .map(|clipped| clipped.shape.visual_bounding_rect())
+            .filter(egui::Rect::is_positive)
+            .collect();
+        assert_eq!(bounds.first(), Some(&picture), "the backdrop covers the whole picture");
+        let layout = bounds.last().expect("the layout");
+        assert!(clear.contains_rect(*layout), "{layout:?} is out of {clear:?}");
+    }
 
     #[test]
     fn the_cards_screen_names_each_kanji_as_the_battles_tooltip_does() {

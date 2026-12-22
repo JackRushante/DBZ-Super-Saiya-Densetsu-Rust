@@ -112,6 +112,18 @@ pub struct Face {
     pub tiles: [[u8; 32]; FACE_TILES],
 }
 
+/// The largest picture of a pack that is decoded: a header can name any size, and the memory is asked for before a pixel
+/// is read. Far above what the game draws (a map tile is 1024 x 1024).
+pub const MAX_PICTURE_SIDE: u32 = 16_384;
+pub const MAX_PICTURE_PIXELS: u64 = 1 << 26;
+
+/// Whether a picture of `width` x `height` pixels is one to decode.
+#[must_use]
+pub fn picture_fits(width: u32, height: u32) -> bool {
+    width.max(height) <= MAX_PICTURE_SIDE
+        && u64::from(width) * u64::from(height) <= MAX_PICTURE_PIXELS
+}
+
 /// Reads a PNG as RGBA.
 ///
 /// # Errors
@@ -121,6 +133,12 @@ pub fn read_png(bytes: &[u8]) -> Result<Rgba, DeriveError> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::EXPAND);
     let mut reader = decoder.read_info().map_err(|e| DeriveError::Png(e.to_string()))?;
+    let (width, height) = (reader.info().width, reader.info().height);
+    if !picture_fits(width, height) {
+        return Err(DeriveError::Png(format!(
+            "{width} x {height} pixels: the picture is too large"
+        )));
+    }
     let mut buffer =
         vec![0; reader.output_buffer_size().ok_or_else(|| DeriveError::Png("too large".into()))?];
     let info = reader.next_frame(&mut buffer).map_err(|e| DeriveError::Png(e.to_string()))?;

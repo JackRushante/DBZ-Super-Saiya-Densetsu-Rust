@@ -47,6 +47,7 @@ fn off(flag: u16) -> Condition {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_town_starts_with_the_streak_and_closes_its_west_road() {
     let pack = pack();
     let triggers = triggers_of(&pack);
@@ -82,6 +83,7 @@ fn the_town_starts_with_the_streak_and_closes_its_west_road() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_town_has_its_people_before_and_after_the_end() {
     let pack = pack();
     let town = map_of(&pack, TOWN);
@@ -138,6 +140,7 @@ fn the_town_has_its_people_before_and_after_the_end() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_town_has_a_shop_like_the_country_store_and_a_house_to_rest_in() {
     let pack = pack();
     let shops: Vec<_> = pack
@@ -164,6 +167,7 @@ fn the_town_has_a_shop_like_the_country_store_and_a_house_to_rest_in() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_towns_figures_are_townsfolk_in_this_chapter_too() {
     let pack = pack();
     let civilians = |art: &str| {

@@ -3,7 +3,7 @@
 //! button stays pressed while either device holds it.
 
 use crate::options::controls::Bindings;
-use sdl3::gamepad::Button;
+use sdl3::gamepad::{Axis, Button};
 use sdl3::keyboard::Scancode;
 use ssd_oracle::Joypad;
 
@@ -42,9 +42,18 @@ const ALL: [PadButton; 12] = [
 pub struct InputState {
     keys: [bool; 12],
     pad: [bool; 12],
+    /// The directions the left stick holds: up, down, left, right.
+    stick: [bool; 4],
+    /// Where the left stick stands: its two axes, as the gamepad says them.
+    tilt: (i16, i16),
     /// The touch controls (M9), in the order of [`ALL`].
     touch: [bool; 12],
 }
+
+/// How far the left stick goes before it counts: a third of its way.
+const STICK_DEAD: f32 = 11_000.0;
+/// The sine of 22.5 degrees: how much of the tilt a direction needs.
+const STICK_SIDE: f32 = 0.382_683_43;
 
 fn idx(b: PadButton) -> usize {
     ALL.iter().position(|&x| x == b).expect("listed")
@@ -63,6 +72,22 @@ impl InputState {
         }
     }
 
+    /// The left stick moved along one of its axes: past the dead zone it is the d-pad, in eight directions. It
+    /// returns whether the stick now holds a direction. The other axes do nothing.
+    pub fn gamepad_axis(&mut self, axis: Axis, value: i16) -> bool {
+        match axis {
+            Axis::LeftX => self.tilt.0 = value,
+            Axis::LeftY => self.tilt.1 = value,
+            _ => return false,
+        }
+        let (x, y) = (f32::from(self.tilt.0), f32::from(self.tilt.1));
+        let far = x.hypot(y);
+        // A direction is held within 67.5 degrees of it, so a diagonal holds its two.
+        let toward = |part: f32| far >= STICK_DEAD && part > far * STICK_SIDE;
+        self.stick = [toward(-y), toward(y), toward(-x), toward(x)];
+        self.stick.contains(&true)
+    }
+
     /// The buttons the touch controls hold now (in the order up, down, left, right, A, B, X, Y, L, R, Start, Select).
     pub fn set_touch(&mut self, held: [bool; 12]) {
         self.touch = held;
@@ -74,7 +99,11 @@ impl InputState {
     }
 
     pub fn joypad(&self) -> Joypad {
-        let on = |b: PadButton| self.keys[idx(b)] || self.pad[idx(b)] || self.touch[idx(b)];
+        let on = |b: PadButton| {
+            let at = idx(b);
+            // The directions are the first four of the list.
+            self.keys[at] || self.pad[at] || self.touch[at] || self.stick.get(at) == Some(&true)
+        };
         Joypad {
             up: on(PadButton::Up),
             down: on(PadButton::Down),
@@ -96,6 +125,31 @@ impl InputState {
 mod tests {
     use super::*;
     use sdl3::keyboard::Scancode;
+
+    #[test]
+    fn the_left_stick_is_the_d_pad_past_a_dead_zone() {
+        let mut input = InputState::default();
+        let held = |input: &InputState| {
+            let pad = input.joypad();
+            [pad.up, pad.down, pad.left, pad.right]
+        };
+        assert!(!input.gamepad_axis(Axis::LeftX, 6_000), "a stick that rests off centre");
+        assert_eq!(held(&input), [false; 4]);
+        assert!(input.gamepad_axis(Axis::LeftX, 30_000));
+        assert_eq!(held(&input), [false, false, false, true]);
+        input.gamepad_axis(Axis::LeftY, -30_000);
+        assert_eq!(held(&input), [true, false, false, true], "a diagonal holds both");
+        input.gamepad_axis(Axis::LeftY, 5_000);
+        assert_eq!(held(&input), [false, false, false, true], "a little off the axis is the axis");
+        input.gamepad_axis(Axis::LeftX, i16::MIN);
+        input.gamepad_axis(Axis::LeftY, i16::MAX);
+        assert_eq!(held(&input), [false, true, true, false]);
+        input.gamepad_axis(Axis::LeftX, 0);
+        input.gamepad_axis(Axis::LeftY, 0);
+        assert_eq!(held(&input), [false; 4]);
+        input.gamepad_axis(Axis::RightX, 30_000);
+        assert_eq!(held(&input), [false; 4], "the right stick is not the d-pad");
+    }
     use ssd_menus::options::{
         Values,
         controls::{self, Device},

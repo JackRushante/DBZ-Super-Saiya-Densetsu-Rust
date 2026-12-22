@@ -1,8 +1,9 @@
-# License of the HD art pack
+# License of the HD art pack and of the data packs' drawings
 
 The HD art pack (`hd-pack.zip`, a separate download of the releases page) is licensed under the
 **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License**
-([CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)). The full legal text is at
+([CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)). So are the drawings (the pictures) of the data
+packs of the releases page, such as `story-trunks.ssdpack`. The full legal text is at
 <https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode>.
 
 In short, you may share and adapt the art, if you:
@@ -15,7 +16,7 @@ In short, you may share and adapt the art, if you:
 
 What the license covers and what it does not:
 
-- It covers the work made for this project: the redrawn pictures and the index files of the pack.
+- It covers the work made for this project: the redrawn and new pictures and the index files of the packs.
 - It does **not** grant any right over *Dragon Ball*, its characters, names or the original game, which
   belong to their owners (see the disclaimer in `README.md`). The art is a fan work made to follow the
   original game and the anime, and is shared for non-commercial use only.

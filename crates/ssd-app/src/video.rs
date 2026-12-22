@@ -9,6 +9,8 @@ use sdl3::event::Event;
 use sdl3::keyboard::TextInputUtil;
 use sdl3::mouse::{Cursor, SystemCursor};
 use sdl3::video::Window;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 pub(crate) fn should_render(width: u32, height: u32) -> bool {
@@ -104,8 +106,26 @@ impl Cursors {
     }
 }
 
+/// Raised by the device when it is lost (the driver restarted or was updated, the GPU was removed).
+type Lost = Arc<AtomicBool>;
+
+/// The flag `device` raises when it is lost. Its other errors are logged: wgpu's default ends the game.
+fn watch(device: &wgpu::Device) -> Lost {
+    let lost = Lost::default();
+    let raised = Arc::clone(&lost);
+    device.set_device_lost_callback(move |reason, message| {
+        log::warn!("the graphics device is lost ({reason:?}): {message}");
+        raised.store(true, Ordering::Relaxed);
+    });
+    device.on_uncaptured_error(Arc::new(|error| log::error!("graphics: {error}")));
+    lost
+}
+
 pub struct Video {
     canvas: Canvas,
+    lost: Lost,
+    /// The device was made again since [`Video::take_rebuilt`]: the textures of the old one are gone.
+    rebuilt: bool,
     // SAFETY: the surface must not outlive the window it was created from, so the window is
     // declared after it and dropped after it.
     surface_config: wgpu::SurfaceConfiguration,
@@ -213,12 +233,15 @@ impl Video {
             view_formats: vec![],
         };
         surface.configure(&device, &surface_config);
+        let lost = watch(&device);
         let canvas = Canvas::new(device, queue, format);
         // Text events only while a text field has the keyboard (see `present`).
         let text_input = video.text_input();
         text_input.stop(&window);
         Ok(Self {
             canvas,
+            lost,
+            rebuilt: false,
             surface_config,
             surface: Some(surface),
             instance,
@@ -279,6 +302,36 @@ impl Video {
                 false
             }
         }
+    }
+
+    /// The device, the surface and the interface made again after the device was lost.
+    ///
+    /// # Errors
+    ///
+    /// No graphics backend opens.
+    fn rebuild(&mut self) -> anyhow::Result<()> {
+        log::warn!("the graphics device is made again");
+        // The old surface goes first: a window takes one.
+        self.surface = None;
+        let (instance, surface, adapter, device, queue) = open_gpu(&self.window)?;
+        let capabilities = surface.get_capabilities(&adapter);
+        let format =
+            pick_format(&capabilities.formats).context("the surface supports no format")?;
+        self.surface_config.format = format;
+        surface.configure(&device, &self.surface_config);
+        self.lost = watch(&device);
+        self.canvas = Canvas::new(device, queue, format);
+        self.instance = instance;
+        self.surface = Some(surface);
+        self.reconfigure = Reconfigure::default();
+        self.rebuilt = true;
+        Ok(())
+    }
+
+    /// Whether the device was made again since the last call: textures made on the interface before are to be made
+    /// again.
+    pub fn take_rebuilt(&mut self) -> bool {
+        std::mem::take(&mut self.rebuilt)
     }
 
     /// Window or fullscreen (the desktop's own mode, so the picture keeps its aspect in the window's size).
@@ -367,6 +420,11 @@ impl Video {
         if self.minimized || !should_render(size.0, size.1) {
             return Ok(());
         }
+        if self.lost.load(Ordering::Relaxed) {
+            self.rebuild().context("the graphics device was lost and cannot be made again")?;
+            // Drawn at the next frame, once the textures of the pictures are made again.
+            return Ok(());
+        }
         if self.surface.is_none() && !self.recreate_surface() {
             return Ok(());
         }
@@ -398,6 +456,9 @@ impl Video {
             }
             wgpu::CurrentSurfaceTexture::Validation => {
                 self.canvas.discard(pass);
+                if self.lost.load(Ordering::Relaxed) {
+                    return Ok(());
+                }
                 anyhow::bail!("the wgpu surface failed validation")
             }
         };
@@ -538,5 +599,24 @@ mod tests {
             seen[kind.index()] = true;
         }
         assert_eq!(seen, [true; 3], "each kind has a slot of its own");
+    }
+
+    #[test]
+    fn a_lost_device_raises_its_flag() {
+        let instance = canvas::instance();
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::default(),
+            compatible_surface: None,
+            force_fallback_adapter: false,
+            apply_limit_buckets: false,
+        }));
+        // A machine with no adapter has no window either.
+        let Ok(adapter) = adapter else { return };
+        let (device, _queue) = canvas::device(&adapter).unwrap();
+        let lost = watch(&device);
+        assert!(!lost.load(Ordering::Relaxed));
+        device.destroy();
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        assert!(lost.load(Ordering::Relaxed));
     }
 }

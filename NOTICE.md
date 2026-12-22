@@ -35,8 +35,9 @@ Font License 1.1, (c) The Kaisei Decol Project Authors). The font itself is not 
 
 The game and its tools use open-source Rust crates, downloaded by Cargo (`Cargo.lock` lists the
 exact versions), among them `wgpu`, `egui`, `sdl3`, `rayon`, `serde`, `clap`, `ab_glyph`, `png`,
-`image-webp` and `zip`, under permissive licences (MIT, Apache-2.0 and similar). Their licence texts
-are in the crates' own sources.
+`image-webp` and `zip`, under permissive licences (MIT, Apache-2.0 and similar). The licence texts of the
+crates a download is built with, and of SDL (zlib licence), are in its `THIRD-PARTY-LICENSES.txt`, made by
+`tools/licences.py`: in `licenses\` of the Windows folder and in `assets/licenses/` inside the Android APK.
 
 ## The game
 

@@ -13,6 +13,7 @@ use crate::{hd, paths};
 use anyhow::Context as _;
 use ssd_catalogue::Game;
 use ssd_menus::bag::{Bag, Sidecar};
+use ssd_menus::mods_state::ModsSidecar;
 use ssd_menus::packs::{LevelsFrom, MainSaves};
 use ssd_mod::chapter::Source;
 use ssd_mod::home::Moved;
@@ -40,7 +41,7 @@ pub struct Session {
     pub mods: Option<Vec<u8>>,
     /// The bag of that slot (`ssd.bag`), for a start from a save.
     pub bag: Option<Vec<u8>>,
-    /// "Start again": the fresh start replaces the folder's save and what belongs to it (see [`REPLACED`]).
+    /// "Start again": the fresh start replaces the folder's save and what belongs to it (see [`SAVE`]).
     pub replace: bool,
     /// The folder's save had parties the chapter's maps would strand: `sram` is that save with them on the chapter's
     /// start.
@@ -62,10 +63,14 @@ pub fn made_with_other_data(error: &str) -> bool {
     error.contains("save state is for ROM")
 }
 
-/// The files of the chapter's folder that belong to its save and go when a fresh start replaces it, beside the save and
-/// the sidecar the fresh start writes: the mod state, the bags and the state Android keeps in the background. What stays:
-/// the completion, the options and cheats kept per slot, and the player's own save states.
-const REPLACED: [&str; 4] = ["ssd.mods", "ssd.bag", "background.ssdstate", "background.hd"];
+/// The files of a save that a fresh start writes: the battery save, the mod state and the bags. When it replaces the
+/// folder's save ("Start again") those of the old one go, and so does the state Android keeps in the background. What
+/// stays: the completion, the options and cheats kept per slot, the player's own save states, and the copies of the saves
+/// (see [`crate::backups`]).
+const SAVE: &str = "ssd.sav";
+const MODS: &str = "ssd.mods";
+const BAG: &str = "ssd.bag";
+const BACKGROUND: [&str; 2] = ["background.ssdstate", "background.hd"];
 
 /// The session of this run, set by `main` before the machine starts. Android runs the game more than once in a process:
 /// each run sets its own, or none.
@@ -77,7 +82,6 @@ pub fn configure(session: Option<Session>) {
 }
 
 /// The id of the chapter this run plays, in a chapter session.
-#[cfg(any(target_os = "android", test))]
 pub fn id() -> Option<String> {
     with_session(|session| session.id.clone())
 }
@@ -94,7 +98,7 @@ pub fn folder(id: &str) -> PathBuf {
 
 /// Whether chapter `id` has its own battery save: it continues from it.
 pub fn started(id: &str) -> bool {
-    folder(id).join("ssd.sav").exists()
+    folder(id).join(SAVE).exists()
 }
 
 /// The main game's save and the mod state beside it, when it has a save: only read, for a chapter that takes its levels
@@ -119,12 +123,12 @@ pub fn saves_of(id: &str) -> Option<MainSaves> {
 fn bags_of(id: &str) -> Option<Vec<u8>> {
     let dir = folder(id);
     let ended = completed(id) && dir.join(END_SAVE).exists();
-    std::fs::read(dir.join(if ended { END_BAG } else { "ssd.bag" })).ok()
+    std::fs::read(dir.join(if ended { END_BAG } else { BAG })).ok()
 }
 
 /// The battery save of the folder `saves` and the mod state beside it, when it has a save.
 fn saves_in(saves: &Path) -> Option<MainSaves> {
-    saves_named(saves, "ssd.sav", "ssd.mods")
+    saves_named(saves, SAVE, MODS)
 }
 
 /// The same for the files `sav` and `mods` of the folder.
@@ -158,49 +162,101 @@ pub fn state_dir() -> PathBuf {
 /// The fresh file `name` of the session (`ssd.sav` or `ssd.mods`), when this run starts the chapter from it.
 pub fn fresh(name: &str) -> Option<Vec<u8>> {
     with_session(|session| match name {
-        "ssd.sav" => session.sram.clone(),
-        "ssd.mods" => session.mods.clone(),
-        "ssd.bag" => session.bag.clone(),
+        SAVE => session.sram.clone(),
+        MODS => session.mods.clone(),
+        BAG => session.bag.clone(),
         _ => None,
     })?
 }
 
-/// Writes the fresh files of the session to its folder. Only a run that persists writes them (see [`hd::write_beside`]).
+/// Writes the fresh files of the session to its folder, over a copy of the save that is there (see [`crate::backups`]).
+/// Only a run that persists writes them (see [`hd::write_beside`]).
 ///
 /// # Errors
 ///
 /// The folder or a file cannot be written.
 pub fn write_fresh() -> anyhow::Result<()> {
-    let id = with_session(|session| session.id.clone()).unwrap_or_default();
-    if paths::persists() && with_session(|session| session.replace) == Some(true) {
-        for name in REPLACED {
-            remove(name, &id)?;
-        }
-    }
-    if paths::persists()
-        && let Some(returned) = returned()
-    {
-        // The sidecar files first: a run cut short here brings the same parties home again, to the same checksums. The
-        // state kept in the background is of the game as it was before, its party maybe stranded: it goes.
+    let Some(sram) = fresh(SAVE).filter(|_| paths::persists()) else { return Ok(()) };
+    let id = id().unwrap_or_default();
+    let dir = battery_dir();
+    let replace = with_session(|session| session.replace) == Some(true);
+    let returned = returned();
+    crate::backups::keep(&dir);
+    if let Some(returned) = &returned {
+        // The sidecar files first: a run cut short here brings the same parties home again, to the same checksums.
         crate::hd::follow_moved_files(&returned.slots)?;
-        for name in ["background.ssdstate", "background.hd"] {
-            remove(name, &id)?;
-        }
     }
-    for name in ["ssd.sav", "ssd.mods", "ssd.bag"] {
-        if let Some(bytes) = fresh(name) {
-            hd::write_beside(&battery_dir().join(name), &bytes)
-                .with_context(|| format!("writing {name} of the chapter {id}"))?;
+    write_set(
+        [dir.join(SAVE), dir.join(MODS), dir.join(BAG)],
+        &sram,
+        fresh(MODS).as_deref(),
+        fresh(BAG).as_deref(),
+        replace,
+    )
+    .with_context(|| format!("writing the save of the chapter {id}"))?;
+    crate::saves::forget_waiting(&dir);
+    // The state kept in the background is of the game as it was before, its party maybe stranded: it goes.
+    if replace || returned.is_some() {
+        for name in BACKGROUND {
+            remove(&dir.join(name))?;
         }
     }
     Ok(())
 }
 
-/// Removes the file `name` of the session's folder, if it is there.
-fn remove(name: &str, id: &str) -> anyhow::Result<()> {
-    match std::fs::remove_file(battery_dir().join(name)) {
+/// Writes the battery save `sram` and, before it, the mod state and the bags that belong to it, at the paths `[save,
+/// mods, bag]`. Until the save is there the two files have the entries of the older save too, so that a run cut short
+/// anywhere leaves a save with its own files. With `alone`, what was the older save's goes once the new one is there.
+///
+/// # Errors
+///
+/// A file cannot be written: the older save is still there, with its own files.
+fn write_set(
+    [save, mods_file, bag_file]: [PathBuf; 3],
+    sram: &[u8],
+    mods: Option<&[u8]>,
+    bag: Option<&[u8]>,
+    alone: bool,
+) -> anyhow::Result<()> {
+    let older = |path: &Path| std::fs::read(path).ok();
+    if let Some(new) = mods {
+        let older = older(&mods_file).and_then(|bytes| ModsSidecar::from_bytes(&bytes).ok());
+        let both = older.zip(ModsSidecar::from_bytes(new).ok()).map(|(mut both, new)| {
+            for saved in new.saves {
+                both.store(saved.slot, saved.checksum, saved.state);
+            }
+            both.to_bytes()
+        });
+        hd::write_beside(&mods_file, both.as_deref().unwrap_or(new))?;
+    }
+    if let Some(new) = bag {
+        let older = older(&bag_file).and_then(|bytes| Sidecar::from_bytes(&bytes).ok());
+        let both = older.zip(Sidecar::from_bytes(new).ok()).map(|(mut both, new)| {
+            for saved in new.saves {
+                both.store(saved.slot, saved.checksum, &saved.bag);
+            }
+            both.to_bytes()
+        });
+        hd::write_beside(&bag_file, both.as_deref().unwrap_or(new))?;
+    }
+    hd::write_beside(&save, sram)?;
+    if alone && paths::persists() {
+        for (path, new) in [(&mods_file, mods), (&bag_file, bag)] {
+            match new {
+                None => remove(path)?,
+                Some(new) if older(path).as_deref() != Some(new) => hd::write_beside(path, new)?,
+                Some(_) => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Removes the file at `path`, if it is there.
+fn remove(path: &Path) -> anyhow::Result<()> {
+    match std::fs::remove_file(path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(error).with_context(|| format!("removing {name} of the chapter {id}"))
+            Err(error).with_context(|| format!("removing {}", path.display()))
         }
         _ => Ok(()),
     }
@@ -273,7 +329,7 @@ pub fn start(
             let main = main_saves().ok_or_else(|| {
                 format!("chapter {id}: the main game has no save to take the levels from")
             })?;
-            let bag = std::fs::read(paths::saves_dir().join("ssd.bag")).ok();
+            let bag = std::fs::read(paths::saves_dir().join(BAG)).ok();
             Source::Save { sram: main.sram, mods: main.mods, bag, slot }
         }
         Some(LevelsFrom::Chapter(other)) => {
@@ -352,30 +408,16 @@ pub fn write_chapter_completed() -> anyhow::Result<Option<String>> {
 pub fn write_end_save(wram: &[u8], bag: Option<&Bag>) -> anyhow::Result<bool> {
     let Some(dir) = with_session(|session| session.dir.clone()) else { return Ok(false) };
     let Some(end) = ssd_game::mods::chapter::end_save(wram) else { return Ok(false) };
-    hd::write_beside(&dir.join(END_SAVE), &end.sram)?;
-    match end.mods {
-        Some(mods) => hd::write_beside(&dir.join(END_MODS), &mods)?,
-        // An older completion's mod state does not belong to this save.
-        None if paths::persists() => match std::fs::remove_file(dir.join(END_MODS)) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
-            _ => {}
-        },
-        None => {}
-    }
-    match bag {
-        Some(bag) => {
-            let at = ssd_save::SLOT_BASES[0] + ssd_save::CHECKSUM_OFFSET;
-            let checksum = u16::from_le_bytes([end.sram[at], end.sram[at + 1]]);
-            let mut sidecar = Sidecar::empty();
-            sidecar.store(0, checksum, bag);
-            hd::write_beside(&dir.join(END_BAG), &sidecar.to_bytes())?;
-        }
-        None if paths::persists() => match std::fs::remove_file(dir.join(END_BAG)) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
-            _ => {}
-        },
-        None => {}
-    }
+    let bag = bag.map(|bag| {
+        let at = ssd_save::SLOT_BASES[0] + ssd_save::CHECKSUM_OFFSET;
+        let checksum = u16::from_le_bytes([end.sram[at], end.sram[at + 1]]);
+        let mut sidecar = Sidecar::empty();
+        sidecar.store(0, checksum, bag);
+        sidecar.to_bytes()
+    });
+    // An older completion's mod state and bag do not belong to this save.
+    let files = [dir.join(END_SAVE), dir.join(END_MODS), dir.join(END_BAG)];
+    write_set(files, &end.sram, end.mods.as_deref(), bag.as_deref(), true)?;
     Ok(true)
 }
 
@@ -415,6 +457,7 @@ mod tests {
         write_end_save, write_fresh,
     };
     use crate::paths;
+    use ssd_menus::bag::{Bag, Sidecar};
     use ssd_menus::mods_state::{ModState, ModsSidecar};
     use ssd_menus::packs::{LevelsFrom, MainSaves};
 
@@ -680,6 +723,85 @@ mod tests {
         for kept in ["completed", "ssd.options"] {
             assert!(dir.join(kept).exists(), "{kept} stays");
         }
+        paths::set_persistent(false);
+        configure(None);
+        unsafe { std::env::remove_var("SSD_DATA_DIR") };
+    }
+
+    #[test]
+    fn a_start_again_that_cannot_write_its_files_leaves_the_old_save_and_what_is_beside_it() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        // SAFETY: serialised by ENV_LOCK.
+        unsafe { std::env::set_var("SSD_DATA_DIR", data.path()) };
+        let dir = folder("androids");
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = ["ssd.sav", "ssd.mods", "ssd.bag", "background.ssdstate", "background.hd"];
+        for name in old {
+            std::fs::write(dir.join(name), b"old").unwrap();
+        }
+        configure(Some(Session {
+            id: "androids".to_owned(),
+            dir: dir.clone(),
+            sram: Some(b"new".to_vec()),
+            mods: None,
+            bag: None,
+            replace: true,
+            returned: None,
+        }));
+        paths::set_persistent(true);
+        // A folder in the place of the temporary file: the save cannot be written, as on a full disk.
+        std::fs::create_dir(dir.join("ssd.sav.tmp")).unwrap();
+        assert!(write_fresh().is_err());
+        for name in old {
+            let kept = std::fs::read(dir.join(name)).ok();
+            assert_eq!(kept.as_deref(), Some(&b"old"[..]), "{name} is as it was");
+        }
+        // The same with a mod state and a bag of its own for the new save: cut short before the save is there, the old one
+        // still finds what it had.
+        let (old, old_sum) = save_at(400, 300);
+        let (new, new_sum) = save_at(128, 128);
+        let state = |value| ModState { flags: Some(vec![value; 256]), ..ModState::default() };
+        let of = |sum, value| {
+            let (mut mods, mut bags) = (ModsSidecar::empty(), Sidecar::empty());
+            mods.store(0, sum, state(value));
+            bags.store(0, sum, &Bag::new(ssd_menus::bag::Rules::default()));
+            (mods.to_bytes(), bags.to_bytes())
+        };
+        let ((old_mods, old_bag), (new_mods, new_bag)) = (of(old_sum, 1), of(new_sum, 2));
+        std::fs::write(dir.join("ssd.sav"), &old).unwrap();
+        std::fs::write(dir.join("ssd.mods"), old_mods).unwrap();
+        std::fs::write(dir.join("ssd.bag"), old_bag).unwrap();
+        configure(Some(Session {
+            id: "androids".to_owned(),
+            dir: dir.clone(),
+            sram: Some(new.clone()),
+            mods: Some(new_mods.clone()),
+            bag: Some(new_bag.clone()),
+            replace: true,
+            returned: None,
+        }));
+        assert!(write_fresh().is_err());
+        let read = |name: &str| std::fs::read(dir.join(name)).unwrap();
+        assert_eq!(read("ssd.sav"), old);
+        let mods = ModsSidecar::from_bytes(&read("ssd.mods")).unwrap();
+        assert_eq!(mods.entry_for(0, old_sum), Some(&state(1)));
+        assert!(Sidecar::from_bytes(&read("ssd.bag")).unwrap().bag_for(0, old_sum).is_some());
+        std::fs::remove_dir(dir.join("ssd.sav.tmp")).unwrap();
+        write_fresh().unwrap();
+        assert_eq!(read("ssd.sav"), new);
+        assert_eq!(
+            (read("ssd.mods"), read("ssd.bag")),
+            (new_mods, new_bag),
+            "the new save's alone"
+        );
+        // What was there before is in a copy, with the files it had.
+        let copies =
+            std::fs::read_dir(dir.join("backups")).unwrap().map(|copy| copy.unwrap().path());
+        let last = copies.max().unwrap();
+        assert_eq!(std::fs::read(last.join("ssd.sav")).unwrap(), old);
+        let mods = ModsSidecar::from_bytes(&std::fs::read(last.join("ssd.mods")).unwrap()).unwrap();
+        assert_eq!(mods.entry_for(0, old_sum), Some(&state(1)));
         paths::set_persistent(false);
         configure(None);
         unsafe { std::env::remove_var("SSD_DATA_DIR") };

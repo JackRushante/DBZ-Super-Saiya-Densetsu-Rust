@@ -4,9 +4,9 @@ scene slice_end:
     fade $8f
     wait $20
     text 3600
-    # Whoever fell on the runway is out of the party for good after a fight that was won (`battle.until`), and `join` of
-    # a member who is there adds him twice: each one leaves and joins again, in the party's own order, so that the whole
-    # party is there, Gohan leading, whatever the fight left.
+    # Whoever fell on the runway is out of the party for good after a fight that was won (`battle.until`): each one
+    # leaves and joins again, in the party's own order, so that the whole party is there, Gohan leading, whatever the fight
+    # left (`join` of a member who is still there does nothing).
     leave 1
     join 1
     leave 2

@@ -31,9 +31,9 @@
 //! fights after the listed characters, and his record is dropped at the battle's end: he gains nothing.
 
 use super::{
-    Bus, CHARACTER_AT, IN_USE, LEVEL_AT, PARTY, PARTY_COUNT, PARTY_HIGH_AT, PARTY_ORDER,
-    PARTY_SLOTS, RECORD, ROSTER, party_slot, put_back_to_roster, read_bytes, slot_record,
-    snapshot_part, write_bytes,
+    Bus, CHARACTER_AT, HP_AT, IN_USE, LEVEL_AT, MAX_HP_AT, PARTY, PARTY_COUNT, PARTY_HIGH_AT,
+    PARTY_ORDER, PARTY_SLOTS, RECORD, ROSTER, party_slot, put_back_to_roster, read_bytes,
+    slot_record, snapshot_part, write_bytes,
 };
 use crate::mods::state::{self, ASIDE_PARTY_AT, GUEST_AT, MOMENT_MARK, MOMENT_MARKER_AT};
 use ssd_mod::Family;
@@ -124,6 +124,11 @@ fn from_roster(bus: &mut impl Bus, ids: &[u8]) {
         .take(PARTY_SLOTS)
         .map(|mut record| {
             record[0] = IN_USE;
+            // Whoever fell is out of the party after the next fight that is won: he comes back on his feet.
+            if record[HP_AT as usize..][..2] == [0, 0] {
+                let most: [u8; 2] = [record[MAX_HP_AT as usize], record[MAX_HP_AT as usize + 1]];
+                record[HP_AT as usize..][..2].copy_from_slice(&most);
+            }
             let high =
                 snapshot_part(bus, record[CHARACTER_AT]).map_or([0, 0], |at| read_bytes(bus, at));
             (record, high)
@@ -365,6 +370,18 @@ mod tests {
         assert_eq!(aside(&memory), Vec::<u8>::new());
         assert!(party_set(&mut memory, &[8, 1]));
         assert_eq!(get(&memory, PARTY_ORDER, 2), [1, NONE]);
+    }
+
+    #[test]
+    fn a_character_who_fell_comes_back_from_the_roster_on_his_feet() {
+        let mut memory = game(&[1, 2], &[]);
+        // 2 is down: his HP is 0 when the party of the moment is set.
+        write_bytes(&mut memory, PARTY + RECORD as u32 + HP_AT, &[0, 0]);
+        write_bytes(&mut memory, PARTY + RECORD as u32 + MAX_HP_AT, &[44, 1]);
+        assert!(party_set(&mut memory, &[1]));
+        party_back(&mut memory);
+        assert_eq!(get(&memory, PARTY + RECORD as u32 + HP_AT, 2), [44, 1]);
+        assert_eq!(get(&memory, PARTY + HP_AT, 2), [101, 0], "whoever stands keeps his HP");
     }
 
     #[test]

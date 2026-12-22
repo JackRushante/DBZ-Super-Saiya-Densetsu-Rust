@@ -30,6 +30,7 @@ pub mod lz;
 mod manifest;
 pub mod map;
 pub mod music;
+mod names;
 mod pack;
 pub mod pose;
 pub mod scene;
@@ -58,6 +59,7 @@ pub use manifest::{
     ParamValue, PoseStandInEntry, PoseVariantEntry, SceneEntry, StillEntry, TablesEntry,
     TriggersEntry, Version, valid_id,
 };
+pub use names::{safe_id, safe_relative};
 pub use pack::{LeftArt, PICTURE_HEAD, Pack};
 
 /// Why a pack, a set of packs or its image is refused. Each names the pack, and the file or the
@@ -68,6 +70,8 @@ pub enum PackError {
     Read { path: String, message: String },
     /// A `pack.toml` is not a valid manifest (an unknown key is one of the ways).
     Manifest { path: String, message: String },
+    /// The pack's `needs_game` is a later version of the game than this one.
+    NeedsGame { path: String, version: Version },
     /// A pack id, or a dependency's id, is not 3 to 64 characters of `[a-z0-9._-]`.
     BadId { pack: String, id: String },
     /// A version is not `major.minor.patch` with each part a `u16`.
@@ -138,6 +142,10 @@ impl fmt::Display for PackError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read { path, message } => write!(f, "{path}: cannot be read: {message}"),
+            Self::NeedsGame { path, version } => write!(
+                f,
+                "{path}: this pack needs version {version} of the game or later: update the game"
+            ),
             Self::Manifest { path, message } => {
                 write!(f, "{path}: pack.toml is not a valid manifest: {message}")
             }
@@ -336,6 +344,7 @@ pub(crate) mod testing {
                 name: format!("Pack {id}"),
                 version: version.to_owned(),
                 game: game(),
+                needs_game: String::new(),
                 author: String::new(),
                 description: String::new(),
             },
@@ -379,6 +388,7 @@ pub(crate) mod testing {
                 name: format!("Pack {id}"),
                 version: version.to_owned(),
                 game: game(),
+                needs_game: String::new(),
                 author: String::new(),
                 description: String::new(),
             },
@@ -415,6 +425,7 @@ pub(crate) mod testing {
                 name: format!("Pack {id}"),
                 version: version.to_owned(),
                 game: game(),
+                needs_game: String::new(),
                 author: String::new(),
                 description: String::new(),
             },
@@ -452,6 +463,7 @@ pub(crate) mod testing {
                 name: format!("Pack {id}"),
                 version: version.to_owned(),
                 game: game(),
+                needs_game: String::new(),
                 author: String::new(),
                 description: String::new(),
             },
@@ -489,6 +501,7 @@ pub(crate) mod testing {
                 name: format!("Pack {id}"),
                 version: version.to_owned(),
                 game: game(),
+                needs_game: String::new(),
                 author: String::new(),
                 description: String::new(),
             },

@@ -3485,3 +3485,13 @@ fn figures_drawn_by_their_keys_are_no_objects_to_load() {
     assert_eq!(pixel(&drawn, 40 * 2 + 2, 51 * 2 + 2), [255, 0, 0]);
     assert_eq!(pixel(&drawn, 120 * 2 + 2, 101 * 2 + 2), [255, 0, 0]);
 }
+
+#[test]
+fn only_the_last_planes_read_are_kept() {
+    let mut kept = Vec::new();
+    for plane in 0..5 {
+        super::make_room(&mut kept, super::PLANES_KEPT);
+        kept.push(plane);
+    }
+    assert_eq!(kept, [3, 4]);
+}

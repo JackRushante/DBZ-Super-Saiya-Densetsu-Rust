@@ -350,12 +350,13 @@ impl ModsSidecar {
             .map(|saved| &saved.state)
     }
 
-    /// Stores `state` for `slot` with `checksum`, replacing the slot's older entry. A state that keeps nothing leaves
-    /// no entry, as a save without markers has none.
+    /// Stores `state` for `slot` with `checksum`. A state that keeps nothing leaves that save no entry, as a save without
+    /// markers has none. The entries of the slot's last saves before this one stay (see [`crate::KEPT_PER_SLOT`]).
     pub fn store(&mut self, slot: u8, checksum: u16, state: ModState) {
-        self.saves.retain(|saved| saved.slot != slot);
+        self.saves.retain(|saved| (saved.slot, saved.checksum) != (slot, checksum));
         if !state.is_empty() {
             self.saves.push(SavedMods { slot, checksum, state });
+            crate::keep_newest(&mut self.saves, slot, |saved| saved.slot);
         }
     }
 }
@@ -391,15 +392,19 @@ mod tests {
         let mut sidecar = ModsSidecar::empty();
         sidecar.store(0, 7, full());
         sidecar.store(0, 7, ModState::default());
-        assert!(sidecar.saves.is_empty(), "the slot's entry is removed");
+        assert!(sidecar.saves.is_empty(), "the save's entry is removed");
         sidecar.store(2, 9, full());
         sidecar.store(
             2,
             10,
             ModState { flags: None, high: Some(vec![1; HIGH_BYTES]), ..ModState::default() },
         );
-        assert_eq!(sidecar.saves.len(), 1, "the slot has one entry");
         assert_eq!(sidecar.entry_for(2, 10).and_then(|state| state.flags.as_ref()), None);
+        assert_eq!(sidecar.entry_for(2, 9), Some(&full()), "the save before keeps its own");
+        for sum in 11..30 {
+            sidecar.store(2, sum, full());
+        }
+        assert_eq!(sidecar.saves.len(), crate::KEPT_PER_SLOT, "the oldest go");
     }
 
     #[test]

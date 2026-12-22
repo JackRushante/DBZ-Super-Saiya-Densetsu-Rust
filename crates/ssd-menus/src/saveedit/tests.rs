@@ -547,10 +547,12 @@ fn a_write_rekeys_every_sidecar_to_the_new_checksum_and_drops_the_wide_bp_of_the
         options: &mut options,
     });
     assert_eq!(bags.bag_for(0, new).map(Bag::units), Some(5));
-    assert!(bags.bag_for(0, old).is_none());
-    assert!(cheats.entry_for(0, old).is_none() && cheats.marked(0, new), "the badge");
+    assert!(cheats.marked(0, new), "the badge");
     assert_eq!(options.entry_for(0, new), Some(&values));
-    assert!(options.entry_for(0, old).is_none());
+    // The files are written before the edited save: until it is there, the save as it was finds its own entries.
+    assert!(!cheats.marked(0, old) && cheats.entry_for(0, old).is_some());
+    assert_eq!(options.entry_for(0, old), Some(&values));
+    assert_eq!(mods.entry_for(0, old).and_then(|state| state.high.as_ref()).unwrap()[2], 5);
     assert_eq!(options.entry_for(2, 9), Some(&values));
     let state = mods.entry_for(0, new).unwrap();
     let high = state.high.as_ref().unwrap();
@@ -598,12 +600,16 @@ fn a_slot_that_moves_to_a_new_checksum_takes_its_sidecar_entries_unchanged() {
     let mut sidecars =
         Sidecars { bags: &mut bags, cheats: &mut cheats, mods: &mut mods, options: &mut options };
     sidecars.follow(1, 7, 8);
-    sidecars.follow(1, 7, 8); // again: nothing under the old word, nothing changes
+    sidecars.follow(1, 7, 8); // again, as after a run cut short before the save was written: nothing changes
     assert_eq!(bags.bag_for(1, 8).map(Bag::units), Some(2));
     assert_eq!(mods.entry_for(1, 8), Some(&state), "flags and wide BP as they were");
     assert!(cheats.entry_for(1, 8).is_some() && !cheats.marked(1, 8), "no badge is added");
     assert_eq!(options.entry_for(1, 8), Some(&values));
-    assert!(bags.bag_for(1, 7).is_none() && mods.entry_for(1, 7).is_none());
+    assert_eq!(
+        mods.entry_for(1, 7),
+        Some(&state),
+        "the save as it was keeps its own until it is replaced"
+    );
 }
 
 #[test]

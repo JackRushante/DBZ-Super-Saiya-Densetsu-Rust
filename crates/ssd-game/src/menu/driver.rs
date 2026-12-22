@@ -13,7 +13,7 @@
 
 use super::battle::Windows;
 use super::cards;
-use super::keeper::{BIND_TAG, Keeper, SPAWN_TAG, good_checksum, label_now};
+use super::keeper::{BIND_TAG, Keeper, SPAWN_TAG, between_runs, good_checksum, label_now};
 use super::order;
 use super::presses::{Button, Next, Outcome, Player, Step, Until};
 use super::skin::{self, SkinText, Skins};
@@ -146,6 +146,9 @@ struct State {
     mods_sidecar: ModsSidecar,
     /// The save the mod state is bound to (the bag's save), so that a new save binds it again.
     mods_save: Option<(u8, u16)>,
+    /// The machine's state was replaced ([`Driver::reset`]) and no run has started since: work RAM came whole, with the
+    /// mod state of its moment, which may be ahead of the save's.
+    resumed: bool,
     /// The slot the Save list's cursor is on, kept from the list's step until the Save completes.
     save_slot: Option<u8>,
     /// Whether the Save was at its completion step at the last frame (a completion is seen once).
@@ -274,6 +277,7 @@ impl Driver {
                 cheat_events: Vec::new(),
                 mods_sidecar: ModsSidecar::empty(),
                 mods_save: None,
+                resumed: false,
                 save_slot: None,
                 save_done: false,
                 save_slots: std::array::from_fn(|_| screens::SlotState::Used(None)),
@@ -465,7 +469,8 @@ impl Driver {
     }
 
     /// What a save state of the window keeps of the HD menus beside the machine's state, which does not hold it: the bag,
-    /// the cheats and the save they belong to. `None` while no bag is bound. [`Driver::restore_session`] reads it back.
+    /// the cheats, the save they belong to and the game's options. `None` while no bag is bound.
+    /// [`Driver::restore_session`] reads it back.
     #[must_use]
     pub fn session_bytes(&self) -> Option<Vec<u8>> {
         let state = &self.state;
@@ -479,7 +484,10 @@ impl Driver {
             }
             None => out.extend([0; 4]),
         }
-        for part in [bag.to_bytes(), state.cheats.to_bytes()] {
+        // The options came later than the version: a reader of the first two parts leaves them out, and this one reads a
+        // session without them.
+        let options = state.options.game.to_text().into_bytes();
+        for part in [bag.to_bytes(), state.cheats.to_bytes(), options] {
             out.extend(u32::try_from(part.len()).ok()?.to_le_bytes());
             out.extend(part);
         }
@@ -487,14 +495,24 @@ impl Driver {
     }
 
     /// Restores what [`Driver::session_bytes`] kept, after the machine's state is loaded and the driver reset: the bag is
-    /// bound again as it was, to the same save, with the cheats of that moment and the game's options of that save. The
-    /// events write the list and the cheat block into work RAM. Without it a state loaded where no save matches the game
-    /// (a battle, say) had no bag until the field, and the cheats went back to the save's.
+    /// bound again as it was, with the cheats and the game's options of that moment. The events write the list and the
+    /// cheat block into work RAM. Without it a state loaded where no save matches the game (a battle, say) had no bag
+    /// until the field, and the cheats went back to the save's.
+    ///
+    /// `sram` is the battery save the run goes on with, which may be newer than the state. While its slot still holds the
+    /// save the state was made on, the run is bound to that save as before. Otherwise the run is on no save of the
+    /// cartridge until its next Save: the slot's bag, cheats, options and mod state are those of the newer save, and
+    /// stay with it.
     ///
     /// # Errors
     ///
     /// The bytes are not a session of this version, or its bag or cheats cannot be read.
-    pub fn restore_session(&mut self, bytes: &[u8], wram: &[u8]) -> Result<Vec<HostEvent>, String> {
+    pub fn restore_session(
+        &mut self,
+        bytes: &[u8],
+        wram: &[u8],
+        sram: Option<&[u8]>,
+    ) -> Result<Vec<HostEvent>, String> {
         let not = || "not a session of the HD menus".to_owned();
         let body = bytes.strip_prefix(SESSION_MAGIC.as_slice()).ok_or_else(not)?;
         let (&version, body) = body.split_first().ok_or_else(not)?;
@@ -504,7 +522,7 @@ impl Driver {
         let (head, mut rest) = body.split_at_checked(4).ok_or_else(not)?;
         let save = (head[0] == 1).then(|| (head[1], u16::from_le_bytes([head[2], head[3]])));
         let mut parts = Vec::new();
-        for _ in 0..2 {
+        while parts.len() < 2 || (parts.len() < 3 && !rest.is_empty()) {
             let (len, tail) = rest.split_at_checked(4).ok_or_else(not)?;
             let len = u32::from_le_bytes([len[0], len[1], len[2], len[3]]) as usize;
             let (part, tail) = tail.split_at_checked(len).ok_or_else(not)?;
@@ -513,16 +531,34 @@ impl Driver {
         }
         let bag = Bag::from_bytes(parts[0])?;
         let cheats = Cheats::from_bytes(parts[1])?;
+        let options = parts
+            .get(2)
+            .map(|part| std::str::from_utf8(part).map_err(|error| error.to_string()))
+            .transpose()?
+            .map(Values::from_text)
+            .transpose()?;
+        let made_on = save;
+        let save = made_on.filter(|&(slot, checksum)| {
+            sram.is_none_or(|sram| good_checksum(sram, slot) == Some(checksum))
+        });
+        if let (Some((slot, _)), None) = (made_on, save) {
+            log::info!(
+                "slot {} was saved again after this state was made: the slot keeps its newer save, and the game goes on from the state until its next Save",
+                slot + 1
+            );
+        }
         let state = &mut self.state;
         let mut events = state.keeper.restore(bag, save, wram, &self.labels);
         // The cheats and the mod state are the save's already: no bind of them follows on the next frame.
         state.cheat_save = state.keeper.bound_save();
         state.mods_save = state.cheat_save;
-        state.options.game = state
-            .cheat_save
-            .and_then(|(slot, checksum)| state.option_slots.entry_for(slot, checksum))
-            .cloned()
-            .unwrap_or_default();
+        state.resumed = false;
+        state.options.game = options.unwrap_or_else(|| {
+            made_on
+                .and_then(|(slot, checksum)| state.option_slots.entry_for(slot, checksum))
+                .cloned()
+                .unwrap_or_default()
+        });
         state.cheats = cheats;
         difficulty::restore(&state.options.game, &mut state.cheats);
         events.extend(block_events(&state.cheats));
@@ -615,6 +651,7 @@ impl Driver {
             cheat_events: Vec::new(),
             mods_sidecar: self.state.mods_sidecar.clone(),
             mods_save: None,
+            resumed: true,
             save_slot: None,
             save_done: false,
             save_slots: std::array::from_fn(|_| screens::SlotState::Used(None)),
@@ -1360,12 +1397,41 @@ impl State {
         events
     }
 
+    /// Says in the log what the files beside the battery save do not have of the save the run is bound to: its bag is then
+    /// made again from the game's own list, its cheats and options start as in a new game, and its mod state is neutral.
+    /// A save made in Classic has none of them; for one made in Remastered, a file is missing, damaged or of another save.
+    fn log_missing_entries(&self) {
+        let Some((slot, checksum)) = self.keeper.bound_save() else { return };
+        let shown = slot + 1;
+        let kept = [
+            ("ssd.bag", self.sidecar.bag_for(slot, checksum).is_some()),
+            ("ssd.cheats", self.cheat_sidecar.entry_for(slot, checksum).is_some()),
+            ("ssd.options", self.option_slots.entry_for(slot, checksum).is_some()),
+            ("ssd.mods", self.mods_sidecar.entry_for(slot, checksum).is_some()),
+        ];
+        let missing: Vec<&str> =
+            kept.iter().filter(|(_, there)| !there).map(|&(file, _)| file).collect();
+        match missing[..] {
+            [] => {}
+            // A game with no pack that keeps a state has no entry there.
+            ["ssd.mods"] => log::info!("the save in slot {shown} has no mod state in ssd.mods"),
+            _ => log::warn!(
+                "the save in slot {shown} has no entry in {}: what they keep starts anew (the bag from the game's own list, one card a row), as for a save made in Classic or changed outside the game",
+                missing.join(", ")
+            ),
+        }
+    }
+
     /// The mod state of the save the bag is bound to. The markers are cleared first, so that a part the save does not
     /// keep reads neutral: a save without an entry (a new game, or a save changed by another way) and a part missing
     /// from the save's state keep none of the flags or high parts the run had. The save's state follows, with its
-    /// markers, when the sidecar has an entry for the save.
+    /// markers, when the sidecar has an entry for the save. After a state loaded without its session the mod state is the
+    /// one work RAM came with.
     fn bind_mods(&mut self, wram: &[u8]) -> Vec<HostEvent> {
         self.mods_save = self.keeper.bound_save();
+        if std::mem::take(&mut self.resumed) && !capture(wram).is_empty() {
+            return Vec::new();
+        }
         let mut events = clear_events(wram);
         let entry =
             self.mods_save.and_then(|(slot, checksum)| self.mods_sidecar.entry_for(slot, checksum));
@@ -1386,16 +1452,19 @@ impl State {
         live: Joypad,
     ) -> Frame {
         let mut events = Vec::new();
+        self.keeper.follow_run(wram);
+        self.resumed &= !between_runs(wram);
         let bound_now = !self.keeper.bound() && self.binding == Binding::Auto;
         if bound_now {
             let fresh = probe.field_free() && probe.field_mode();
             events = self.keeper.bind(wram, labels, sram, &self.sidecar, fresh);
+            self.log_missing_entries();
         }
         // A bind writes the list as the bag projects it: the list is kept from the next frame on.
         // A sale of the shop leaves the list in transit until its message has run: the bag waits for it.
         if self.keeper.bound() && !bound_now {
             let pending = probe.sale_pending();
-            events.extend(self.keeper.sync_shop(wram, labels, sram, &self.sidecar, pending));
+            events.extend(self.keeper.sync_shop(wram, labels, pending));
         }
         // The cheats follow the save the bag is bound to: a bind (a new game has none on), or a save copied
         // into the game, gives the cheats of that save.
@@ -1416,8 +1485,11 @@ impl State {
         events.extend(crate::mods::chapter::chapter_end_events(wram));
         let pad = self.pad(probe, labels, wram, live, &mut events);
         let completed = self.save_completed(probe, sram);
-        let bag = self.keeper.saved(sram, wram);
-        // The cheats of a Save are written for the slot it wrote, also when the slot's checksum word is the same.
+        // While the Save's own steps run the slot is half written: its end reports it, once.
+        let writing = probe.screen() == Some(SAVE_SCREEN) && !self.save_done;
+        let bag = self.keeper.saved(sram.filter(|_| !writing), completed);
+        // The bag, the cheats and the mod state of a Save are written for the slot it wrote, also when that is not the
+        // run's own slot, or its checksum word is the same.
         let written =
             completed.or_else(|| bag.as_ref().map(|&(slot, checksum, _)| (slot, checksum)));
         let saved_cheats = self.store_cheats(written);
@@ -3408,6 +3480,11 @@ mod tests {
         sram
     }
 
+    /// What the loader leaves in work RAM of the first good slot of `sram`, for a menu whose game was continued from it.
+    fn first_loaded(sram: &[u8]) -> Option<(u8, u16)> {
+        (0..3).find_map(|slot| Some((slot, good_checksum(sram, slot)?)))
+    }
+
     /// The checksum word of `slot` in `sram`.
     fn checksum_of_slot(sram: &[u8], slot: usize) -> u16 {
         let at = ssd_save::SLOT_BASES[slot] + ssd_save::CHECKSUM_OFFSET;
@@ -3515,6 +3592,7 @@ mod tests {
         menu.screen = 4;
         driver.state.curtain = Curtain::Up;
         driver.state.nav.enter(Screen::Cheats);
+        menu.loaded = first_loaded(sram);
         driver.frame(&menu.wram(), Some(sram), Joypad::default());
         (driver, menu)
     }
@@ -3541,7 +3619,11 @@ mod tests {
         driver.key(Key::Right, &menu.wram());
         let both = *driver.cheats();
         let second = save_into(&mut driver, &mut menu, &sram, 0);
-        assert!(second.saved.is_none(), "the bag is unchanged, the data being the same");
+        assert_eq!(
+            second.saved.map(|saved| (saved.slot, saved.checksum)),
+            Some((0, checksum)),
+            "the bag too: its counts are not in the game's own save"
+        );
         assert_eq!(
             second.saved_cheats,
             Some(SavedCheats { slot: 0, checksum, marked: true, cheats: both }),
@@ -3567,6 +3649,143 @@ mod tests {
         assert!(driver.cheat_sidecar().entry_for(0, checksum_of_slot(&sram, 0)).is_none());
         driver.frame(&menu.wram(), Some(&sram), Joypad::default());
         assert_eq!(*driver.cheats(), damage, "the run keeps its cheats on the save it is bound to");
+    }
+
+    /// A battery save with a good save in each slot of `saves`: its slot, its item list, and a byte of its image that is
+    /// neither the list nor the money (so two saves with the same list and money are still two saves).
+    fn listed_slots(saves: &[(usize, &[u8], u8)]) -> Vec<u8> {
+        let mut sram = vec![0_u8; ssd_save::SRAM_SIZE];
+        for &(slot, objects, other) in saves {
+            let base = ssd_save::SLOT_BASES[slot];
+            let page = base + ssd_save::IMAGE_LEN;
+            sram[base + 1] = other;
+            sram[page + (crate::data::ITEM_COUNT - 0x7E_0100) as usize] = objects.len() as u8;
+            for (index, &object) in objects.iter().enumerate() {
+                sram[page + (crate::data::ITEM_LIST - 0x7E_0100) as usize + 2 * index] = object;
+            }
+            sram[base + ssd_save::MARK_OFFSET..][..ssd_save::MARK.len()]
+                .copy_from_slice(&ssd_save::MARK);
+            let bytes: [u8; ssd_save::SLOT_LEN] =
+                sram[base..base + ssd_save::SLOT_LEN].try_into().expect("a slot");
+            let at = base + ssd_save::CHECKSUM_OFFSET;
+            sram[at..at + 2].copy_from_slice(&ssd_save::checksum(&bytes).to_le_bytes());
+        }
+        sram
+    }
+
+    /// The game after a Continue of `slot` of `sram`, whose list is `objects`, and the frame that binds `driver` to it.
+    fn continue_from(
+        driver: &mut Driver,
+        sram: &[u8],
+        slot: usize,
+        objects: &[u8],
+    ) -> (FakeMenu, Frame) {
+        let mut menu = FakeMenu::default();
+        menu.list = objects.iter().map(|&object| (object, 0)).collect();
+        menu.loaded = Some((slot as u8, checksum_of_slot(sram, slot)));
+        let frame = driver.frame(&menu.wram(), Some(sram), Joypad::default());
+        menu.absorb(&frame.events);
+        (menu, frame)
+    }
+
+    /// The flags of the mod state `frame` puts into the run, if it binds one.
+    fn flags_bound(frame: &Frame) -> Option<u8> {
+        frame.events.iter().find_map(|event| match event {
+            HostEvent::App { tag, payload } if *tag == MODS_TAG => {
+                ModState::from_bytes(payload).ok()?.flags.map(|flags| flags[0])
+            }
+            _ => None,
+        })
+    }
+
+    /// The mod state of two saves of `sram`: the flags of slot 1 all `$11`, those of slot 2 all `$22`.
+    fn mods_of_two(sram: &[u8]) -> ModsSidecar {
+        let mut mods = ModsSidecar::empty();
+        mods.store(0, checksum_of_slot(sram, 0), mod_state(0x11, 0));
+        mods.store(1, checksum_of_slot(sram, 1), mod_state(0x22, 0));
+        mods
+    }
+
+    #[test]
+    fn a_list_that_becomes_the_one_of_another_slot_leaves_the_run_on_its_own_save() {
+        let sram = listed_slots(&[(0, &[2, 3, 9], 1), (1, &[2, 3], 2)]);
+        let mut driver = Driver::new(Labels::default())
+            .with_cheats(CheatSidecar::empty())
+            .with_mods(mods_of_two(&sram));
+        let (mut menu, bound) = continue_from(&mut driver, &sram, 0, &[2, 3, 9]);
+        assert_eq!(flags_bound(&bound), Some(0x11), "the state of the save the game loaded");
+        driver.state.cheats.set_chapters(true);
+        // The last unit of the 9 is used: the list and the money are now those of slot 2.
+        menu.list.pop();
+        let frame = driver.frame(&menu.wram(), Some(&sram), Joypad::default());
+        assert_eq!(driver.state.keeper.bound_save(), Some((0, checksum_of_slot(&sram, 0))));
+        assert_eq!(flags_bound(&frame), None, "the state of slot 2 does not get into the run");
+        assert!(driver.cheats().chapters(), "and the run keeps its cheats");
+        assert_eq!(driver.bag().map(|bag| bag.units_of(9)), Some(0), "the use is the bag's");
+    }
+
+    #[test]
+    fn continue_binds_the_slot_the_game_loaded_and_not_the_first_that_looks_like_it() {
+        let sram = listed_slots(&[(0, &[2, 3], 1), (1, &[2, 3], 2)]);
+        let mut driver = Driver::new(Labels::default())
+            .with_cheats(CheatSidecar::empty())
+            .with_mods(mods_of_two(&sram));
+        let (_, bound) = continue_from(&mut driver, &sram, 1, &[2, 3]);
+        assert_eq!(driver.state.keeper.bound_save(), Some((1, checksum_of_slot(&sram, 1))));
+        assert_eq!(flags_bound(&bound), Some(0x22));
+    }
+
+    #[test]
+    fn a_save_to_another_slot_keeps_the_bag_for_that_slot_too() {
+        let sram = listed_slots(&[(0, &[2, 3], 1), (1, &[2, 3], 2)]);
+        let mut driver = Driver::new(Labels::default()).with_cheats(CheatSidecar::empty());
+        let (mut menu, _) = continue_from(&mut driver, &sram, 0, &[2, 3]);
+        // Eleven more of object 3: one row of the original's list, twelve units in the bag.
+        for _ in 0..11 {
+            menu.list.push((3, 0));
+            let frame = driver.frame(&menu.wram(), Some(&sram), Joypad::default());
+            menu.absorb(&frame.events);
+        }
+        assert_eq!(driver.bag().map(|bag| bag.units_of(3)), Some(12));
+        let checksum = checksum_of_slot(&sram, 1);
+        let frame = save_into(&mut driver, &mut menu, &sram, 1);
+        let saved = frame.saved.expect("the bag is written for the slot of the Save");
+        assert_eq!((saved.slot, saved.checksum), (1, checksum));
+        assert_eq!(
+            driver.state.keeper.bound_save(),
+            Some((0, checksum_of_slot(&sram, 0))),
+            "the run is still on the save it loaded"
+        );
+        let bags = driver.sidecar().clone();
+        let mut next = Driver::with_bag(Labels::default(), Rules::default(), bags)
+            .with_cheats(CheatSidecar::empty());
+        continue_from(&mut next, &sram, 1, &[2, 3]);
+        assert_eq!(next.bag().map(|bag| bag.units_of(3)), Some(12), "Continue has every unit");
+    }
+
+    #[test]
+    fn a_new_game_that_looks_like_a_save_is_bound_to_it_only_when_it_saves_there() {
+        let sram = listed_slots(&[(0, &[2, 3], 1), (1, &[2, 3], 2)]);
+        let mut driver = Driver::new(Labels::default())
+            .with_cheats(CheatSidecar::empty())
+            .with_mods(mods_of_two(&sram));
+        let mut menu = FakeMenu::default();
+        menu.list = vec![(2, 0), (3, 0)];
+        // The field of a new game (the main loop's mode 6).
+        let mut wram = menu.wram();
+        wram[(d::GAME_MODE - 0x7E_0000) as usize] = 6;
+        let frame = driver.frame(&wram, Some(&sram), Joypad::default());
+        assert!(driver.bag().is_some(), "a new game in the field has its bag");
+        assert_eq!((driver.state.keeper.bound_save(), flags_bound(&frame)), (None, None));
+        let frame = driver.frame(&menu.wram(), Some(&sram), Joypad::default());
+        assert!(frame.saved.is_none(), "nothing is written over the files of slot 1");
+        assert_eq!(
+            driver.mods_sidecar().entry_for(0, checksum_of_slot(&sram, 0)),
+            Some(&mod_state(0x11, 0))
+        );
+        let frame = save_into(&mut driver, &mut menu, &sram, 1);
+        assert_eq!(frame.saved.map(|saved| saved.slot), Some(1));
+        assert_eq!(driver.state.keeper.bound_save(), Some((1, checksum_of_slot(&sram, 1))));
     }
 
     #[test]
@@ -3657,6 +3876,7 @@ mod tests {
         let mut menu = FakeMenu::default();
         menu.field = 1;
         menu.screen = 4;
+        menu.loaded = first_loaded(&sram);
         let events = driver.frame(&menu.wram(), Some(&sram), Joypad::default()).events;
         let payload = events.iter().find_map(|event| match event {
             HostEvent::App { tag, payload } if *tag == MODS_TAG => Some(payload.clone()),
@@ -3678,6 +3898,7 @@ mod tests {
         let mut menu = FakeMenu::default();
         menu.field = 1;
         menu.screen = 4;
+        menu.loaded = first_loaded(&sram);
         let bind = |wram: &[u8], sidecar: ModsSidecar| {
             let mut driver = Driver::new(Labels::default()).with_mods(sidecar);
             driver.frame(wram, Some(&sram), Joypad::default()).events
@@ -3717,6 +3938,7 @@ mod tests {
         menu.screen = 4;
         driver.state.curtain = Curtain::Up;
         driver.state.nav.enter(Screen::Options);
+        menu.loaded = first_loaded(sram);
         driver.frame(&menu.wram(), Some(sram), Joypad::default());
         (driver, menu)
     }
@@ -4579,13 +4801,127 @@ mod tests {
         // A load resets the driver: no bag, the cheats off, and the battle matches no save to bind to.
         driver.reset();
         assert!(driver.bag().is_none());
-        let events = driver.restore_session(&bytes, &menu.wram()).unwrap();
+        let events = driver.restore_session(&bytes, &menu.wram(), None).unwrap();
         menu.absorb(&events);
         assert_eq!(driver.bag().map(Bag::units), units, "the bag is back");
         assert!(driver.state.cheats.chapters(), "and the cheats of that moment");
         frame(&mut driver, &mut menu, Joypad::default());
         assert!(driver.state.cheats.chapters(), "a frame keeps them: no bind follows");
-        assert!(driver.restore_session(b"junk", &menu.wram()).is_err());
+        assert!(driver.restore_session(b"junk", &menu.wram(), None).is_err());
+    }
+
+    /// A run continued from slot 1 of `sram` with twelve of object 3, a cheat on and an option set, its mod state in work
+    /// RAM: the state of that moment, as the window keeps it (work RAM and the session).
+    fn state_with_twelve(sram: &[u8]) -> (Driver, Vec<u8>, Vec<u8>) {
+        let mut driver = Driver::new(Labels::default()).with_cheats(CheatSidecar::empty());
+        let (mut menu, _) = continue_from(&mut driver, sram, 0, &[2, 3]);
+        for _ in 0..11 {
+            menu.list.push((3, 0));
+            let frame = driver.frame(&menu.wram(), Some(sram), Joypad::default());
+            menu.absorb(&frame.events);
+        }
+        driver.state.cheats.set_chapters(true);
+        driver.state.options.game.set("gameplay.future", 7);
+        let wram = with_mod_state(&menu, &mod_state(0x5A, 0x3C));
+        let session = driver.session_bytes().expect("a bound bag");
+        (driver, wram, session)
+    }
+
+    /// The menu of the Save screen over the game of `wram`, for [`save_into`]'s steps on a work RAM that is kept.
+    fn save_over(driver: &mut Driver, wram: &mut [u8], sram: &[u8], slot: u8) -> Frame {
+        let at = |address: u32| (address - 0x7E_0000) as usize;
+        wram[at(d::MENU_SCREEN)] = SAVE_SCREEN;
+        wram[at(d::MENU_STEP)] = SAVE_LIST_STEP;
+        wram[at(d::MAP_ENTRY_VALUE)] = slot;
+        driver.frame(wram, Some(sram), Joypad::default());
+        wram[at(d::MENU_STEP)] = SAVE_DONE_STEP;
+        driver.frame(wram, Some(sram), Joypad::default())
+    }
+
+    #[test]
+    fn a_state_older_than_the_save_leaves_the_files_of_the_save_until_the_next_save() {
+        let old = listed_slots(&[(0, &[2, 3], 1)]);
+        let (mut driver, mut wram, session) = state_with_twelve(&old);
+        // The run went on and saved again: slot 1 has a newer save, with its own bag, cheats, options and mod state.
+        let kept = listed_slots(&[(0, &[2, 3], 9)]);
+        let newer = checksum_of_slot(&kept, 0);
+        let mut bag = Bag::new(Rules::default());
+        bag.add(3, 0, ssd_menus::bag::Class::of(3, false)).unwrap();
+        driver.state.sidecar.store(0, newer, &bag);
+        driver.state.cheat_sidecar.store(0, newer, Cheats::neutral());
+        driver.state.mods_sidecar.store(0, newer, mod_state(0x11, 0));
+        // The state is loaded, and the cartridge keeps the newer save.
+        driver.reset();
+        let events = driver.restore_session(&session, &wram, Some(&kept)).unwrap();
+        write_into(&mut wram, &events);
+        for _ in 0..3 {
+            let frame = driver.frame(&wram, Some(&kept), Joypad::default());
+            assert!(frame.saved.is_none() && frame.saved_cheats.is_none(), "nothing was saved");
+            assert!(frame.saved_mods.is_none() && !frame.saved_options);
+            write_into(&mut wram, &frame.events);
+        }
+        assert_eq!(driver.sidecar().bag_for(0, newer), Some(&bag), "the newer save keeps its bag");
+        assert_eq!(driver.mods_sidecar().entry_for(0, newer), Some(&mod_state(0x11, 0)));
+        assert_eq!(
+            driver.state.keeper.bound_save(),
+            None,
+            "the run is on no save of the cartridge"
+        );
+        assert_eq!(driver.bag().map(|bag| bag.units_of(3)), Some(12), "the game is the state's");
+        assert!(driver.cheats().chapters());
+        assert_eq!(driver.options().game.get("gameplay.future"), Some(7), "with its options");
+        assert_eq!(capture(&wram), mod_state(0x5A, 0x3C), "and its mod state");
+        // A Save from there writes the game that is played, all of it.
+        let saved = listed_slots(&[(0, &[2, 3], 5)]);
+        let checksum = checksum_of_slot(&saved, 0);
+        let frame = save_over(&mut driver, &mut wram, &saved, 0);
+        assert_eq!(frame.saved.map(|saved| saved.bag.units_of(3)), Some(12));
+        assert!(frame.saved_cheats.is_some_and(|saved| saved.cheats.chapters()));
+        assert_eq!(driver.mods_sidecar().entry_for(0, checksum), Some(&mod_state(0x5A, 0x3C)));
+        let options = driver.option_slots().entry_for(0, checksum);
+        assert_eq!(options.and_then(|values| values.get("gameplay.future")), Some(7));
+        assert_eq!(driver.state.keeper.bound_save(), Some((0, checksum)));
+    }
+
+    #[test]
+    fn a_state_of_the_save_the_cartridge_still_has_is_bound_to_it() {
+        let sram = listed_slots(&[(0, &[2, 3], 1)]);
+        let (mut driver, wram, session) = state_with_twelve(&sram);
+        driver.reset();
+        driver.restore_session(&session, &wram, Some(&sram)).unwrap();
+        assert_eq!(driver.state.keeper.bound_save(), Some((0, checksum_of_slot(&sram, 0))));
+        assert_eq!(driver.bag().map(|bag| bag.units_of(3)), Some(12));
+        // A session of the versions before the options were part of it.
+        let bag_and_cheats = {
+            let mut at = SESSION_MAGIC.len() + 5;
+            for _ in 0..2 {
+                let len = u32::from_le_bytes(session[at..at + 4].try_into().unwrap()) as usize;
+                at += 4 + len;
+            }
+            at
+        };
+        driver.reset();
+        driver.restore_session(&session[..bag_and_cheats], &wram, Some(&sram)).unwrap();
+        assert_eq!(driver.bag().map(|bag| bag.units_of(3)), Some(12), "it opens as before");
+        assert_eq!(driver.options().game.get("gameplay.future"), None, "the save's: it had none");
+    }
+
+    #[test]
+    fn a_state_with_no_session_keeps_the_mod_state_it_was_made_with() {
+        let sram = listed_slots(&[(0, &[2, 3], 1)]);
+        let (mut driver, mut wram, _) = state_with_twelve(&sram);
+        driver.state.mods_sidecar.store(0, checksum_of_slot(&sram, 0), mod_state(0x11, 0));
+        driver.reset();
+        let frame = driver.frame(&wram, Some(&sram), Joypad::default());
+        assert!(driver.bag().is_some(), "the bag is the save's");
+        write_into(&mut wram, &frame.events);
+        assert_eq!(capture(&wram), mod_state(0x5A, 0x3C), "the state's, not the save's");
+        // The next run loads its own.
+        wram[(d::GAME_MODE - 0x7E_0000) as usize] = 0x0E;
+        driver.frame(&wram, Some(&sram), Joypad::default());
+        wram[(d::GAME_MODE - 0x7E_0000) as usize] = 0;
+        let frame = driver.frame(&wram, Some(&sram), Joypad::default());
+        assert_eq!(flags_bound(&frame), Some(0x11));
     }
 
     #[test]

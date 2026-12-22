@@ -16,3 +16,6 @@ png = { workspace = true }   # the HD picture of a face or a map tile, read at l
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+tempfile = { workspace = true }

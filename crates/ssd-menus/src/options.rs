@@ -628,10 +628,12 @@ pub struct SlotEntry {
     pub values: Values,
 }
 
-/// The slot file (`ssd.options`): one entry per save slot.
+/// The slot file (`ssd.options`): one entry per save slot, and those of the slot's last saves before it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SlotOptions {
     entries: BTreeMap<u8, SlotEntry>,
+    /// The entries of each slot's saves before the last, oldest first (see [`crate::KEPT_PER_SLOT`]).
+    before: BTreeMap<u8, Vec<SlotEntry>>,
 }
 
 impl SlotOptions {
@@ -646,16 +648,26 @@ impl SlotOptions {
     pub fn entry_for(&self, slot: u8, checksum: u16) -> Option<&Values> {
         self.entries
             .get(&slot)
-            .filter(|entry| entry.checksum == checksum)
+            .into_iter()
+            .chain(self.before.get(&slot).into_iter().flatten())
+            .find(|entry| entry.checksum == checksum)
             .map(|entry| &entry.values)
     }
 
     /// Keeps `values` as the options of `slot`, saved when its checksum word was `checksum`.
     pub fn store(&mut self, slot: u8, checksum: u16, values: Values) {
-        self.entries.insert(slot, SlotEntry { checksum, values });
+        let before = self.before.entry(slot).or_default();
+        before.extend(self.entries.insert(slot, SlotEntry { checksum, values }));
+        before.retain(|entry| entry.checksum != checksum);
+        before.drain(..before.len().saturating_sub(crate::KEPT_PER_SLOT - 1));
+        if before.is_empty() {
+            self.before.remove(&slot);
+        }
     }
 
-    /// The file: a header line, then for each slot `s<slot>.sum=<checksum>` and `s<slot>.<key>=<value>` lines.
+    /// The file: a header line, then for each slot `s<slot>.sum=<checksum>` and `s<slot>.<key>=<value>` lines. The
+    /// entries of the saves before the last are the same lines under `p<slot>.<number>`, which the versions that
+    /// kept one entry skip.
     #[must_use]
     pub fn to_text(&self) -> String {
         let mut text = format!("{SLOTS_MAGIC} {VERSION}\n");
@@ -663,6 +675,14 @@ impl SlotOptions {
             let _ = writeln!(text, "s{slot}.sum={}", entry.checksum);
             for (key, value) in &entry.values.numbers {
                 let _ = writeln!(text, "s{slot}.{key}={value}");
+            }
+        }
+        for (slot, before) in &self.before {
+            for (number, entry) in before.iter().enumerate() {
+                let _ = writeln!(text, "p{slot}.{number}.sum={}", entry.checksum);
+                for (key, value) in &entry.values.numbers {
+                    let _ = writeln!(text, "p{slot}.{number}.{key}={value}");
+                }
             }
         }
         text
@@ -675,31 +695,46 @@ impl SlotOptions {
     ///
     /// The text is not an options file.
     pub fn from_text(text: &str) -> Result<Self, String> {
-        let mut sums: BTreeMap<u8, u16> = BTreeMap::new();
-        let mut values: BTreeMap<u8, Values> = BTreeMap::new();
+        let mut sums: BTreeMap<Place, u16> = BTreeMap::new();
+        let mut values: BTreeMap<Place, Values> = BTreeMap::new();
         for (key, value) in lines(text, SLOTS_MAGIC)? {
             let Ok(value) = value.parse::<i64>() else { continue };
-            let Some((slot, name)) = key.strip_prefix('s').and_then(|rest| rest.split_once('.'))
-            else {
-                continue;
-            };
-            let Ok(slot) = slot.parse::<u8>() else { continue };
+            let Some((place, name)) = place_of(key) else { continue };
             if name == "sum" {
                 if let Ok(sum) = u16::try_from(value) {
-                    sums.insert(slot, sum);
+                    sums.insert(place, sum);
                 }
             } else if !name.is_empty() {
-                values.entry(slot).or_default().set(name, value);
+                values.entry(place).or_default().set(name, value);
             }
         }
-        let entries = sums
-            .into_iter()
-            .map(|(slot, checksum)| {
-                (slot, SlotEntry { checksum, values: values.remove(&slot).unwrap_or_default() })
-            })
-            .collect();
-        Ok(Self { entries })
+        let mut slots = Self::default();
+        for ((slot, number), checksum) in sums {
+            let values = values.remove(&(slot, number)).unwrap_or_default();
+            let entry = SlotEntry { checksum, values };
+            match number {
+                None => {
+                    slots.entries.insert(slot, entry);
+                }
+                Some(_) => slots.before.entry(slot).or_default().push(entry),
+            }
+        }
+        Ok(slots)
     }
+}
+
+/// An entry of the slot file: the slot, and the number of an entry before the last (from 0, the oldest).
+type Place = (u8, Option<usize>);
+
+/// The entry and the name a line's key is of: `s<slot>.<name>`, or `p<slot>.<number>.<name>`.
+fn place_of(key: &str) -> Option<(Place, &str)> {
+    if let Some(rest) = key.strip_prefix('s') {
+        let (slot, name) = rest.split_once('.')?;
+        return Some(((slot.parse().ok()?, None), name));
+    }
+    let (slot, rest) = key.strip_prefix('p')?.split_once('.')?;
+    let (number, name) = rest.split_once('.')?;
+    Some(((slot.parse().ok()?, Some(number.parse().ok()?)), name))
 }
 
 /// The options of a run: the values saved with the game (the bound slot's) and the ones kept for this PC.
@@ -955,6 +990,34 @@ mod tests {
         assert_eq!(read.entry_for(1, 0xBEEE), None, "a slot changed since has no entry");
         assert_eq!(read.entry_for(0, 7), Some(&Values::new()));
         assert_eq!(read.entry_for(2, 0), None);
+    }
+
+    #[test]
+    fn the_slot_file_keeps_the_entries_of_the_slots_last_saves() {
+        let with = |number: i64| {
+            let mut values = Values::new();
+            values.set("difficulty.preset", number);
+            values
+        };
+        let mut slots = SlotOptions::empty();
+        slots.store(0, 100, with(9));
+        for sum in 1..=6_u16 {
+            slots.store(1, sum, with(i64::from(sum)));
+        }
+        slots.store(1, 5, with(55));
+        let read = SlotOptions::from_text(&slots.to_text()).unwrap();
+        assert_eq!(read, slots);
+        let kept: Vec<_> = (1..=6).filter(|&sum| read.entry_for(1, sum).is_some()).collect();
+        assert_eq!(kept, [3, 4, 5, 6], "the newest, as many as KEPT_PER_SLOT");
+        assert_eq!(read.entry_for(1, 5), Some(&with(55)), "a save written again has one entry");
+        assert_eq!(read.entry_for(0, 100), Some(&with(9)), "the other slots are untouched");
+        // The lines a version with one entry per slot reads: those of the last save.
+        let old: String = slots
+            .to_text()
+            .lines()
+            .filter(|line| !line.starts_with('p'))
+            .fold(String::new(), |text, line| text + line + "\n");
+        assert_eq!(SlotOptions::from_text(&old).unwrap().entry_for(1, 5), Some(&with(55)));
     }
 
     #[test]

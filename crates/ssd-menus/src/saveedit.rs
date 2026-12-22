@@ -307,7 +307,8 @@ pub struct Sidecars<'a> {
 
 impl Sidecars<'_> {
     /// The checksum word of `slot` went from `old` to `new` with the game in it unchanged (a party that was moved):
-    /// each file's entry of the slot follows it as it is.
+    /// each file's entry of the slot follows it as it is. The entry of `old` stays too: the files are written before
+    /// the battery save.
     pub fn follow(&mut self, slot: u8, old: u16, new: u16) {
         if let Some(bag) = self.bags.bag_for(slot, old).cloned() {
             self.bags.store(slot, new, &bag);

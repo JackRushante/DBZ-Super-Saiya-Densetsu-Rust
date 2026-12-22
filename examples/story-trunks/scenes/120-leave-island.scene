@@ -1,14 +1,28 @@
 # The end of the island's jetty (map 81): the party flies on, to the farm village on the androids' trail (map 79), or to the
-# old town (map 72) once Goku has recovered (flag 33).
+# old town (map 72) once Goku has recovered (flag 33). After the end (flag 50) a choice of the two.
 scene leave_island:
-    fade $8f
-    wait $10
+    # Once the story is over both are open: the party says where, before the screen goes dark.
+    flagx.if 50, where
     flagx.if 33, town
+village:
+    call take_off
     gomap $80, 79, 8, 272
     jump landed
 town:
+    call take_off
     gomap $80, 72, 8, 208
 landed:
     fade $0f
     wait $10
     end
+where:
+    choose 1148, 3
+    jump town
+    jump village
+    jump stay
+stay:
+    end
+take_off:
+    fade $8f
+    wait $10
+    return

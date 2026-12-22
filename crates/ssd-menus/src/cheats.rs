@@ -1163,12 +1163,13 @@ impl CheatSidecar {
         self.entry_for(slot, checksum).is_some_and(|saved| saved.marked)
     }
 
-    /// Stores `cheats` for `slot` with `checksum`, replacing the slot's older entry. The entry is marked when
-    /// a cheat is on.
+    /// Stores `cheats` for `slot` with `checksum`. The entry is marked when a cheat is on. The entries of the slot's last
+    /// saves before this one stay (see [`crate::KEPT_PER_SLOT`]).
     pub fn store(&mut self, slot: u8, checksum: u16, cheats: Cheats) {
-        self.saves.retain(|saved| saved.slot != slot);
+        self.saves.retain(|saved| (saved.slot, saved.checksum) != (slot, checksum));
         let marked = !cheats.is_neutral() || cheats.spawned;
         self.saves.push(SavedCheats { slot, checksum, marked, cheats });
+        crate::keep_newest(&mut self.saves, slot, |saved| saved.slot);
     }
 }
 
@@ -1508,15 +1509,24 @@ mod tests {
     }
 
     #[test]
-    fn storing_a_slot_replaces_its_entry_and_marks_it_by_its_settings() {
+    fn storing_a_save_marks_it_by_its_settings_and_keeps_the_slots_last_saves() {
         let mut sidecar = CheatSidecar::empty();
         let mut on = Cheats::neutral();
         on.set_zeni(true);
         sidecar.store(2, 7, on);
         assert!(sidecar.marked(2, 7));
+        sidecar.store(1, 1, on);
         sidecar.store(2, 8, Cheats::neutral());
-        assert_eq!(sidecar.saves.len(), 1, "one entry per slot");
-        assert!(!sidecar.marked(2, 8) && sidecar.entry_for(2, 7).is_none());
+        assert!(!sidecar.marked(2, 8) && sidecar.marked(2, 7), "the save before keeps its own");
+        sidecar.store(2, 7, Cheats::neutral());
+        assert_eq!(sidecar.saves.len(), 3, "one entry per save");
+        assert!(!sidecar.marked(2, 7), "the last one stored");
+        for sum in 9..20 {
+            sidecar.store(2, sum, on);
+        }
+        assert_eq!(sidecar.saves.len(), 1 + crate::KEPT_PER_SLOT, "the oldest of the slot go");
+        assert!(sidecar.marked(2, 19) && sidecar.entry_for(2, 8).is_none());
+        assert!(sidecar.marked(1, 1), "the other slots keep theirs");
     }
 
     #[test]

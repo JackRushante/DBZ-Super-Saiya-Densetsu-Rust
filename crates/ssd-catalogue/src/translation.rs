@@ -17,6 +17,15 @@
 //!
 //! A row with an empty text, and a key the file does not have, are not translated: the game's own text stays.
 //!
+//! Each chapter of the data packs numbers the packs' strings from the same first index, so a plain key of a pack's
+//! string is another line in each chapter. A row may key a message of a chapter instead: `msg:<chapter>:<id>`, the
+//! `id` of the chapter in `chapters.toml` and the `id` of the message in the pack's messages file
+//! (`msg:androids:460`), with `/p2`, `/p3`... for the next pages as above. The ids are the pack's own, so the key
+//! stays when the pack adds a message. In that chapter's session the row is the text of that page of the message's
+//! string, over the plain key of the same page; a page without a `msg:` row keeps its plain key. In the main story and
+//! in any other chapter the row has no effect, and neither has a row whose chapter, message or page the session does not have
+//! ([`Translation::in_session`]).
+//!
 //! Before the header, the file may say how its language is presented ([`Header`]): `#name<TAB>...`, the language's
 //! name in itself, and `#font<TAB>...`, the font to take first. Any other line that starts with `#` there is a note.
 
@@ -29,6 +38,9 @@ const SAME_HOPS: usize = 8;
 
 /// The entries of `help` (table 0) before table 1 starts on the same words.
 const HELP_ENTRIES: u32 = 42;
+
+/// The start of a key that names a message of a chapter: `msg:<chapter>:<id>`.
+const MESSAGE_KEY: &str = "msg:";
 
 /// Why a translation file could not be read.
 #[derive(Debug, thiserror::Error)]
@@ -44,6 +56,9 @@ pub enum TranslationError {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Translation {
     rows: HashMap<String, String>,
+    /// The rows keyed by a chapter's message (`msg:...`), in the order of the file, until a session reads them
+    /// ([`Translation::in_session`]).
+    messages: Vec<(String, String)>,
 }
 
 impl Translation {
@@ -60,15 +75,42 @@ impl Translation {
             return Err(TranslationError::Header);
         };
         let mut rows = HashMap::new();
+        let mut messages = Vec::new();
         for line in lines {
             let fields: Vec<&str> = line.split('\t').collect();
             let (Some(&name), Some(&text)) = (fields.get(key), fields.get(zh)) else { continue };
             let (name, text) = (name.trim(), text.trim_end_matches('\r'));
-            if !name.is_empty() && !text.trim().is_empty() {
+            if name.starts_with(MESSAGE_KEY) && !text.trim().is_empty() {
+                messages.push((name.to_owned(), text.to_owned()));
+            } else if !name.is_empty() && !text.trim().is_empty() {
                 rows.insert(name.to_owned(), text.to_owned());
             }
         }
-        Ok(Self { rows })
+        Ok(Self { rows, messages })
+    }
+
+    /// The translation as the session of `chapter` reads it (`None`: the main story). `string_of` gives the table and
+    /// the index of the string of each message of the session, by the message's id (`None` for an id the session does
+    /// not have). Each row `msg:<chapter>:<id>` of this chapter becomes the text of its page of the message's string
+    /// (`/p2`...), over the plain key of that page, page by page: a page without a `msg:` row keeps its plain key. Of
+    /// two rows of the same page the later is kept. The rows of the other chapters, and those whose message the session
+    /// does not have or whose key is not of that form, have no effect: the plain keys read as if they were not there.
+    #[must_use]
+    pub fn in_session(
+        mut self,
+        chapter: Option<&str>,
+        string_of: impl Fn(u16) -> Option<(u8, u16)>,
+    ) -> Self {
+        for (key, text) in std::mem::take(&mut self.messages) {
+            let Some((of, id, page)) = message_key(&key) else { continue };
+            if Some(of) != chapter {
+                continue;
+            }
+            if let Some((table, index)) = string_of(id) {
+                self.rows.insert(page_key(&string_key(table, u32::from(index)), page), text);
+            }
+        }
+        self
     }
 
     /// Reads the translation file at `path`.
@@ -83,13 +125,13 @@ impl Translation {
     /// The number of keys with a text.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.rows.len()
+        self.rows.len() + self.messages.len()
     }
 
     /// Whether no key has a text.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.rows.is_empty()
+        self.rows.is_empty() && self.messages.is_empty()
     }
 
     /// The text of `key` as the file has it: tokens and literal `\n` included, a `{same:KEY}` row followed to the
@@ -182,6 +224,22 @@ impl Header {
 /// The key a `{same:KEY}` text names.
 fn same_key(text: &str) -> Option<&str> {
     text.trim().strip_prefix("{same:")?.strip_suffix('}')
+}
+
+/// The chapter, the message id and the page (0 the first) a `msg:<chapter>:<id>` key names, `/p2`, `/p3`... after it
+/// for the next pages; `None` when the key is not of that form (the id is decimal digits, at most 65535).
+fn message_key(key: &str) -> Option<(&str, u16, usize)> {
+    let (chapter, rest) = key.strip_prefix(MESSAGE_KEY)?.split_once(':')?;
+    let (id, page) = match rest.split_once('/') {
+        Some((id, page)) => {
+            (id, page.strip_prefix('p')?.parse::<usize>().ok().filter(|&p| p >= 2)? - 1)
+        }
+        None => (rest, 0),
+    };
+    if !id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some((chapter, id.parse().ok()?, page))
 }
 
 /// The key of string `index` of the `message_table` value `table` (the engine's coordinates while it writes it:

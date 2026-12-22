@@ -1,8 +1,26 @@
 # After the end: from map 72 to map 76 (triggers.toml, "After the end"). The leader arrives at (360, 168).
 scene town_to_lookout:
-    fade $8f
-    wait $10
+    # Once the story is over the road goes to Karin's Tower (map 83) too: the party says where, before the screen goes dark.
+    flagx.if 50, where
+lookout:
+    call take_off
     gomap $80, 76, 232, 48
+there:
     fade $0f
     wait $10
     end
+where:
+    choose 1149, 3
+    jump lookout
+    jump tower
+    jump stay
+stay:
+    end
+tower:
+    call take_off
+    gomap $80, 83, 256, 272
+    jump there
+take_off:
+    fade $8f
+    wait $10
+    return

@@ -105,14 +105,22 @@ fn with_chinese(fonts: &mut FontDefinitions, bytes: &[u8]) {
     }
 }
 
+// The fonts a translation can name too (`lang::built_in`). Statics, so that the program holds each file once.
+pub(crate) static DOT_GOTHIC_16: &[u8] =
+    include_bytes!("../../../assets/fonts/DotGothic16-Regular.ttf");
+pub(crate) static IBM_PLEX_SANS: &[u8] =
+    include_bytes!("../../../assets/fonts/IBMPlexSans-Regular.ttf");
+pub(crate) static JETBRAINS_MONO: &[u8] =
+    include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf");
+
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::empty();
     let data = [
-        ("plex", include_bytes!("../../../assets/fonts/IBMPlexSans-Regular.ttf").as_slice()),
+        ("plex", IBM_PLEX_SANS),
         ("plex-semibold", include_bytes!("../../../assets/fonts/IBMPlexSans-SemiBold.ttf")),
-        ("jetbrains-mono", include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf")),
+        ("jetbrains-mono", JETBRAINS_MONO),
         ("share-tech-mono", ssd_hd::font::SHARE_TECH_MONO),
-        ("dotgothic16", include_bytes!("../../../assets/fonts/DotGothic16-Regular.ttf")),
+        ("dotgothic16", DOT_GOTHIC_16),
     ];
     for (name, bytes) in data {
         fonts.font_data.insert(name.to_owned(), Arc::new(FontData::from_static(bytes)));

@@ -39,7 +39,7 @@ use std::sync::{Arc, OnceLock};
 
 /// Share Tech Mono (SIL OFL 1.1, Carrois Type Design; the licence is beside it): the game's HD text
 /// font. It is loaded once here, and the HD menus of `ssd-app` draw with the same bytes.
-pub const SHARE_TECH_MONO: &[u8] =
+pub static SHARE_TECH_MONO: &[u8] =
     include_bytes!("../../../assets/fonts/ShareTechMono-Regular.ttf");
 
 /// Where the English UI tile set is in the cartridge image: `11:8036` (`LoROM`), 384 tiles of 2 bits.

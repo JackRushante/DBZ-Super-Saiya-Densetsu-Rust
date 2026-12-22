@@ -37,6 +37,7 @@ fn objects_of(pack: &Pack, session: Option<&str>) -> Vec<u16> {
 /// An installed pack is `<id>.ssdpack` and `mods.toml` enables it by that id: another id would install a second copy
 /// beside the old one, both with the chapter `trunks`. A chapter's saves are in a folder named by the chapter's id.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_pack_keeps_its_id_and_the_first_chapters_id_under_the_storys_title() {
     let pack = pack();
     assert_eq!(pack.manifest.pack.id, "story.trunks");
@@ -46,6 +47,7 @@ fn the_pack_keeps_its_id_and_the_first_chapters_id_under_the_storys_title() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_androids_chapter_is_open_to_everyone_and_starts_at_level_60() {
     let pack = pack();
     let chapter = androids(&pack);
@@ -67,6 +69,7 @@ fn the_androids_chapter_is_open_to_everyone_and_starts_at_level_60() {
 /// Every chapter's levels go on past the game's tables, on one EXP curve, with the five higher in battle power; the main
 /// story gets none of it.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_chapter_has_the_level_rules_and_the_main_story_none() {
     let pack = pack();
     let progression: Vec<_> =
@@ -106,6 +109,7 @@ fn the_free_progression_pack_beside_changes_no_chapters_session() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_androids_chapter_shares_the_objects_and_has_its_own_tables() {
     let pack = pack();
     assert_eq!(objects_of(&pack, Some("trunks")), [40, 41, 42]);
@@ -128,6 +132,7 @@ fn the_androids_chapter_shares_the_objects_and_has_its_own_tables() {
 /// The prototypes and the guard robots (units 115 and 116) may leave robot parts (object 45, which Capsule Corp buys); the
 /// cape (46) is Piccolo's (character 2) and cannot be bought or thrown away.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn robots_drop_parts_and_the_cape_weighs_on_piccolo() {
     let pack = pack();
     let entry = pack.manifest.tables.iter().find(|e| e.file == "androids-tables.toml").unwrap();
@@ -163,6 +168,7 @@ fn robots_drop_parts_and_the_cape_weighs_on_piccolo() {
 /// no trigger starts the scene that ended the first slice (it is chained, never started by a trigger). The chapter's end is
 /// scene 127 (the woods): see `only_the_time_machine_ends_the_androids`.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_slice_one_maps_scenes_and_triggers_fit() {
     let pack = pack();
     let chapter = androids(&pack);
@@ -210,6 +216,7 @@ fn the_slice_one_maps_scenes_and_triggers_fit() {
 
 /// Vegeta's Super Saiyan is unlocked by the flag his reveal's scene sets.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn vegeta_turns_super_saiyan_from_the_flag_of_his_reveal() {
     let pack = pack();
     let card: Vec<_> =
@@ -232,6 +239,7 @@ fn vegeta_turns_super_saiyan_from_the_flag_of_his_reveal() {
 
 /// The chapter's lines are compiled for its sessions alone, so no other session's strings move.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_androids_lines_are_the_chapters_own() {
     let pack = pack();
     let ids = |session| -> Vec<u16> {
@@ -308,6 +316,7 @@ fn group_units(pack: &Pack, id: u16) -> Vec<u8> {
 /// The third slice's maps: the countryside and the ruined town have the random battles, the houses and the Lookout have none,
 /// and every object a shop, a machine or a door names is on its map.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_slice_three_maps_have_battles_only_outdoors_and_their_places_exist() {
     let pack = pack();
     for id in 71..=76_u8 {
@@ -376,6 +385,7 @@ fn the_slice_three_maps_have_battles_only_outdoors_and_their_places_exist() {
 /// the cast of 121; the fight with Seventeen is the chapter's last: it is held or brought to a share of his HP, and both its
 /// labels set flag 36, which stops its trigger. The chapter goes on from there to the woods.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_last_fight_ends_the_chapter_and_cannot_start_again() {
     let pack = pack();
     let last = scene_keywords(&pack, 102);
@@ -411,6 +421,7 @@ fn the_last_fight_ends_the_chapter_and_cannot_start_again() {
 
 /// Piccolo with Kami is the cast of 121, named without parentheses, and stronger than a fighter of the party at level 60.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn piccolo_with_kami_is_unit_121_with_his_own_name() {
     let pack = pack();
     let entry = pack.manifest.tables.iter().find(|e| e.file == "androids-tables.toml").unwrap();
@@ -427,6 +438,7 @@ fn piccolo_with_kami_is_unit_121_with_his_own_name() {
 /// The people of the chapter's maps and their object records. Record 11 is Bulma's figure, which is Bulma's alone; 16, 17
 /// and 18 are redrawn in the chapter as a townsman, a townswoman and Chi-Chi; 12 and 13 are Kami and Mr. Popo.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_townspeople_of_the_androids_have_figures_of_their_own() {
     let pack = pack();
     let mut people = Vec::new();
@@ -465,6 +477,7 @@ fn the_townspeople_of_the_androids_have_figures_of_their_own() {
 /// `story-art.py` copies the pictures of both chapters into one folder. Both have townspeople on records 16 and 17 (the
 /// Trunks chapter's town, the Androids' villages): one picture each, the civilians', for both.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn each_chapters_field_figures_have_files_of_their_own() {
     let files = |chapter: &str| -> std::collections::BTreeMap<String, String> {
         let mut found = std::collections::BTreeMap::new();
@@ -494,6 +507,7 @@ fn each_chapters_field_figures_have_files_of_their_own() {
 /// A pack unit without a face of its own is portrayed by the unit it borrows its picture from: every enemy of the
 /// chapter, the random battles' ones included, has its own.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_androids_enemy_has_its_own_battle_face() {
     let pack = pack();
     let entry = pack.manifest.tables.iter().find(|e| e.file == "androids-tables.toml").unwrap();
@@ -524,6 +538,7 @@ const CELL_PICKS: std::ops::RangeInclusive<u16> = 162..=177;
 /// The random battles of the chapters: their enemies use the plain attack only (`normal_attacks`), as the original's random
 /// enemies do. The story battles and the capsule's own groups keep their moves.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_random_battles_attack_normally_and_the_bosses_keep_their_moves() {
     let pack = pack();
     let mut random = std::collections::BTreeSet::new();
@@ -549,6 +564,7 @@ fn the_random_battles_attack_normally_and_the_bosses_keep_their_moves() {
 /// The battle's message "attacks '''{name}!" has no space to wrap before the name: three apostrophes, a name of 13 cells
 /// and the mark fill the window's 17 cells.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn a_units_name_fits_the_line_that_cannot_wrap() {
     let pack = pack();
     let long: Vec<(u16, u8)> = pack
@@ -566,6 +582,7 @@ fn a_units_name_fits_the_line_that_cannot_wrap() {
 /// A chapter's start is drawn whole from its first frame: the camera's spot (`follower`) is 128 left of and 120 above
 /// the leader, as the game's own `gomap` places it, and the start map's `start` is that spot.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_chapter_starts_with_the_camera_on_the_leader() {
     let pack = pack();
     for chapter in pack.chapters(&pack.manifest.chapters[0]).unwrap().unwrap() {
@@ -586,6 +603,7 @@ fn every_chapter_starts_with_the_camera_on_the_leader() {
 /// unit: the androids themselves (Nineteen, Twenty, Seventeen, Eighteen and Sixteen). The random enemies' faces and the
 /// clerk's are no message's.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn a_message_shows_a_new_units_face_only_when_that_unit_speaks() {
     let units = pack()
         .manifest
@@ -611,6 +629,7 @@ fn a_message_shows_a_new_units_face_only_when_that_unit_speaks() {
 /// leader arrives 128 right of and 120 below it: an arrival inside another way's rectangle would send the party straight
 /// back.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn no_way_lands_the_party_in_another_way() {
     let pack = pack();
     let places = places(&pack);
@@ -644,6 +663,7 @@ fn no_way_lands_the_party_in_another_way() {
 /// A change of map shows the 256 x 224 screen from 128 left of and 120 above the leader, held back only at the map's top
 /// and left: a party that lands near its right or bottom edge sees past the map until it walks.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn no_arrival_shows_past_the_right_or_the_bottom_of_its_map() {
     let pack = pack();
     let mut arrivals: Vec<(String, u8, u16, u16)> = places(&pack)
@@ -679,6 +699,7 @@ fn no_arrival_shows_past_the_right_or_the_bottom_of_its_map() {
 /// The loot pool (`ssd_mod::loot`): every group of a map's random battles may leave an object of it, and no unit of any table of
 /// the pack drops a story or a debug object.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_random_battles_leave_loot_and_nothing_drops_a_story_object() {
     let pack = pack();
     let mut random = std::collections::BTreeSet::new();
@@ -759,6 +780,7 @@ fn the_shops_sell_ten_to_twenty_objects_at_the_games_prices() {
 /// in the shares of the original's first areas on Earth (one in eight of one enemy, a quarter each of two, three and four, one
 /// in eight of five).
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn every_random_zone_has_one_to_five_enemies_in_the_originals_shares() {
     let pack = pack();
     let slots: Vec<_> = pack
@@ -787,6 +809,7 @@ fn every_random_zone_has_one_to_five_enemies_in_the_originals_shares() {
 /// The extension's ledger: the enemies, groups, faces and
 /// maps whose ids the rest of the extension names. The units keep ids below 128, which a battle portrait needs.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_extension_has_its_enemies_and_maps() {
     let pack = pack();
     let entry = pack
@@ -894,6 +917,7 @@ fn the_extension_has_its_enemies_and_maps() {
 /// The extension's music: the lab's floors are tense, the places outdoors have the walking theme, and the Proto Android is a
 /// boss.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_extensions_places_and_boss_have_their_themes() {
     let pack = pack();
     let session = Some("androids");
@@ -921,6 +945,7 @@ fn cue(pack: &Pack, session: Option<&str>, what: &str, id: u8) -> Option<&'stati
 /// setting flag 50, completes the chapter. The way there: the old town's east edge (123) to Karin's tower (124), the radio's call
 /// after the last fight (126), the woods, and from them back to the old town once the chapter is done.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn only_the_time_machine_ends_the_androids() {
     let pack = pack();
     let source = |id: u16| {
@@ -979,6 +1004,7 @@ fn only_the_time_machine_ends_the_androids() {
 /// many entries as it then gives, and keeps its flag for after the gift. A scene that plays once leaves what did not fit
 /// with the gardener of the farm road (scene 147, flags 55 to 59); Karin and Yajirobe give theirs when spoken to again.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn no_gift_of_the_androids_is_lost_to_a_full_bag() {
     let pack = pack();
     let lines = |id: u16| -> Vec<String> {
@@ -1038,6 +1064,7 @@ fn no_gift_of_the_androids_is_lost_to_a_full_bag() {
 /// the ways of the design's table lead where it says, each part has files of its own, and the ids it takes (flags 65 to 74,
 /// stills 26 to 33) are no other chapter's.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_trunks_rework_has_its_maps_and_start() {
     let pack = pack();
     // The maps: id, file, size in blocks, `sprites_like` and the leader's first arrival.
@@ -1144,6 +1171,7 @@ fn the_trunks_rework_has_its_maps_and_start() {
 /// The rework's music (themes-trunks.toml and themes-androids.toml): its new scenes, the town and the crater walked, the
 /// cave tense, and the villains' and the turns' themes of both chapters.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_trunks_rework_has_its_themes() {
     let pack = pack();
     let (trunks, androids) = (Some("trunks"), Some("androids"));
@@ -1171,6 +1199,7 @@ fn the_trunks_rework_has_its_themes() {
 /// scene completes the chapter, after flag 69, with `chapter.complete`. The pod is on the crater once Goku has landed, the
 /// time machine from the won test until Trunks has left, and the way west answers (158) until the chapter is over.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_trunks_chapter_ends_at_the_crater_and_goes_on() {
     let pack = pack();
     let source = |id: u16| -> Vec<String> {
@@ -1327,6 +1356,7 @@ fn held(pack: &Pack, session: Option<&str>) -> Held {
 /// them: a session numbers its triggers, doors and shops in this order, and its saves name scenes and maps by id. The
 /// main story holds none.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_existing_chapters_keep_their_scenes_maps_and_doors() {
     let pack = pack();
     assert_eq!(held(&pack, Some("trunks")), TRUNKS.held());
@@ -1485,6 +1515,7 @@ const ANDROIDS: Own = Own {
         (126, 240, 352),
         (81, 368, 208),
         (82, 240, 352),
+        (82, 240, 352),
         (85, 0, 224),
     ],
     shops: &[120, 74, 124, 125, 126],
@@ -1514,6 +1545,7 @@ fn cell(pack: &Pack) -> Chapter {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_cell_chapter_is_open_to_everyone_and_starts_at_level_72() {
     let pack = pack();
     let chapter = cell(&pack);
@@ -1542,6 +1574,7 @@ fn the_cell_chapter_is_open_to_everyone_and_starts_at_level_72() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_cell_session_holds_its_own_entries_alone() {
     let pack = pack();
     let cell = held(&pack, Some("cell"));
@@ -1650,6 +1683,7 @@ fn the_cell_session_holds_its_own_entries_alone() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_new_themes_stand_in_for_the_old_ones() {
     let cues = pack().compiled_cues(Some("cell")).unwrap();
     let code = |name| ssd_mod::music::code(name).unwrap();
@@ -1666,6 +1700,7 @@ fn the_new_themes_stand_in_for_the_old_ones() {
 }
 
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn cell_has_the_moves_of_slice_two_with_their_rules() {
     let pack = pack();
     let slots: Vec<_> = pack
@@ -1693,6 +1728,7 @@ fn cell_has_the_moves_of_slice_two_with_their_rules() {
 /// close-ups and back views numbered from 800, whose pixels are the black-haired Vegeta's: each has a picture of its
 /// own, like the Super Vegeta's, or the HD art shows him with black hair.
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_super_saiyan_vegetas_have_their_own_close_ups_and_back_views() {
     let variants = pack().manifest.pose_variant;
     let of = |unit: u8| -> std::collections::BTreeSet<String> {
@@ -1718,6 +1754,7 @@ fn the_super_saiyan_vegetas_have_their_own_close_ups_and_back_views() {
 /// Buster and the black-haired Vegeta's battle poses have the black-haired Vegeta's pixels, and a fade's stripes are looked
 /// for among the unit's own poses (without the battle poses facing the enemy, the flash was a piece of a close-up).
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn the_super_saiyan_vegetas_have_every_picture_of_the_super_vegeta() {
     let variants = pack().manifest.pose_variant;
     let of = |unit: u8, chapter: &str| -> std::collections::BTreeSet<String> {
@@ -1745,6 +1782,7 @@ fn the_super_saiyan_vegetas_have_every_picture_of_the_super_vegeta() {
 /// the flight and the face), which the Super Saiyan Vegetas, Super Vegeta and Ultra Trunks have pictures of, have none in
 /// the chapters where those units have them (a standing figure was drawn there, the game's pixels around it).
 #[test]
+#[cfg_attr(not(story_drawings), ignore = "needs the story pack's drawings (see CONTRIBUTING.md)")]
 fn no_stand_in_hides_the_final_busters_pictures() {
     const FRAMES: [&str; 6] = [
         "f35dcc2c31b7c3f7",

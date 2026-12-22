@@ -19,6 +19,7 @@ version = "0.9.2"                            # major.minor.patch
 game = "A8CF4F2A"                            # the CRC32 (hex) of the ROM the pack is for
 author = "The project"                       # optional: who made the pack
 description = "Story without level gates."   # optional: a few lines for the details window
+# needs_game = "0.7.2"                        # optional: the oldest version of the game the pack works with
 
 [[depends]]                                  # optional: a pack that must be in the set, at least at this version
 id = "super.kaioken"
@@ -48,7 +49,7 @@ session starts the game again, so its data and its HD art are built at its start
 | Entry | Takes `chapters` |
 |---|---|
 | `[[tables]]` (the whole file), `[[messages]]` (the whole file) | yes |
-| `[[face]]`, `[[feature]]`, `[[pose_variant]]`, `[[map_art]]`, `[[map_prop]]`, `[[still]]` | yes |
+| `[[face]]`, `[[feature]]`, `[[pose_variant]]`, `[[map_art]]`, `[[map_prop]]`, `[[still]]`, `[[battle_background]]` | yes |
 | `[[scene]]`, `[[map]]`, `[[triggers]]` (the whole file: its triggers, doors, shops and capsule) | yes |
 | `[[themes]]` (the whole file: its cues and fallbacks, `music.md`) | yes |
 | `[[data]]`, `[[chapters]]`, `[[track]]` | no |
@@ -168,7 +169,6 @@ start with `writing-a-chapter.md`.
 - `scenes.md`: the scene language: cutscenes, forced battles and the chapter's flags;
 - `triggers.md`: the triggers that start a pack's scenes, the doors, and the talk of the pack's maps;
 - `shops.md`: the shops of a pack's maps, with their stock and prices;
-- `triggers.md`: the triggers that start a pack's scenes, and the talk of the pack's maps;
 - `gravity.md`: the gravity capsule: a machine on a pack map and a table of gravities with the strength, HP and EXP of each trial;
 - `trials.md`: ladders of trials: fights in order that give levels, run by a scene;
 - `text.md`: the messages and names;

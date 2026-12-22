@@ -15,7 +15,7 @@ use std::backtrace::Backtrace;
 use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -56,6 +56,11 @@ static SINK: Mutex<Sink> = Mutex::new(Sink::new());
 static DROPPED: AtomicU64 = AtomicU64::new(0);
 /// The log of a session before this one that went wrong, until a start says so.
 static TROUBLE: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Whether the session before this one did not reach its title screen (see [`take_unfinished`]).
+static UNFINISHED: AtomicBool = AtomicBool::new(false);
+/// Whether the game of this run is on screen.
+static RUNNING: AtomicBool = AtomicBool::new(false);
 
 /// Where the lines go: the session's file, once [`open`] has one.
 struct Sink {
@@ -347,7 +352,8 @@ fn hook_panics() {
             sink.repeated();
             sink.raw(&format!("{} ERROR {}", stamp(), private(&text)));
         }
-        mark("panic");
+        // A panic once the game is on screen says nothing against what the start loaded (see `take_unfinished`).
+        mark(if RUNNING.load(Ordering::Relaxed) { "crash" } else { "panic" });
         // On Android stderr comes back to the log: it is told to logcat directly instead.
         if cfg!(target_os = "android") {
             echo_line(Level::Error, "", &text);
@@ -421,6 +427,7 @@ pub fn open() {
         return;
     }
     let trouble = went_wrong(&dir);
+    UNFINISHED.store(unfinished(&dir), Ordering::Relaxed);
     let path = new_session(&dir, SystemTime::now());
     {
         let mut sink = lock(&SINK);
@@ -443,7 +450,8 @@ pub fn open() {
             sink.raw(&line);
         }
     }
-    mark("starting");
+    // Not "starting": on Android the setup screens come first, and the app closed there has not failed.
+    mark("preparing");
     if let Some(log) = trouble {
         log::warn!("the session before this one did not end well: see {}", log.display());
         *lock(&TROUBLE) = Some(log);
@@ -456,7 +464,18 @@ fn went_wrong(dir: &Path) -> Option<PathBuf> {
     let mut lines = status.lines();
     let state = lines.next()?;
     let log = dir.join(lines.next()?);
-    (matches!(state, "starting" | "panic") && log.is_file()).then_some(log)
+    (matches!(state, "starting" | "panic" | "crash") && log.is_file()).then_some(log)
+}
+
+/// Whether the last session loaded the game and never reached the title screen.
+fn unfinished(dir: &Path) -> bool {
+    std::fs::read_to_string(dir.join(SESSION))
+        .is_ok_and(|status| matches!(status.lines().next(), Some("starting" | "panic")))
+}
+
+/// [`unfinished`] of the session before this one; told once.
+pub fn take_unfinished() -> bool {
+    UNFINISHED.swap(false, Ordering::Relaxed)
 }
 
 /// The log of a session before this one that went wrong; told once.
@@ -499,9 +518,15 @@ fn new_session(dir: &Path, now: SystemTime) -> PathBuf {
     path
 }
 
-/// Writes how far this session got: `starting`, `running` (the game is on screen), `ended` or `panic`. Nothing without
+/// Writes how far this session got: `preparing`, `starting` (the game is loading), `running` (the game is on screen),
+/// `ended`, `panic` (before the game was on screen) or `crash` (after). Nothing without
 /// a session file.
 pub fn mark(state: &str) {
+    match state {
+        "running" => RUNNING.store(true, Ordering::Relaxed),
+        "starting" => RUNNING.store(false, Ordering::Relaxed),
+        _ => {}
+    }
     // `try_lock`: the panic hook comes here too.
     let name = match SINK.try_lock() {
         Ok(sink) => {
@@ -568,11 +593,18 @@ mod tests {
         names.sort();
         assert_eq!(names.len(), KEPT);
         assert_eq!(names[0], "ssd-1970-01-01-000200.log");
-        for (state, told) in
-            [("starting", true), ("panic", true), ("running", false), ("ended", false)]
-        {
+        for (state, told) in [
+            ("starting", true),
+            ("panic", true),
+            ("crash", true),
+            ("preparing", false),
+            ("running", false),
+            ("ended", false),
+        ] {
             std::fs::write(dir.path().join(SESSION), format!("{state}\n{}\n", names[0])).unwrap();
             assert_eq!(went_wrong(dir.path()).is_some(), told, "{state}");
+            let unfinished_start = matches!(state, "starting" | "panic");
+            assert_eq!(unfinished(dir.path()), unfinished_start, "{state}");
         }
     }
 

@@ -34,6 +34,15 @@ function Check($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed" } }
 $data = if ($env:SSD_DATA_DIR) { $env:SSD_DATA_DIR } else { Join-Path $env:LOCALAPPDATA 'dbz-ssd-recompiled' }
 $cache = Join-Path $data 'cache/rom/canonical.sfc'
 
+# The program names the source files it was built from: without the builder's folders, which hold a user name.
+# (The later of two prefixes that match wins.)
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+$env:CARGO_ENCODED_RUSTFLAGS = @(
+    "--remap-path-prefix=$HOME=home"
+    "--remap-path-prefix=$cargoHome=cargo"
+    "--remap-path-prefix=$root=."
+) -join [char]0x1f
+
 # 1. The tools, and your ROM in the cache
 cargo build --release -p ssd-app -p xtask
 Check 'cargo build'

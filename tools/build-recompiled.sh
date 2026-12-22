@@ -30,6 +30,13 @@ data="${SSD_DATA_DIR:-${LOCALAPPDATA:-.}/dbz-ssd-recompiled}"
 cache="$data/cache/rom/canonical.sfc"
 
 # 1. The tools, and your ROM in the cache
+# The programs name the source files they were built from: without the builder's folders, which hold a user name.
+# (The later of two prefixes that match wins.)
+remap() { printf '%s' "--remap-path-prefix=$1=$2"; }
+win() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+CARGO_ENCODED_RUSTFLAGS="$(remap "$(win "$HOME")" home)"$'\x1f'"$(remap "$(win "${CARGO_HOME:-$HOME/.cargo}")" cargo)"$'\x1f'"$(remap "$(win "$PWD")" .)"
+export CARGO_ENCODED_RUSTFLAGS
+
 cargo build --release -p ssd-app -p xtask
 if [ -n "$rom" ]; then
     args=(--rom "$rom" --headless-frames 1)

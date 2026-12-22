@@ -106,3 +106,14 @@ pages = [["The cave is dark and", "silent. Better not go", "in without Trunks."]
 id = 1147
 window = "narration"
 pages = [["Something waits in the", "clearing. See it", "first."]]
+
+# Scenes 120 and 136, after the end: where to fly (the last row stays).
+[[message]]
+id = 1148
+window = "narration"
+pages = [["1 Old town   2 Village", "3 Stay here", "Choice   {number:1}{auto}"]]
+
+[[message]]
+id = 1149
+window = "narration"
+pages = [["1 Lookout   2 Karin", "3 Stay here", "Choice   {number:1}{auto}"]]

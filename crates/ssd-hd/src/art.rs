@@ -34,6 +34,15 @@ mod tally;
 
 pub use resample::Image;
 
+/// The Mode 7 planes kept read: the one shown and the one before it.
+const PLANES_KEPT: usize = 2;
+
+/// Drops the oldest of `kept` until one more fits `room`.
+fn make_room<T>(kept: &mut Vec<T>, room: usize) {
+    let over = (kept.len() + 1).saturating_sub(room);
+    kept.drain(..over);
+}
+
 /// `image`, made for the palette `source`, in the colours of `row` (see [`recolour::recolour`]).
 pub(crate) fn recolour_to(
     image: &Image,
@@ -783,8 +792,9 @@ pub(crate) struct ArtState {
     /// The map of the field frame whose layer is bound, and the pictures of the pack's props.
     field_map_id: u8,
     props: props::Props,
-    /// The Mode 7 plane's art, by the index of the entry.
-    plane_arts: FxHashMap<u32, Option<Arc<crate::mode7art::PlaneArt>>>,
+    /// The Mode 7 planes' art, by the index of the entry: the last [`PLANES_KEPT`] shown, the latest last. A plane is
+    /// about 90 MB of pixels.
+    plane_arts: Vec<(u32, Option<Arc<crate::mode7art::PlaneArt>>)>,
     /// The texture of the last close-up made (see [`ArtState::close_up_art`]).
     close_up: Option<CloseUp>,
     /// The plane the frame shows (see [`ArtState::begin_bg`]): the matrix of each line, by
@@ -872,7 +882,7 @@ impl ArtState {
             field_tiles: field::FieldTiles::default(),
             field_map_id: 0,
             props: props::Props::default(),
-            plane_arts: FxHashMap::default(),
+            plane_arts: Vec::new(),
             close_up: None,
             plane: None,
             cgram: Vec::new(),
@@ -922,20 +932,28 @@ impl ArtState {
     }
 
     /// Starts a frame of `width` x `height` pixels drawn at `scale`.
+    /// Forgets the pictures read so far: each is read again when a frame shows it. For another scale, and when the
+    /// system is low on memory.
+    pub(crate) fn drop_pictures(&mut self) {
+        self.numbered.clear();
+        self.pictures.clear();
+        self.objects.clear();
+        self.recent.clear();
+        self.variants.clear();
+        self.variant_bytes = 0;
+        self.pose_images.clear();
+        self.bg_images.clear();
+        self.field_sources.clear();
+        self.field_tiles.clear();
+        self.props.clear();
+        self.plane_arts.clear();
+        self.close_up = None;
+    }
+
     pub(crate) fn begin(&mut self, width: usize, height: usize, scale: usize) {
         if scale != self.scale {
             self.scale = scale;
-            self.numbered.clear();
-            self.pictures.clear();
-            self.objects.clear();
-            self.recent.clear();
-            self.variants.clear();
-            self.variant_bytes = 0;
-            self.pose_images.clear();
-            self.bg_images.clear();
-            self.field_tiles.clear();
-            self.props.clear();
-            self.plane_arts.clear();
+            self.drop_pictures();
         }
         self.field_frame = None;
         // (a record is a hundred bytes: a frame's are megabytes, written by every worker)
@@ -1024,12 +1042,16 @@ impl ArtState {
 
     /// The art of the plane of entry `at`, read whole (the art's own size) and kept.
     fn plane_art(&mut self, at: u32) -> Option<Arc<crate::mode7art::PlaneArt>> {
-        if let Some(loaded) = self.plane_arts.get(&at) {
-            return loaded.clone();
+        if let Some(found) = self.plane_arts.iter().position(|(entry, _)| *entry == at) {
+            let kept = self.plane_arts.remove(found);
+            self.plane_arts.push(kept);
+        } else {
+            // Room first: the plane read is never held beside all the others.
+            make_room(&mut self.plane_arts, PLANES_KEPT);
+            let loaded = self.load_plane_art(at);
+            self.plane_arts.push((at, loaded));
         }
-        let loaded = self.load_plane_art(at);
-        self.plane_arts.insert(at, loaded.clone());
-        loaded
+        self.plane_arts.last().and_then(|(_, art)| art.clone())
     }
 
     /// The texture of the close-up of variant `index` for the plane `vram`: the variant's picture, as large as it fits

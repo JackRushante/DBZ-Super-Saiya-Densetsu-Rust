@@ -180,7 +180,7 @@ completed!*. When **The Androids** or **Perfect Cell** ends, the party stays on 
 story. A finished chapter has a tick in the list.
 
 Each chapter keeps its battery save, save states and per-slot options and cheats in its own folder
-(`saves\chapters\<chapter>\`). Your main-story saves are never touched.
+(`saves\chapters\<chapter>\`), with the automatic copies of its saves. Your main-story saves are never touched.
 
 ## Help wanted: try it and tell us
 
@@ -276,7 +276,8 @@ Remastered is the *Enhanced* mode, a set of named differences from the original 
   the title screen (**Y**). A **music pack** can give the title and the story's moments recorded tracks of your own
   ([Your own music](#your-own-music)). See [Mods](#mods) and [Writing a story chapter](docs/mods/writing-a-chapter.md).
 - **Fast-forward and save states.** Tab cycles the speed x1, x2, x4, x8; F5 and F9 save and load a state in one
-  of four slots (every key can be remapped in Options). The debug panel (F1) shows the routines, memory and a
+  of four slots (every key can be remapped in Options). In Remastered, loading a state never takes your saves back to
+  older ones. The debug panel (F1) shows the routines, memory and a
   debugger, and records and verifies replays.
 
 ## Comparison gallery
@@ -397,20 +398,24 @@ the CRC-32 `A8CF4F2A`, and refuses anything else.
 
 ### 3. Download
 
-Download from the [Releases](../../releases) page:
+Download from the [Releases](../../releases) page. The game is in the newest release; the other files stay on the
+release linked beside them:
 
 - **`dbz-ssd-recompiled-windows.zip`**: the game. It holds `ssd-recompiled.exe`, `Play Classic.bat`,
   `Play Remastered.bat`, `Set up my ROM.bat`, a quickstart and the licences. It is built without the recompiled
   code (that is made from *your* ROM, [see below](#the-recompiled-build)).
-- **`hd-pack.zip`** (about 470 MB, optional, for the Remastered mode): the HD art, over 10,000
+- **[`hd-pack.zip`](../../releases/download/v0.3.17/hd-pack.zip)** (from v0.3.17; about 470 MB, optional, for the Remastered mode): the HD art, over 10,000
   pictures. Put it **next to
   `ssd-recompiled.exe` without unpacking it**.
 - **`dbz-ssd-recompiled-android.apk`** (optional): the game for Android phones and tablets (64-bit ARM, Android 8 or
   later), see [Android](#android).
-- **`story-trunks.ssdpack`** (optional, for Remastered): the [story chapters](#story-chapters) The Boy from the Future and
-  The Androids.
-- **`ssj-goku-hd.ssdpack`**, **`ssj-kaioken.ssdpack`**, **`free-progression.ssdpack`** and **`party-boosts.ssdpack`** (optional): four mods, see
-  [Mods](#mods).
+- **[`story-trunks.ssdpack`](../../releases/download/v0.7.0/story-trunks.ssdpack)** (from v0.7.0; optional, for
+  Remastered): the [story chapters](#story-chapters) The Boy from the Future, The Androids and Perfect Cell.
+- Four mods (optional, see [Mods](#mods)):
+  [`free-progression.ssdpack`](../../releases/download/v0.7.0/free-progression.ssdpack) (v0.7.0),
+  [`party-boosts.ssdpack`](../../releases/download/v0.3.16/party-boosts.ssdpack) (v0.3.16),
+  [`ssj-kaioken.ssdpack`](../../releases/download/v0.3.9/ssj-kaioken.ssdpack) and
+  [`ssj-goku-hd.ssdpack`](../../releases/download/v0.3.9/ssj-goku-hd.ssdpack) (v0.3.9).
 
 ### 4. First launch
 
@@ -426,7 +431,21 @@ the speed (x1, x2, x4, x8), P pauses, F5 and F9 save and load a state, 1 to 4 ch
 debug panel, F12 saves a screenshot as a PNG in your Pictures folder, Esc quits. A standard gamepad works too (the SNES layout by position).
 
 **Where things are.** Saves, states and the cached ROM are under `%LOCALAPPDATA%\dbz-ssd-recompiled\`
-(`SSD_DATA_DIR` overrides the folder).
+(`SSD_DATA_DIR` overrides the folder). The last ten versions of your save are in `saves\backups\`
+([how to put one back](#going-back-to-an-older-save)).
+
+#### Going back to an older save
+
+Each time you save, the game first copies the save that is there, with its bag, cheats and options, to a folder of its own in
+`saves\backups\`, named with a number and the date and time of that save. It keeps the last ten. To put one back:
+
+1. Close the game.
+2. Move `ssd.sav`, `ssd.bag`, `ssd.cheats`, `ssd.mods` and `ssd.options` (those that are there) out of `saves\`, to a place of your
+   own.
+3. Copy all the files of the chosen folder into `saves\`. They belong together: take them all.
+4. Start the game and choose Continue.
+
+A story chapter has its own `backups\` in `saves\chapters\<chapter>\`: do the same there.
 
 ### Android
 
@@ -446,7 +465,7 @@ A mod (a *data pack*) changes the Remastered game and never Classic. Download it
 **Data packs** (**Y** on the title, or **Options > Gameplay > Data packs** on the map) and choose **Install a pack...**:
 pick the file (on Android the system's file picker, on Windows the file dialog) and the game copies it into its `mods`
 folder and switches it on. Press **X** (the `S` key on Windows) to apply; the game restarts at the title. On Windows you can also put the file in `%LOCALAPPDATA%\dbz-ssd-recompiled\mods\` yourself.
-Besides the [story chapters](#story-chapters), four mods come with this release:
+Besides the [story chapters](#story-chapters), there are four mods ([Download](#3-download) says where):
 
 - **Super Saiyan Goku HD**: the Super Saiyan Goku's 27 battle poses redrawn with his hair standing up, past the box of
   the original sprite (which keeps it flat). The HD pack holds this art itself since 0.3.9: the mod is only for an older
@@ -617,6 +636,120 @@ did and, if you can, a screenshot.
 
 ## Roadmap
 
+The project has a verified Classic game, a working recompiler, a complete Remastered mode, mods and three story chapters.
+The plan from here is new content. Dates are not promised; each milestone ships when it is verified.
+
+### Done
+
+| | Milestone | What it delivered |
+|---|---|---|
+| **M0** | **Boot** | The original game runs in a native window (SDL3, wgpu) with audio, keyboard and gamepad. The ROM is identified by CRC-32 and SHA-1, normalised (copier header, IPS patch, header checksum) and cached. |
+| **M1** | **Verification machinery** | A vendored SNES core with documented patches; hooks at original code addresses; per-call checking of every Rust routine; recorded *replays* and whole-session lockstep verification; a debug panel (routines, memory, debugger, replays); the symbols file that names the game's code and data. |
+| **M2** | **Porting and catalogue** | The first 59 routines ported to Rust and checked against the original; research notes on the game's data; a typed catalogue of characters, enemies, encounters, attacks and objects; the battery save format and a save editor; 20 scripted replays of the story's secrets and both endings. |
+| **M3** | **The recompiler** | A static 65816 to Rust recompiler that runs on your ROM; cycle-exact through the core's bus, with hand-over to the original where it cannot follow; verified on 28 replays, frame by frame, and by a differential fuzzer. |
+| **M4** | **Enhanced menus and bag** | The field command window, Menu list, Zeni window and Item screen redrawn in the original's style; a 60-slot bag with stacks of 99; story items pinned; Enhanced mode as a named set of differences that never touch Classic. |
+| **M5** | **Cheats** | The Cheats screen (damage, defence, EXP, Z cards, zeni, endless items, random battles, enemy count and power) with per-slot persistence and the scripted-fight safety. |
+| **M6** | **HD graphics and widescreen** | The frame-end HD renderer (pixel-exact against the PPU), 16:9, HD text, soft shadows, card tooltips, and the HD art: portraits and faces, fighters and effects, field sprites, maps, battle backgrounds, title and story pictures, cards, Mode 7 flights. |
+| **M7** | **Options and difficulty** | The Options screen in the original's style: difficulty presets over the cheats' numbers, gameplay (text speed, message auto-run, battle animation speed, random encounters), video (fullscreen, scale, look, 16:9 or 4:3, scanlines, CRT, V-sync, Keep or Revert), audio (volume, mono or stereo), keyboard and gamepad remapping, accessibility (larger text, high contrast, a colour-blind-safe cursor); saved with the game or kept for the PC. |
+| **M8** | **HD polish** | HD art for the last field sprites and the town rooms, story scenes checked by an audit of every replay (flicker, faces, margins, missing art), palette-exact recolouring of every layer, a fast-forward that keeps x8, and the scripted fights checked with cheats. |
+| **M9** | **Android** | The Remastered game on phones and tablets: touch controls in the original's style (a layout you can move, a large or full-screen picture, Restart and Quit), gamepads, your own ROM and the HD pack picked on the device and installed on the first launch, a steady speed and sound on adaptive-refresh screens, a pixel-art launcher icon and a signed release build. |
+| **M10** | **Mods and data packs** | The item spawner and the zeni multiplier; data packs that add or replace maps, text, enemies, items and art without touching the ROM, a scene language, Tiled maps, one-file packaging with checks, the Data packs screen on the title; four mods (Super Saiyan Goku HD, Super Saiyan Kaioken, Free progression, Party-wide boosts) and the documentation to make more. |
+
+### M11: The Androids and Cell arc (in progress)
+
+New story chapters after the Frieza saga, faithful to the anime, English only.
+
+- Done: [The Boy from the Future](#the-boy-from-the-future) (0.4.0), [The Androids](#the-androids) (0.5.0) and
+  [Perfect Cell](#perfect-cell) (0.7.0), with the engine they needed: towns, interiors, shops, people, capsules, story
+  pictures, chapter music, the gravity room, a fusion, Super Saiyan turns, battle power past 24 bits, levels with no cap,
+  enemies that change form, form cards, ladders of trials, a party of the moment and scenes inside a battle.
+- Next: **The Cell Games**: the ten days before the tournament, the Dragon Balls, the arena and the final against the
+  perfect Cell.
+
+### M12: The Majin Buu arc
+
+- The Buu saga: the World Tournament, **inside Buu**, the Fusion Dance, and the final battles.
+- **Fusions** as playable characters, with their own cards and attacks.
+- More new maps, shops, civilians and regeneration rooms.
+
+### M13: Platforms and controls
+
+- **Controller profiles** (the remapping came with M7).
+- **Linux and macOS** builds, and the **Steam Deck** (controller layout, handheld resolution).
+- Packaged releases for each platform.
+
+### Ideas, maybe
+
+- Online-free **speedrun tools**: input recording shown in game, a splits overlay.
+- **Photo mode** at HD scale, with the UI hidden.
+- A **bestiary and card collection** screen.
+- An **accuracy mode** that always plays the recompiled code, for comparison with the original.
+- A lighter **HD renderer on phones**, for a steadier frame rate at the higher speeds.
+
+## FAQ
+
+**Is this a ROM hack or an emulator?** Neither exactly. It contains an emulator core, and a rewrite of the game's
+logic that is checked against the original machine code, and (in Remastered) a renderer that redraws what the core
+drew. Everything the game needs comes from your ROM.
+
+**Can I play without the HD pack?** Yes. Classic needs nothing, and Remastered without `hd-pack.zip` draws the game's
+own pictures larger, with the HD text, 16:9, new menus and cheats.
+
+**Why do I need to give it my ROM?** Because the game is not ours to share. The game keeps a normalised copy in your
+user folder and builds everything else from it.
+
+**Do my saves work in both modes?** Yes. The battery save is the cartridge's own format, shared by Classic and
+Remastered. The bag, the cheats and the options saved with the game are kept in small files beside them (`ssd.bag`, `ssd.cheats`, `ssd.options`; the
+settings of this PC are in `ssd.settings`), and a save that Classic plays afterwards rebuilds
+the bag from the game's list.
+
+**Will there be a Linux, macOS or Steam Deck version?** The dependencies (SDL3, wgpu) are portable but only Windows
+and Android are built and tested; Linux, macOS and the Steam Deck are [on the roadmap](#roadmap) (M13).
+
+**Why GPL-3.0?** The emulator core it is built on is GPL-3.0, so the whole program is.
+
+**Where do I report a bug or a takedown request?** In this repository's issues. For a bug, attach the game's log:
+Options > Gameplay > Share log (Android) or Open log folder (Windows); after a crash the next start offers it too.
+
+## Credits
+
+- **jgenesis**, by jsgroth and contributors: the SNES emulator core, vendored under the GPL-3.0.
+- **Klepto Software**: the English translation (v1.02) that the English game is made from.
+- **The original game:** *Dragon Ball Z: Super Saiya Densetsu*, published by Bandai in 1992, from the manga by Akira
+  Toriyama and the anime by Toei Animation.
+- **Fonts** (SIL Open Font License 1.1; the licence texts are in `assets/fonts/`):
+  - **Share Tech Mono** (Carrois Type Design): the HD text of the game and the Remastered menus.
+  - **DotGothic16** (The DotGothic16 Project Authors): the Japanese kanji that the Remastered menus show.
+  - **IBM Plex Sans** (IBM Corp.) and **JetBrains Mono** (The JetBrains Mono Project Authors): the debug panel.
+  - **Kaisei Decol** (The Kaisei Decol Project Authors): the kanji and numerals of the HD battle cards in the art pack
+    (the font itself is not distributed).
+- The authors of **snesrecomp** and the other SNES static recompilation projects, which showed the approach works;
+  **Mesen2** and **Ghidra**, used for the research behind the notes in `docs/re/`.
+- The Dragon Ball and SNES preservation communities, whose notes on the game's secrets and data helped.
+
+See [`NOTICE.md`](NOTICE.md) for third-party licences.
+
+## Contributors
+
+- **DvDxDvD**: Android fixes, translation support (with the Traditional Chinese font and the game's messages and names in
+  the player's language), change of language from the touch menu and optional release signing.
+- **pietrondo**: `--force-rom`, which plays a dump that is none of the known images.
+
+## License
+
+- **Code**: the **GNU General Public License v3.0** ([`LICENSE`](LICENSE)). The vendored jgenesis crates keep their
+  own licence file, and the fonts keep the SIL Open Font License.
+- **HD art pack** (`hd-pack.zip`) and the **drawings of the data packs** (`.ssdpack`), separate downloads:
+  **CC BY-NC-SA 4.0**, attribution to this project, no commercial use ([`LICENSE-ART.md`](LICENSE-ART.md)).
+- The game's own code, graphics, sound and text belong to their owners and are not part of this project.
+- **Windows and Android only.** Linux and macOS have not been tried.
+<!-- KNOWN-BUGS:END -->
+
+Found another one? Please [open an issue](#help-wanted-try-it-and-tell-us) with the version, the ROM's CRC-32, what you
+did and, if you can, a screenshot.
+
+## Roadmap
+
 The project has a verified Classic game, a working recompiler, a complete Remastered mode, mods and two story chapters.
 The plan from here is new content. Dates are not promised; each milestone ships when it is verified.
 
@@ -683,6 +816,9 @@ user folder and builds everything else from it.
 Remastered. The bag, the cheats and the options saved with the game are kept in small files beside them (`ssd.bag`, `ssd.cheats`, `ssd.options`; the
 settings of this PC are in `ssd.settings`), and a save that Classic plays afterwards rebuilds
 the bag from the game's list.
+
+**Can I go back to an older save?** Yes: the game keeps the last ten versions. See
+[Going back to an older save](#going-back-to-an-older-save).
 
 **Will there be a Linux, macOS or Steam Deck version?** The dependencies (SDL3, wgpu) are portable but only Windows
 and Android are built and tested; Linux, macOS and the Steam Deck are [on the roadmap](#roadmap) (M13).

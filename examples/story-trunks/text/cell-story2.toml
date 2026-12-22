@@ -220,12 +220,12 @@ pages = [["\"Hmph. Get up. We go", "again.\""]]
 [[message]]
 id = 3639
 window = "narration"
-pages = [["A second year goes by.", "Their blows come faster."]]
+pages = [["Three months go by.", "Their blows come faster."]]
 
 [[message]]
 id = 3640
 window = "narration"
-pages = [["A machine rises, grey and", "sneering. Then its", "sister."]]
+pages = [["A machine rises, round,", "pale and sneering."]]
 
 [[message]]
 id = 3641
@@ -242,12 +242,12 @@ pages = [["They drag themselves back", "to the house. The thin", "air steals mor
 id = 3643
 window = "dialogue"
 portrait = 150
-pages = [["\"They drain our ki.", "We must end them", "faster.\""]]
+pages = [["\"It drains our ki.", "We must end it", "faster.\""]]
 
 [[message]]
 id = 3644
 window = "narration"
-pages = [["The third year ends. They", "can feel their power", "doubling."]]
+pages = [["Half the year is gone.", "They can feel their", "power doubling."]]
 
 [[message]]
 id = 3645
@@ -263,7 +263,7 @@ pages = [["\"Eighteen. She hits", "harder than", "anything we have", "met.\""]]
 [[message]]
 id = 3647
 window = "narration"
-pages = [["They sink to the floor.", "Nothing hurts like", "missing a fourth year."]]
+pages = [["They sink to the floor.", "Nothing hurts like", "losing a whole month."]]
 
 [[message]]
 id = 3648
@@ -274,7 +274,7 @@ pages = [["\"Hmph. Rest. Then we", "try again. I do not", "lose to a phantom.\""
 [[message]]
 id = 3649
 window = "narration"
-pages = [["The fourth year goes by.", "The phantoms are done."]]
+pages = [["The last month goes by.", "The phantoms are done."]]
 
 [[message]]
 id = 3650
@@ -354,7 +354,7 @@ pages = [["\"Seventeen. This ki", "is not hard to", "find. You sit there", "as i
 id = 3663
 window = "dialogue"
 portrait = 118
-pages = [["\"Piccolo, is it?", "Fused with the old", "man, I hear. Nice.", "I was getting", "bored.\""]]
+pages = [["\"Piccolo again. You", "want another round?", "Good. I was getting", "bored.\""]]
 
 [[message]]
 id = 3664
@@ -889,7 +889,7 @@ pages = [["\"Stop! Please...", "leave them alone.\""]]
 id = 3757
 window = "dialogue"
 portrait = 193
-pages = [["\"Do not worry,", "little man. I will", "let you all live. I", "am done with this", "island.\""]]
+pages = [["\"Do not worry,", "little man. I will", "let you all live. I", "am done with this", "coast.\""]]
 
 [[message]]
 id = 3758

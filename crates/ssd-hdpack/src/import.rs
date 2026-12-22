@@ -219,6 +219,43 @@ fn silhouette(rgba: &[u8]) -> Vec<u8> {
     mask
 }
 
+/// The keys of the art indexes whose text becomes a file's name.
+const NAME_KEYS: [&str; 7] = ["base", "file", "id", "image", "roles", "source", "tiles"];
+
+/// Refuses an art folder whose indexes name a file outside their own folder: the indexes come with a pack someone made,
+/// and their names are read and written as paths.
+fn check_names(art_dir: &Path) -> anyhow::Result<()> {
+    fn walk(value: &serde_json::Value) -> Option<&str> {
+        match value {
+            serde_json::Value::Array(list) => list.iter().find_map(walk),
+            serde_json::Value::Object(map) => map.iter().find_map(|(key, value)| match value {
+                serde_json::Value::String(name)
+                    if NAME_KEYS.contains(&key.as_str())
+                        && !name.is_empty()
+                        && !ssd_mod::safe_relative(name) =>
+                {
+                    Some(name.as_str())
+                }
+                _ => walk(value),
+            }),
+            _ => None,
+        }
+    }
+    for folder in std::fs::read_dir(art_dir)?.flatten() {
+        let index = folder.path().join("index.json");
+        if !index.is_file() {
+            continue;
+        }
+        let text = std::fs::read_to_string(&index)?;
+        let value: serde_json::Value =
+            serde_json::from_str(&text).with_context(|| format!("{}", index.display()))?;
+        if let Some(name) = walk(&value) {
+            anyhow::bail!("{}: `{name}` is not a file inside the pack", index.display());
+        }
+    }
+    Ok(())
+}
+
 /// Puts the art file in the pack under `relative` after checking its size: a hard link when the
 /// pack is on the volume of the art store, a copy otherwise.
 fn copy_art(from: &Path, pack: &Path, relative: &str, expected: (u32, u32)) -> anyhow::Result<()> {
@@ -737,6 +774,7 @@ pub fn run(
         "no pack at {}: run hd-convert first",
         pack_dir.display()
     );
+    check_names(art_dir)?;
     let found = convert::discover(rom)?;
     let streams: BTreeMap<u32, &convert::Found> =
         found.iter().filter(|item| item.bpp == 4).map(|item| (item.source, item)).collect();
@@ -966,6 +1004,23 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("newer")).unwrap();
         std::fs::write(dir.path().join("newer/index.json"), "{}").unwrap();
         assert!(object_folders(dir.path()).is_err());
+    }
+
+    #[test]
+    fn an_index_that_names_a_file_outside_the_art_folder_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let maps = dir.path().join("maps");
+        std::fs::create_dir_all(&maps).unwrap();
+        let write = |source: &str| {
+            let index = format!(r#"{{"layers": [{{"id": "map-01", "source": "{source}"}}]}}"#);
+            std::fs::write(maps.join("index.json"), index).unwrap();
+        };
+        write("map-01/source.png");
+        check_names(dir.path()).unwrap();
+        for outside in ["../../evil.png", "/etc/evil.png", "C:/evil.png", "//host/share.png"] {
+            write(outside);
+            assert!(check_names(dir.path()).is_err(), "{outside}");
+        }
     }
 
     #[test]

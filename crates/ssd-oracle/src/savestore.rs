@@ -1,7 +1,75 @@
 use bincode::{Decode, Encode};
 use jgenesis_common::frontend::SaveWriter;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+
+/// Writes `bytes` as the file `path`, whole or not at all: beside it (`path` with `.tmp` added), to the disk
+/// (`sync_all`), and renamed over it. A crash, a power cut or a full disk leaves the file that was there or the new one,
+/// never a part of one; without the sync, a power cut after the rename could leave a file of the right length with
+/// nothing in it. The folder is made when it is not there.
+///
+/// # Errors
+///
+/// The folder or the file cannot be written; the file that was there is still there.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write_atomic_all(&[(path, bytes)])
+}
+
+/// [`write_atomic`] for files that belong together. All of them are on the disk beside their places before the first is
+/// renamed, in the order given: a disk that is full, or a folder that cannot be written, leaves every old file.
+///
+/// # Errors
+///
+/// A folder or a file cannot be written. Only a rename that is refused can leave the files before it replaced.
+pub fn write_atomic_all(files: &[(&Path, &[u8])]) -> std::io::Result<()> {
+    let partials: Vec<PathBuf> = files
+        .iter()
+        .map(|(path, _)| {
+            let mut partial = path.as_os_str().to_owned();
+            partial.push(".tmp");
+            PathBuf::from(partial)
+        })
+        .collect();
+    let written = (|| {
+        for ((path, bytes), partial) in files.iter().zip(&partials) {
+            if let Some(folder) = folder_of(path) {
+                std::fs::create_dir_all(folder)?;
+            }
+            let mut file = std::fs::File::create(partial)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+        }
+        for ((path, _), partial) in files.iter().zip(&partials) {
+            std::fs::rename(partial, path)?;
+            sync_folder(path);
+        }
+        Ok(())
+    })();
+    if written.is_err() {
+        for partial in &partials {
+            let _ = std::fs::remove_file(partial);
+        }
+    }
+    written
+}
+
+/// The folder `path` is in, when it names one.
+fn folder_of(path: &Path) -> Option<&Path> {
+    path.parent().filter(|folder| !folder.as_os_str().is_empty())
+}
+
+/// A rename is in the folder, which has its own sync where folders are files. A file system without one (the shared
+/// storage of Android) refuses it, and the file is in its place all the same.
+#[cfg(unix)]
+fn sync_folder(path: &Path) {
+    if let Some(folder) = folder_of(path) {
+        let _ = std::fs::File::open(folder).and_then(|folder| folder.sync_all());
+    }
+}
+
+#[cfg(not(unix))]
+fn sync_folder(_: &Path) {}
 
 /// Battery-backed SRAM and other per-game persistence requested by the core.
 pub trait SaveStore: Send {
@@ -58,9 +126,7 @@ impl SaveStore for FsSaveStore {
         }
     }
     fn persist(&mut self, ext: &str, bytes: &[u8]) -> std::io::Result<()> {
-        let tmp = self.path(&format!("{ext}.tmp"));
-        std::fs::write(&tmp, bytes)?;
-        std::fs::rename(tmp, self.path(ext))
+        write_atomic(&self.path(ext), bytes)
     }
 }
 

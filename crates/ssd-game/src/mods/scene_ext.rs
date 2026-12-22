@@ -242,6 +242,8 @@ const GROUP_INDEX: u32 = 0x7E_0EA3;
 const END: u8 = 0x01;
 /// The original's battle commands, and the extension that leaves the enemies free to flee.
 const BATTLE: u8 = 0x11;
+/// The original's `join`.
+const JOIN: u8 = 0x2B;
 const BATTLE_AGAIN: u8 = 0x30;
 const BATTLE_FLEEABLE: u8 = 0x39;
 /// Where a record keeps its unit id.
@@ -787,6 +789,24 @@ fn fly_to(bus: &mut impl Bus, pointer: u32, at: u16) -> Then {
     Then::Fly
 }
 
+/// Whether the `join` of a pack's scene that is about to run is to be left out: its character is in the party already (the
+/// original would have him twice), or the party has no free slot (the original would look for one for ever). The
+/// script then goes past its operand.
+fn skip_join(bus: &mut impl Bus, scene: u8, code: u8) -> bool {
+    if scene < FIRST_PACK_SCENE || code != JOIN || bus.read(SCENE_OP_STATE) != 0 {
+        return false;
+    }
+    let (pointer, at) = (pointer(bus), offset(bus));
+    let character = operand(bus, pointer, at).to_le_bytes()[0];
+    // A slot is free for the original while bit 7 of its flags is clear.
+    let full = (0..PARTY_SLOTS as u32).all(|slot| slot_record(bus, slot).0[0] & 0x80 != 0);
+    let skip = full || party_slot(bus, character).is_some();
+    if skip {
+        set_offset(bus, at + 1);
+    }
+    skip
+}
+
 /// Before an original command `code` of scene `scene` runs: on the first frame of a battle of a pack's scene, no enemy
 /// flees it.
 pub(super) fn before_original(bus: &mut impl Bus, scene: u8, code: u8) {
@@ -981,6 +1001,10 @@ pub(super) fn scene_ext_wrapper(ctx: &mut Ctx<'_>) {
     let code = ctx.peek8(SCENE_OP);
     if code < FIRST {
         let scene = ctx.peek8(SCENE_ID);
+        if skip_join(&mut Cpu(&mut *ctx), scene, code) {
+            ctx.resume_at(TAIL);
+            return;
+        }
         before_original(&mut Cpu(&mut *ctx), scene, code);
         ctx.resume_at(DISPATCH_KEY);
         return;
@@ -1152,6 +1176,33 @@ pub(super) mod tests {
             memory.write(pointer + k as u32, byte);
         }
         memory
+    }
+
+    #[test]
+    fn a_join_of_a_member_or_with_no_free_slot_is_left_out_of_a_packs_scene() {
+        let memory_with = |members: &[u8], joins: u8| {
+            let mut memory = script(&[joins], 0x06_8000, 0);
+            for (slot, &id) in members.iter().enumerate() {
+                let base = PARTY + (RECORD * slot) as u32;
+                memory.write(base, IN_USE);
+                memory.write(base + u32::try_from(CHARACTER_AT).unwrap(), id);
+            }
+            memory
+        };
+        let skipped = |members: &[u8], joins: u8, scene: u8| {
+            let mut memory = memory_with(members, joins);
+            let skip = skip_join(&mut memory, scene, JOIN);
+            assert_eq!(
+                offset(&memory),
+                u16::from(skip),
+                "the operand is passed when the command is not run"
+            );
+            skip
+        };
+        assert!(skipped(&[0, 1], 1, FIRST_PACK_SCENE), "Gohan is there");
+        assert!(!skipped(&[0, 1], 2, FIRST_PACK_SCENE));
+        assert!(skipped(&[0, 1, 2, 3, 4, 5, 6, 7, 9], 8, FIRST_PACK_SCENE), "no slot for a tenth");
+        assert!(!skipped(&[0, 1], 1, FIRST_PACK_SCENE - 1), "the game's own scenes are its own");
     }
 
     #[test]

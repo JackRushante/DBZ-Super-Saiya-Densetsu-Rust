@@ -65,7 +65,7 @@ battle power and everything else a level brings are those of the character's row
 those who fell too (they stand up), and to nobody else.
 
 - A fighter stops at his cap: the game's, the level cap of `free_progression` (`free-progression.md`), or the cap of a
-  character a chapter casts (at most 100). A fighter at his cap gains none.
+  character a chapter casts (at most 999). A fighter at his cap gains none.
 - The fight's EXP is paid on top, so an `exp` above 0 can give a level more. A trial whose enemies pay nothing pays 1
   EXP, so that the level-up is run.
 - A character with no level rows (a unit's stats alone) gains none.
