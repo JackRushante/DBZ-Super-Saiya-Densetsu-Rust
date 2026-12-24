@@ -2,7 +2,7 @@
 """Rebuilds the HD art of every map of the story pack that has a layout or a field set of its own.
 
     python tools/mods/androids-map-art.py [--pack examples/story-trunks] [--quality 38]
-                                          [--textures D:/dbz-build/story-art-androids/textures] [--only 64,65,...] [--chapter <id>]
+                                          [--textures C:/dbz-build/story-art-androids/textures] [--only 64,65,...] [--chapter <id>]
 
 `--chapter` rebuilds the maps of that chapter's session alone.
 
@@ -26,14 +26,14 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 OUTDOOR = [64, 65, 66, 67, 68, 69, 70, 71, 72, 76, 77, 78, 81]
 INSIDE = [73, 74, 75, 82, 87, 88, 120, 121, 122, 123, 124, 125, 126, 92, 93, 97, 98, 106, 107, 108, 109]
-LAB_ART = Path("D:/dbz-build/story-art-cavelab")
+LAB_ART = Path("C:/dbz-build/story-art-cavelab")
 # The painted rooms that are another one mirrored: made here before the maps are composed (`mirror-room.py`).
 MIRRORED = [("room_capsule", "room_capsule_m"), ("room_house", "room_house_m")]
 # The villages, Karin's tower, her room and the woods, and the rework of the first chapter, have builders of their own.
 OWN = {"androids-villages-maps.py": [79, 80], "androids-end-maps.py": [83, 84, 85], "trunks-maps.py": [86, 89, 90],
        "cell-lab-maps.py": [94, 95],
        "cell-town-maps.py": [91, 96], "cell-place-maps.py": [99, 100, 101, 102, 103, 104, 105]}
-TEXTURES = "D:/dbz-build/story-art-androids/textures"
+TEXTURES = "C:/dbz-build/story-art-androids/textures"
 
 
 def option(argv, name, default):

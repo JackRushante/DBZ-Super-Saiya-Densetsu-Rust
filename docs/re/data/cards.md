@@ -88,7 +88,9 @@ notes on the kanji; the classes were read off the unit table with `xtask catalog
 
 The Enhanced picture shows the tooltip (two lines: the reading, then the meaning, with the kanji or emblem on the
 left; the texts are in `crates/ssd-hd/src/tooltip.rs`) while the cursor is over a card and for about a second after it
-blinks off.
+blinks off. Without the pack's card art the cards stay as the original draws them and the tooltip is the same, its picture made
+from the symbol's own tiles: the block's lower half is 14 tiles after the upper one (`$F4` over `$102`), but for `$F0`, whose lower
+half is `$12D`.
 
 The classes of the party's fighters, read through `party_unit_ids` from `unit_stats` byte 0 (what 06:E8EE copies into record `+1B`): Goku,
 Krillin, Tien, Yamcha and Chiaotzu 1; Gohan and Piccolo 2; Vegeta, Nail, Tsumuri, Maima and Dende 3 (`xtask catalogue --kind enemies`,

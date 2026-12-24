@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.3 (2026-12-24)
+
+One fix. Your saves, the packs and the HD pack of 0.3.17 stay as they are.
+
+- **Card tooltips without the HD pack.** In the Remastered mode the card under the cursor now says what its kanji means
+  ("Kami / God") even when the HD pack is not installed or "HD art" is off. Before, the tooltip needed the pack (#33).
+
 ## 0.7.2 (2026-12-22)
 
 A release of fixes, from a full audit of the code: your saves first, then the data packs, the menus' picture and the

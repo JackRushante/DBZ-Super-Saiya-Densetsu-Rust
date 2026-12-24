@@ -412,7 +412,8 @@ impl Font {
         Ok(self)
     }
 
-    /// The UI font of `rom` with the card art of the pack in `pack` when it has any.
+    /// The UI font of `rom` with the card art of the pack in `pack` when it has any. Without it the cards
+    /// stay as the game draws them, and the tooltip still names the one under the cursor.
     ///
     /// # Errors
     ///
@@ -422,15 +423,16 @@ impl Font {
         pack: Option<&std::path::Path>,
     ) -> Result<Self, FontError> {
         let font = Self::standard(rom)?;
-        let Some(dir) = pack else { return Ok(font) };
-        match CardArt::load(dir) {
-            Ok(Some(cards)) => font.with_cards(rom, Arc::new(cards)),
-            Ok(None) => Ok(font),
+        let art = pack.and_then(|dir| {
             // An unreadable card art costs the cards their art, never the text its font
-            Err(error) => {
+            CardArt::load(dir).unwrap_or_else(|error| {
                 log::warn!("the HD card art is not used: {error}");
-                Ok(font)
-            }
+                None
+            })
+        });
+        match art.or_else(|| CardArt::bare(rom)) {
+            Some(cards) => font.with_cards(rom, Arc::new(cards)),
+            None => Ok(font),
         }
     }
 

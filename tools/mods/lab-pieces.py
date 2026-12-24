@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The doors, stairs and walls of Gero's lab (the set `cavelab`), from our own drawn pieces.
 
-    python tools/mods/lab-pieces.py [--pack examples/story-trunks] [--art D:/dbz-build/story-art-cavelab] [--table]
+    python tools/mods/lab-pieces.py [--pack examples/story-trunks] [--art C:/dbz-build/story-art-cavelab] [--table]
 
 The pieces are `<art>/pieces/<name>.hd.png` (64 pixels a map cell, opaque). For each stamp made here the script writes the HD
 picture (`<name>.hd.png`) and the 1x one (`<name>.png`, quantised to the set's palette rows by `field-stamps.py`) into
@@ -23,7 +23,7 @@ import numpy as np
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-ART = Path("D:/dbz-build/story-art-cavelab")
+ART = Path("C:/dbz-build/story-art-cavelab")
 SET = "cavelab"
 CELL = 64
 # name: (source piece, left of the cut in cells, cells wide, tiles at most, walk of the quarters by row: `f` free, `w` wall)

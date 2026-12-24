@@ -25,7 +25,7 @@ from scipy import ndimage as ndi
 import textures as texture_folders
 
 HD = 64
-TEXTURES = "D:/dbz-build/story-art-androids/textures,D:/dbz-build/story-art-cell/textures"
+TEXTURES = "C:/dbz-build/story-art-androids/textures,C:/dbz-build/story-art-cell/textures"
 
 
 def poly_cut(img: Image.Image, origin, zoom, points) -> Image.Image:

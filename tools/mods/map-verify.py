@@ -34,11 +34,11 @@ QUARTER = 8         # game pixels of a quarter
 # The farthest a talk reaches across a counter (field attribute `$44`) on a pack map.
 COUNTER_REACH = 56
 HD = 64             # art pixels of a cell
-TEXTURES = "D:/dbz-build/story-art-androids/textures"
-if Path("D:/dbz-build/story-art-cell/textures").is_dir():  # the grounds of "Perfect Cell"
-    TEXTURES += ",D:/dbz-build/story-art-cell/textures"
-if Path("D:/dbz-build/story-art-cell2/textures").is_dir():
-    TEXTURES += ",D:/dbz-build/story-art-cell2/textures"
+TEXTURES = "C:/dbz-build/story-art-androids/textures"
+if Path("C:/dbz-build/story-art-cell/textures").is_dir():  # the grounds of "Perfect Cell"
+    TEXTURES += ",C:/dbz-build/story-art-cell/textures"
+if Path("C:/dbz-build/story-art-cell2/textures").is_dir():
+    TEXTURES += ",C:/dbz-build/story-art-cell2/textures"
 
 # C2: a cell's colour difference (mean over the cell of the blurred pictures' per-channel difference, 0 to 255) above which the
 # art is not the map's picture, unless the edges round the cell still agree (`KEEP_CORRELATION`). Calibrated on the story pack:

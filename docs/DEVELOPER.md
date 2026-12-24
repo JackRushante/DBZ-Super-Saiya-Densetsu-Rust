@@ -1363,8 +1363,8 @@ portraits and faces, battle fighters, battle effects, field sprites, map tiles, 
   over a grid of places whose 16:9 views overlap and cover the whole map and its margins (the camera and the leader are
   written into work RAM at each place, a test-only host action, and the wide renderer is told to trust the map over BG2,
   whose columns the game streams in only as the camera walks); a scene that the map starts is seen through or left;
-- **groups**: every battle group of the table and every party fighter, in the way of the `battle-gallery` of the
-  `feat/battle-gallery` branch (`tour_battle.rs`: a battle forced from the crafted save by holding the zone's encounter
+- **groups**: every battle group of the table and every party fighter
+  (`tour_battle.rs`: a battle forced from the crafted save by holding the zone's encounter
   level at the roll of `02:D1F6` and writing the group at the set-up `01:F692`, driven by a seeded pad script that plays
   every command, lets a member fall, and brings the enemies down to end it; a party much stronger than the group makes
   the enemies run away before the first command, and the battle is then played again with the party at level 10);

@@ -28,8 +28,8 @@ import textures as texture_folders
 
 HERE = Path(__file__).resolve().parent
 HD = 64
-ART_FOLDER = Path("D:/dbz-build/story-art-cell2")
-TEXTURES = "D:/dbz-build/story-art-androids/textures,D:/dbz-build/story-art-cell2/textures"
+ART_FOLDER = Path("C:/dbz-build/story-art-cell2")
+TEXTURES = "C:/dbz-build/story-art-androids/textures,C:/dbz-build/story-art-cell2/textures"
 
 
 def load(name: str, file: str):

@@ -967,7 +967,8 @@ pub fn run_map_shots(
     out: &mut dyn Write,
 ) -> anyhow::Result<u8> {
     let pack = open_pack(pack_dir)?;
-    let plain_font = if font { Some(Arc::new(ssd_hd::Font::standard(rom)?)) } else { None };
+    let plain_font =
+        if font { Some(Arc::new(ssd_hd::Font::standard_with_pack(rom, None)?)) } else { None };
     let font = if font {
         Some(Arc::new(ssd_hd::Font::standard_with_pack(rom, Some(&pack.dir))?))
     } else {
@@ -1066,7 +1067,8 @@ pub fn run_shots(
 ) -> anyhow::Result<u8> {
     let pack = open_pack(pack_dir)?;
     // The plain picture has the font but not the pack's card art
-    let plain_font = if font { Some(Arc::new(ssd_hd::Font::standard(rom)?)) } else { None };
+    let plain_font =
+        if font { Some(Arc::new(ssd_hd::Font::standard_with_pack(rom, None)?)) } else { None };
     let font = if font {
         Some(Arc::new(ssd_hd::Font::standard_with_pack(rom, Some(&pack.dir))?))
     } else {

@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage as ndi
 
-CELL_TEXTURES = Path("D:/dbz-build/story-art-cell/textures")
+CELL_TEXTURES = Path("C:/dbz-build/story-art-cell/textures")
 BASEMENT, CANYON = 94, 95
 VOID, COAST, LOOKOUT = 100, 103, 104
 # The balustrade of the Lookout's four diagonal corner pieces, as a band of their pictures (192 pixels, three cells): the

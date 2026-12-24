@@ -39,6 +39,8 @@ pub const TILE: usize = 64;
 pub const TIP_PX: usize = 112;
 /// The tile of the pick cursor (a down arrow above the card).
 pub const CURSOR_CODE: u16 = 0x111;
+/// The tiles of a card's frame (its edges and corners): the span of the hand, for a hand with no art.
+const FRAME_CODES: [u16; 6] = [0x92, 0x94, 0x95, 0xA2, 0xA4, 0xA5];
 /// The cards' index in the pack: `<pack>/art/cards/cards.toml`.
 pub const INDEX: &str = "art/cards/cards.toml";
 
@@ -166,6 +168,23 @@ impl CardArt {
         Ok(Some(Self::new(tiles, tips)))
     }
 
+    /// The cards of a game without the pack's card art: the tiles the tooltip reads the hand by (the pick
+    /// cursor, the symbols and the frame), which draw nothing over the original's, and the symbols'
+    /// pictures made from the tiles of the cartridge image `rom`. `None` when the image is too short.
+    pub(crate) fn bare(rom: &[u8]) -> Option<Self> {
+        let symbols = crate::tooltip::TIPS.iter().map(|tip| tip.code);
+        let tiles = std::iter::once(CURSOR_CODE)
+            .chain(symbols)
+            .chain(FRAME_CODES)
+            .map(|code| Art { code, title: false, carve: false, base: None, roles: None })
+            .collect();
+        let tips = crate::tooltip::TIPS
+            .iter()
+            .map(|tip| Some((tip.code, crate::tooltip::picture_of(rom, tip.code)?)))
+            .collect::<Option<Vec<_>>>()?;
+        Some(Self::new(tiles, tips))
+    }
+
     fn new(tiles: Vec<Art>, tips: Vec<(u16, Vec<u8>)>) -> Self {
         Self {
             tiles,
@@ -272,6 +291,9 @@ impl CardArt {
         let Some(art) = self.scaled(scale).get(usize::from(cell.glyph - CARD_BASE)) else {
             return;
         };
+        if art.base.is_none() && art.roles.is_none() {
+            return;
+        }
         let height = rgba.len() / 4 / width;
         let side = 8 * scale;
         for bit in 0..64_usize {

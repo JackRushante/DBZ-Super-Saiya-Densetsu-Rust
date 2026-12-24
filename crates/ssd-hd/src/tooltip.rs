@@ -5,10 +5,11 @@
 //! the one whose kanji tile sits 24 pixels under it. The arrow blinks, so the tooltip is kept for a
 //! few frames after the arrow was last seen, as long as the card's kanji is still on the screen.
 //! The window has the colours of the game's own windows (cream, an orange band, a dark red line,
-//! corner caps), the text is the HD font, and the kanji (or the emblem) is the art store's picture.
+//! corner caps), the text is the HD font, and the kanji (or the emblem) is the art store's picture;
+//! without the pack's card art it is the card's own symbol, from the cartridge image ([`picture_of`]).
 //! What each symbol of a card is called and means is in `docs/re/data/cards.md`.
 
-use crate::cards::{CARD_BASE, CURSOR_CODE, CardArt};
+use crate::cards::{CARD_BASE, CURSOR_CODE, CardArt, TIP_PX};
 use crate::font::{Font, MARGIN, TextCell};
 
 /// One symbol of the cards: the code of the tile at the top left of its kanji in the UI set, the
@@ -36,6 +37,45 @@ pub(crate) const TIPS: [Tip; 7] = [
 #[must_use]
 pub fn symbol_words() -> [(&'static str, &'static str); 7] {
     std::array::from_fn(|symbol| (TIPS[symbol].reading, TIPS[symbol].meaning))
+}
+
+/// The symbol 必, whose ink is colour 1 on a dark square; the other kanji are colour 3 on a light one.
+const LIGHT_INK: u16 = 0xF0;
+/// The emblem, a picture of three colours.
+const EMBLEM: u16 = 0xFA;
+/// The emblem's colours 1, 2 and 3 on a card.
+const EMBLEM_COLOURS: [[u8; 3]; 3] = [[0xFF; 3], [0xFF, 0x8B, 0x00], [0; 3]];
+
+/// The tooltip picture of the symbol whose top left tile is `code`, from the tiles of the cartridge image `rom`: the
+/// 14 x 14 pixels inside its ring, [`TIP_PX`] art pixels square. `None` when the image is too short.
+pub(crate) fn picture_of(rom: &[u8], code: u16) -> Option<Vec<u8>> {
+    // The lower half of a symbol is 14 tiles on; 必 has its own place (14 tiles on is a ball's)
+    let under = if code == LIGHT_INK { 0x12D } else { code + 14 };
+    let mut quad = [[0_u16; 8]; 4];
+    for (words, code) in quad.iter_mut().zip([code, code + 1, under, under + 1]) {
+        *words = crate::font::tile_words(rom, code)?;
+    }
+    let pixel = |x: usize, y: usize| {
+        let word = quad[y / 8 * 2 + x / 8][y % 8];
+        let bit = 7 - x % 8;
+        (word >> bit & 1 | (word >> (8 + bit) & 1) << 1) as usize
+    };
+    let ink = if code == LIGHT_INK { 1 } else { 3 };
+    let edge = TIP_PX / PICTURE as usize;
+    let mut rgba = Vec::with_capacity(TIP_PX * TIP_PX * 4);
+    for y in 0..TIP_PX {
+        for x in 0..TIP_PX {
+            let colour = pixel(x / edge + 1, y / edge + 1);
+            let shown = match colour {
+                0 => None,
+                _ if code == EMBLEM => Some(EMBLEM_COLOURS[colour - 1]),
+                _ => (colour == ink).then_some(INK),
+            };
+            let [r, g, b] = shown.unwrap_or_default();
+            rgba.extend([r, g, b, if shown.is_some() { 255 } else { 0 }]);
+        }
+    }
+    Some(rgba)
 }
 
 /// Draws that follow the cursor for this many frames after it was last seen.
@@ -377,6 +417,67 @@ mod tests {
             .collect();
         assert!(*columns.last().unwrap() < 2 * 240 + 2, "{columns:?}");
         assert!(*columns.last().unwrap() >= 2 * 240 - 4, "{columns:?}");
+    }
+
+    /// A cartridge image whose UI tiles are each their own, the ring of a symbol's square around them, with
+    /// the pixel (`x`, `y`) of the symbol `code` in colour `colour`.
+    fn rom_with(code: u16, (x, y): (usize, usize), colour: u8) -> Vec<u8> {
+        let mut rom = vec![0_u8; crate::font::FONT_OFFSET + 384 * 16];
+        for tile in 0..384 {
+            rom[crate::font::FONT_OFFSET + tile * 16] = tile as u8;
+            rom[crate::font::FONT_OFFSET + tile * 16 + 2] = (tile >> 8) as u8 + 1;
+        }
+        let under = if code == LIGHT_INK { 0x12D } else { code + 14 };
+        let tile = if y < 8 { code } else { under } + (x / 8) as u16;
+        let at = crate::font::FONT_OFFSET + usize::from(tile) * 16 + y % 8 * 2;
+        rom[at] = (colour & 1) << (7 - x % 8);
+        rom[at + 1] = (colour >> 1) << (7 - x % 8);
+        rom
+    }
+
+    #[test]
+    fn without_a_pack_the_tooltip_names_the_card_and_the_cards_stay_as_drawn() {
+        let rom = rom_with(0xF8, (4, 5), 3);
+        let font = Font::standard_with_pack(&rom, None).unwrap();
+        let cards = font.cards().expect("the hand is read without art");
+        let (cursor, kanji) = (cards.glyph_of(CURSOR_CODE).unwrap(), cards.glyph_of(0xF8).unwrap());
+        // The frame tells the span of the hand
+        assert!(cards.glyph_of(0x92).is_some());
+        // The card's tiles draw nothing over the original's
+        let mut rgba = picture();
+        cards.draw(&mut rgba, WIDTH, 2, &cell(88, 200, kanji));
+        assert_eq!(rgba, picture());
+        let mut rgba = picture();
+        draw(&font, &mut rgba, WIDTH, 2, &[cell(88, 176, cursor), cell(88, 200, kanji)]);
+        assert!(drawn(&rgba));
+        // The plain font has no tooltip: the pack's absence is said by `standard_with_pack`
+        assert!(Font::standard(&rom).unwrap().cards().is_none());
+    }
+
+    #[test]
+    fn the_picture_of_a_symbol_is_its_ink_inside_the_ring() {
+        let at = |rgba: &[u8], x: usize, y: usize| -> [u8; 4] {
+            let edge = TIP_PX / 14;
+            let at = ((y - 1) * edge * TIP_PX + (x - 1) * edge) * 4;
+            rgba[at..at + 4].try_into().unwrap()
+        };
+        let ink = [INK[0], INK[1], INK[2], 255];
+        // A kanji's ink is colour 3, in the upper half and in the lower one
+        for (x, y) in [(4, 5), (12, 13)] {
+            let rgba = picture_of(&rom_with(0xF8, (x, y), 3), 0xF8).unwrap();
+            assert_eq!(rgba.len(), TIP_PX * TIP_PX * 4);
+            assert_eq!(at(&rgba, x, y), ink);
+            assert_eq!(at(&rgba, x - 1, y)[3], 0);
+        }
+        let ground = picture_of(&rom_with(0xF8, (4, 5), 1), 0xF8).unwrap();
+        assert_eq!(at(&ground, 4, 5)[3], 0, "colour 1 is the ground");
+        // The ink of the light kanji is colour 1, and its lower half is elsewhere
+        let light = picture_of(&rom_with(LIGHT_INK, (3, 12), 1), LIGHT_INK).unwrap();
+        assert_eq!(at(&light, 3, 12), ink);
+        // The emblem keeps its three colours
+        let emblem = picture_of(&rom_with(EMBLEM, (9, 9), 2), EMBLEM).unwrap();
+        assert_eq!(at(&emblem, 9, 9), [0xFF, 0x8B, 0x00, 255]);
+        assert!(picture_of(&[0; 100], 0xF8).is_none());
     }
 
     #[test]

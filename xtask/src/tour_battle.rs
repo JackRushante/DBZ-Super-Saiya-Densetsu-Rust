@@ -1,7 +1,6 @@
 //! The battle part of `hd-tour`: makes the game show a chosen enemy group against a chosen party,
 //! headless, from a crafted save, and plays a scripted sequence of battle commands, so that every
-//! group of the table is seen (the mechanism of the `feat/battle-gallery` branch's
-//! `battle-gallery`, ported with the capture left out: the tour tallies the frames itself).
+//! group of the table is seen (nothing is captured here: the tour tallies the frames itself).
 //!
 //! How a battle is forced (test-only host actions of this tool; the game, the recompiled
 //! routines and the Classic or Enhanced runs never see them):
