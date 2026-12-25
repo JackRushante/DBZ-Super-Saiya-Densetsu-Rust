@@ -95,7 +95,7 @@ BP, max HP, max KI and `+0E` of both members match the rows for their level; EXP
 | `$B3` | `$01B3` | A value routine `01:B782` derives from `$01B2` (`map_param_01b3`, a provisional name). | derived |
 | `$B4`, `$B5` | `$01B4` | The zeni (`zeni`), a word, at most 999 (Game Genie `7E01B4FF` is "unlimited money"). The Item menu shows it. | decoded |
 | `$BB` | `$01BB` | The party size (`map_param_01bb`, a provisional name from the first notes). | decoded |
-| `$BC`, `$BD` | `$01BC`, `$01BD` | State flags of the map mode (`$01BC` has bits that change when the party takes off, lands or fights; `$01BD` a small counter). | not decoded |
+| `$BC`, `$BD` | `$01BC`, `$01BD` | State flags of the map mode (`$01BC`: low nibble 1 in the air, bit 6 fast flight; `$01BD` a small counter). | partly |
 | `$C0`-`$CF` | `$01C0`... | Camera and scroll values derived from the positions; the game recomputes them. | derived |
 | `$D0`-`$E7` | `$01D0`... | The state of the scene and of the screen effects. `$01D8` is the **scene id** (`scene_id`), the script of the story engine being played or last played (`scenes.md`); `$01D7` bit 7 marks a scene that Continue resumes (the code checks scene `$11`, the Saiyan chapter). `$01D9`, `$01DA` and `$01DC` are the running command, its step and the script offset, which a loaded game does not use (a scene never resumes: the map's routine starts it again if the flags and the position say so). Changing the others is not needed to load a save. | partly |
 

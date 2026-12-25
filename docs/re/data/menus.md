@@ -62,8 +62,8 @@ Screens (`$0D5F`), seen unless marked:
 
 | `$0D5F` | Handler | What |
 |---|---|---|
-| 0 | `01:8908` | the command menu: Talk, Look, Fly, Item, Menu (flying: Land, Item, Menu; a town: Talk, Look, Item, Menu, on screen 13) |
-| 1 | `01:89C7` | Fly: the take-off (steps 0, 1, 2, 4, 5, 6, about 60 frames); `travel_mode` becomes 2 and the menu closes by itself (seen, M4 task 2) |
+| 0 | `01:8908` | the command menu: Talk, Look, Fly, Item, Menu (in the air, `$01BC & $0F` = 1 whatever the speed: Land, Item, Menu; a town: Talk, Look, Item, Menu, on screen 13) |
+| 1 | `01:89C7` | Fly: the take-off (steps 0, 1, 2, 4, 5, 6, about 60 frames); `travel_mode` becomes 2 and the menu closes by itself (seen, M4 task 2). With X held in the air it is 4 (fast flight, bit 6 of `$01BC`; `01:8103`), and stays 4 when the menu opens |
 | 2 | `01:8A8C` | the Item screen (steps below); the battle's Item command opens the same screen with `$61` = 1 |
 | 3 | `01:894A` | the screen after the last A of a Talk or Look message (the message itself is drawn on screen 0 with `$0D60` = 1), then the field (seen) |
 | 4 | `01:8F4B` | the Menu list: Cards, Status, Order, Text, Save |
@@ -391,7 +391,9 @@ Yes goes on to the command window).
 
 B goes back to the Menu list. The original's screen takes only A, which closes the menu, so the HD plan presses A, waits for the
 field, opens the menu again and chooses Menu: the Menu list comes back with its cursor on Cards. Start presses A and leaves the
-menu closed.
+menu closed. The field runs between the close and the reopening, and in the air the random battles are drawn there too (a roll
+every 120 frames, `battle.md`), so the plan opens the menu again about 8 frames after it closed; when a battle or a scene takes
+the field in those frames all the same, the plan ends there and the game goes on with it.
 
 The HD's windows over the battle's menus are found by their frames in the window tile map, 32 words a row, at
 `$7E:3000` in work RAM and at word `$2C00` of VRAM (top left tile `$2832`, top right `$2834`). Tile column and row of the

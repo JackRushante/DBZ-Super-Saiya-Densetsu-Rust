@@ -260,7 +260,20 @@ impl Player {
         };
     }
 
+    /// Whether the plan is closing the menu to open it again, or about to open it: the field runs meanwhile.
+    fn reopens(&self) -> bool {
+        let is = |index: usize, state: Until| matches!(self.steps.get(index), Some(Step::Press { until, .. }) if *until == state);
+        let reopens = is(self.index, Until::Closed) && is(self.index + 1, Until::Open)
+            || self.index > 0 && is(self.index, Until::Open);
+        reopens && !matches!(self.phase, Phase::Closing { .. } | Phase::Finished(_))
+    }
+
     fn next_step(&mut self, probe: &MenuProbe<'_>) -> Next {
+        if self.reopens() && probe.field_taken() {
+            // A random battle (the party in the air meets one standing still too) or a scene began before the menu
+            // was open again: the game goes on with it, and no press of the plan reaches it.
+            self.phase = Phase::Finished(Outcome::Aborted { reason: "the field was taken" });
+        }
         loop {
             match self.phase {
                 Phase::Finished(outcome) => return Next::Done(outcome),

@@ -61,6 +61,31 @@ pub fn restore(values: &Values, cheats: &mut Cheats) {
     cheats.set_money_index(index);
 }
 
+/// The key of the Enemy levels row (stored: 0 follows the party, 1 is the original's).
+pub const ENEMY_LEVELS_KEY: &str = "difficulty.enemy_levels";
+
+static ENEMY_LEVELS_OFFERED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Shows (or hides) the Enemy levels row: the app turns it on for a run of the main story whose data packs make the
+/// enemies follow the party (`enemy_scaling`). A chapter keeps its own rules, and a run without the feature has
+/// nothing to turn off.
+pub fn offer_enemy_levels(on: bool) {
+    ENEMY_LEVELS_OFFERED.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the Enemy levels row is offered in this run.
+#[must_use]
+pub fn enemy_levels_offered() -> bool {
+    ENEMY_LEVELS_OFFERED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether the slot's `values` ask for the original's own enemies (nothing stored: they follow the party).
+#[must_use]
+pub fn original_enemies(values: &Values) -> bool {
+    values.get(ENEMY_LEVELS_KEY) == Some(1)
+}
+
 const POWER: &[&str] = &["×½", "×1", "×2", "×3", "×5"];
 const EXP: &[&str] = &["×1", "×2", "×3", "×5", "×10"];
 const MONEY: &[&str] = &["×½", "×1", "×2"];
@@ -89,59 +114,77 @@ pub fn info_caption(key: &str) -> &'static str {
     }
 }
 
+/// The rows every run has, and then `$extra`.
+macro_rules! rows {
+    ($($extra:expr),*) => {
+        &[
+            RowDef {
+                key: PRESET_KEY,
+                label: "Difficulty",
+                group: "Preset",
+                help: "Sets enemy power, EXP and money together. Normal is the original game. Easy and Hard mark the save with the CHEATS badge.",
+                kind: Kind::Choice(PRESETS),
+                source: Source::Preset,
+            },
+            RowDef {
+                key: "difficulty.note_badge",
+                label: "",
+                group: "Preset",
+                help: "",
+                kind: Kind::Note(
+                    "Easy and Hard mark the save with the CHEATS badge. Only Normal is clean.",
+                ),
+                source: Source::None,
+            },
+            RowDef {
+                key: "difficulty.power",
+                label: "Enemy power",
+                group: "The preset sets",
+                help: "",
+                kind: Kind::Info,
+                source: Source::View(View::Power),
+            },
+            RowDef {
+                key: "difficulty.exp",
+                label: "EXP per battle",
+                group: "The preset sets",
+                help: "",
+                kind: Kind::Info,
+                source: Source::View(View::Exp),
+            },
+            RowDef {
+                key: MONEY_KEY,
+                label: "Money from events",
+                group: "The preset sets",
+                help: "",
+                kind: Kind::Info,
+                source: Source::View(View::Money),
+            },
+            RowDef {
+                key: "difficulty.cheats",
+                label: "Cheats screen",
+                group: "Fine control",
+                help: "Damage, defence, encounters, Z cards and more, step by step. A preset changed there reads Custom.",
+                kind: Kind::Button("Open Cheats"),
+                source: Source::Opens(Opens::Cheats),
+            },
+            $($extra,)*
+        ]
+    };
+}
+
 /// The rows of the page.
-pub const ROWS: &[RowDef] = &[
-    RowDef {
-        key: PRESET_KEY,
-        label: "Difficulty",
-        group: "Preset",
-        help: "Sets enemy power, EXP and money together. Normal is the original game. Easy and Hard mark the save with the CHEATS badge.",
-        kind: Kind::Choice(PRESETS),
-        source: Source::Preset,
-    },
-    RowDef {
-        key: "difficulty.note_badge",
-        label: "",
-        group: "Preset",
-        help: "",
-        kind: Kind::Note(
-            "Easy and Hard mark the save with the CHEATS badge. Only Normal is clean.",
-        ),
-        source: Source::None,
-    },
-    RowDef {
-        key: "difficulty.power",
-        label: "Enemy power",
-        group: "The preset sets",
-        help: "",
-        kind: Kind::Info,
-        source: Source::View(View::Power),
-    },
-    RowDef {
-        key: "difficulty.exp",
-        label: "EXP per battle",
-        group: "The preset sets",
-        help: "",
-        kind: Kind::Info,
-        source: Source::View(View::Exp),
-    },
-    RowDef {
-        key: MONEY_KEY,
-        label: "Money from events",
-        group: "The preset sets",
-        help: "",
-        kind: Kind::Info,
-        source: Source::View(View::Money),
-    },
-    RowDef {
-        key: "difficulty.cheats",
-        label: "Cheats screen",
-        group: "Fine control",
-        help: "Damage, defence, encounters, Z cards and more, step by step. A preset changed there reads Custom.",
-        kind: Kind::Button("Open Cheats"),
-        source: Source::Opens(Opens::Cheats),
-    },
-];
+pub const ROWS: &[RowDef] = rows!();
+
+/// The rows of a run whose packs make the enemies follow the party ([`offer_enemy_levels`]).
+pub const ROWS_WITH_ENEMIES: &[RowDef] = rows!(RowDef {
+    key: ENEMY_LEVELS_KEY,
+    label: "Enemy levels",
+    group: super::PACKS_GROUP,
+    help: "Follow the party: the pack's enemies grow with your levels. Original: the game's own level, HP, BP and EXP. Applies from the next battle.",
+    kind: Kind::Choice(&["Follow the party", "Original"]),
+    source: Source::Stored { default: 0 },
+});
 
 /// A line under the rows, if the page has one.
 pub const NOTE: Option<&str> =
@@ -217,6 +260,20 @@ mod tests {
         let mut values = Values::new();
         assert_eq!(ROWS[2].step(&mut values, &mut cheats, 0, 1), Effect::None);
         assert!(ROWS[2].is_info() && ROWS[1].is_info() && !ROWS[0].is_info());
+    }
+
+    #[test]
+    fn the_enemy_levels_row_is_after_the_others_and_follows_the_party_until_it_is_changed() {
+        assert_eq!(&ROWS_WITH_ENEMIES[..ROWS.len()], ROWS, "the places info_text reads stay");
+        let row = &ROWS_WITH_ENEMIES[ROWS.len()];
+        let (mut values, mut cheats) = (Values::new(), Cheats::neutral());
+        assert_eq!(row.index(&values, &cheats, 0), 0, "an old save has no value: follow the party");
+        assert!(!original_enemies(&values));
+        assert_eq!(row.step(&mut values, &mut cheats, 0, 1), Effect::Stored);
+        assert!(original_enemies(&values));
+        assert!(cheats.is_neutral(), "not a cheat: no badge");
+        assert_eq!(row.reset(&mut values, &mut cheats), Effect::Stored);
+        assert!(values.is_empty());
     }
 
     #[test]

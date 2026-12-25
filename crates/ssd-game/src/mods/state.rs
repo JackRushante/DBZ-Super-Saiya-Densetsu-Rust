@@ -42,6 +42,8 @@
 //! - `+0xCC`: the high parts of the enemy records the split-party scenes keep aside (`$7E:2B00`, `bp_roster`): the marker
 //!   `SSDa` (4 bytes), then 2 bytes for each of the 5 slots. Its own marker, since several hooks make this block live; the
 //!   sidecar keeps the parts after the high parts.
+//! - `+0xDA` to `+0xDE`: the player's choice of the enemies' levels (`scaling`): the marker `SSDo` (4 bytes), then the
+//!   flags. Its own marker, valid whether or not this block is live; not saved (the Difficulty page writes it again).
 //! - `+0xE0`: the shop block (`shops`): the marker `SSDs` (4 bytes), then the number of the shop the party last talked to (from 1,
 //!   0 for none) and the list it is on (1 Buy, 2 Sell, 0 before the choice). Its own marker, valid whether or not this block is
 //!   live; not saved (a shop is a modal screen).
@@ -130,6 +132,12 @@ pub const BATTLE_KIND: usize = 0x50;
 /// The marker of the kind-of-battle bytes.
 pub const KIND_MARKER: [u8; 4] = *b"SSDe";
 
+/// The player's choice of the enemies' levels (`scaling`): the block offset of its marker, four bytes of it and one
+/// of flags.
+pub const ENEMY_CHOICE: usize = 0xDA;
+/// The marker of the choice.
+pub const ENEMY_CHOICE_MARKER: [u8; 4] = *b"SSDo";
+
 /// The member pick of `party_boosts` (`party_boosts`, the HD driver): six bytes at `+0x58`, none of them saved with the block or
 /// zeroed with the scratch. The marker `SSDq` (the power-on fill of work RAM is random), the object the pick is for and the row of
 /// the party list of the first fighter the original accepts it for (`0xFF`: it accepts none). The hooks write them while an object
@@ -215,7 +223,7 @@ const MOMENT_LEN: usize = 4 + PARTY_BYTES + 1;
 /// The mod state block's users above the high parts, as block offsets and lengths: the forms of the enemies (`+0x4A`, 6), the thin air of a ladder of trials (`+0x56`, 2), a form's turn (`+0x88`, 2) and arrival (`+0x8A`, 2), the Super Saiyans' units (`+0x90`, 16), the
 /// hold of `chapter.end` (`+0xA0`, 4), the transformation of a Super Saiyan (`+0xA4`, 2), the door (`+0xB0`, 13), the gravity trial (`+0xC0`, 12), the enemies kept aside (`+0xCC`, 14), the shop block (`+0xE0`, 6), the charged moves (`+0x5E`, 2; `+0x8C`, 4; `+0xE6`, 10), the scouter's high byte (`+0xF0`, 1), a drain to announce (`+0xF1`, 1) and the party of the moment (`+0xF2`, 14).
 /// No two overlap, and the last ends inside the block.
-const USERS: [(usize, usize); 19] = [
+const USERS: [(usize, usize); 20] = [
     (super::unit_form::PENDING, super::unit_form::BYTES),
     (super::ladder::AIR, 2),
     (super::moves::MARK, 2),
@@ -230,6 +238,7 @@ const USERS: [(usize, usize); 19] = [
     (DOOR, DOOR_STAY_AT as usize + 1 - DOOR_MARKER_AT as usize),
     ((super::gravity::TRIAL - BLOCK) as usize, 12),
     (ASIDE, 4 + ASIDE_BYTES),
+    (ENEMY_CHOICE, 5),
     (super::shops::BLOCK_OFFSET as usize, 6),
     (super::moves::ENTRIES, 2 * super::moves::FIRST_ENTRY_COUNT),
     (SCOUTER_HIGH, 1),

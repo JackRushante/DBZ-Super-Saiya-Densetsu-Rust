@@ -795,7 +795,7 @@ address = 0x7E0364
 size = 1
 
 [[variable]]
-name = "travel_mode"           # 1 walk, 2 fly
+name = "travel_mode"           # the speed of the leader: 1 walk, 2 flight, 4 fast flight ($01BC bit 6)
 address = 0x7E0D55
 size = 1
 

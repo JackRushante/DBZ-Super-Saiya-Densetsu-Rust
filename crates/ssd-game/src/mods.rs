@@ -52,6 +52,7 @@ mod party_boosts;
 mod progression;
 mod redirect;
 mod scaling;
+pub use scaling::choice_event as enemy_levels_event;
 mod scene_ext;
 mod shops;
 mod smart_auto;

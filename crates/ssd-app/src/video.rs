@@ -34,6 +34,12 @@ pub(crate) fn present_mode(vsync: bool) -> wgpu::PresentMode {
     if vsync { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync }
 }
 
+/// The size the surface has to be configured to: the window's own in pixels, when it is not the one `configured`
+/// (and the window has one to draw).
+fn surface_resize(configured: (u32, u32), window: (u32, u32)) -> Option<(u32, u32)> {
+    (should_render(window.0, window.1) && window != configured).then_some(window)
+}
+
 /// A surface configuration that is due but not made yet. Configuring a surface while one of its
 /// textures is alive panics in wgpu, so a `Suboptimal` texture is drawn and presented as it is, and
 /// the surface is configured again at the start of the next present.
@@ -361,10 +367,8 @@ impl Video {
     }
 
     pub fn handle_resize(&mut self) {
-        let (width, height) = window_size(&self.window);
-        if should_render(width, height)
-            && (width, height) != (self.surface_config.width, self.surface_config.height)
-        {
+        let configured = (self.surface_config.width, self.surface_config.height);
+        if let Some((width, height)) = surface_resize(configured, window_size(&self.window)) {
             self.surface_config.width = width;
             self.surface_config.height = height;
             if let Some(surface) = &self.surface {
@@ -428,6 +432,9 @@ impl Video {
         if self.surface.is_none() && !self.recreate_surface() {
             return Ok(());
         }
+        // The window may have changed size with no event seen yet (SDL changes to fullscreen in its own time): no
+        // texture of the surface is alive here, so it follows now.
+        self.handle_resize();
         let raw =
             input.take_raw_input(self.geometry(), size, self.now(), self.canvas.max_texture_side());
         let pass = self.canvas.run(raw, views, ui);
@@ -573,6 +580,13 @@ mod tests {
         assert_eq!(pick_format(&[F::Rgb10a2Unorm, F::Rgba8UnormSrgb]), Some(F::Rgb10a2Unorm));
         assert_eq!(pick_format(&[F::Bgra8UnormSrgb, F::Rgba8UnormSrgb]), Some(F::Bgra8UnormSrgb));
         assert_eq!(pick_format(&[]), None, "a surface with no format");
+    }
+
+    #[test]
+    fn the_surface_follows_the_windows_pixels() {
+        assert_eq!(surface_resize((1440, 900), (2560, 1440)), Some((2560, 1440)));
+        assert_eq!(surface_resize((2560, 1440), (2560, 1440)), None, "nothing to do");
+        assert_eq!(surface_resize((2560, 1440), (0, 0)), None, "minimised");
     }
 
     #[test]

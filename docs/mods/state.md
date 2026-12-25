@@ -47,6 +47,7 @@ block reads as zero, whatever its bytes are, because work RAM starts with random
 | `+A0` to `+A3` | the marker `SSDk`: `chapter.end` has marked the end and waits one frame for the report; not saved |
 | `+C0` to `+CB` | the trial under way (`gravity.md`, `trials.md`): the marker `SSDg`, the phase, the row, the level, HP and EXP of the enemies, and the selector's drawn mark; not saved |
 | `+CC` to `+D9` | the marker `SSDa`, then the high 16 bits of the 5 enemy records the split-party scenes keep aside (`$7E:2B00`, enemy slot `j` at `+D0 + 2j`); its own marker |
+| `+DA` to `+DE` | the player's choice of the enemies' levels ([free-progression.md](free-progression.md), "Turning the scaling off"): the marker `SSDo`, then a byte: bit 0 the Difficulty page says Original, bit 1 the battle under way was built that way. Its own marker; not saved |
 | `+E6` to `+EF` | who is charging a move: seven entries of two bytes (the fighter and the target, then the move), the first five here and two at `+8C`; not saved |
 | `+F2` to `+FF` | the party of the moment (`scenes.md`, "The party of the moment"): the marker `SSDp`, the character ids of the party put aside in its order (`+F6` to `+FE`, `$FF` past the last; all `$FF`: no party aside), and the guest of the next battle of chosen fighters (`+FF`, the unit plus one; 0: none). Its own marker; the sidecar keeps the party aside, not the guest |
 | the rest from `+A4` | other users (`ssd_game::mods::state`) or free |

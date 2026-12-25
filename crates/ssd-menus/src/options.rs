@@ -34,6 +34,9 @@ pub enum Category {
     Game,
 }
 
+/// The group of the rows a data pack adds to a page: they are drawn last, under the page's note.
+pub const PACKS_GROUP: &str = "Data packs";
+
 #[cfg(test)]
 pub(crate) static GAME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -149,6 +152,7 @@ impl Category {
     #[must_use]
     pub fn rows(self) -> &'static [RowDef] {
         match self {
+            Self::Difficulty if difficulty::enemy_levels_offered() => difficulty::ROWS_WITH_ENEMIES,
             Self::Difficulty => difficulty::ROWS,
             Self::Gameplay => gameplay::ROWS,
             Self::Video => video::ROWS,

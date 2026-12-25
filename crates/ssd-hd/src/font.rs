@@ -406,9 +406,9 @@ impl Font {
     /// # Errors
     ///
     /// The image is too short to hold the UI tile set.
-    pub fn with_cards(mut self, rom: &[u8], cards: Arc<CardArt>) -> Result<Self, FontError> {
-        crate::cards::register(rom, &cards, &mut self.card_tiles)?;
-        self.cards = Some(cards);
+    pub fn with_cards(mut self, rom: &[u8], mut cards: CardArt) -> Result<Self, FontError> {
+        crate::cards::register(rom, &mut cards, &mut self.card_tiles)?;
+        self.cards = Some(Arc::new(cards));
         Ok(self)
     }
 
@@ -431,8 +431,15 @@ impl Font {
             })
         });
         match art.or_else(|| CardArt::bare(rom)) {
-            Some(cards) => font.with_cards(rom, Arc::new(cards)),
+            Some(cards) => font.with_cards(rom, cards),
             None => Ok(font),
+        }
+    }
+
+    /// Draws the defence value of the cards as a western digit, or (`false`) as their own numeral.
+    pub fn set_western_card_numbers(&self, on: bool) {
+        if let Some(cards) = &self.cards {
+            cards.set_western_numbers(on);
         }
     }
 
@@ -606,6 +613,7 @@ impl Font {
             for cell in cells.iter().filter(|cell| cell.glyph >= CARD_BASE) {
                 cards.draw(rgba, width, scale, cell);
             }
+            cards.draw_numbers(rgba, width, scale, cells);
         }
         // The glyphs over them: inside the cell where its pixels show, outside it where the 1x
         // frame is the cell's background (a descender over the blank line below); a clear glyph
@@ -1234,7 +1242,7 @@ mod tests {
         // A separator's tile: colours 2 and 3 with colour 1 in between
         let tile = [0x0F3C_u16; 8];
         let with_title = title_rom(&[(0xCB, tile)]);
-        let cards = Arc::new(CardArt::flat_title(&[0xCB]));
+        let cards = CardArt::flat_title(&[0xCB]);
         let font = Font::new(&with_title, SHARE_TECH_MONO)
             .unwrap()
             .with_cards(&with_title, cards)
@@ -1252,7 +1260,7 @@ mod tests {
         let short = rom();
         let font = Font::new(&short, SHARE_TECH_MONO)
             .unwrap()
-            .with_cards(&short, Arc::new(CardArt::flat_title(&[0xCB])))
+            .with_cards(&short, CardArt::flat_title(&[0xCB]))
             .unwrap();
         assert!(font.glyph_at(&top_vram(tile), 0x20).is_none());
     }

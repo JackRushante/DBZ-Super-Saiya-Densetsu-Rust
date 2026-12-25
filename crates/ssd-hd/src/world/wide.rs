@@ -39,6 +39,7 @@ use crate::bgart::Probe;
 use crate::enhanced::picture;
 use crate::font::{Font, TextCapture};
 use crate::pack::Pack;
+use crate::reflow::{BattlePage, Reflow};
 use crate::translate::{Overlay, Target, Translator};
 use crate::{Binder, Frame, HdFrame, HdOptions, Memories, Pixel, Renderer, Unsupported, WIDTH};
 use rayon::prelude::*;
@@ -52,6 +53,11 @@ pub const MAX_WIDTH: usize = 2 * WIDTH;
 
 /// The view width of the 16:9 frame at 239 lines, 8:7 pixels: 239 x 16 / 9 x 7 / 8 = 372.
 pub const WIDTH_16_9: usize = 372;
+
+/// The main loop's battle states (`$24`), and the message table of the battle's window.
+const BATTLE_MODE: u8 = 0x02;
+const BATTLE_MENU_MODE: u8 = 0x04;
+const BATTLE_TABLE: u8 = 1;
 
 /// Where the screen layers (BG1 and BG3: the corner faces, the windows and the text) sit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -266,6 +272,10 @@ pub struct WideRenderer {
     mapped: bool,
     /// The translation drawn over the original's message windows, when the run has one.
     translator: Option<Translator>,
+    /// The battle window's page of the frame about to be drawn, and the pass that fits one that
+    /// overruns the window into it.
+    battle_page: Option<BattlePage>,
+    reflow: Reflow,
     /// The pictures of the scene stills, and the still of the next frame.
     stills: Option<Arc<crate::Stills>>,
     still: Option<ssd_mod::still::State>,
@@ -394,6 +404,8 @@ impl WideRenderer {
             extras: Vec::new(),
             mapped: false,
             translator: None,
+            battle_page: None,
+            reflow: Reflow::default(),
         }
     }
 
@@ -623,6 +635,23 @@ impl WideRenderer {
         if tallying && let Some(art) = art.as_mut() {
             art.tally_frame(log, self.text.cells());
         }
+        // A battle page longer than its window is drawn wrapped inside it (a translated page is
+        // drawn by the translator, in its own lines)
+        let battle = matches!(game_mode & 0x7F, BATTLE_MODE | BATTLE_MENU_MODE);
+        let font = self.font.clone().filter(|_| hd.scale >= 2 && !tallying);
+        let character = |glyph| font.as_ref().and_then(|font| font.character(glyph));
+        let (cells, patches) = match &font {
+            Some(_) => self.reflow.apply(
+                self.text.cells(),
+                self.battle_page.as_ref().filter(|_| self.translator.is_none()),
+                battle,
+                wide.logical.x,
+                wide.frame.height,
+                &character,
+            ),
+            None => (std::borrow::Cow::Borrowed(self.text.cells()), Vec::new()),
+        };
+        let cells = cells.into_owned();
         let mut under = None;
         if !found.is_empty() && !tallying {
             let after: Vec<_> = self.chunks.iter().map(|chunk| chunk.obj_pixels).collect();
@@ -647,7 +676,7 @@ impl WideRenderer {
         // The picture under the title's text, for each BG layer that holds clear glyphs: the frame
         // drawn again with only that layer off, where the ink of the title hid the picture
         let beneath = if self.font.is_some() && hd.scale >= 2 && !tallying {
-            crate::font::beneath_logs(log, self.text.cells()).map(|blank| {
+            crate::font::beneath_logs(log, &cells).map(|blank| {
                 blank.and_then(|blank| {
                     self.compose(rom, field, &blank, options, scene, None, 0, None).ok()
                 })
@@ -660,15 +689,11 @@ impl WideRenderer {
         let base = under.as_ref().map_or(&wide.frame, |under| &under.frame);
         // The filter must not see the letters the font redraws: a pixel beside one would keep
         // sub-pixels of its colour as specks around the HD glyph
-        let cleaned = (self.font.is_some() && hd.scale >= 2 && !tallying).then(|| Frame {
-            pixels: crate::font::without_letters(
-                &base.pixels,
-                base.width,
-                self.text.cells(),
-                beneath_pixels,
-            ),
-            sources: Vec::new(),
-            ..*base
+        let cleaned = (self.font.is_some() && hd.scale >= 2 && !tallying).then(|| {
+            let mut pixels =
+                crate::font::without_letters(&base.pixels, base.width, &cells, beneath_pixels);
+            crate::reflow::patch(&mut pixels, base.width, &patches);
+            Frame { pixels, sources: Vec::new(), ..*base }
         });
         let mut picture = picture(
             cleaned.as_ref().unwrap_or(base),
@@ -698,7 +723,7 @@ impl WideRenderer {
                 &mut picture.rgba,
                 picture.width as usize,
                 scale,
-                self.text.cells(),
+                &cells,
                 &wide.frame.pixels,
                 wide.frame.width,
                 beneath_pixels,
@@ -1302,6 +1327,8 @@ pub struct WideRun {
     /// With a translation ([`WideRun::set_overlay`]): the page the message engine named at the end of the last
     /// frame noted, and the one the frame being drawn started from.
     text: Option<TextRun>,
+    /// The battle window's page, for the one that overruns it (see [`crate::reflow`]).
+    page: PageRun,
     /// The last picture [`WideRun::note_hd_shared`] drew, with the inputs it was drawn from.
     shared: Option<Drawn>,
 }
@@ -1315,6 +1342,7 @@ type Started = (u8, Option<FieldState>, Conditions);
 struct Inputs {
     started: Started,
     text: Option<OnScreen>,
+    page: Option<BattlePage>,
     hd: HdOptions,
     log: FrameLog,
 }
@@ -1324,12 +1352,14 @@ impl Inputs {
         &self,
         started: &Started,
         text: Option<&OnScreen>,
+        page: Option<&BattlePage>,
         hd: HdOptions,
         log: &FrameLog,
     ) -> bool {
         self.hd == hd
             && self.started == *started
             && self.text.as_ref() == text
+            && self.page.as_ref() == page
             && same_log(&self.log, log)
     }
 }
@@ -1379,6 +1409,41 @@ struct TextRun {
     started: Option<OnScreen>,
 }
 
+/// The battle window's page at the end of the last two frames run, as [`TextRun`] keeps the
+/// message's: a frame shows what the engine had written when it started.
+#[derive(Debug, Default)]
+struct PageRun {
+    ended: Option<BattlePage>,
+    started: Option<BattlePage>,
+    /// The page's number in its string, for a string longer than the engine's offset counts.
+    hint: Option<usize>,
+}
+
+impl PageRun {
+    fn advance(&mut self, rom: &[u8], wram: &[u8]) {
+        let battle = matches!(wram[GAME_MODE] & 0x7F, BATTLE_MODE | BATTLE_MENU_MODE);
+        let shown = battle
+            .then(|| ssd_catalogue::engine::on_screen(rom, wram, self.hint))
+            .flatten()
+            .filter(|shown| shown.table == BATTLE_TABLE);
+        self.hint = shown.as_ref().map(|shown| shown.page);
+        let named = shown.is_some();
+        let page = shown.and_then(|shown| {
+            let (column, row) = shown.base_cell();
+            Some(BattlePage {
+                rows: ssd_catalogue::engine::page_rows(rom, wram, &shown)?,
+                column: i32::from(column),
+                row: i32::from(row),
+            })
+        });
+        self.started = self.ended.clone();
+        // Between two strings the engine names nothing while the last page is still up
+        if named || !battle {
+            self.ended = page;
+        }
+    }
+}
+
 impl WideRun {
     /// A run of the cartridge image `rom`.
     #[must_use]
@@ -1392,6 +1457,7 @@ impl WideRun {
             ended: None,
             skipped: None,
             text: None,
+            page: PageRun::default(),
             shared: None,
         }
     }
@@ -1412,6 +1478,8 @@ impl WideRun {
 
     /// Tells the renderer the page the frame about to be drawn started from.
     fn hand_text(&mut self) {
+        let page = self.page.started.clone();
+        self.renderer().battle_page = page;
         let started = self.text.as_ref().and_then(|text| text.started.clone());
         if self.text.is_some() {
             self.renderer().set_text_screen(started);
@@ -1538,7 +1606,7 @@ impl WideRun {
     ) -> Option<SharedHd> {
         let text = self.text.as_ref().and_then(|text| text.started.clone());
         if let Some(drawn) = &self.shared
-            && drawn.inputs.is(&started, text.as_ref(), hd, log)
+            && drawn.inputs.is(&started, text.as_ref(), self.page.started.as_ref(), hd, log)
         {
             return Some(drawn.shared.clone());
         }
@@ -1551,7 +1619,8 @@ impl WideRun {
         let picture =
             renderer.render_hd(Rom(&rom), game_mode, field.as_ref(), log, options, hd).ok()?;
         let shared = SharedHd { serial: next_serial(), picture: Arc::new(picture) };
-        let inputs = Inputs { started, text, hd, log: log.clone() };
+        let inputs =
+            Inputs { started, text, page: self.page.started.clone(), hd, log: log.clone() };
         self.shared = Some(Drawn { inputs, shared: shared.clone() });
         Some(shared)
     }
@@ -1735,6 +1804,7 @@ impl WideRun {
             let now = ssd_catalogue::engine::on_screen(&self.rom, wram, hint);
             text.started = std::mem::replace(&mut text.ended, now);
         }
+        self.page.advance(&self.rom, wram);
         let rom = Rom(&self.rom);
         let current = (
             wram[GAME_MODE],
@@ -2763,7 +2833,7 @@ mod tests {
         let mut renderer = WideRenderer::new();
         renderer.set_art(Some(pack));
         // A menu laid over the map: the main loop is not in a field state
-        let art = renderer.render_hd(Rom(&rom), 0x03, Some(&state), &log, options, hd).unwrap();
+        let art = renderer.render_hd(Rom(&rom), 0x07, Some(&state), &log, options, hd).unwrap();
         assert_eq!(art.scene, Scene::Bordered);
         let (width, height) = (art.picture.width as usize, art.picture.height as usize);
         let logical = art.picture.logical;
@@ -2773,6 +2843,20 @@ mod tests {
         assert_eq!(at(x, y), [10, 200, 30], "the map's art shows in the window");
         assert_eq!(at(2, y), [0, 0, 0], "a picture has nothing beside its window");
         assert!(height > y);
+    }
+
+    #[test]
+    fn the_map_after_the_status_screen_is_still_the_field() {
+        let rom = rom();
+        let mut state = state(2, CAMERA, &[]);
+        let log = field_log(&rom, &state, &[]);
+        // The game stays in the Status screen's state once the screen has closed
+        state.game_mode = 0x03;
+        assert_eq!(classify(Rom(&rom), 0x03, Some(&state), &log), Scene::Field);
+        // The screen itself shows something else on BG2, and is a picture
+        let mut screen = log.clone();
+        screen.vram[0x6000..0x7000].fill(0x03FF);
+        assert_eq!(classify(Rom(&rom), 0x03, Some(&state), &screen), Scene::Bordered);
     }
 
     #[test]

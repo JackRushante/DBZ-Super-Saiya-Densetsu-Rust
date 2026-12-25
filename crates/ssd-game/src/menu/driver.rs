@@ -1478,6 +1478,11 @@ impl State {
         if self.cheats_installed {
             events.extend(frame_events(wram));
             events.extend(crate::gameplay::smart_auto_event(wram, &self.options.game));
+            events.extend(crate::mods::enemy_levels_event(
+                wram,
+                difficulty::enemy_levels_offered()
+                    && difficulty::original_enemies(&self.options.game),
+            ));
         }
         // The ending of the game (`mods::chapter`): the marker its wrapper set is reported once.
         events.extend(crate::mods::chapter::completion_events(wram));

@@ -1850,8 +1850,13 @@ fn options_rows(list: &mut DrawList, view: &OptionsView) {
     let y = window.y + FRAME + OPT_PAD_TOP;
     let rows = view.category.rows();
     let bottom = window.bottom() - FRAME;
-    let tight = y + rows_height(rows, false) > bottom;
-    let y = option_row_list(list, view, 0..rows.len(), left, right, y, tight);
+    let between = rows.iter().any(|row| row.group == crate::options::PACKS_GROUP);
+    let note = if between { OPT_NOTE_ROW + OPT_GAP } else { 0.0 };
+    let tight = y + rows_height(rows, false) + note > bottom;
+    // The note is about the page's own rows: a data pack's group comes after it.
+    let own = rows.iter().position(|row| row.group == crate::options::PACKS_GROUP);
+    let own = own.unwrap_or(rows.len());
+    let mut y = option_row_list(list, view, 0..own, left, right, y, tight);
     // The note under the rows, where it still fits in the window.
     if let Some(note) = view.category.note()
         && y + OPT_NOTE_ROW <= bottom
@@ -1864,7 +1869,11 @@ fn options_rows(list: &mut DrawList, view: &OptionsView) {
             palette::DARK_RED,
             Align::Left,
         );
+        if own < rows.len() {
+            y += OPT_NOTE_ROW + OPT_GAP;
+        }
     }
+    option_row_list(list, view, own..rows.len(), left, right, y, tight);
     if view.category == Category::Accessibility {
         access_sample(list, window);
     }
@@ -2866,6 +2875,9 @@ mod tests {
 
     #[test]
     fn the_difficulty_page_shows_the_preset_what_it_sets_and_the_notes() {
+        // The Enemy levels row is a switch of the whole process: the test that turns it on holds this too.
+        let _lock =
+            crate::options::GAME_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut cheats = Cheats::neutral();
         crate::options::difficulty::apply(&mut cheats, 0);
         let view = |cheats: &Cheats, row| OptionsView {
@@ -2919,6 +2931,22 @@ mod tests {
             .filter(|op| matches!(op, Op::Fill { rect, color } if *color == palette::ORANGE && (rect.h - CHOICE_HEIGHT).abs() < 1e-3))
             .count();
         assert_eq!(chosen, 0, "none of Easy, Normal, Hard is highlighted");
+    }
+
+    #[test]
+    fn the_pages_note_stays_under_its_own_rows_and_a_packs_group_comes_after_it() {
+        let _lock =
+            crate::options::GAME_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        crate::options::difficulty::offer_enemy_levels(true);
+        let list = options_screen(&options_view(Category::Difficulty, 0, None));
+        crate::options::difficulty::offer_enemy_levels(false);
+        let y = |want: &str| {
+            list.texts().find(|(_, _, text)| *text == want).map(|(_, y, _)| y).expect(want)
+        };
+        let note =
+            y("The preset and the Cheats screen write the same numbers: the last change wins.");
+        assert!(y("Cheats screen") < note && note < y("-- Data packs --"));
+        assert!(y("Enemy levels") < OPT_TOP + OPT_HEIGHT - FRAME, "inside the window");
     }
 
     #[test]

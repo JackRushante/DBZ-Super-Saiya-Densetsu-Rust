@@ -145,6 +145,14 @@ columns near the camera.
   computes `screen = world - camera` and **skips it unless both coordinates are below 255** (an unsigned compare, so a
   negative one is skipped too), then calls the metasprite builder `00:85F5` with the list that the word table at `02:802E` gives for its
   type (the low 5 bits of the first byte). An object whose origin is outside the 256 x 255 window is never drawn, even if its sprite would reach into it.
+- **Two more lists, drawn right after the objects** (same compare below 255, so they need the same care in a wide view).
+  `03:94A7` draws 16 slots of 7 bytes at `$1180` (people and places of the map, **cave mouths among them**): byte 0 has
+  bit 7 when in use and the type in bits 0-5, then x and y words and a state byte. The word table at `02:806C` gives the
+  type's table of metasprite lists; the state byte picks the entry (bit 7: that fixed picture; else twice the facing,
+  plus the second frame while bit 4 of `$4F` is set), and a state of 6 or more mirrors it (attribute bit 6, x offset
+  `-8 - x`). `03:994C` draws the roaming animals, 8 slots of 5 bytes at `$0C43` (bit 7 in use, bit 0 the kind, x and y
+  words), with the lists of the word table at `02:82FE`. The three loops are called in this order, so their entries are
+  one block of the OAM.
 - **Metasprite builder `00:85F5`.** Reads a list of 4-byte parts (y offset, tile, attribute, x offset; ended by `$80`) from
   the pointer in `$00`, adds the base position (`$0A`, `$0C`) and tile base (`$12`) and attribute bits (`$10`), writes OAM
   entries at `oam_next_index` (`$55`) and the 9th x bit and size bits into the high table. A part whose y reaches `$F0` or

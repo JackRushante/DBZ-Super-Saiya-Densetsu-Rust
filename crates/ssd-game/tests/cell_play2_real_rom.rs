@@ -429,7 +429,7 @@ fn the_fights_over_many_runs() {
         for _ in 0..jobs {
             scope.spawn(|| {
                 // One machine of each image a thread needs.
-                let mut plays: [Option<Play>; 2] = [None, None];
+                let mut plays: Vec<Option<Play>> = vec![None, None];
                 loop {
                     let at = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                     let Some(&(k, (second, name, state), driver, run)) = work.get(at) else {

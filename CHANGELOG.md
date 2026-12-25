@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.7.4 (2026-12-25)
+
+A release of fixes for the Remastered mode, all from your reports, and two new options. Your saves, the packs and the HD
+pack of 0.3.17 stay as they are.
+
+### Fixes
+
+- **Fullscreen fills the screen from the start.** On a 2560 x 1440 monitor, for example, the game started as a small
+  picture in the middle until the scale was changed: `Play Remastered.bat` asked for a fixed scale at every start. The
+  picture now fills the screen at any scale, and the scale you choose in Options > Video is the one used (#34).
+- **Fast flight has the flying menu.** It showed the walking commands, and "Look" opened the original's item screen. Now it
+  has Land, Item and Menu, as normal flight does (#38).
+- **The Cards screen shows your cards without the HD pack.** Without the pack, or with "HD art" off, every card had the same
+  placeholder picture (#39).
+- **The enemy's status window in battle** (X on the battle menu) is no longer covered by the party's panel (#36).
+- **The map stays in 16:9 after the Status screen.** It went back to 4:3 until the next battle (#40).
+- **Cave entrances, people and animals stay visible in the wide sides of the map.** They vanished as soon as they left the
+  original's 4:3 area (#42).
+- **Long battle lines stay in their box.** Some of Raditz's and Goku's lines ran over the border and stayed on screen
+  under the next messages. They now wrap inside the box. Classic shows them as the original does (#43).
+- **Going back from the Cards screen is quicker, and no longer freezes the game in flight.** Back closes the original's menu
+  and opens it again behind the picture, and it took its time: a stutter on the ground, and in the air a random battle could
+  start in between and stop the game for several seconds. Now it takes about a quarter of the time, and a battle that
+  starts just then simply begins (#41).
+
+### New options
+
+- **Card numbers** (Options > Accessibility): "1 2 3" shows the defence value of the cards as a western digit instead of the
+  Japanese numeral, in battle and in the menus. Off by default (#37).
+- **Enemy levels** (Options > Difficulty, with a pack that changes them, such as Free Progression): "Original" gives the
+  enemies the game's own levels, HP, BP and EXP, from the next battle on. "Follow the party" stays the default (#44).
+
 ## 0.7.3 (2026-12-24)
 
 One fix. Your saves, the packs and the HD pack of 0.3.17 stay as they are.

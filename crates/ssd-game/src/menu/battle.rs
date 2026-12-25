@@ -21,6 +21,9 @@ const SHOWN_MAP: usize = 0x2C00;
 /// The tiles of a window's top left and top right corners.
 const TOP_LEFT: u16 = 0x2832;
 const TOP_RIGHT: u16 = 0x2834;
+/// The tile of a window's bottom left corner, and the row where the party's panel and Pick's list have it.
+const BOTTOM_LEFT: u16 = 0x283B;
+const TOP_WINDOW_BOTTOM: u32 = 9;
 /// The offset in `party_records` of the member Pick's list has its cursor on (`01:9ABE`).
 const CHOSEN: u32 = 0x7E_0C20;
 /// The records of a page of Pick's list.
@@ -93,7 +96,9 @@ impl Windows {
         if corner(2, 2) && tile(11, 2) == TOP_RIGHT {
             windows |= Self::ITEMS;
         }
-        if corner(2, 2) && tile(29, 2) == TOP_RIGHT {
+        // The enemy's window (X held) starts at the same corners and reaches further down: it is the original's to
+        // show, with nothing of the HD's over it
+        if corner(2, 2) && tile(29, 2) == TOP_RIGHT && tile(2, TOP_WINDOW_BOTTOM) == BOTTOM_LEFT {
             windows |= if corner(10, 2) { Self::PICK } else { Self::PARTY };
         }
         // (the Item list has a window there too: an enemy list belongs to an attack)
@@ -260,7 +265,25 @@ mod tests {
                 wram[at..at + 2].copy_from_slice(&tile.to_le_bytes());
             }
         }
+        if corners.iter().any(|&(left, _, row)| (left, row) == (2, 2)) {
+            put_tile(&mut wram, 2, TOP_WINDOW_BOTTOM, BOTTOM_LEFT);
+        }
         wram
+    }
+
+    fn put_tile(wram: &mut [u8], column: u32, row: u32, tile: u16) {
+        let at = (TILE_MAP - 0x7E_0000 + 2 * (32 * row + column)) as usize;
+        wram[at..at + 2].copy_from_slice(&tile.to_le_bytes());
+    }
+
+    #[test]
+    fn the_enemys_window_is_not_taken_for_the_partys_panel() {
+        // The same top corners, the bottom four rows further down
+        let mut wram = battle(&[(2, 29, 2), (2, 9, 19)]);
+        assert_eq!(Windows::of(&wram), Windows(Windows::PARTY | Windows::COMMANDS));
+        put_tile(&mut wram, 2, TOP_WINDOW_BOTTOM, 0);
+        put_tile(&mut wram, 2, 13, BOTTOM_LEFT);
+        assert_eq!(Windows::of(&wram), Windows(Windows::COMMANDS));
     }
 
     #[test]

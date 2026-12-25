@@ -288,7 +288,6 @@ fn paint(font: &Font, cards: &CardArt, rgba: &mut [u8], width: usize, scale: usi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
 
     /// A font over a cartridge image with the UI tiles empty but for their own codes, with card art
     /// for the cursor tile and the kanji of Kami (`0xF8`) and its tooltip picture.
@@ -299,7 +298,7 @@ mod tests {
         }
         let tips =
             vec![(0xF8_u16, [0, 0, 49, 255].repeat(crate::cards::TIP_PX * crate::cards::TIP_PX))];
-        let cards = Arc::new(CardArt::flat(&[CURSOR_CODE, 0xF8], tips));
+        let cards = CardArt::flat(&[CURSOR_CODE, 0xF8], tips);
         let font = Font::standard(&rom).unwrap().with_cards(&rom, cards).unwrap();
         (font, CARD_BASE, CARD_BASE + 1)
     }

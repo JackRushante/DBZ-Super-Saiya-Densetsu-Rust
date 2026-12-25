@@ -123,6 +123,7 @@ impl FakeMenu {
             put(d::PARTY_ORDER + self.listed.len() as u32, 0xFF);
         }
         put(d::TRAVEL_MODE, if self.flying { 2 } else { 1 });
+        put(crate::menu::FLIGHT_FLAGS, if self.flying { 0xA1 } else { 0x82 });
         put(d::EFFECT_PENDING, if self.effect { 0x80 } else { 0 });
         put(d::MENU_ITEM_ID, self.item);
         put(d::ITEM_COUNT, if self.list.is_empty() { 3 } else { self.list.len() as u8 });

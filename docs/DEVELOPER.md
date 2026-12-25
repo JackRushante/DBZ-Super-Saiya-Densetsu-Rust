@@ -375,7 +375,7 @@ help strip with the key hints. Up and Down choose a row, Left and Right (or X) c
 this page, Select is Reset all (a Yes/No question, the cursor on No), Z goes back. The rows so far: Gameplay has the text
 speed (the original Menu's Text entry: the same byte, `$01D0`, five speeds) and the random-encounter rate (the Cheats
 screen's rows Random battles and How often); Video is applied at once, no restart (see below);
-Difficulty has the preset (Easy, Normal, Hard), the three values it sets and a button that opens the Cheats screen. The pages of the later tasks show a note until their rows land.
+Difficulty has the preset (Easy, Normal, Hard), the three values it sets, a button that opens the Cheats screen and, in the main story with a data pack that has `enemy_scaling`, Enemy levels (Follow the party or Original; `docs/mods/free-progression.md`). The pages of the later tasks show a note until their rows land.
 
 The Gameplay page (saved with the game, per slot in `saves/ssd.options`; keys `gameplay.auto_run`, `gameplay.auto_wait`,
 `gameplay.anim_speed`, `gameplay.smart_auto`): Messages has the Text speed (the Menu's Text entry, the byte `$01D0`: 0 writes the most characters a
@@ -429,12 +429,12 @@ up stays at 4x, and a Scale chosen on the page, 4x included, ends the watch. Sca
 are a last pass of the app over the picture (`crates/ssd-app/src/filter.rs`), not part of `ssd-hd`: with them off the picture
 is the renderer's own, byte for byte.
 
-The Accessibility page (this PC, keys `access.text_size`, `access.contrast`, `access.cursor`) changes how all the HD menus look (Menu, Items, Cheats,
+The Accessibility page (this PC, keys `access.text_size`, `access.contrast`, `access.cursor`, `access.card_numbers`) changes how all the HD menus look (Menu, Items, Cheats,
 Options and the notices), never the game's own picture or Classic: Text size (Large makes every text a quarter bigger where there
 is room beside it and inside its window, and never less than drawn), High contrast (white windows, black text and frame, black
 selections) and Cursor (Safe is a bigger blue arrow with a bar under the row). The "Sample" window under the rows shows the choices
 at once. With the three at their defaults the menus are the design exactly: `ssd_menus::Style` is applied to each finished draw list
-and returns it unchanged. The windows keep their size, so a text grows only as far as its window and its neighbours allow.
+and returns it unchanged. The windows keep their size, so a text grows only as far as its window and its neighbours allow. Card numbers (Original or "1 2 3") draws the defence value of a card as a western digit on every card the Remastered draws (battle hand, Cards screen, Cheats preview); the Z stays.
 
 The Audio page (this PC, keys `audio.volume`, `audio.output`): Volume (0 to 100 in steps of ten, default 100) and Sound (stereo or
 mono). The game's sound reaches the host as one mix, so music and effects cannot be told apart without a change to the vendored
@@ -683,8 +683,8 @@ controls' alone.
   the picture; a test checks every group at nine screen sizes, both ways.
 - Picture (Touch options): Standard (the design), Large (the controls at 85% and packed toward the edges; in portrait the
   picture takes the whole width where the band still fits) or Full screen (the picture as big as the screen holds, the
-  controls floating over it at their opacity). With the touch controls an Enhanced picture fills its area at any scale
-  (`layout::fit_any`); the Classic frame and the desktop keep whole scales.
+  controls floating over it at their opacity). An Enhanced picture fills its area at any scale
+  (`layout::fit_any`), with these controls and on a desktop alike; the Classic frame keeps whole scales.
 - MENU pauses: Save state and Load state (the current slot; State slot picks it, 1 to 4), Options (the touch options), Edit layout, Hide controls (a chip
   at the top right brings them back), Data packs (Enhanced, on the title and the free field; see "Data packs (M10)"), Resume, and a GAME page with Restart game and Quit, each on a second tap (the play
   since the last save is lost; on Android the launch loop starts the game again, `android_setup::Forced::Relaunch`). The

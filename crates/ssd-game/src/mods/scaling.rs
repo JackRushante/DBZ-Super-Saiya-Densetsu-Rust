@@ -29,13 +29,13 @@
 
 use super::redirect::overlay;
 use super::state::{
-    BATTLE_KIND, BLOCK, ENEMY_HIGH, ENEMY_SLOTS, KIND_MARKER, MARKER, MARKER_AT, PARTY_SLOTS,
-    SCRATCH_END, enemy_record, party_record, split,
+    BATTLE_KIND, BLOCK, ENEMY_CHOICE, ENEMY_CHOICE_MARKER, ENEMY_HIGH, ENEMY_SLOTS, KIND_MARKER,
+    MARKER, MARKER_AT, PARTY_SLOTS, SCRATCH_END, enemy_record, party_record, split,
 };
 use ssd_menus::levels::RECORD_LEVEL_MAX;
 use ssd_mod::Family;
 use ssd_mod::feature::{ENEMY_SCALING, SCALING_OFFSETS};
-use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind, RoutineFn};
+use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, HostEvent, ReturnKind, RoutineFn};
 
 /// `01:F7F1`: the `RTL` of `01:F719`, which the loop over the five enemy slots reaches when it is done.
 pub(super) const STATS_KEY: u32 = 0x01_F7F1;
@@ -354,10 +354,68 @@ fn fighters(ctx: &Ctx<'_>) -> Vec<Fighter> {
     fighters
 }
 
+//  The player's choice (Options > Difficulty, "Enemy levels"): a marker and a byte of flags in the mod state block.
+//  Without the marker (the power-on fill of work RAM, a run nobody changed the row in) the enemies follow the party.
+
+/// The bus address of the marker of the choice, and of its flags.
+const CHOICE_MARKER_AT: u32 = BLOCK + ENEMY_CHOICE as u32;
+const CHOICE_AT: u32 = CHOICE_MARKER_AT + 4;
+/// The row says "Original": written by the host.
+const CHOSEN: u8 = 0x01;
+/// The battle whose records were built last keeps the original's enemies: taken from [`CHOSEN`] when they are built,
+/// so a change of the row in the middle of a battle waits for the next one.
+const HELD: u8 = 0x02;
+
+/// The flags of the choice, zero without the marker.
+fn choice_flags(read: impl Fn(u32) -> u8) -> u8 {
+    let marked = (CHOICE_MARKER_AT..).zip(ENEMY_CHOICE_MARKER).all(|(at, byte)| read(at) == byte);
+    if marked { read(CHOICE_AT) } else { 0 }
+}
+
+/// The write that makes work RAM say what the Difficulty page says (`original`), if it says otherwise. The write is an
+/// event of the frame, so a replay carries it; a run that keeps the default writes nothing.
+#[must_use]
+pub fn choice_event(wram: &[u8], original: bool) -> Option<HostEvent> {
+    let flags =
+        choice_flags(|address| wram.get((address - 0x7E_0000) as usize).copied().unwrap_or(0));
+    ((flags & CHOSEN != 0) != original).then(|| {
+        let mut bytes = ENEMY_CHOICE_MARKER.to_vec();
+        bytes.push((flags & !CHOSEN) | if original { CHOSEN } else { 0 });
+        HostEvent::Wram { address: CHOICE_MARKER_AT, bytes }
+    })
+}
+
+/// A battle's records are being built: it takes the choice as it is now.
+fn hold_choice(ctx: &mut Ctx<'_>) {
+    let flags = choice_flags(|address| ctx.peek8(address));
+    let held = if flags & CHOSEN != 0 { flags | HELD } else { flags & !HELD };
+    if held != flags {
+        ctx.write8(CHOICE_AT, held);
+    }
+}
+
+/// Runs `build`, a build of records inside the battle in progress (an enemy's next form), with the choice the battle
+/// began with, whatever the row says by now.
+pub(super) fn with_the_battles_choice(ctx: &mut Ctx<'_>, build: impl FnOnce(&mut Ctx<'_>)) {
+    let flags = choice_flags(|address| ctx.peek8(address));
+    let during = if flags & HELD != 0 { flags | CHOSEN } else { flags & !CHOSEN };
+    if during != flags {
+        ctx.write8(CHOICE_AT, during);
+    }
+    build(ctx);
+    if during != flags {
+        ctx.write8(CHOICE_AT, flags);
+    }
+}
+
 /// The scaling and the party's level (in sixths) of this fight, or `None` when the scaling does not act: the feature is not in
-/// the image, the fight is a scripted loss, or no fighter is in the party.
+/// the image, the player chose the original's enemies for this battle (a gravity trial makes its own all the same),
+/// the fight is a scripted loss, or no fighter is in the party.
 fn active(ctx: &Ctx<'_>) -> Option<(Scaling, u32)> {
     let scaling = scaling_of(ctx)?;
+    if choice_flags(|address| ctx.peek8(address)) & HELD != 0 && trial_of(ctx).is_none() {
+        return None;
+    }
     if crate::cheats::SCRIPTED_LOSS.contains(&ctx.peek8(GROUP_INDEX)) {
         return None;
     }
@@ -469,6 +527,7 @@ fn stats_wrapper(ctx: &mut Ctx<'_>) {
     // A battle's records are built: no enemy has changed form in it yet (`unit_form` puts its bytes back for its own build).
     super::unit_form::battle_start(&mut super::scene_ext::Cpu(&mut *ctx));
     let kind = take_kind(ctx);
+    hold_choice(ctx);
     // A battle begins with nobody charging a move.
     super::moves::new_battle(&mut super::scene_ext::Cpu(&mut *ctx));
     // The builder has just written every enemy record anew, so a high part is this build's or none at all.

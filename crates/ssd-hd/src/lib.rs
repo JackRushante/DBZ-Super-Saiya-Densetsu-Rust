@@ -33,6 +33,7 @@ pub mod mode7art;
 pub mod pack;
 pub mod png;
 mod pool;
+mod reflow;
 mod screen;
 mod sprites;
 mod still;

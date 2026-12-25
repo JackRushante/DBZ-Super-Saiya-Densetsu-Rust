@@ -23,10 +23,13 @@
 
 use crate::font::TextCell;
 use rustc_hash::FxHashMap;
+use std::borrow::Cow;
 use std::path::Path;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 mod face;
+mod number;
 pub use face::{Part as CardPart, WORDS as CARD_WORDS};
 
 /// The first glyph index that is a card (or other tile art) tile: the text glyphs are below it (97 of them).
@@ -112,6 +115,13 @@ pub struct CardArt {
     tip_scaled: [OnceLock<Vec<Vec<u8>>>; 8],
     /// The tooltip last shown (the cursor blinks, the tooltip stays).
     pub(crate) seen: std::sync::Mutex<Option<crate::tooltip::Seen>>,
+    /// The UI tiles of the cartridge, for the cards of a game without the pack's card art
+    /// ([`Self::from_cartridge`]): a tile with no art of its own is drawn as the original's.
+    cartridge: Option<Vec<[u16; 8]>>,
+    /// Whether the defence balls show western digits ([`Self::set_western_numbers`]).
+    western: AtomicBool,
+    /// The glyphs of the four tiles of each defence ball, value 1 first, as [`register`] bound them.
+    balls: [[Option<u8>; 4]; number::VALUES as usize],
 }
 
 impl std::fmt::Debug for CardArt {
@@ -176,6 +186,7 @@ impl CardArt {
         let tiles = std::iter::once(CURSOR_CODE)
             .chain(symbols)
             .chain(FRAME_CODES)
+            .chain((1..=number::VALUES).flat_map(number::quad))
             .map(|code| Art { code, title: false, carve: false, base: None, roles: None })
             .collect();
         let tips = crate::tooltip::TIPS
@@ -185,6 +196,84 @@ impl CardArt {
         Some(Self::new(tiles, tips))
     }
 
+    /// The cards of a game without the pack's card art, for the screens that draw a card themselves
+    /// ([`Self::compose`], [`Self::preview`], [`Self::symbol`]): the original's pixels from the UI tiles of the
+    /// cartridge image `rom`, and the symbols' pictures. `None` when the image is too short.
+    #[must_use]
+    pub fn from_cartridge(rom: &[u8]) -> Option<Self> {
+        let tiles = (0..UI_TILES)
+            .map(|code| crate::font::tile_words(rom, code))
+            .collect::<Option<Vec<_>>>()?;
+        Some(Self { cartridge: Some(tiles), ..Self::bare(rom)? })
+    }
+
+    /// Draws the defence value of the cards as a western digit from now on, or (`false`) as their own numeral.
+    pub fn set_western_numbers(&self, on: bool) {
+        self.western.store(on, Ordering::Relaxed);
+    }
+
+    fn western(&self) -> bool {
+        self.western.load(Ordering::Relaxed)
+    }
+
+    /// The digits over the defence balls of the cards among `cells`, when they are asked for.
+    pub(crate) fn draw_numbers(
+        &self,
+        rgba: &mut [u8],
+        width: usize,
+        scale: usize,
+        cells: &[TextCell],
+    ) {
+        if !self.western() {
+            return;
+        }
+        let cell = |x: i32, y: i32, glyph: u8| {
+            cells.iter().find(|cell| cell.x == x && cell.y == y && cell.glyph == glyph)
+        };
+        for first in cells.iter().filter(|cell| cell.glyph >= CARD_BASE) {
+            for (value, glyphs) in (1..).zip(&self.balls) {
+                let [Some(top_left), Some(top_right), Some(bottom_left), Some(bottom_right)] =
+                    *glyphs
+                else {
+                    continue;
+                };
+                if first.glyph != top_left {
+                    continue;
+                }
+                let (x, y) = (first.x, first.y);
+                let (Some(right), Some(under), Some(last)) = (
+                    cell(x + 8, y, top_right),
+                    cell(x, y + 8, bottom_left),
+                    cell(x + 8, y + 8, bottom_right),
+                ) else {
+                    continue;
+                };
+                let quad = [first, right, under, last];
+                let corner = (x * scale as i32, y * scale as i32);
+                number::paint(rgba, width, corner, 16 * scale, value, |px, py| {
+                    let (px, py) = (px / scale, py / scale);
+                    quad[py / 8 * 2 + px / 8].mask >> (py % 8 * 8 + px % 8) & 1 != 0
+                });
+                break;
+            }
+        }
+    }
+
+    /// The fixed-colour layer and the palette layer of tile `code`: the pack's art, or else the cartridge's
+    /// tile when this art has the cartridge's tiles. `None` for a tile there is nothing to draw of.
+    pub(crate) fn layers(&self, code: u16) -> Option<Layers<'_>> {
+        let art = self.tiles.iter().find(|art| art.code == code && !art.title);
+        match art {
+            Some(art) if art.base.is_some() || art.roles.is_some() => {
+                Some((art.base.as_deref().map(Cow::from), art.roles.as_deref().map(Cow::from)))
+            }
+            _ => {
+                let words = self.cartridge.as_ref()?.get(usize::from(code))?;
+                Some((None, Some(Cow::from(roles_of(words)))))
+            }
+        }
+    }
+
     fn new(tiles: Vec<Art>, tips: Vec<(u16, Vec<u8>)>) -> Self {
         Self {
             tiles,
@@ -192,6 +281,9 @@ impl CardArt {
             tips,
             tip_scaled: std::array::from_fn(|_| OnceLock::new()),
             seen: std::sync::Mutex::new(None),
+            cartridge: None,
+            western: AtomicBool::new(false),
+            balls: [[None; 4]; number::VALUES as usize],
         }
     }
 
@@ -356,6 +448,29 @@ const BLACK: u16 = 0x03;
 /// (black, orange, white), and the symbol's square (blue ink, orange ring, cream).
 const BODY_COLOURS: [[u8; 3]; 3] = [[0, 0, 0], [0xFF, 0x8B, 0x00], [0xFF, 0xFF, 0xFF]];
 const SYMBOL_COLOURS: [[u8; 3]; 3] = [[0x52, 0x4A, 0xFF], [0xFF, 0x52, 0x00], [0xFF, 0xEE, 0xCD]];
+/// The tiles of the UI set in the cartridge (`11:8036`).
+const UI_TILES: u16 = 384;
+/// The two layers of a tile, 64 x 64 RGBA each: the fixed colours, and the weights of the palette's colours.
+pub(crate) type Layers<'a> = (Option<Cow<'a, [u8]>>, Option<Cow<'a, [u8]>>);
+
+/// The palette layer of an original tile: each of its pixels as a block of art pixels, in the channel of its
+/// colour (red colour 3, green colour 2, blue colour 1); colour 0 is clear.
+fn roles_of(words: &[u16; 8]) -> Vec<u8> {
+    let mut rgba = Vec::with_capacity(TILE * TILE * 4);
+    for y in 0..TILE {
+        for x in 0..TILE {
+            let (word, bit) = (words[y * 8 / TILE], 7 - x * 8 / TILE);
+            rgba.extend_from_slice(match (word >> bit & 1) | (word >> (8 + bit) & 1) << 1 {
+                3 => &[255, 0, 0, 255],
+                2 => &[0, 255, 0, 255],
+                1 => &[0, 0, 255, 255],
+                _ => &[0; 4],
+            });
+        }
+    }
+    rgba
+}
+
 /// The art pixels along a game pixel's edge of [`CardArt::preview`].
 const PREVIEW_SCALE: usize = 8;
 /// The tiles across and down a card.
@@ -416,19 +531,18 @@ impl CardArt {
                     }
                     continue;
                 }
-                let art = self.tiles.iter().find(|tile| tile.code == code)?;
+                let (base, roles) = self.layers(code)?;
                 let in_symbol = (2..4).contains(&row) && (1..3).contains(&column);
                 let colours = if in_symbol { SYMBOL_COLOURS } else { BODY_COLOURS };
-                let (base, roles) = (&art.base, &art.roles);
                 for y in 0..side {
                     for x in 0..side {
                         // The art's pixels are 64 across a tile: the preview is drawn at 8x, as they are
                         let at = (y * TILE / side) * TILE + x * TILE / side;
-                        if let Some(base) = base {
+                        if let Some(base) = &base {
                             let p = &base[at * 4..at * 4 + 4];
                             put(x0 + x, y0 + y, [p[0], p[1], p[2]], p[3]);
                         }
-                        if let Some(roles) = roles {
+                        if let Some(roles) = &roles {
                             let p = &roles[at * 4..at * 4 + 4];
                             let weight = [u32::from(p[0]), u32::from(p[1]), u32::from(p[2])];
                             let total = (weight[0] + weight[1] + weight[2]).max(1);
@@ -443,6 +557,10 @@ impl CardArt {
                     }
                 }
             }
+        }
+        if self.western() && !defence_z {
+            let corner = (2 * side as i32, 4 * side as i32);
+            number::paint(&mut rgba, width, corner, 2 * side, 7, |_, _| true);
         }
         Some(Preview { width, height, rgba })
     }
@@ -511,7 +629,7 @@ pub(crate) fn resize_rgba(art: &[u8], sw: usize, sh: usize, ow: usize, oh: usize
 /// tile is bound in both forms VRAM may hold it in: as the stream has it, and with colour 1 clear.
 pub(crate) fn register(
     rom: &[u8],
-    art: &CardArt,
+    art: &mut CardArt,
     tiles: &mut FxHashMap<[u16; 8], u8>,
 ) -> Result<(), crate::font::FontError> {
     let title =
@@ -531,6 +649,11 @@ pub(crate) fn register(
                 crate::font::tile_words(rom, code).ok_or(crate::font::FontError::ShortRom)?;
             tiles.entry(words).or_insert(glyph);
         }
+    }
+    // Two balls may share a tile: each is told by the glyphs its own four tiles read as
+    for (value, ball) in (1..).zip(art.balls.iter_mut()) {
+        *ball = number::quad(value)
+            .map(|code| tiles.get(&crate::font::tile_words(rom, code)?).copied());
     }
     Ok(())
 }
@@ -690,17 +813,66 @@ mod tests {
     }
 
     #[test]
+    fn the_cartridges_cards_are_drawn_without_the_pack_and_only_then() {
+        let mut rom = vec![0_u8; crate::font::FONT_OFFSET + 384 * 16];
+        // Two tiles of one plain colour each: tile 0x96 colour 1, tile 0x97 colour 3
+        for row in 0..8 {
+            rom[crate::font::FONT_OFFSET + 0x96 * 16 + 2 * row] = 0xFF;
+            rom[crate::font::FONT_OFFSET + 0x97 * 16 + 2 * row] = 0xFF;
+            rom[crate::font::FONT_OFFSET + 0x97 * 16 + 2 * row + 1] = 0xFF;
+        }
+        let original = CardArt::from_cartridge(&rom).expect("the cartridge's cards");
+        let card = |word: u16| original.compose(&[word; CARD_WORDS], CardPart::WHOLE).unwrap();
+        // The body's palette row: colour 1 is white, colour 3 black
+        assert_eq!(card(0x96 | 3 << 10).rgba[..4], [255, 255, 255, 255]);
+        assert_eq!(card(0x97 | 3 << 10).rgba[..4], [0, 0, 0, 255]);
+        assert!(original.symbol(0).is_some());
+        // The art of a pack has no cartridge tiles under it
+        assert!(cards(Vec::new()).compose(&[0x96; CARD_WORDS], CardPart::WHOLE).is_none());
+    }
+
+    #[test]
+    fn the_battles_defence_ball_shows_a_digit_only_when_asked() {
+        let mut rom = vec![0_u8; crate::font::FONT_OFFSET + 384 * 16];
+        // Tiles that differ from each other, as the game's do
+        for code in 0..384 {
+            rom[crate::font::FONT_OFFSET + code * 16..][..2]
+                .copy_from_slice(&(code as u16 + 1).to_le_bytes());
+        }
+        let mut cards = CardArt::bare(&rom).expect("the cartridge's cards");
+        let mut tiles = FxHashMap::default();
+        register(&rom, &mut cards, &mut tiles).unwrap();
+        let cells: Vec<TextCell> = number::quad(3)
+            .into_iter()
+            .zip([(0, 0), (8, 0), (0, 8), (8, 8)])
+            .map(|(code, (x, y))| {
+                let glyph = tiles[&crate::font::tile_words(&rom, code).unwrap()];
+                TextCell { x, y, glyph, mask: u64::MAX, ..TextCell::default() }
+            })
+            .collect();
+        let draw = |cards: &CardArt, cells: &[TextCell]| {
+            let mut rgba = [255, 139, 0, 255].repeat(64 * 64);
+            cards.draw_numbers(&mut rgba, 64, 4, cells);
+            rgba.as_chunks::<4>().0.iter().filter(|p| p[0] < 100).count()
+        };
+        assert_eq!(draw(&cards, &cells), 0, "off: the card's own numeral");
+        cards.set_western_numbers(true);
+        assert!(draw(&cards, &cells) > 20, "the digit");
+        assert_eq!(draw(&cards, &cells[..3]), 0, "not a whole ball");
+    }
+
+    #[test]
     fn a_tile_is_found_by_its_content() {
         let mut rom = vec![0_u8; crate::font::FONT_OFFSET + 384 * 16];
         let at = crate::font::FONT_OFFSET + 5 * 16;
         rom[at] = 0xAA;
         rom[at + 1] = 0x55;
-        let cards = cards(vec![art(5, Some([1, 2, 3, 255]), None)]);
+        let mut cards = cards(vec![art(5, Some([1, 2, 3, 255]), None)]);
         let mut tiles = FxHashMap::default();
-        register(&rom, &cards, &mut tiles).unwrap();
+        register(&rom, &mut cards, &mut tiles).unwrap();
         let mut words = [0_u16; 8];
         words[0] = 0x55AA;
         assert_eq!(tiles.get(&words), Some(&CARD_BASE));
-        assert!(register(&[0; 10], &cards, &mut tiles).is_err());
+        assert!(register(&[0; 10], &mut cards, &mut tiles).is_err());
     }
 }

@@ -1,8 +1,10 @@
-//! The field's map objects (NPCs, Dragon Balls, chests): a port of the loop that draws them
-//! (`03:9158`) and of the metasprite builder it calls (`00:85F5`), with the culling made explicit
-//! so a wider view can place what the original drops.
+//! The sprites the field places on its map: a port of the three loops that draw them, one after
+//! the other (`03:9158` for the objects at `$1000`, `03:94A7` for the list at `$1180` with its
+//! people and cave mouths, `03:994C` for the roaming animals at `$0C43`), and of the metasprite
+//! builder they call (`00:85F5`), with the culling made explicit so a wider view can place what
+//! the original drops.
 //!
-//! The original works out `screen = world - camera` for each object of the table at `$1000` and
+//! Each loop works out `screen = world - camera` and
 //! skips it unless both coordinates are below 255 (unsigned), so an object whose origin is just
 //! outside the 256-pixel window is never drawn, even if its sprite would reach into it. For the
 //! rest, the builder hides a part whose x ends up above 255 and one whose y is not in `0..0xF0`.
@@ -14,6 +16,12 @@ use super::map::{FieldState, Rom};
 /// Bank of the metasprite lists and of the word table (`02:802E`) that points at them, by type.
 const LIST_BANK: u8 = 0x02;
 const LIST_TABLE: u16 = 0x802E;
+/// The word table of the second list's types: each points at the metasprite lists of its frames.
+const NPC_TABLE: u16 = 0x806C;
+/// The word table of the two roaming animals' metasprite lists.
+const WALKER_TABLE: u16 = 0x82FE;
+/// The attribute bit that mirrors a part.
+const FLIP: u8 = 0x40;
 /// A list ends with a `0x80` in the place of a part's y offset; this stops a damaged one.
 const MAX_PARTS: usize = 128;
 /// `03:91D4` sets the attribute bits to OR in (`$10` = 1: the second name table) and the tile base.
@@ -57,6 +65,12 @@ impl Part {
 #[must_use]
 pub fn metasprite(rom: Rom<'_>, kind: u8, base_x: i32, base_y: u8) -> Vec<Part> {
     let list = rom.word(LIST_BANK, LIST_TABLE.wrapping_add(u16::from(kind & 0x1F) * 2));
+    list_parts(rom, list, (base_x, base_y), ATTRIBUTE_OR, 0)
+}
+
+/// The parts of the metasprite list at `02:list`: `or` is set in every attribute byte and `flip`
+/// is the builder's mirror byte (`$03`), which also mirrors the parts' x offsets.
+fn list_parts(rom: Rom<'_>, list: u16, (base_x, base_y): (i32, u8), or: u8, flip: u8) -> Vec<Part> {
     let large = rom.byte(LIST_BANK, list) & 1 != 0;
     let mut parts = Vec::new();
     let mut at = list.wrapping_add(1);
@@ -67,7 +81,10 @@ pub fn metasprite(rom: Rom<'_>, kind: u8, base_x: i32, base_y: u8) -> Vec<Part> 
         }
         let tile = rom.byte(LIST_BANK, at.wrapping_add(1));
         let attributes = rom.byte(LIST_BANK, at.wrapping_add(2));
-        let x_offset = rom.byte(LIST_BANK, at.wrapping_add(3));
+        let mut x_offset = rom.byte(LIST_BANK, at.wrapping_add(3));
+        if flip & FLIP != 0 {
+            x_offset = 0xF8_u8.wrapping_sub(x_offset);
+        }
         at = at.wrapping_add(4);
         let y = i32::from(base_y) + i32::from(y_offset as i8);
         if !(0..0xF0).contains(&y) {
@@ -77,11 +94,20 @@ pub fn metasprite(rom: Rom<'_>, kind: u8, base_x: i32, base_y: u8) -> Vec<Part> 
             x: base_x + i32::from(x_offset as i8),
             y: y as u8,
             tile,
-            attributes: attributes | ATTRIBUTE_OR,
+            attributes: ((attributes ^ flip) & 0xFE) | (attributes & 1) | or,
             large,
         });
     }
     parts
+}
+
+/// A sprite of any of the three lists, relative to the camera.
+struct Placed {
+    list: u16,
+    x: i32,
+    y: i32,
+    or: u8,
+    flip: u8,
 }
 
 /// A map object in use, relative to the camera.
@@ -114,33 +140,73 @@ impl FieldState {
         })
     }
 
-    /// The parts the original puts in the OAM for the map objects, in the order it does.
+    /// The sprites of the three lists in the order the game's loops draw them.
+    fn placed(&self, rom: Rom<'_>) -> Vec<Placed> {
+        let relative = |low: u8, high: u8, camera: u16| {
+            i32::from(u16::from_le_bytes([low, high]).wrapping_sub(camera) as i16)
+        };
+        let mut placed = Vec::new();
+        // `$01E7` bit 7 selects another drawing path for the objects, which is not ported
+        if self.copy_select & 0x80 == 0 {
+            placed.extend(self.map_objects().map(|object| Placed {
+                list: rom.word(LIST_BANK, LIST_TABLE.wrapping_add(u16::from(object.kind) * 2)),
+                x: object.x,
+                y: object.y,
+                or: ATTRIBUTE_OR,
+                flip: 0,
+            }));
+        }
+        for npc in self.npcs.iter().filter(|npc| npc[0] & 0x80 != 0) {
+            let frames = rom.word(LIST_BANK, NPC_TABLE.wrapping_add(u16::from(npc[0] & 0x3F) * 2));
+            // A fixed picture (bit 7), or a facing with two frames that take turns
+            let frame = if npc[6] & 0x80 != 0 {
+                u16::from(npc[6] & 0x7F) * 2
+            } else {
+                u16::from(npc[6]) * 2 + u16::from((self.frame_counter >> 3) & 2)
+            };
+            placed.push(Placed {
+                list: rom.word(LIST_BANK, frames.wrapping_add(frame)),
+                x: relative(npc[2], npc[3], self.camera.0),
+                y: relative(npc[4], npc[5], self.camera.1),
+                or: ATTRIBUTE_OR,
+                flip: if npc[6] & 0x7F >= 6 { FLIP } else { 0 },
+            });
+        }
+        for walker in self.walkers.iter().filter(|walker| walker[0] & 0x80 != 0) {
+            let kind = walker[0] & 1;
+            placed.push(Placed {
+                list: rom.word(LIST_BANK, WALKER_TABLE + u16::from(kind) * 2),
+                x: relative(walker[1], walker[2], self.camera.0),
+                y: relative(walker[3], walker[4], self.camera.1),
+                // The second animal's tiles are in the first name table
+                or: if kind == 0 { ATTRIBUTE_OR } else { 0 },
+                flip: 0,
+            });
+        }
+        placed
+    }
+
+    /// The parts the original puts in the OAM for the three lists, in the order it does.
     #[must_use]
     pub fn original_parts(&self, rom: Rom<'_>) -> Vec<Part> {
-        if self.copy_select & 0x80 != 0 {
-            return Vec::new();
-        }
-        self.map_objects()
-            .filter(MapObject::drawn_by_original)
-            .flat_map(|object| metasprite(rom, object.kind, object.x, object.y as u8))
-            .filter(Part::in_original)
+        self.all_parts(rom)
+            .into_iter()
+            .filter(|object| object.in_original)
+            .map(|object| object.part)
             .collect()
     }
 
-    /// Every part of every map object a wide view can show, in the order the original's loop
-    /// writes them (the objects of the table, each one's list in order), with whether the original
-    /// puts it in the OAM. An object culled vertically stays culled, and the other drawing path
-    /// (`$01E7` bit 7) is not ported.
+    /// Every part of every sprite of the three lists a wide view can show, in the order the
+    /// original's loops write them (each table in turn, each list in order), with whether the
+    /// original puts it in the OAM. A sprite culled vertically stays culled.
     #[must_use]
     pub fn all_parts(&self, rom: Rom<'_>) -> Vec<ObjectPart> {
-        if self.copy_select & 0x80 != 0 {
-            return Vec::new();
-        }
         let mut parts = Vec::new();
-        for object in self.map_objects().filter(|object| (0..0xFF).contains(&object.y)) {
-            let drawn = object.drawn_by_original();
+        for sprite in self.placed(rom).into_iter().filter(|sprite| (0..0xFF).contains(&sprite.y)) {
+            let drawn = (0..0xFF).contains(&sprite.x);
+            let origin = (sprite.x, sprite.y as u8);
             parts.extend(
-                metasprite(rom, object.kind, object.x, object.y as u8)
+                list_parts(rom, sprite.list, origin, sprite.or, sprite.flip)
                     .into_iter()
                     .map(|part| ObjectPart { part, in_original: drawn && part.in_original() }),
             );
@@ -303,5 +369,37 @@ mod tests {
         state.copy_select = 0x80;
         assert_eq!(state.extra_parts(Rom(&rom)), Vec::<Part>::new());
         assert_eq!(state.original_parts(Rom(&rom)), Vec::<Part>::new());
+    }
+
+    #[test]
+    fn the_second_list_stays_in_the_wide_sides_as_the_objects_do() {
+        let mut image = rom();
+        // Type 3 of the second list: its frame table, whose entry 2 is facing 1, first frame
+        put(&mut image, 2, NPC_TABLE + 6, &0x9100_u16.to_le_bytes());
+        put(&mut image, 2, 0x9102, &[0x00, 0x92]);
+        // One part 8 pixels left of the origin
+        put(&mut image, 2, 0x9200, &[0, 0, 0x30, 0x28, 0xF8, 0x80]);
+        let mut state = state(&[], (0x100, 0x100));
+        // A cave mouth 3 pixels left of the window
+        state.npcs[0] = [0x83, 0, 0xFD, 0x00, 0x40, 0x01, 1];
+        let part = |x| Part { x, y: 0x40, tile: 0x30, attributes: 0x29, large: false };
+        assert_eq!(state.extra_parts(Rom(&image)), [part(-11)]);
+        assert_eq!(state.original_parts(Rom(&image)), []);
+        // In the window the original draws it itself
+        state.npcs[0][2..4].copy_from_slice(&0x120_u16.to_le_bytes());
+        assert_eq!(state.original_parts(Rom(&image)), [part(0x18)]);
+        assert_eq!(state.extra_parts(Rom(&image)), []);
+    }
+
+    #[test]
+    fn the_roaming_animals_stay_in_the_wide_sides() {
+        let mut image = rom();
+        put(&mut image, 2, WALKER_TABLE, &[0x00, 0x93, 0x00, 0x93]);
+        put(&mut image, 2, 0x9300, &[0, 0, 0x40, 0x22, 0, 0x80]);
+        let mut state = state(&[], (0x100, 0x100));
+        state.walkers[0] = [0x80, 0x08, 0x02, 0x50, 0x01];
+        state.walkers[1] = [0x81, 0x08, 0x02, 0x60, 0x01];
+        let part = |y, attributes| Part { x: 0x108, y, tile: 0x40, attributes, large: false };
+        assert_eq!(state.extra_parts(Rom(&image)), [part(0x50, 0x23), part(0x60, 0x22)]);
     }
 }

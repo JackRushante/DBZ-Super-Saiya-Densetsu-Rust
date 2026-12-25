@@ -252,6 +252,8 @@ pub struct Hd {
     /// The language the PC file held when it was last seen: a change of the Options' row is measured from it, so
     /// another row's change does not undo `--lang`.
     language_saved: Option<Language>,
+    /// Whether the cards show western digits, as the drawing was last told (the Accessibility page's row).
+    card_numbers: bool,
     /// An HD screen covers the original's at the last frame: the frame is not the field a menu opens over.
     covered: bool,
     /// The translation of the game's text in use (`None`: English), and the shops of the run's data packs: for the
@@ -368,15 +370,10 @@ impl Hd {
                     .map(|object| (object.row.id, object.picture))
                     .collect(),
                 pack: crate::hd_art::pack(rom),
-                cards: crate::hd_art::pack(rom).and_then(|pack| {
-                    match ssd_hd::CardArt::load(&pack.dir) {
-                        Ok(cards) => cards,
-                        Err(error) => {
-                            log::warn!("the HD card art: {error}");
-                            None
-                        }
-                    }
-                }),
+                cards: card_art(
+                    crate::hd_art::pack(rom).as_ref().map(|pack| pack.dir.as_path()),
+                    rom,
+                ),
                 card_textures: HashMap::new(),
                 symbol_textures: HashMap::new(),
                 hand_textures: HashMap::new(),
@@ -399,6 +396,7 @@ impl Hd {
             labels,
             cast,
             language_saved,
+            card_numbers: false,
             covered: false,
             table: None,
             shops,
@@ -411,6 +409,7 @@ impl Hd {
             level_cap: None,
         };
         hd.set_language(language);
+        hd.apply_card_numbers();
         // A chapter's save with a party put back on its start: the slots' entries follow (a run that persists has
         // written them so already), and the player is told.
         if let Some(returned) = crate::chapter::returned() {
@@ -418,6 +417,22 @@ impl Hd {
             hd.note = Some(HostNote::new(MOVED_NOTE, Some(returned.map)));
         }
         Ok(hd)
+    }
+
+    /// Tells the drawing of the cards (the menus' and the battle's) what the Accessibility page says of their
+    /// numbers, when that has changed.
+    fn apply_card_numbers(&mut self) {
+        let on = ssd_menus::options::accessibility::western_card_numbers(&self.driver.options().pc);
+        // (the font is shared by the runs of a process: it is told each time)
+        let font = crate::hd_art::font(&self.rom);
+        if let Some(font) = &font {
+            font.set_western_card_numbers(on);
+        }
+        if std::mem::replace(&mut self.card_numbers, on) != on {
+            self.art.set_western_card_numbers(on);
+            // The pictures kept are drawn again
+            self.wide.set_font(font);
+        }
     }
 
     /// Draws the game's text in `language` from the next frame on.
@@ -658,6 +673,7 @@ impl Hd {
             };
         }
         let frame = self.driver.frame(wram, sram, live);
+        self.apply_card_numbers();
         self.covered = self.driver.skinned(wram);
         frame
     }
@@ -1015,6 +1031,7 @@ impl Hd {
             labels,
             cast: Vec::new(),
             language_saved: None,
+            card_numbers: false,
             covered: false,
             table: None,
             shops: Vec::new(),
@@ -1041,6 +1058,19 @@ enum FieldSource {
     Picture(SharedHd),
 }
 
+/// The art the menus draw the cards from: the HD pack's (its folder `pack`), and without one (no pack, "HD art"
+/// off, or a pack with no card art) the cartridge's own tiles.
+fn card_art(pack: Option<&std::path::Path>, rom: &[u8]) -> Option<ssd_hd::CardArt> {
+    let of_pack = pack.and_then(|dir| match ssd_hd::CardArt::load(dir) {
+        Ok(cards) => cards,
+        Err(error) => {
+            log::warn!("the HD card art: {error}");
+            None
+        }
+    });
+    of_pack.or_else(|| ssd_hd::CardArt::from_cartridge(rom))
+}
+
 /// The pictures of the objects, and the backdrop, as egui textures decoded on first use.
 pub struct Art {
     rom: Vec<u8>,
@@ -1048,7 +1078,7 @@ pub struct Art {
     objects: HashMap<u8, Vec<u8>>,
     /// The HD pack whose art stands for the pictures of the objects, when there is one.
     pack: Option<std::sync::Arc<ssd_hd::pack::Pack>>,
-    /// The art of the battle's cards, when the pack has it: the Cheats screen's preview is drawn from it.
+    /// The art of the cards the menus draw (hand, parts, class kanji, Cheats preview): see [`card_art`].
     cards: Option<ssd_hd::CardArt>,
     /// The preview card as a texture, by its Z corners (attack, defence), made on first use.
     card_textures: HashMap<(bool, bool), Option<egui::TextureHandle>>,
@@ -1085,6 +1115,15 @@ impl Art {
             shape: Shape::default(),
             backdrop: None,
         }
+    }
+
+    /// Draws the cards' defence values as western digits, or as their own numerals.
+    fn set_western_card_numbers(&mut self, on: bool) {
+        if let Some(cards) = &self.cards {
+            cards.set_western_numbers(on);
+        }
+        self.card_textures.clear();
+        self.hand_textures.clear();
     }
 
     /// Forgets the textures made so far: the interface they were made on is gone (the graphics device was lost).
@@ -1171,8 +1210,8 @@ impl Art {
         self.backdrop.as_ref().map(|(_, _, texture)| texture.id())
     }
 
-    /// The texture of the preview card with the Z corners given and its size in pixels, drawn from the pack's
-    /// card art on first use; `None` when the pack has no card art (or lacks a tile of the card).
+    /// The texture of the preview card with the Z corners given and its size in pixels, drawn from the
+    /// card art on first use; `None` without card art (or when it lacks a tile of the card).
     fn card(
         &mut self,
         ctx: &egui::Context,
@@ -1193,8 +1232,8 @@ impl Art {
         entry.as_ref().map(|texture| (texture.id(), texture.size_vec2()))
     }
 
-    /// The texture of the card symbol `symbol` (a class kanji), from the pack's card art on first use; `None` when the pack
-    /// has no card art or no picture of it.
+    /// The texture of the card symbol `symbol` (a class kanji), from the card art on first use; `None` without card
+    /// art or a picture of it.
     fn symbol(&mut self, ctx: &egui::Context, symbol: u8) -> Option<egui::TextureId> {
         let cards = self.cards.as_ref();
         let entry = self.symbol_textures.entry(symbol).or_insert_with(|| {
@@ -1205,8 +1244,8 @@ impl Art {
         entry.as_ref().map(egui::TextureHandle::id)
     }
 
-    /// The texture of `part` of the card of the Cards screen's hand with the tile words `tiles`, drawn from the pack's card
-    /// art on first use; `None` when the pack has no card art or none of the part's tiles has art.
+    /// The texture of `part` of the card of the Cards screen's hand with the tile words `tiles`, drawn from the card
+    /// art on first use; `None` without card art or when none of the part's tiles has art.
     fn hand_card(
         &mut self,
         ctx: &egui::Context,
@@ -1743,6 +1782,22 @@ mod tests {
     use crate::filter::Filters;
     use ssd_menus::Style;
     use std::sync::Arc;
+
+    #[test]
+    fn the_cards_come_from_the_cartridge_without_the_packs_card_art() {
+        // A blank cartridge image, long enough for the UI tiles
+        let rom = vec![0_u8; 0x11 * 0x8000 + 0x36 + 384 * 16];
+        let hand = [0x96_u16; ssd_hd::CARD_WORDS];
+        let drawn =
+            |cards: ssd_hd::CardArt| cards.compose(&hand, ssd_hd::CardPart::WHOLE).is_some();
+        assert!(drawn(card_art(None, &rom).expect("no pack")));
+        let pack = tempfile::tempdir().unwrap();
+        assert!(drawn(card_art(Some(pack.path()), &rom).expect("a pack with no card art")));
+        // The pack's card art (here with no tile at all) is the one used
+        std::fs::create_dir_all(pack.path().join("art/cards")).unwrap();
+        std::fs::write(pack.path().join(ssd_hd::cards::INDEX), "tile = []\n").unwrap();
+        assert!(!drawn(card_art(Some(pack.path()), &rom).expect("the pack's")));
+    }
 
     /// An Enhanced 16:9 picture whose pixels are all different, with the original window in its middle.
     fn a_wide_picture() -> SharedHd {

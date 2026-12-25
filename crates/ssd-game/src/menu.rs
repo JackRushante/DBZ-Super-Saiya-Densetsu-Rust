@@ -70,8 +70,12 @@ const ITEMS_DROP_STEP: u8 = 6;
 /// `field_state` while a menu is opening, and once it is open.
 const STATE_OPENING: u8 = 0x0F;
 const STATE_OPEN: u8 = 1;
-/// `travel_mode` while the party flies (1 is walking).
-const TRAVEL_FLYING: u8 = 2;
+/// The flight bits (`$01BC`), and the value of their low nibble while the party is in the air. The original's command
+/// window tests exactly this to show Land, Item and Menu. `travel_mode` is not it: that is the leader's speed, 2 in
+/// flight and 4 in fast flight.
+pub(crate) const FLIGHT_FLAGS: u32 = 0x7E_01BC;
+const FLIGHT_MASK: u8 = 0x0F;
+const FLIGHT_IN_THE_AIR: u8 = 1;
 /// `game_mode` of a town or an interior (`$24`; `docs/re/data/menus.md`).
 const TOWN_MODE: u8 = 0x01;
 /// `game_mode` of the field, a chapter map walked or flown (`$24`).
@@ -199,6 +203,13 @@ impl<'a> MenuProbe<'a> {
         self.byte(d::FIELD_STATE) == Some(0)
     }
 
+    /// Whether something else than a menu holds the field: a battle that begins, a scene, a landing.
+    #[must_use]
+    pub(crate) fn field_taken(&self) -> bool {
+        self.byte(d::FIELD_STATE)
+            .is_some_and(|state| !matches!(state, 0 | STATE_OPENING | STATE_OPEN))
+    }
+
     /// The screen the original menu is on (`menu_screen`), if the snapshot holds it.
     #[must_use]
     pub fn screen(&self) -> Option<u8> {
@@ -288,10 +299,10 @@ impl<'a> MenuProbe<'a> {
         self.party().len()
     }
 
-    /// Whether the party flies (`travel_mode`).
+    /// Whether the party flies, at either speed (the flight bits, as the original's command window reads them).
     #[must_use]
     pub fn flying(&self) -> bool {
-        self.byte(d::TRAVEL_MODE) == Some(TRAVEL_FLYING)
+        self.byte(FLIGHT_FLAGS).is_some_and(|flags| flags & FLIGHT_MASK == FLIGHT_IN_THE_AIR)
     }
 
     /// Whether the party is in a town or an interior: `game_mode` says so before the menu opens,
@@ -710,8 +721,16 @@ mod tests {
             (view.screen, view.town, view.flying, view.selected),
             (Screen::Command, false, false, None)
         );
-        set(&mut ram, d::TRAVEL_MODE, TRAVEL_FLYING);
-        assert!(MenuProbe::new(&ram, &labels).view().unwrap().flying);
+        // Normal flight (speed 2) and fast flight (speed 4, bit 6 of the flight bits) have the same commands.
+        for (flags, speed) in [(0xA1, 2), (0xE1, 4)] {
+            set(&mut ram, FLIGHT_FLAGS, flags);
+            set(&mut ram, d::TRAVEL_MODE, speed);
+            assert!(MenuProbe::new(&ram, &labels).view().unwrap().flying, "speed {speed}");
+        }
+        set(&mut ram, FLIGHT_FLAGS, 0x82);
+        set(&mut ram, d::TRAVEL_MODE, 1);
+        assert!(!MenuProbe::new(&ram, &labels).view().unwrap().flying, "landed");
+        set(&mut ram, FLIGHT_FLAGS, 0xA1);
         set(&mut ram, d::MENU_SCREEN, SCREEN_TOWN);
         let view = MenuProbe::new(&ram, &labels).view().unwrap();
         assert!(view.town && !view.flying, "a town has no flying");

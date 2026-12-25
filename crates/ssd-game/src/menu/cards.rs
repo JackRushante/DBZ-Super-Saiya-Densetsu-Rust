@@ -26,8 +26,8 @@ const TILE_MAP: u32 = 0x7E_3000;
 const ROW_BYTES: u32 = 0x40;
 const COLUMNS: u32 = 4;
 const ROWS: u32 = 6;
-/// Frames the original runs after its menu closes before it takes the next press (see `driver::SETTLE_WINDOW`).
-const SETTLE: u32 = 120;
+/// Frames the original's command window runs once it is drawn again and idle, before the plan's next press.
+const SETTLE: u32 = 8;
 
 impl MenuProbe<'_> {
     /// The five places of the hand as the original shows them now: a card turned over, or its back while the original
@@ -93,14 +93,15 @@ pub fn close_steps() -> Vec<Step> {
 }
 
 /// The steps that go back to the Menu list from the original's Cards screen. The original's screen takes only A, which
-/// closes the whole menu, so the plan closes it and opens it again on the Menu list, as a player would.
+/// closes the whole menu, so the plan closes it and opens it again on the Menu list, as a player would. The field runs
+/// between the two, and a flying party may meet a battle there, so the A that opens the menu follows as soon as the
+/// original takes it (the gap between two presses, `presses::PRESS_GAP`).
 #[must_use]
 pub fn back_steps(flying: bool, town: bool) -> Vec<Step> {
     let rows = command_rows(flying, town);
     let row = rows.iter().position(|&entry| entry == Entry::Menu).unwrap_or(rows.len() - 1);
     vec![
         Step::Press { button: Button::A, until: Until::Closed },
-        Step::Pause { frames: SETTLE },
         Step::Press { button: Button::A, until: Until::Open },
         Step::Wait { until: Until::Ready },
         Step::Pause { frames: SETTLE },
@@ -309,6 +310,40 @@ mod tests {
         key(&mut driver, &mut menu, Key::Confirm);
         assert_eq!(driver.screen(), Some(Screen::Cards));
         assert_eq!(driver.nav().cursor(), 0);
+    }
+
+    #[test]
+    fn b_leaves_the_field_free_for_a_few_frames_only() {
+        let (mut driver, mut menu) = on_menu_list();
+        key(&mut driver, &mut menu, Key::Confirm);
+        driver.key(Key::Cancel, &with_hand(menu.wram(), 5));
+        let mut free = 0;
+        while driver.busy() {
+            frame(&mut driver, &mut menu);
+            free += u32::from(menu.field == 0);
+        }
+        assert_eq!(driver.last_outcome(), Some(Outcome::Reached));
+        assert!((1..=16).contains(&free), "a random battle is drawn every 120 frames: {free}");
+    }
+
+    #[test]
+    fn a_battle_that_begins_while_the_menu_is_closed_has_the_game_at_once() {
+        let (mut driver, mut menu) = on_menu_list();
+        key(&mut driver, &mut menu, Key::Confirm);
+        driver.key(Key::Cancel, &with_hand(menu.wram(), 5));
+        for _ in 0..200 {
+            frame(&mut driver, &mut menu);
+            if menu.field == 0 {
+                break;
+            }
+        }
+        assert!(driver.busy(), "the plan has the menu to open again");
+        menu.field = 3;
+        let pad = driver.frame(&with_hand(menu.wram(), 5), None, Joypad::default()).pad;
+        assert_eq!(pad, Joypad::default(), "no press reaches the battle");
+        assert!(!driver.busy());
+        assert_eq!(driver.last_outcome(), Some(Outcome::Aborted { reason: "the field was taken" }));
+        assert_eq!(driver.curtain(), Curtain::Down);
     }
 
     #[test]

@@ -395,6 +395,11 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
     let commands = loaded.image.as_ref().map(ssd_mod::Image::commands).unwrap_or_default();
     let messages = loaded.image.as_ref().map(ssd_mod::Image::message_strings).unwrap_or_default();
     let overlays = loaded.overlays;
+    // The Difficulty page's Enemy levels row: for the main story with a pack that makes the enemies follow the party (a
+    // chapter keeps its own rules).
+    ssd_menus::options::difficulty::offer_enemy_levels(
+        chapter::id().is_none() && loaded.image.as_ref().is_some_and(scales_enemies),
+    );
     session.set_packs(loaded.image);
     music::configure(loaded.music);
     lang::configure(cli.lang);
@@ -798,6 +803,13 @@ fn persists(cli: &Cli) -> bool {
     cli.headless_frames.is_none() && cli.replay.is_none() && cli.bench_app.is_none()
 }
 
+/// Whether the image of the run's packs makes the enemies follow the party (`enemy_scaling`).
+fn scales_enemies(image: &ssd_mod::Image) -> bool {
+    image.placements.iter().any(|slot| {
+        slot.family == ssd_mod::Family::Feature && slot.id == ssd_mod::feature::ENEMY_SCALING
+    })
+}
+
 /// `--hd-scale`: a whole scale from 2 to [`ssd_hd::MAX_SCALE`].
 fn parse_hd_scale(text: &str) -> Result<u32, String> {
     text.parse::<u32>()
@@ -941,6 +953,14 @@ mod tests {
 
     fn parse(args: &[&str]) -> Cli {
         Cli::try_parse_from(std::iter::once("ssd-recompiled").chain(args.iter().copied())).unwrap()
+    }
+
+    #[test]
+    fn the_windows_launcher_leaves_the_scale_to_the_options() {
+        // A `--hd-scale` there wins over the Video page's Scale at every start, while the row shows the saved one.
+        let launcher = include_str!("../../../tools/windows/Play Remastered.bat");
+        assert!(launcher.contains("--mode enhanced"));
+        assert!(!launcher.contains("--hd-scale"), "the saved scale is the one a start uses");
     }
 
     #[test]

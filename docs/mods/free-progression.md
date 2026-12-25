@@ -209,6 +209,23 @@ that is far below the last Frieza's level meets a Frieza weakened by the law and
 party far above it (with the level cap raised) a Frieza the Super Saiyan may not beat. With `level_cap` the form follows Goku's
 level instead ([the level cap](#the-level-cap), "Bosses at high levels").
 
+## Turning the scaling off
+
+The scaling is what the pack intends and what a run starts with. A player who wants the game's own enemies with the rest of
+the pack sets **Options > Difficulty > Enemy levels** to **Original** (the other choice is **Follow the party**):
+
+- The row is there only in the main story, when a pack of the set has `enemy_scaling`. A chapter keeps its own rule: its
+  fights are made for the party's level.
+- With Original the records, the EXP award and the HP floors are the original's (a pack unit's are its own row's). The
+  story turns of `free_progression`, the level cap and the other features of the set stay on. A gravity trial still makes its
+  enemies for the party.
+- It is saved with the game, per save slot (`difficulty.enemy_levels` in `ssd.options`, absent for the default, so an older
+  save follows the party), and is not a cheat: no badge.
+- **A change applies from the next battle.** A battle takes the choice when its enemy records are built and keeps it to
+  its end, an enemy's change of form included.
+- The host writes the choice into the mod state block (`$7F:FBDA`, `state.md`) as an event of the frame, only when it
+  differs from what is there, so a replay carries it and a run that keeps the default writes nothing.
+
 ## The level cap
 
 The parameter `level_cap` (48 to 999, `features.md`) lifts the party's level cap: the game stops a character at 47 or 48 (its cap

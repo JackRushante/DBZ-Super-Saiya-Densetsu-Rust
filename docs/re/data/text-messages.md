@@ -112,6 +112,12 @@ lines. The narration box (its frame ends just above the foot of the picture) sho
 below its frame, partly off the screen (seen with a test pack, Classic and Enhanced), so the packs' narration budget is 3
 lines a page, though the ROM has one page of 4 (`str3:0x55`).
 
+The battle window shows 3 lines of 17 cells (18 when a line starts one cell to the left). A longer page writes on the
+window's border and outside it, and clearing the next page leaves those cells: seen in the Classic picture for the
+closing quote of a page of Raditz's (`secret-raditz`, message string forced with `--wram`). The Enhanced picture wraps
+such a page again inside the window and copies clean tiles over what was left outside (`ssd-hd`, `reflow.rs`); a
+translated page is laid out by the translator instead.
+
 ## 4. The English font and the printable set
 
 The font is the UI tile set `08:8000` (LZ, Japanese) overwritten by the uncompressed English block `11:8036` (`$1800` bytes, 384 tiles of 2 bits)

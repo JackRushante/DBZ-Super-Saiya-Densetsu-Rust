@@ -18,5 +18,5 @@ if not exist "%~dp0hd-pack.zip" if not exist "%~dp0hd-pack\hd-pack.toml" if not 
   echo for the full HD art.
   echo.
 )
-"%~dp0ssd-recompiled.exe" --mode enhanced --hd-scale 4 @HOOKS@
+"%~dp0ssd-recompiled.exe" --mode enhanced @HOOKS@
 if errorlevel 1 pause

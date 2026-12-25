@@ -183,6 +183,41 @@ pub fn own_page_text(rom: &[u8], wram: &[u8], string: &[u8], question: bool) -> 
     lines.join(" ").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// The lines of the page `shown` as the game writes them, one character a cell, with the name and number slots
+/// filled; `None` when the string cannot be read or holds an inline phrase, whose cells are not decoded here.
+#[must_use]
+pub fn page_rows(rom: &[u8], wram: &[u8], shown: &OnScreen) -> Option<Vec<String>> {
+    let view = RomView::new(rom).ok()?;
+    let start = string_address(view, shown.table, shown.string)?;
+    let operands = if shown.table == 1 { 2 } else { 1 };
+    let mut at = pages(view, start, operands, &|_| SLOT_CELLS)?.get(shown.page)?.start;
+    let (mut rows, mut row) = (Vec::new(), String::new());
+    while at < MAX_STRING {
+        let code = view.u8(start + at as u32).ok()?;
+        at += 1;
+        match code {
+            0xFF if view.u8(start + at as u32).ok()? == 0xFF => break,
+            0xFF => rows.push(std::mem::take(&mut row)),
+            0xFE | 0xFD => break,
+            0xF4 => at += operands,
+            0xF9..=0xFB => {
+                let slot = word(wram, d::MESSAGE_NAME_SLOTS + 2 * u32::from(0xFB - code))?;
+                row.push_str(&name_slot(view, slot)?.english);
+            }
+            0xF6..=0xF8 => {
+                let from = (d::MESSAGE_NUMBER_SLOTS - 0x7E_0000) as usize;
+                let from = from + 16 * usize::from(0xF8 - code);
+                row.push_str(&number(wram.get(from..from + 16)?));
+            }
+            0xE0..=0xE7 => return None,
+            // A code with no character still takes its cell
+            _ => row.push(decode_tile(code).unwrap_or(' ')),
+        }
+    }
+    rows.push(row);
+    Some(rows)
+}
+
 /// A name as the game spells it in tiles.
 #[must_use]
 pub fn tile_text(tiles: &[u8]) -> String {

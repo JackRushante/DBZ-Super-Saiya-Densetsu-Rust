@@ -228,6 +228,12 @@ random_offset = -3
 boss_offset = 3
 ```
 
+**The player's choice.** In the main story, with a pack of the set that has the feature, the Options' Difficulty page has
+a row **Enemy levels**: **Follow the party** (the default) or **Original**. With Original the enemies and the bosses keep
+the game's own level, HP, KI, BP, EXP and HP floors, and everything else of the pack stays on (the level cap included).
+The choice is saved with the game, per save slot, and a change applies from the next battle. A chapter does not offer the
+row and keeps the pack's own rule (`free-progression.md`, "Turning the scaling off").
+
 ### `free_progression`
 
 The story moves on what the party has done, not on how strong it is. The original asks for a level at several turns of its story:

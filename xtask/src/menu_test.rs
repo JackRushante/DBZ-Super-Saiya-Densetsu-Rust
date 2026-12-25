@@ -316,13 +316,15 @@ fn harness_with(rom: &[u8], starts: &Starts, bag: bool) -> anyhow::Result<Harnes
 /// The scenarios of the field suite, by name.
 type Scenario = fn(&mut Harness, &mut Report) -> anyhow::Result<()>;
 
-const FIELD_SCENARIOS: [(&str, Scenario); 14] = [
+const FIELD_SCENARIOS: [(&str, Scenario); 16] = [
     ("talk", talk),
     ("look", look),
     ("fly-land", fly_land),
     ("fly-menu", fly_menu),
+    ("fly-fast", fly_fast),
     ("item", item),
     ("menu-cards", menu_cards),
+    ("cards-quick-back", cards_quick_back),
     ("menu-status", menu_status),
     ("menu-order", menu_order),
     ("menu-text", menu_text),
@@ -514,6 +516,38 @@ fn menu_cards(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
     h.frames(SETTLE)?;
     r.check(h.byte(d::FIELD_STATE) == 0, "Start closes the menu: the field is free");
     r.check(h.driver.curtain() == Curtain::Down, "the curtain is down");
+    Ok(())
+}
+
+/// Back from the Cards while the original still deals the hand, and once it has: the Menu list is up again each time, after
+/// few frames (they run behind a picture that stands still). In the air a random battle may take the field before the menu
+/// is open again: then the plan ends at once and the battle goes on.
+fn cards_quick_back(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
+    h.open()?;
+    // Up from the first row: Menu is the last one, on the ground and in the air
+    h.key(Key::Up)?;
+    h.key(Key::Confirm)?;
+    for delay in [0, 1, 4, 16, 40, 90, 120] {
+        h.key(Key::Confirm)?;
+        r.check(h.driver.nav().screen() == ssd_menus::Screen::Cards, "Cards opens");
+        h.frames(delay)?;
+        let frames = key_traced(h, Key::Cancel)?.len();
+        if h.driver.last_outcome() == Some(Outcome::Aborted { reason: "the field was taken" }) {
+            r.check(frames < 200, &format!("the battle has the game after {frames} frames"));
+            r.check(h.driver.curtain() == Curtain::Down, "nothing is over the battle");
+            h.frames(400)?;
+            r.check(h.driver.curtain() == Curtain::Down, "the battle goes on");
+            return Ok(());
+        }
+        r.check(
+            h.driver.last_outcome() == Some(Outcome::Reached) && h.byte(d::MENU_SCREEN) == 4,
+            &format!("Back {delay} frames after the Cards opened: the Menu list is up again"),
+        );
+        r.check(frames < 200, &format!("Back {delay} frames after: it took {frames} frames"));
+        if h.driver.curtain() != Curtain::Up {
+            return Ok(());
+        }
+    }
     Ok(())
 }
 
@@ -973,6 +1007,39 @@ fn fly_menu(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
     h.key(Key::Cancel)?;
     h.key(Key::Cancel)?;
     r.check(h.driver.curtain() == Curtain::Down, "flying: the menu closes");
+    Ok(())
+}
+
+/// Fast flight (X held in the air: travel mode 4) has the flying command window too: Land, Item and Menu on the HD
+/// screens, and the landing from it. The menu is opened with X still held, which leaves the fast speed standing.
+fn fly_fast(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
+    h.open()?;
+    h.key(Key::Down)?;
+    h.key(Key::Down)?;
+    h.key(Key::Confirm)?;
+    h.frames(400)?;
+    let fast = Joypad { x: true, ..Joypad::default() };
+    for _ in 0..60 {
+        h.frame(fast)?;
+    }
+    h.driver.open();
+    for _ in 0..60 {
+        h.frame(fast)?;
+    }
+    h.until_idle()?;
+    r.check(h.byte(d::TRAVEL_MODE) == 4, "the menu opened in fast flight");
+    // Item is the second row in the air: on the walking rows it would be Look.
+    h.key(Key::Down)?;
+    h.key(Key::Confirm)?;
+    r.check(h.driver.curtain() == Curtain::Up, "fast flight: Item keeps the curtain up");
+    r.check(h.driver.nav().screen() == ssd_menus::Screen::Items, "fast flight: the HD item list");
+    h.key(Key::Cancel)?;
+    h.key(Key::Up)?;
+    h.key(Key::Confirm)?;
+    r.check(h.byte(d::MENU_SCREEN) == 5, "fast flight: the first row lands");
+    h.frames(400)?;
+    r.check(h.byte(d::TRAVEL_MODE) == 1, "the party walks again after fast flight");
+    r.check(h.byte(d::FIELD_STATE) == 0, "the landing closes the menu");
     Ok(())
 }
 
@@ -2756,13 +2823,14 @@ fn battle_frame(rom: &[u8], path: &Path, limit: u64) -> anyhow::Result<u64> {
 type BattleScenario = fn(&mut Harness, &mut Report) -> anyhow::Result<()>;
 
 /// The battle scenarios by name, with the objects of the bag each starts with.
-const BATTLE_SCENARIOS: [(&str, &[u8], BattleScenario); 13] = [
+const BATTLE_SCENARIOS: [(&str, &[u8], BattleScenario); 14] = [
     ("self", &[6, 6, 6], battle_self),
     ("long-bag", &[2, 2, 2, 6, 6, 6, 18, 18], battle_long_bag),
     ("ally", &[2, 2], battle_ally),
     ("card", &[13, 13], battle_card),
     ("gohan", &[26], battle_gohan),
     ("menu", &[], battle_menu),
+    ("enemy-status", &[], battle_enemy_status),
     ("top", &[], battle_top),
     ("top-1", &[], |h, r| stage_fighters(h, 1).and_then(|()| battle_top(h, r))),
     ("top-3", &[], |h, r| stage_fighters(h, 3).and_then(|()| battle_top(h, r))),
@@ -3121,6 +3189,21 @@ fn battle_texts(h: &Harness) -> Vec<String> {
 
 /// The windows along the top: the party's panel with the live HP of its three records, then Pick's list, walked over
 /// every record. No frame of the walk is without the chosen member's window, and its HP is his record's.
+fn battle_enemy_status(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
+    let panel = |h: &Harness| battle_texts(h).iter().any(|t| t == "BP");
+    h.frames(30)?;
+    r.check(panel(h), "the party's panel is up on the command window");
+    // The enemy's window shows while X is held, over the place of the party's
+    let held = Joypad { x: true, ..Joypad::default() };
+    for _ in 0..60 {
+        h.frame(held)?;
+    }
+    r.check(!panel(h), "no HD panel over the enemy's window");
+    h.frames(60)?;
+    r.check(panel(h), "the party's panel is back with X released");
+    Ok(())
+}
+
 fn battle_top(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
     let record = |k: u32| d::PARTY_RECORDS + 32 * k;
     let count = (0..9_u32).take_while(|&k| h.byte(record(k)) != 0).count() as u32;

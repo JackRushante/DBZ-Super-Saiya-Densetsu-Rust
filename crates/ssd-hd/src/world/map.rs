@@ -40,10 +40,19 @@ const MAP_HEIGHT: usize = 0x702;
 const MAP_WIDTH: usize = 0x703;
 const MAP_GRID: usize = 0x704;
 const MAP_METATILES: usize = 0x707;
+const FRAME_COUNTER: usize = 0x4F;
+const WALKERS: usize = 0x0C43;
 const OBJECTS: usize = 0x1000;
+const NPCS: usize = 0x1180;
 /// Map objects: 6 bytes each, up to 32.
 pub(crate) const OBJECT_COUNT: usize = 32;
 pub(crate) const OBJECT_SIZE: usize = 6;
+/// The people and places of a map (cave mouths among them): 7 bytes each, 16 slots.
+pub(crate) const NPC_COUNT: usize = 16;
+pub(crate) const NPC_SIZE: usize = 7;
+/// The animals that roam a map: 5 bytes each, 8 slots.
+pub(crate) const WALKER_COUNT: usize = 8;
+pub(crate) const WALKER_SIZE: usize = 5;
 
 /// Table of the block definitions' locations (`06:F1EE`, a word per block id).
 const BLOCK_TABLE: u16 = 0xF1EE;
@@ -51,11 +60,13 @@ const BLOCK_TABLE_BANK: u8 = 0x06;
 
 /// Whether `game_mode` (`$24`, bit 7 set while the state was just entered) is a main loop state that
 /// shows the field's map: `$00` (the map after a load, a battle or a scene), `$06` (the map after a
-/// flight) and `$05`, the map the party walks back to after a building (`$01`, the town's and the
-/// interiors' state) and stays in until the next battle.
+/// flight), `$05`, the map the party walks back to after a building (`$01`, the town's and the
+/// interiors' state), and `$03`, the map after the menu's Status screen (the screen's own state,
+/// which the game does not leave when it closes); the last two last until the next battle. The
+/// Status screen itself and Continue's lists are `$03` too: their layers and BG2 tell them apart.
 #[must_use]
 pub fn is_field_mode(game_mode: u8) -> bool {
-    matches!(game_mode & 0x7F, 0x00 | 0x05 | 0x06)
+    matches!(game_mode & 0x7F, 0x00 | 0x03 | 0x05 | 0x06)
 }
 
 /// The main loop's state of a town and its rooms.
@@ -167,6 +178,12 @@ pub struct FieldState {
     pub camera: (u16, u16),
     /// The map object table (`$1000`).
     pub(crate) objects: [[u8; OBJECT_SIZE]; OBJECT_COUNT],
+    /// The second object list (`$1180`).
+    pub(crate) npcs: [[u8; NPC_SIZE]; NPC_COUNT],
+    /// The roaming animals (`$0C43`).
+    pub(crate) walkers: [[u8; WALKER_SIZE]; WALKER_COUNT],
+    /// The low byte of the frame counter (`$4F`), which steps the second list's animation.
+    pub(crate) frame_counter: u8,
 }
 
 impl FieldState {
@@ -193,6 +210,16 @@ impl FieldState {
             let at = OBJECTS + index * OBJECT_SIZE;
             object.copy_from_slice(&wram[at..at + OBJECT_SIZE]);
         }
+        let mut npcs = [[0; NPC_SIZE]; NPC_COUNT];
+        for (index, npc) in npcs.iter_mut().enumerate() {
+            let at = NPCS + index * NPC_SIZE;
+            npc.copy_from_slice(&wram[at..at + NPC_SIZE]);
+        }
+        let mut walkers = [[0; WALKER_SIZE]; WALKER_COUNT];
+        for (index, walker) in walkers.iter_mut().enumerate() {
+            let at = WALKERS + index * WALKER_SIZE;
+            walker.copy_from_slice(&wram[at..at + WALKER_SIZE]);
+        }
         Some(Self {
             game_mode: wram[GAME_MODE],
             map_id: wram[MAP_ID],
@@ -200,6 +227,9 @@ impl FieldState {
             map,
             camera: (word(CAMERA_X), word(CAMERA_Y)),
             objects,
+            npcs,
+            walkers,
+            frame_counter: wram[FRAME_COUNTER],
         })
     }
 

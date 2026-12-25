@@ -69,9 +69,17 @@ pub fn fit_game(
 /// a multiple of the machine's resolution.
 pub const MACHINE_LINES: u32 = 239;
 
+/// Whether a picture `height` lines high is held to whole multiples of itself: the machine's own frame, whose
+/// pixels then keep one size. An HD picture is already several pixels of the screen to each of the machine's, so
+/// it fills its area at any scale ([`fit_any`]). Held to whole multiples, the 956 lines of the 4x picture stay at
+/// ×1 with black all around on a screen of 1440 lines.
+#[must_use]
+pub const fn whole_scales(height: u32) -> bool {
+    height <= MACHINE_LINES
+}
+
 /// Fits a frame as [`fit_game`] does, at any scale: as big as the area holds, keeping the aspect. For an HD
-/// picture, which is drawn smoothed, on a screen its whole multiples do not fill (a phone: the HD picture is
-/// about a thousand pixels wide, and twice that is wider than the screen).
+/// picture, whose whole multiples do not fill a screen.
 #[must_use]
 pub fn fit_any(
     area_width: f32,
@@ -84,7 +92,9 @@ pub fn fit_any(
     if frame_width == 0 || frame_height == 0 || area_width <= 0.0 || area_height <= 0.0 {
         return Fit { scale: 0.0, x: 0.0, y: 0.0, width: 0.0, height: 0.0 };
     }
-    let natural_width = (f64::from(frame_width) * aspect) as f32;
+    // The width at ×1 is rounded as [`fit_game`] rounds it: an area of exactly the picture's size holds it line for
+    // line (1170 columns for the 1170.3 of the 4x picture, which a shrink by those 0.3 would resample).
+    let natural_width = scaled_width(frame_width, aspect, 1).max(1.0);
     let scale = (area_width / natural_width).min(area_height / frame_height as f32);
     let (width, height) = ((natural_width * scale).floor(), (frame_height as f32 * scale).floor());
     Fit {
@@ -124,6 +134,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_area_of_the_pictures_own_size_holds_it_line_for_line_at_either_fit() {
+        for scale in 1..=8 {
+            let (width, height) = (256 * scale, 239 * scale);
+            let own = scaled_width(width, 8.0 / 7.0, 1);
+            let fit = fit_any(own, height as f32, width, height, 8.0 / 7.0);
+            assert_eq!((fit.width, fit.height), (own, height as f32), "x{scale}");
+            assert_eq!(fit, fit_game(own, height as f32, width, height, 8.0 / 7.0), "x{scale}");
+        }
+    }
+
+    #[test]
     fn the_picture_rect_is_the_fit_on_the_pixel_grid_in_points() {
         // A 1440x900 pixel window at 1.5 points per pixel is 960x600 points; the panel takes 240
         // points, so the area is 720x600 points, which is 1080x900 pixels.
@@ -138,6 +159,22 @@ mod tests {
         );
         let again = picture_rect(1.5, area, 256, 224, 8.0 / 7.0, true);
         assert_eq!(rect, again, "the same inputs give the same rect");
+    }
+
+    #[test]
+    fn an_hd_picture_fills_a_fullscreen_window_at_every_scale_of_the_video_page() {
+        // 2560 x 1440 at 150 %, the 16:9 view (372 x 239 frame pixels at 8:7 to each step of the scale)
+        let area = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(2560.0, 1440.0) / 1.5);
+        for scale in 2..=8 {
+            let (width, height) = (372 * scale, MACHINE_LINES * scale);
+            let rect =
+                picture_rect(1.5, area, width, height, 8.0 / 7.0, whole_scales(height)) * 1.5;
+            assert!(rect.height() >= 1437.0 || rect.width() >= 2557.0, "{scale}x: {rect:?}");
+        }
+        // The machine's own frame keeps its whole scale: 6 x 239 lines, not 1440.
+        let rect = picture_rect(1.5, area, 256, MACHINE_LINES, 8.0 / 7.0, whole_scales(239)) * 1.5;
+        assert!((rect.height() - 1434.0).abs() < 0.5, "{rect:?}");
+        assert!(whole_scales(224) && !whole_scales(448));
     }
 
     #[test]

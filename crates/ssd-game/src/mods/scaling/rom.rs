@@ -817,3 +817,61 @@ fn the_cheats_wrappers_around_the_pick_and_the_builder_leave_the_kinds_apart() {
     assert_eq!(random.iter().find(|r| r.flags != 0).unwrap().level, 43);
     assert_eq!(story.iter().find(|r| r.flags != 0).unwrap().level, 49);
 }
+
+// ---- The player's choice (Options > Difficulty, "Enemy levels") ----
+
+/// The Difficulty page says `original`: the host's write, as a frame's event makes it.
+fn choose(machine: &mut Machine, original: bool) {
+    if let Some(HostEvent::Wram { address, bytes }) = choice_event(machine.wram(), original) {
+        machine.write_wram(address, &bytes).unwrap();
+    }
+}
+
+/// The enemy of `slot` becomes `unit` inside the battle, as a change of form does: the record builder runs for its slot
+/// alone, from a hook on a stub of one `RTL`.
+fn change_form(machine: &mut Machine, slot: u8, unit: u8) {
+    const AT: u32 = STUB + 0x40;
+    const RTL: u8 = 0x6B;
+    fn wrapper(ctx: &mut Ctx<'_>) {
+        let (slot, unit) = (ctx.peek8(AT + 2), ctx.peek8(AT + 3));
+        assert!(crate::mods::enemy_form(ctx, slot, unit), "the enemy changed");
+        ctx.resume_at(AT + 1);
+    }
+    let mut table = HookTable::new();
+    crate::mods::install(&mut table);
+    table.insert(patch("test_form", AT, wrapper));
+    machine.set_hook_table(Some(table));
+    machine.write_wram(AT, &[RTL, RTL, slot, unit]).unwrap();
+    run_stub(machine, &[AT]);
+}
+
+#[test]
+#[ignore = "needs SSD_ROM_PATH"]
+fn the_originals_enemies_are_chosen_for_the_next_battle_and_kept_until_the_one_after() {
+    let rom = rom();
+    let party = [(0_u8, 40_u8), (1, 40), (2, 40)];
+    let mut plain = boot(&[], true, None);
+    stage_party(&mut plain, &party);
+    let original = battle(&mut plain, NAPPA);
+    let unit = original.iter().find(|r| r.flags != 0).unwrap().unit;
+    let (_, reward) = unit_row(&rom, unit);
+    let mut machine = boot(&[pack(None)], true, None);
+    stage_party(&mut machine, &party);
+    assert!(choice_event(machine.wram(), false).is_none(), "the default writes nothing");
+    let scaled = battle(&mut machine, NAPPA);
+    assert_ne!(scaled, original, "the party is far above Nappa");
+    // Changed in the middle of the battle: this one goes on as it began.
+    choose(&mut machine, true);
+    assert!(choice_event(machine.wram(), true).is_none(), "written once");
+    assert_ne!(award(&mut machine, &party, unit, NAPPA), reward, "its EXP is still scaled");
+    let slot = scaled.iter().position(|r| r.flags != 0).unwrap();
+    change_form(&mut machine, slot as u8, unit);
+    assert_eq!(records(&machine), scaled, "a build inside the battle keeps its choice");
+    // The next battle: the game's own level, HP, KI, BP and EXP.
+    assert_eq!(battle(&mut machine, NAPPA), original);
+    assert_eq!(award(&mut machine, &party, unit, NAPPA), reward);
+    // And back: the battle under way stays the original's, the next one follows the party.
+    choose(&mut machine, false);
+    assert_eq!(award(&mut machine, &party, unit, NAPPA), reward);
+    assert_eq!(battle(&mut machine, NAPPA), scaled);
+}

@@ -350,7 +350,9 @@ fn build(ctx: &mut Ctx<'_>, slot: u32, unit: u8) {
     }
     super::scaling::rebuild_same_kind(ctx);
     let charges = super::moves::charges(&Cpu(&mut *ctx));
-    call(ctx, BUILD);
+    super::scaling::with_the_battles_choice(ctx, |ctx| {
+        call(ctx, BUILD);
+    });
     super::moves::put_back(&mut Cpu(&mut *ctx), charges.as_ref(), slot);
     for (k, &other) in others.iter().enumerate() {
         ctx.write8(enemy_record(other), flags[k]);

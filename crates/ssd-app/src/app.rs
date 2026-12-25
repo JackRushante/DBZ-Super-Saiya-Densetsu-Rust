@@ -1258,9 +1258,13 @@ fn run_frames(
         // other buttons); otherwise the live joypad goes through.
         let (pad, events) = hd_frame(state, machine, session, live);
         // The last frame of the window frame is the one that is shown. The PPU draws its pixels for it unless the
-        // picture is drawn from the log: then none is drawn, in a fast-forward's frames either
+        // picture is drawn from the log: then none is drawn, in a fast-forward's frames either. Nor in the frames of a
+        // menu's presses behind the curtain: they run in one go while the picture on show stands still, and drawing
+        // pixels nobody reads doubled that stop (a stutter at every opening and closing of a menu).
         let shown = n + 1 == frames;
-        let compose = !skip_pixels && (shown || !fast_forward);
+        let hidden = state.hd.as_ref().is_some_and(hd::Hd::bursts)
+            && may_skip_pixels(state, machine, session);
+        let compose = !(skip_pixels || hidden) && (shown || !fast_forward);
         machine.set_compose_pixels(compose);
         if fast_forward {
             machine.set_line_log(logging && shown);
@@ -1322,7 +1326,8 @@ const COMPOSE_HOLD: u32 = 120;
 /// * while a recording runs, a routine is verified against the original, a breakpoint is set, or a single frame is
 ///   stepped, and while a screenshot of the PPU's own frame is waiting: those read the frame as the PPU drew it;
 /// * when the window frame does not start where the picture on show left off (a state loaded, a reset, a new machine,
-///   the first frame: `WindowState::continuous`), which the caller checks.
+///   the first frame: `WindowState::continuous`), which the caller checks. The frames of a menu's presses behind the
+///   curtain need no such start: every one of them is followed by the view, the one shown with them.
 ///
 /// The replays' verification (xtask) never leaves them undrawn: it runs the machine whole.
 fn may_skip_pixels(state: &WindowState, machine: &Machine, session: &Session) -> bool {
@@ -4315,6 +4320,73 @@ mod tests {
         }
         // SAFETY: serialised by ENV_LOCK.
         unsafe { std::env::remove_var("SSD_DATA_DIR") };
+    }
+
+    /// A menu's presses behind the curtain run without the PPU's pixels (#41, the stutter of the Cards screen on the
+    /// world map), and end on the same work RAM and the same picture as with them drawn.
+    #[test]
+    #[ignore = "needs SSD_ROM_PATH and the reference replays (.work/replays)"]
+    fn a_menus_hidden_presses_leave_the_pixels_undrawn_and_change_nothing() {
+        let rom = std::fs::read(std::env::var("SSD_ROM_PATH").expect("SSD_ROM_PATH")).unwrap();
+        let replay =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.work/replays/wander.ssdreplay");
+        let ruleset = Ruleset::enhanced();
+        let env = Env { rom: &rom, switch: None, verify: None };
+        let run = |drawn: bool| {
+            let mut session = Session::new(Some(replay.as_path()), None, &rom).unwrap();
+            enhanced_session(&mut session, ruleset).unwrap();
+            let mut machine = new_machine(rom.clone(), None, &mut session).unwrap();
+            let mut state = WindowState::new(Controls::new(
+                HooksArg::Original,
+                HooksSwitch::Allowed,
+                false,
+                false,
+            ));
+            state.hd = hd_layer(&rom, ruleset).unwrap();
+            state.hd.as_mut().unwrap().set_replaying();
+            state.scaled = Some(HdOptions { scale: 2, look: ssd_hd::Look::Crisp });
+            machine.set_line_log(true);
+            let mut audio = audio::Audio::muted();
+            let mut previous = Joypad::default();
+            let mut step =
+                |state: &mut WindowState, machine: &mut Machine, session: &mut Session| {
+                    let idle = Joypad::default();
+                    window_step(state, machine, session, &env, &mut audio, 1, idle, &mut previous);
+                };
+            // Goku flies over the world map.
+            while machine.frame_count() < 4000 {
+                step(&mut state, &mut machine, &mut session);
+            }
+            let mut session = Session::default();
+            for _ in 0..30 {
+                step(&mut state, &mut machine, &mut session);
+            }
+            if drawn {
+                state.compose_hold = u32::MAX;
+            }
+            state.hd.as_mut().unwrap().open();
+            let mut undrawn = 0;
+            let mut windows = 0;
+            loop {
+                step(&mut state, &mut machine, &mut session);
+                windows += 1;
+                if !state.hd.as_ref().is_some_and(Hd::busy) {
+                    break;
+                }
+                assert!(windows < 100, "the menu opens");
+                undrawn += u32::from(state.ppu_stale);
+            }
+            let (_, view) = state.hd_view.as_ref().expect("a picture is on show");
+            let picture = ssd_rom::crc32(&view.picture.picture.rgba);
+            (undrawn, windows, picture, machine.wram().to_vec())
+        };
+        let (undrawn, windows, picture, wram) = run(true);
+        assert_eq!(undrawn, 0, "the reference draws every frame");
+        assert!(windows > 1, "the presses take more than one window frame");
+        let (undrawn, hidden_windows, hidden_picture, hidden_wram) = run(false);
+        assert_eq!(undrawn, windows - 1, "every window frame of the presses");
+        assert_eq!((hidden_windows, hidden_picture), (windows, picture));
+        assert_eq!(hidden_wram, wram);
     }
 
     /// Turbo on the window's own frame path with the real game: a held A reaches the game as the pulse the turbo makes

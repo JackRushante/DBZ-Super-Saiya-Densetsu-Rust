@@ -3,6 +3,7 @@
 //! the whole card, or one of its parts (a ball, the kanji square), drawn from the art of those tiles. Nothing here
 //! knows which tile is which value or symbol: the game's own drawing already chose them.
 
+use super::number;
 use super::{
     BLACK, BODY_COLOURS, CardArt, PREVIEW_SCALE, PREVIEW_TILES, Preview, SYMBOL_COLOURS, TILE,
 };
@@ -75,15 +76,28 @@ impl CardArt {
                     tile.fill(&mut rgba, width, side);
                     continue;
                 }
-                let Some(art) = self.tiles.iter().find(|art| art.code == code && !art.title) else {
-                    continue;
-                };
-                drawn |=
-                    tile.draw(&mut rgba, width, side, art.base.as_deref(), art.roles.as_deref());
+                let Some((base, roles)) = self.layers(code) else { continue };
+                drawn |= tile.draw(&mut rgba, width, side, base.as_deref(), roles.as_deref());
             }
         }
+        // The defence ball, when the part has it, shows its value as a digit if that is asked for
+        let ball = [18, 19, 22, 23].map(|at| words[at] & 0x3FF);
+        let has_ball = part == Part::WHOLE || part == Part::DEFENCE;
+        if self.western()
+            && has_ball
+            && let Some(value) = number::value_of(ball)
+        {
+            let (column, row) = (Part::DEFENCE.column - part.column, Part::DEFENCE.row - part.row);
+            let corner = ((column * side) as i32, (row * side) as i32);
+            number::paint(&mut rgba, width, corner, 2 * side, value, |_, _| true);
+        }
         if part == Part::ATTACK || part == Part::DEFENCE {
-            round(&mut rgba, width, height);
+            // The pack's balls are drawn round in the middle of their tiles; the original's are cut to their own pixels
+            if self.cartridge.is_some() {
+                cut_to_sphere(&mut rgba, width, height);
+            } else {
+                round(&mut rgba, width, height);
+            }
         }
         drawn.then_some(Preview { width, height, rgba })
     }
@@ -100,6 +114,30 @@ fn round(rgba: &mut [u8], width: usize, height: usize) {
             let keep = (radius - distance + 0.5).clamp(0.0, 1.0);
             let at = (y * width + x) * 4 + 3;
             rgba[at] = (f32::from(rgba[at]) * keep).round() as u8;
+        }
+    }
+}
+
+/// An original ball on its own: what stays of its tiles is what lies between the orange of the sphere, both along its
+/// row and along its column, so the card's frame behind it goes and the sphere keeps its pixels.
+fn cut_to_sphere(rgba: &mut [u8], width: usize, height: usize) {
+    let [r, g, b] = BODY_COLOURS[1];
+    let orange: Vec<bool> = rgba.as_chunks::<4>().0.iter().map(|p| *p == [r, g, b, 255]).collect();
+    let span = |mut hits: Box<dyn Iterator<Item = usize> + '_>| {
+        let first = hits.next()?;
+        Some((first, hits.last().unwrap_or(first)))
+    };
+    let rows: Vec<_> =
+        (0..height).map(|y| span(Box::new((0..width).filter(|x| orange[y * width + x])))).collect();
+    let columns: Vec<_> =
+        (0..width).map(|x| span(Box::new((0..height).filter(|y| orange[y * width + x])))).collect();
+    let within =
+        |span: Option<(usize, usize)>, at| span.is_some_and(|(a, b)| (a..=b).contains(&at));
+    for y in 0..height {
+        for x in 0..width {
+            if !(within(rows[y], x) && within(columns[x], y)) {
+                rgba[(y * width + x) * 4 + 3] = 0;
+            }
         }
     }
 }
@@ -258,6 +296,28 @@ mod tests {
         assert_eq!(pixel(&plain, 125, 2)[3], 0);
         assert_eq!(pixel(&flipped, 2, 2)[3], 0);
         assert_eq!(pixel(&flipped, 125, 2)[3], 255);
+    }
+
+    #[test]
+    fn a_defence_ball_shows_a_digit_only_when_asked_and_the_z_stays() {
+        let orange = |code| flat(code, [0, 255, 0, 255]);
+        let art = cards(
+            [number::quad(3), [0xBE, 0xBF, 0xCE, 0xCF]].concat().into_iter().map(orange).collect(),
+        );
+        let hand = |quad: [u16; 4]| {
+            let mut hand = words(0x1F0);
+            for (at, code) in [18, 19, 22, 23].into_iter().zip(quad) {
+                hand[at] = code | 3 << 10;
+            }
+            hand
+        };
+        let (three, zed) = (hand(number::quad(3)), hand([0xBE, 0xBF, 0xCE, 0xCF]));
+        let plain = art.compose(&three, Part::DEFENCE).unwrap();
+        art.set_western_numbers(true);
+        assert_ne!(art.compose(&three, Part::DEFENCE).unwrap(), plain);
+        let black = |card: Preview| card.rgba.as_chunks::<4>().0.contains(&[0, 0, 0, 255]);
+        assert!(black(art.compose(&three, Part::WHOLE).unwrap()), "on the whole card too");
+        assert!(!black(art.compose(&zed, Part::DEFENCE).unwrap()), "the Z ball is left");
     }
 
     #[test]

@@ -308,6 +308,9 @@ Seen: `$00` the map, `$02` and `$04` a battle (2 starts it), `$03` the menus (Co
 screen), `$07` a story transition, `$0A` a minigame (Dende's rescue ends in a flying chase), `$0C` a stage of
 the last fight (Frieza's power-up), `$0D` the Game Over screen (below), `$11` the ending (see below).
 
+Closing the Status screen leaves `game_mode` at `$03` while the party walks the map again, until the next battle sets
+its own (seen headless: Menu, Status, B, then walking).
+
 ### Game Over
 
 A lost battle sets mode `$0D`. Its init (`00:9535`) calls the screen (`00:A568`: the words drawn over a field of moving
