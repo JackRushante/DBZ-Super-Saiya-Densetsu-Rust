@@ -219,19 +219,20 @@ the palette of that object, and the grid reproduces Bulma's picture.
 **Corner faces.** The field menu's corner portraits are drawn from the face table `face_portrait_pointers` (`02:A3B4`, three
 bytes per face index: the 24-bit address of the compressed set, word then bank). The decoder is the same as the objects'
 (`01:CA98`, `00:C559`), and the set's first picture (tiles 0 to 7 and 16 to 23) or its second (tiles 8 to 15 and 24 to 31)
-is drawn: the second for the indexes 09, 0A, 0C, 50 and 61 (measured by the tiles in video memory after the menu opens, with
-one character alone in the party). The face index is the second byte of the character's party record (`$0B01 + 32 × slot`,
-the slots of the nine party records): Goku 00, Piccolo 01, Gohan 09, Krillin 0A, Tien 0B, Yamcha 0C, Chiaotzu 0D,
-Vegeta 50, Dende 61. The face index of Nail, Tsumuri and Maima has not been seen in a party yet. The corners are drawn in
-the colour row 6 of the field menu, which holds the palette of object 28 (`09:D200`): an exact match of each face's pixels
-against the rendered frame of the Namek party (five corners) and of Goku's corner. Piccolo's corner is drawn in the colour
-row 7, object 29's palette (`09:D220`), as the frame of the starting party with Piccolo shows (one-unit rounding aside).
-The palette of Dende's, Vegeta's and the other faces that were not in a measured frame is row 6, not measured. The catalogue reads the table
-and the palette; `menu-test items` (`pictures`) checks the faces and names the three that are not known.
+is drawn: one bit per face index in a table of the same form as the objects' (`02:A57C`, read at `01:CA13`). The face
+index is the second byte of the character's party record (`$0B01 + 32 × slot`, the slots of the nine party records), its
+unit id: Goku 00, Piccolo 01, Gohan 09, Krillin 0A, Tien 0B, Yamcha 0C, Chiaotzu 0D, Vegeta 50, Nail 22, Tsumuri 23,
+Maima 24, Dende 61, and 54 for Dende's brother (`characters.md`). The palette is a word per face index in bank `$09`
+(`02:A284`, the 105 words before `object_portrait_palettes`): `09:D200` (object 28's, the colour row 6 of the field menu)
+or `09:D220` (object 29's, row 7) for Piccolo and the people of Namek. An exact match of each face's pixels against the
+rendered frame of the Namek party (five corners) and of Goku's corner; the four faces 22, 23, 24 and 54 were compared by
+eye with the original's own menus. `menu-test items` (`pictures`) checks that every character has a face.
 
 **Help text.** `item_help_pointers` (bank `$07`) gives the text of each object: lines of tiles, each line ended by `$FF`, a
-page ended by an empty line. The help window shows the first page (at most three lines). The codes the catalogue cannot
-spell (`$FC`, `$FD` and the like, filled in by messages at run time) show as an ellipsis.
+page ended by an empty line. The help window shows the first page (at most three lines). Two tiles there are not letters of
+the name font: `$FC`, the Z of the cards (the engine draws its tile `$132`), and `$43`, the dash of "Z-Z", in the help of
+objects 10, 11, 27 and 28 (seen on the original's Item screen). The catalogue spells them "Z" and "-"; no other help text
+has a tile without a letter.
 
 ### The item effects
 
@@ -316,6 +317,12 @@ attribute; the stock list of the shop or, when selling, a copy of `item_list`) a
   index picks a pointer in the table at `03:9851` to a stock list (object ids ended by `$FF`; about a dozen different
   lists; the places repeat them). Seen: the Baba's house of the first town sells Kami, Roshi, Bulma, MrPopo, Puar and
   Shenron on the first page.
+- **Who keeps it.** The strings all carry Baba's portrait (`74`), so the original's window shows her in every shop. The
+  interior's object tells who stands there: Baba in the ones on Earth, and the same Namekian in all the ones from place
+  `$17` on. The HD shop names the keeper by the place (`skin::shopkeeper`).
+- **The other machines.** The low six bits of `$07AF` pick a machine of the table at `03:A3C7`: 1 is the shop (`$81`), 0
+  (`$80`, set by the answer to "Begin the training?", `01:D589`) the training room with its choice of Fight or Raise KI and of a
+  fighter, and 2 (`$82`, `01:D6DC`) the drop of an object when a found one does not fit. Only 1 is drawn as a shop.
 - **Flow.** BUY or SELL, then the list (six rows a page with the portrait and price box of the chosen object, the buyer's
   money under Baba's face) under "What do you want?". The A on an entry is the trade itself, with no question before it:
   "That'll be 10 Zeni." (the figure from `item_prices`), "Thank you!" and "Anything else?" (Yes/No). Refusals: "You can't carry any more" (24 entries), "You don't have enough money", and "You
@@ -537,10 +544,8 @@ replay is re-played with the same keeper; the final state (work RAM and the bag)
 ## Open
 
 - What `$25` = `$0F` counts (about 18 frames, then 1) and `$0D67`/`$0D60` precisely; screens 5, 11 to 16 and 18 to 29.
-- The face index of Nail, Tsumuri and Maima (see "Corner faces"); the use of the second picture of each object (tiles 8 to 15
-  and 24 to 31).
-- The kanji mark of the price box of the objects with no price (tile `$2F`, drawn by `01:CACB`) and the run-time slots of the
-  help texts (`$FC`, `$43`, filled in by messages): the menu shows nothing and an ellipsis there.
+- The kanji mark of the price box of the objects with no price (tile `$2F`, drawn by `01:CACB`): the menu shows
+  nothing there.
 - The effects of ids 27 to 31.
 - What the second kanji-like icon in the price box means for each object (a "no price" mark, seen on the Dragon Balls,
   Gohan and Korin).

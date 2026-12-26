@@ -19,7 +19,13 @@
 //! a page that would get a fourth is filled from its start, and if that is not enough the rest goes on a new page (`FE FF`
 //! in place of a line end, one byte more), which waits for A like the original's. A name stuck to other tiles with no
 //! space (`item "{name:1}"!`) has no word boundary: those lines stay as they are.
-//! The same copy drops the three apostrophes the original writes before a name (message 149).
+//!
+//! **The stray apostrophes.** The original's message 149 has three apostrophes before the name of the one attacked
+//! ("'''Saibai"). A Remastered run reads a copy without them, whoever the names are ([`unquote`]).
+//!
+//! **The missing page.** One dialogue of the original (table 2, string `$117`: Bulma's welcome in her house on Namek) has
+//! no page end between its two sentences, and the second runs over the window's border and round the screen. A Remastered
+//! run reads a copy with the page end ([`paged`]).
 
 use super::objects::{ATTACK_NAME_TABLE, NAME_TABLE, UNIT_NAME_TABLE, slot_name_address};
 use super::redirect::overlay;
@@ -53,6 +59,9 @@ const LONGEST_NAME: u32 = 24;
 /// `message_table` of the battle's messages and its address.
 const TABLE: u32 = 0x7E_0733;
 const BATTLE_TABLE: u8 = 1;
+/// `message_table` of the dialogue, whose portrait code has one operand.
+const DIALOGUE_TABLE: u8 = 2;
+const DIALOGUE_PORTRAIT_LEN: usize = 2;
 
 /// What a slot of a message fills in: the cells of the three names and of the three numbers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -181,7 +190,7 @@ pub(super) fn wrap(string: &[u8], slots: &Slots) -> Option<Vec<u8>> {
 }
 
 /// The original's battle message 149 writes three apostrophes before the name of the one attacked, which show as stray
-/// marks ("'''Captain"): the copy of a string that has a pack's name, whoever is attacked, drops them before a name slot.
+/// marks ("'''Saibai"): they are dropped before a name slot.
 /// Returns the string and whether any were dropped.
 fn unquote(string: &[u8]) -> (Vec<u8>, bool) {
     let mut out = string.to_vec();
@@ -193,6 +202,30 @@ fn unquote(string: &[u8]) -> (Vec<u8>, bool) {
     }
     let dropped = out.len() != string.len();
     (out, dropped)
+}
+
+/// The dialogue `string` with a page end (`FE FF`) before each portrait that comes in the middle of a line, where the
+/// original's text goes on past the window; `None` when there is no such portrait. A portrait at the start of a line only
+/// changes the face, and stays as it is.
+fn paged(string: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(string.len() + 2);
+    let (mut at, mut line) = (0, true);
+    while at < string.len() {
+        if string[at] == PORTRAIT {
+            if !line {
+                out.extend([PAGE, END]);
+            }
+            let end = (at + DIALOGUE_PORTRAIT_LEN).min(string.len());
+            out.extend(&string[at..end]);
+            (at, line) = (end, true);
+            continue;
+        }
+        // Spaces draw nothing: a portrait after them is still at the start of the line
+        line = string[at] == END || (line && string[at] == SPACE);
+        out.push(string[at]);
+        at += 1;
+    }
+    (out.len() > string.len() && out.len() <= MAX_STRING).then_some(out)
 }
 
 /// The places of the line ends of the page from `page` to `end`.
@@ -305,22 +338,36 @@ pub(super) fn write_wrapped(ctx: &mut Ctx<'_>, string: Vec<u8>) -> u32 {
     SCRATCH
 }
 
-/// The string pointer the engine has just stored (`$00..$02`), sent to the wrapped copy when the message needs one.
-/// Called by [`super::families::string_wrapper`] for the strings of table 1 only.
+/// The string pointer the engine has just stored (`$00..$02`), sent to the copy when the message needs one: a pack's name
+/// to wrap, or, in a Remastered run, the apostrophes of message 149.
+/// A dialogue is sent to its copy with the missing page end ([`paged`]). The strings of the other tables are left alone.
 pub(super) fn redirect(ctx: &mut Ctx<'_>, pointer: u32) -> Option<u32> {
-    if ctx.peek8(TABLE) != BATTLE_TABLE {
-        return None;
-    }
-    let slots = slots_of(ctx);
-    if !slots.pack.contains(&true) {
-        return None;
-    }
-    let string = read_string(|k| ctx.peek8(pointer + k));
-    let wrapped = wrap(&string, &slots)?;
-    for (k, byte) in (0..).zip(wrapped) {
+    let copy = match ctx.peek8(TABLE) {
+        BATTLE_TABLE => battle_copy(ctx, pointer)?,
+        DIALOGUE_TABLE if crate::cheats::remastered(ctx) => {
+            paged(&read_string(|k| ctx.peek8(pointer + k)))?
+        }
+        _ => return None,
+    };
+    for (k, byte) in (0..).zip(copy) {
         ctx.write8(SCRATCH + k, byte);
     }
     Some(SCRATCH)
+}
+
+/// The copy a battle string needs, if any.
+fn battle_copy(ctx: &Ctx<'_>, pointer: u32) -> Option<Vec<u8>> {
+    let slots = slots_of(ctx);
+    let pack = slots.pack.contains(&true);
+    if !pack && !crate::cheats::remastered(ctx) {
+        return None;
+    }
+    let string = read_string(|k| ctx.peek8(pointer + k));
+    if pack {
+        return wrap(&string, &slots);
+    }
+    let (unquoted, dropped) = unquote(&string);
+    dropped.then_some(unquoted)
 }
 
 #[cfg(test)]
@@ -379,8 +426,29 @@ attacks
         // No pack's name at all: the string is the original's.
         let original = Slots { pack: [false; 3], ..pack };
         assert_eq!(wrap(&message, &original), None);
+        // A Remastered run reads that one without them, and every other string as it is.
+        let plain = string("{name:1}\nattacks\n{name:2}!");
+        assert_eq!(unquote(&message), (plain.clone(), true));
+        assert_eq!(unquote(&plain), (plain.clone(), false));
         // Apostrophes elsewhere stay.
         assert_eq!(wrap(&string("It''' {name:2}"), &pack), None);
+    }
+
+    #[test]
+    fn a_second_sentence_in_the_middle_of_a_line_goes_on_a_page_of_its_own() {
+        let face = 0x6B;
+        let run_on = [PORTRAIT, face, 0x20, END, SPACE, 0x21, PORTRAIT, face, 0x22, END, END];
+        let fixed =
+            [PORTRAIT, face, 0x20, END, SPACE, 0x21, PAGE, END, PORTRAIT, face, 0x22, END, END];
+        assert_eq!(paged(&run_on), Some(fixed.to_vec()));
+        assert_eq!(paged(&fixed), None, "a string with its page end");
+        // A face that changes at the start of a line
+        let faces = [PORTRAIT, 0x09, 0x20, END, PORTRAIT, 0x61, 0x21, END, END];
+        assert_eq!(paged(&faces), None);
+        assert_eq!(paged(&[0x20, PAGE, END, SPACE, PORTRAIT, 0x0A, 0x21, END, END]), None);
+        // A portrait's number is not a code
+        assert_eq!(paged(&[PORTRAIT, PORTRAIT, 0x20, END, END]), None);
+        assert_eq!(paged(&[]), None);
     }
 
     fn slots(first: usize, second: usize) -> Slots {

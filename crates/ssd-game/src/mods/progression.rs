@@ -10,7 +10,9 @@
 //! - **Raditz** (`03:F22C`, `03:F239`, in the map 0 routine `03:F212`): the original starts the forced fight when Goku is at
 //!   level 5 (or Piccolo at 4) with flag 3 set (the Gohan card) and flag `0x0B` clear. The feature starts it when flag `0x0A` is
 //!   set instead: the imposter in the cave is beaten, which is the last thing the opening leads to.
-//! - **Random battles** (`02:D477`, maps 0 and 2): the original stops them at the same levels. The feature never stops them.
+//! - **Random battles** (`02:D477`, maps 0 and 2): the original stops them at the same levels. The feature never stops them, and
+//!   neither does Remastered without the feature (a story fix, always on: the hook asks for the cheat block, which every
+//!   Remastered run has and a Classic one does not).
 //! - **The recruits' deadline** (`03:F30B`, `03:F31B`, in `03:F300`): the original kills the recruits not yet found when Piccolo
 //!   reaches level 9 (Gohan 10 without him). The feature makes both compares fail. The Remastered story fix does the same at
 //!   `03:F320`; these two keys make the feature complete without it.
@@ -181,10 +183,12 @@ fn raditz_piccolo(ctx: &mut Ctx<'_>) {
     raditz(ctx, RADITZ_PICCOLO_KEY, RADITZ_PICCOLO_LEVEL);
 }
 
-/// `02:D477`: with the feature, the random battles of maps 0 and 2 are never stopped: the routine returns (`rtl`) at its entry, as
-/// it does when the levels are below its compares, and the encounter level stays what the map set. Without it, the original runs.
+/// `02:D477`: in a Remastered run, and with the feature, the random battles of maps 0 and 2 are never stopped: the routine
+/// returns (`rtl`) at its entry, as it does when the levels are below its compares, and the encounter level stays what the map
+/// set. The original stops them once Goku is at level 5 or Piccolo at 4, which the fight with the imposter Raditz alone can
+/// give, until the next chapter: nothing in the story needs the silence. Without the cheat block, the original runs.
 fn encounters(ctx: &mut Ctx<'_>) {
-    if feature(ctx).is_some() {
+    if crate::cheats::live(ctx) || feature(ctx).is_some() {
         ctx.set_cost(0);
     } else {
         ctx.resume_at(ENCOUNTER_KEY);

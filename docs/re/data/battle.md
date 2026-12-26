@@ -338,7 +338,9 @@ The map's per-frame code (00:976A, every frame) calls **02:D1F6**; the zone logi
   probability 1 - m (the veto is the one proved above; the probability is the wrapper's own random number, not the game's).
 - **Chain battles** (code): after a normal battle started in the air (`$01BC` bits 0 and 6 set) 02:D262 to 02:D281 may queue up to
   two more in `$01BF` (bit 7 plus a count drawn from a table at 02:D49C); while it is queued 02:D3EF clears `$AA` and sets
-  `$0D8A` to 15, so the next roll fires at once. A veto at 02:D289 therefore also stops the chain. Not decoded: `$01BE`, and which
+  `$0D8A` to 15, so the next roll fires at once. The table's eight entries are four of none, three of one and one of two, so half
+  of the battles met in fast flight bring another on the first step after them. Remastered drops the queue at the next frame
+  (`cheats::frame_events`). A veto at 02:D289 also stops the chain. Not decoded: `$01BE`, and which
   byte the Bubbles object ("no random battles for a while", `menus.md`) sets.
 
 ## Using an object: where it leaves the list

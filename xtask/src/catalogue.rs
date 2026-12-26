@@ -217,6 +217,7 @@ mod tests {
             CardRules::from_table(std::array::from_fn(|i| u8::try_from(i / 4).unwrap() + 1));
         let catalogue = Catalogue {
             characters: Vec::new(),
+            guest: ssd_catalogue::Name::default(),
             enemies: Vec::new(),
             encounters: Vec::new(),
             cards: rules,

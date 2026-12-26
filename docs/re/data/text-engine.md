@@ -99,8 +99,17 @@ an `FF` or an `FE` but not after the `FD` (`01:CD27`), so it reads on, and witho
 left. Seen in a real-ROM test that runs
 `01:CF3A`: the string of message 84 with a 10-cell name is `FB FF ...` there. Every table-1 string with each length of
 names from 1 to 15 cells (and numbers of 8) was laid out: no wrapped page passes three lines, and with names of up to 13
-cells no line passes 17 cells; the copy (made for a string with a pack's name) also drops message 149's three apostrophes; with 14 or 15
+cells no line passes 17 cells; the copy (made for a string with a pack's name) also drops message 149's three apostrophes, see below; with 14 or 15
 four strings do (battle 98 to 100 `item "{name:1}"!` and 286 `"{name:1}…"`), for they have no space to break at.
+
+Message 149 of the original (`{name:1} attacks {name:2}!` on three lines) has three apostrophes before the second name, which show as
+`'''Saibai!`. It is the game's own data, the only string with them. A Remastered run (its cheat block is in work RAM)
+reads the same kind of copy, without them, for any names; Classic shows the original's.
+
+The dialogue `str2:0x117` (Bulma in her house on Namek, `$40`, `$53` and `$66` of `landing_spot`) lacks the page end between its two
+sentences: the second starts in the middle of a line, passes the window's border and goes on at the other side of the
+screen, in the original too. It is the only string of table 2 with a portrait code in the middle of a line (seen: all 366). A
+Remastered run reads a copy with `FE FF` before it, so the second sentence is a page of its own.
 
 ## Which string, page, line and window is on screen
 

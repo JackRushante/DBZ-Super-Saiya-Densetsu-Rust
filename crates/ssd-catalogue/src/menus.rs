@@ -6,44 +6,32 @@ use crate::text::Name;
 use crate::translation::{self, Translation};
 use ssd_menus::{CharacterLabel, CommandLabel, Growth, Labels, ObjectLabel, StatusLabels};
 
-/// The face index of each character, in the order of the catalogue's characters (the second byte of its party
-/// record, which the field menu uses for the corner face). Measured on the field menu: Goku 00, Piccolo 01, Gohan
-/// 09, Krillin 0A, Tien 0B, Yamcha 0C, Chiaotzu 0D, Vegeta 50 and Dende 61. Nail, Tsumuri and Maima have not been
-/// seen in a party yet, so they have no face (`docs/re/data/menus.md`, "Corner faces"). A slot a chapter casts takes the
-/// cast's face instead ([`apply_cast`]).
-const CHARACTER_FACES: [Option<u8>; 12] = [
-    Some(0x00),
-    Some(0x09),
-    Some(0x01),
-    Some(0x0A),
-    Some(0x0B),
-    Some(0x0C),
-    Some(0x0D),
-    Some(0x50),
-    None,
-    None,
-    None,
-    Some(0x61),
-];
+/// The unit id the game gives the guest without a character row ([`Catalogue::guest`]) when he joins (`03:BB46`).
+const GUEST_UNIT: u8 = 0x54;
 
-/// The labels of the menus, from the catalogue: a character's face is the face index of the field menu's corner
-/// picture ([`CHARACTER_FACES`]).
+/// The labels of the menus, from the catalogue. A character's face is the unit id of its party record, which the game's
+/// menus use as the face index of the corner picture (`docs/re/data/menus.md`, "Corner faces"); a slot a chapter casts
+/// takes the cast's face instead ([`apply_cast`]). The guest without a character row comes after the characters, at his
+/// own id.
 #[must_use]
 pub fn labels(catalogue: &Catalogue) -> Labels {
+    // The class the battle copies into the fighter's record: its unit's row of the unit table
+    let class =
+        |id: u8| catalogue.enemies.iter().find(|unit| unit.id == id).map(|unit| unit.unknown_00);
+    let guest = CharacterLabel {
+        name: plain(catalogue.guest.trimmed()),
+        face: Some(GUEST_UNIT),
+        class: class(GUEST_UNIT),
+    };
     let characters = catalogue
         .characters
         .iter()
-        .enumerate()
-        .map(|(index, character)| CharacterLabel {
+        .map(|character| CharacterLabel {
             name: plain(character.name.trimmed()),
-            face: CHARACTER_FACES.get(index).copied().flatten(),
-            // The class the battle copies into the fighter's record: its unit's row of the unit table
-            class: catalogue
-                .enemies
-                .iter()
-                .find(|unit| unit.id == character.unit_id)
-                .map(|unit| unit.unknown_00),
+            face: Some(character.unit_id),
+            class: class(character.unit_id),
         })
+        .chain(std::iter::once(guest))
         .collect();
     let objects = catalogue
         .items
@@ -249,7 +237,8 @@ fn techniques(list: &[u8]) -> Vec<u8> {
 /// `labels` in the words of `table` (a translation, see [`crate::translation`]): a character's name is its
 /// `string:N` text, an object's name and help are its `object:N` and `help:N` texts (the help's lines at its line
 /// breaks). What the table does not translate keeps its English words; the ids, faces, prices and flags never change.
-/// A slot the game fills in while it runs (a card's value) becomes an ellipsis, as in [`plain`].
+/// A slot the game fills in while it runs becomes an ellipsis, as in [`plain`]; the Z of a card's value (`{FC}`, and the
+/// dash between two) is spelt as in the English help.
 #[must_use]
 pub fn translated(labels: &Labels, table: &Translation) -> Labels {
     let words = |key: String| {
@@ -265,7 +254,10 @@ pub fn translated(labels: &Labels, table: &Translation) -> Labels {
         if let Some(name) = words(format!("object:{index}")) {
             object.name = name.replace('\n', "");
         }
-        if let Some(help) = words(format!("help:{index}")) {
+        let key = format!("help:{index}");
+        if let Some(text) = table.text(&key) {
+            let text = text.replace("{FC}", "Z").replace("<43>", "-");
+            let help = translation::render(&text, |_| "\u{2026}".to_owned());
             object.help = help.lines().map(str::to_owned).collect();
         }
     }
@@ -418,7 +410,7 @@ mod tests {
         assert_eq!(shown.characters[0].face, Some(3));
         assert_eq!(shown.characters[1].name, "Bob", "not translated: English stays");
         assert_eq!(shown.objects[0].name, "石頭");
-        assert_eq!(shown.objects[0].help, ["第一行", "第二行"]);
+        assert_eq!(shown.objects[0].help, ["第一行", "第二行Z"]);
         assert_eq!((shown.objects[0].price, shown.objects[0].battle), (Some(9), true));
     }
 

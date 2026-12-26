@@ -113,7 +113,9 @@ const Z_ATTACK: u8 = 1;
 const Z_DEFENCE: u8 = 2;
 
 /// The encounter timer (`$AA`, one count a roll interval, reloaded with 59 by `02:D1F6`) and the chain of
-/// battles queued in the air (`$01BF`, bit 7).
+/// battles queued in fast flight (`$01BF`, bit 7 and a count): after a random battle in fast flight the original draws from the
+/// table at `02:D49C` (`02:D270..D281`), and half of the time the next roll, on the first step after the battle, is a sure
+/// battle, once or twice. Remastered drops the queue ([`frame_events`]): the next battle is the zone's own chance.
 const ENCOUNTER_TIMER: u32 = d::ENCOUNTER_TIMER;
 const ENCOUNTER_RELOAD: u8 = 59;
 const CHAIN: u32 = 0x7E_01BF;
@@ -355,7 +357,8 @@ pub fn hand_events(cheats: &Cheats, wram: &[u8]) -> Vec<HostEvent> {
 /// (the gate stays through the states a battle passes through). With the max zeni on, the zeni is put back to
 /// its maximum whenever it differs (a purchase, or a sale, lowers it). With a faster encounter rate, the encounter
 /// timer is capped where the frame that follows counts it down (a reload of the timer is at most the cap then; the
-/// routine that reloads it runs once a frame and needs no hook of its own).
+/// routine that reloads it runs once a frame and needs no hook of its own). A battle queued to follow the one that has just
+/// begun in fast flight is dropped, always (a Remastered fix, not a cheat).
 #[must_use]
 pub fn frame_events(wram: &[u8]) -> Vec<HostEvent> {
     let at = (BLOCK - WRAM_BASE) as usize;
@@ -368,6 +371,9 @@ pub fn frame_events(wram: &[u8]) -> Vec<HostEvent> {
     let zeni = u16::from_le_bytes([wram[zeni_at], wram[zeni_at + 1]]);
     if wram[at + ZENI] != 0 && zeni != MAX_ZENI {
         events.push(HostEvent::Wram { address: d::ZENI, bytes: MAX_ZENI.to_le_bytes().to_vec() });
+    }
+    if wram[(CHAIN - WRAM_BASE) as usize] & 0x80 != 0 {
+        events.push(HostEvent::Wram { address: CHAIN, bytes: vec![0] });
     }
     let rate_at = at + Setting::Encounters.offset();
     let (num, den) = (wram[rate_at], wram[rate_at + 1]);
@@ -418,9 +424,15 @@ fn suspended(ctx: &mut Ctx<'_>) -> bool {
     live(ctx) && ctx.read8(BLOCK + SUSPENDED as u32) != 0
 }
 
-/// Whether the block was written by a run (its marker is there); a block without it is neutral.
-fn live(ctx: &mut Ctx<'_>) -> bool {
+/// Whether the block was written by a run (its marker is there); a block without it is neutral. Every Remastered run writes it
+/// and Classic never does, so a story fix that shares its address with a redirector asks here.
+pub(crate) fn live(ctx: &mut Ctx<'_>) -> bool {
     MARKER_BYTES.iter().enumerate().all(|(k, &byte)| ctx.read8(BLOCK + (MARKER + k) as u32) == byte)
+}
+
+/// [`live`] for a wrapper that only looks at the memory: a Remastered run, whose fixes of the original apply.
+pub(crate) fn remastered(ctx: &Ctx<'_>) -> bool {
+    MARKER_BYTES.iter().enumerate().all(|(k, &byte)| ctx.peek8(BLOCK + (MARKER + k) as u32) == byte)
 }
 
 /// The byte of the block at `offset` (zero when the block is not live: a neutral block).
@@ -1044,6 +1056,26 @@ mod tests {
         wram[block..block + BLOCK_LEN].copy_from_slice(&cheats.to_block());
         wram[timer] = 59;
         assert!(frame_events(&wram).is_empty(), "x1 is not faster");
+    }
+
+    #[test]
+    fn a_battle_queued_in_fast_flight_is_dropped_in_a_remastered_run_only() {
+        let mut wram = vec![0_u8; 0x20000];
+        let block = (BLOCK - WRAM_BASE) as usize;
+        let chain = (CHAIN - WRAM_BASE) as usize;
+        wram[chain] = 0x81;
+        assert!(frame_events(&wram).is_empty(), "no block: the original's rule");
+        wram[block..block + BLOCK_LEN].copy_from_slice(&Cheats::neutral().to_block());
+        for queued in [0x80, 0x81, 0x82] {
+            wram[chain] = queued;
+            assert_eq!(
+                frame_events(&wram),
+                vec![HostEvent::Wram { address: CHAIN, bytes: vec![0] }],
+                "{queued:#04x}"
+            );
+        }
+        wram[chain] = 0;
+        assert!(frame_events(&wram).is_empty(), "nothing queued");
     }
 
     #[test]

@@ -238,7 +238,7 @@ Item screen comes back when the original is on its item list again, and goes whe
 refuses (Saiba) is greyed out; one refused at the moment of use (Mr. Popo or Puar at full KI) keeps its unit and the
 menu stays open for the player. Drop asks Yes or No and drops one unit. A tab with no stack says so when A is pressed
 on it. The Dragon Balls and the story's objects are pinned at the top and cannot be dropped, and a full bag refuses
-what it is offered, with a notice. A shop is an HD screen too: the keeper, the money, the Buy or Sell list with each price
+what it is offered, with a notice. A shop is an HD screen too: the keeper (Baba, or a Namekian on Namek), the money, the Buy or Sell list with each price
 and, in the Sell list, the units of each stack (`×03`; the original draws a stack as one row with no count), and the
 keeper's own messages and questions. As in the original, A on a list entry is the trade itself. A sale takes
 one unit of the stack the cursor is on (the bag waits for the shop to take the entry out of the list), and the row stays in
@@ -262,12 +262,11 @@ the fighter list of Pick, the cards and the lines of an attack are drawn by the 
 
 The pictures: a picture box shows its object's picture (the HD art when the pack holds it, the original's pixels
 otherwise), and stays empty, never with a placeholder text, when nothing is under the cursor. The corner portraits are
-the original's faces: Goku, Piccolo, Gohan, Krillin, Tien, Yamcha, Chiaotzu, Vegeta and Dende are drawn from their
-picture sets in the corner palette; Nail, Tsumuri and Maima have no face yet, as no party with them has been seen. The
+the original's faces, for every character and for Dende's brother: each is drawn from its picture set, in the half and the
+palette the ROM's tables give its face index. The
 objects with no price (the story's helpers and the Dragon Balls) show no figure, where the original draws a kanji mark
-that the menu does not draw yet. Four objects (Yemma, Baba, 27 and Goku) have a run-time slot in their help that the
-original fills from a message: the menu shows an ellipsis there. `menu-test items` checks all of this (the `pictures`
-check names each gap).
+that the menu does not draw yet. The Z of the help of four objects (Yemma, Baba, 27 and Goku) is a tile of its own in the
+original, spelt as a letter here. `menu-test items` checks all of this (the `pictures` check names each gap).
 
 ### Save editor
 
@@ -329,6 +328,12 @@ Gohan at 10 without him) kills the fighters not yet recruited and stops the rand
 level. The deadline of walking into the Saiyans stays. `menu-test cheats deadline` runs the routine with Piccolo at levels
 8, 9 and 30 in Classic and Remastered.
 
+Random battle fixes (Remastered, always on). The original stops the random battles of maps 0 and 2 once Goku is at level 5 or
+Piccolo at 4 (`02:D477`), which the fight with the imposter Raditz can give, until the Saiyans' chapter: the hook there
+returns at once, so they go on. And after a random battle in fast flight the original queues one or two more half of the
+time (`$01BF`), which start on the first step: the queue is dropped (`cheats::frame_events`).
+`cargo test -p ssd-game --release --test encounters_real_rom -- --ignored` runs both routines in Classic and Remastered.
+
 Story fix (Remastered, always on): the Game Over screen (main loop mode `$0D`, `00:A568`) ends in a loop that reads no
 button, so the original needs the console's Reset. A, B, X, Y, Select or Start there now returns from the routine at the head of
 that loop (`00:A7B9`, `story_game_over_exit`; the buttons are read through the serial port `$4016`: on that screen the registers of the
@@ -371,7 +376,7 @@ frame, in Enhanced mode, so the bag of a replay is the save's; the units keep st
 In Enhanced mode the Menu list's Options entry opens the Options screen (original style, over the field; the original's Menu
 list stays open unseen underneath, as for the Cheats). A category list on the left (Difficulty, Gameplay, Video, Audio,
 Controls, Accessibility, each labelled "Saved with the game" or "This PC") (on Android a seventh page, Game, labelled "This device", see "Android (M9)"), the rows of the chosen category on the right, and a
-help strip with the key hints. Up and Down choose a row, Left and Right (or X) change it, L and R change the page, Y is Reset
+help strip with the game's version (the newest one of `CHANGELOG.md`) and the key hints. Up and Down choose a row, Left and Right (or X) change it, L and R change the page, Y is Reset
 this page, Select is Reset all (a Yes/No question, the cursor on No), Z goes back. The rows so far: Gameplay has the text
 speed (the original Menu's Text entry: the same byte, `$01D0`, five speeds) and the random-encounter rate (the Cheats
 screen's rows Random battles and How often); Video is applied at once, no restart (see below);

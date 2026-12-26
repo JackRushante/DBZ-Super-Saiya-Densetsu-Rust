@@ -233,6 +233,31 @@ fn a_battle_message_with_a_pack_name_wraps_at_a_word() {
     let short = rig.pointer(1, 84, 107, GOKU);
     assert_eq!(short, plain, "Dr. Gero fits: the ROM's string");
 
+    // Message 149 of the original has three apostrophes before the second name: a Remastered run (its cheat block is in
+    // work RAM) reads it without them, any other run as it is. No other string of the original is copied there.
+    let quoted = rig.pointer(1, 149, GOKU, GOKU);
+    assert_eq!(quoted >> 16, 0x07, "no block: the ROM's string");
+    for event in ssd_game::cheats::block_events(&ssd_menus::cheats::Cheats::neutral()) {
+        let ssd_oracle::HostEvent::Wram { address, bytes } = event else { panic!("a WRAM event") };
+        rig.write(address, &bytes);
+    }
+    for message in 0..338_u16 {
+        let copied = rig.pointer(1, message, GOKU, GOKU) == SCRATCH;
+        assert_eq!(copied, message == 149, "message {message}");
+    }
+    assert_eq!(rig.pointer(1, 149, GOKU, GOKU), SCRATCH);
+    let string = rig.string(SCRATCH);
+    assert_eq!((string[0], string.contains(&0x42)), (0xFB, false), "{string:02X?}");
+    assert_eq!(rows(&string, goku, goku), [goku, "attacks".len(), goku + 1]);
+
+    // Of the dialogues, one alone has a second sentence in the middle of a line: it gets the page end it lacks.
+    for dialogue in 0..366_u16 {
+        let copied = rig.pointer(2, dialogue, GOKU, GOKU) == SCRATCH;
+        assert_eq!(copied, dialogue == 0x117, "dialogue {dialogue:03X}");
+    }
+    assert_eq!(rig.pointer(2, 0x117, GOKU, GOKU), SCRATCH);
+    assert_eq!(pages(&rig.string(SCRATCH)), [2, 2]);
+
     // A string of another table is left alone, whatever the slots hold.
     let narration = rig.pointer(3, 5, 105, GOKU);
     assert_eq!(narration >> 16, 0x07, "table 3");

@@ -52,6 +52,8 @@ const FIGURE_TEXT: f32 = 14.0;
 const CORNER_INSET: f32 = 32.0;
 /// Distance of the corner pictures of the field menu from the top.
 const CORNER_TOP: f32 = 28.0;
+/// Space between two pictures of the party on the field menu.
+const CORNER_GAP: f32 = 12.0;
 
 /// The rows of the command window of `view`: the field's, a town's or the flying ones.
 #[must_use]
@@ -79,7 +81,7 @@ pub fn scene(view: &MenuView) -> DrawList {
     }
 }
 
-/// The field's command window, with the party's corners and the money.
+/// The field's command window, with the party along the top and the money.
 #[must_use]
 pub fn command(view: &MenuView) -> DrawList {
     let mut list = DrawList::new();
@@ -92,7 +94,7 @@ pub fn command(view: &MenuView) -> DrawList {
     list
 }
 
-/// The Menu list: the party's corners and the money as on the field, then the list of Cards, Status,
+/// The Menu list: the party and the money as on the field, then the list of Cards, Status,
 /// Order, Text and Save, with Cheats and Options greyed out.
 #[must_use]
 pub fn menu_list(view: &MenuView) -> DrawList {
@@ -134,12 +136,13 @@ fn backdrop(list: &mut DrawList) {
     list.push(Op::Backdrop);
 }
 
-/// The party's corner pictures with their HP and KI bars, in party order (two corners).
+/// The party's pictures with their HP and KI bars along the top, in party order: the first half from the left corner, the
+/// other half up to the right one, on both sides of the money.
 fn party(list: &mut DrawList, view: &MenuView) {
-    for (member, &x) in view.party.iter().take(2).zip(CORNERS.iter()) {
-        let frame = Rect::new(x, CORNER_TOP, CORNER_PORTRAIT, CORNER_PORTRAIT);
+    let count = view.party.len().min(SLOTS);
+    for (member, frame) in view.party.iter().zip(party_frames(count)) {
         list.push(Op::Portrait { rect: frame, picture: member.face.map(Picture::Face) });
-        let hp = frame.bottom() + 14.0;
+        let (x, hp) = (frame.x, frame.bottom() + 14.0);
         let ki = hp + 20.0;
         gauge_row(
             list,
@@ -154,8 +157,22 @@ fn party(list: &mut DrawList, view: &MenuView) {
     }
 }
 
-/// Where the corner pictures of the field menu sit: the left one and the right one, 28 px down.
-const CORNERS: [f32; 2] = [CORNER_INSET, WIDTH - CORNER_INSET - CORNER_PORTRAIT];
+/// Where the pictures of a party of `count` sit on the field menu: at the design's size as long as the larger half fits
+/// beside the money, smaller in a longer party.
+fn party_frames(count: usize) -> impl Iterator<Item = Rect> {
+    let left = count.div_ceil(2);
+    let room = zeni_rect().x - 2.0 * CORNER_GAP - CORNER_INSET;
+    let side = CORNER_PORTRAIT.min((room + CORNER_GAP) / left.max(1) as f32 - CORNER_GAP).floor();
+    let pitch = side + CORNER_GAP;
+    (0..count).map(move |at| {
+        let x = if at < left {
+            CORNER_INSET + pitch * at as f32
+        } else {
+            WIDTH - CORNER_INSET - side - pitch * (count - 1 - at) as f32
+        };
+        Rect::new(x, CORNER_TOP, side, side)
+    })
+}
 
 /// One row of a member's gauges: where it starts, how wide the column is, its label and its fill.
 struct GaugeRow {
@@ -178,9 +195,14 @@ fn gauge_row(list: &mut DrawList, row: GaugeRow, amount: (u16, u16)) {
     list.push(Op::Bar { rect: bar, fraction, color: fill });
 }
 
+/// The window of the money at the top of the field menu.
+fn zeni_rect() -> Rect {
+    Rect::new((WIDTH - 240.0) / 2.0, 36.0, 240.0, 72.0)
+}
+
 /// The money, centred at the top of the field menu.
 fn zeni(list: &mut DrawList, zeni: u16) {
-    let window = Rect::new((WIDTH - 240.0) / 2.0, 36.0, 240.0, 72.0);
+    let window = zeni_rect();
     list.push(Op::Window { rect: window });
     let text = parts::money(zeni);
     list.text(
@@ -1758,6 +1780,16 @@ const SAMPLE_HEIGHT: f32 = 2.0 * FRAME + 16.0 + 3.0 * SAMPLE_ROW;
 /// The veil over the screen while a question is open: black at 55 %.
 const OPT_VEIL: Color = Color([0, 0, 0, 140]);
 
+/// The version of the game: the newest release of the changelog, whose title is `## <version> (<date>)`.
+#[must_use]
+pub fn version() -> &'static str {
+    include_str!("../../../CHANGELOG.md")
+        .lines()
+        .find_map(|line| line.strip_prefix("## "))
+        .and_then(|title| title.split_whitespace().next())
+        .unwrap_or_default()
+}
+
 /// The Options screen: the categories with where each is kept, the rows of the chosen category with the cursor on
 /// one of them, Reset this page and Reset all, and at the foot the help of the row and the key hints. While Reset
 /// all asks, the question is over a veil. Everything lies inside the space.
@@ -2087,6 +2119,8 @@ fn options_help(list: &mut DrawList, view: &OptionsView) {
         view.category.hints(row).join("   ")
     };
     let y = window.bottom() - FRAME - 10.0 - 9.0;
+    let version = format!("Version {}", version());
+    list.text(left, y, &version, SMALL_TEXT, palette::DARK_RED, Align::Left);
     list.text(
         window.right() - FRAME - 22.0,
         y,
@@ -2370,6 +2404,56 @@ mod tests {
     }
 
     #[test]
+    fn the_field_menu_shows_every_member_of_the_party_in_order_and_clear_of_the_windows() {
+        let mut view = field_view(0);
+        let member = view.party[0].clone();
+        for count in 1..=SLOTS {
+            view.party =
+                (0..count).map(|k| Member { face: Some(k as u8), ..member.clone() }).collect();
+            for list in [command(&view), menu_list(&view)] {
+                let faces: Vec<(Rect, Option<Picture>)> = list
+                    .ops()
+                    .iter()
+                    .filter_map(|op| match op {
+                        Op::Portrait { rect, picture } => Some((*rect, *picture)),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(faces.len(), count);
+                assert!(
+                    faces
+                        .iter()
+                        .enumerate()
+                        .all(|(k, face)| face.1 == Some(Picture::Face(k as u8)))
+                );
+                assert_eq!(texts(&list).iter().filter(|text| **text == "HP").count(), 2 * count);
+                assert!(faces.windows(2).all(|pair| pair[0].0.right() < pair[1].0.x), "{faces:?}");
+                let windows: Vec<Rect> = list
+                    .ops()
+                    .iter()
+                    .filter_map(|op| match op {
+                        Op::Window { rect } => Some(*rect),
+                        _ => None,
+                    })
+                    .collect();
+                for (face, _) in &faces {
+                    // The picture with its two gauges under it
+                    let bottom = face.bottom() + 14.0 + 20.0 + SMALL_TEXT / 2.0;
+                    assert!(face.x >= CORNER_INSET && face.right() <= WIDTH - CORNER_INSET);
+                    assert!(windows.iter().all(|window| window.x >= face.right()
+                        || window.right() <= face.x
+                        || window.y >= bottom));
+                }
+            }
+        }
+        // Two members sit in the corners at the design's size.
+        let corners: Vec<Rect> = party_frames(2).collect();
+        let right = WIDTH - CORNER_INSET - CORNER_PORTRAIT;
+        let corner = |x| Rect::new(x, CORNER_TOP, CORNER_PORTRAIT, CORNER_PORTRAIT);
+        assert_eq!(corners, [corner(CORNER_INSET), corner(right)]);
+    }
+
+    #[test]
     fn the_item_page_shows_its_eight_entries_and_the_cursor_on_its_row() {
         let list = items(&items_view(12, 1, 2));
         let text = texts(&list);
@@ -2551,6 +2635,26 @@ mod tests {
         for x in arrows {
             assert!(x - inset >= label_end, "{x}: beside the label");
             assert!(x - inset + ARROW_BOX <= right + 0.01, "{x}: inside the row");
+        }
+    }
+
+    #[test]
+    fn the_options_screen_tells_the_version_beside_the_hints_of_every_row() {
+        assert!(version().starts_with(|c: char| c.is_ascii_digit()), "{}", version());
+        let shown = format!("Version {}", version());
+        let end = MARGIN + FRAME + 22.0 + text_width(&shown, SMALL_TEXT);
+        for &category in Category::shown() {
+            for (row, option) in category.rows().iter().enumerate() {
+                let list = options_screen(&options_view(category, row, None));
+                assert!(list.texts().any(|(_, _, text)| text == shown), "{category:?}");
+                let hints = category.hints(Some(option)).join("   ");
+                let start = WIDTH - MARGIN - FRAME - 22.0 - text_width(&hints, SMALL_TEXT);
+                assert!(end + 20.0 < start, "{category:?} row {row}: {hints}");
+                // The help above has two lines at most: a third would be on the version
+                let width = WIDTH - 2.0 * (MARGIN + FRAME + 22.0);
+                let lines = wrap(option.help, (width / (ADVANCE * OPT_HELP_TEXT)) as usize).len();
+                assert!(lines <= 2, "{category:?} row {row}: {lines} lines of help");
+            }
         }
     }
 

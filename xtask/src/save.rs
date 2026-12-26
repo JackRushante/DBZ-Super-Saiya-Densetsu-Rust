@@ -656,6 +656,7 @@ mod tests {
             .collect();
         let catalogue = Catalogue {
             characters,
+            guest: ssd_catalogue::Name::default(),
             enemies: Vec::new(),
             encounters: Vec::new(),
             cards: CardRules::from_table([1; 32]),

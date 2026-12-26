@@ -223,20 +223,22 @@ fn silhouette(rgba: &[u8]) -> Vec<u8> {
 const NAME_KEYS: [&str; 7] = ["base", "file", "id", "image", "roles", "source", "tiles"];
 
 /// Refuses an art folder whose indexes name a file outside their own folder: the indexes come with a pack someone made,
-/// and their names are read and written as paths.
+/// and their names are read and written as paths. The `source` of a portrait (`class1`) is no file: it is the picture's
+/// address in the ROM ([`parse_source`]), and anything else there is refused.
 fn check_names(art_dir: &Path) -> anyhow::Result<()> {
-    fn walk(value: &serde_json::Value) -> Option<&str> {
+    fn walk(value: &serde_json::Value, portraits: bool) -> Option<&str> {
         match value {
-            serde_json::Value::Array(list) => list.iter().find_map(walk),
+            serde_json::Value::Array(list) => list.iter().find_map(|value| walk(value, portraits)),
             serde_json::Value::Object(map) => map.iter().find_map(|(key, value)| match value {
-                serde_json::Value::String(name)
-                    if NAME_KEYS.contains(&key.as_str())
-                        && !name.is_empty()
-                        && !ssd_mod::safe_relative(name) =>
-                {
-                    Some(name.as_str())
+                serde_json::Value::String(name) if NAME_KEYS.contains(&key.as_str()) => {
+                    let good = if portraits && key == "source" {
+                        parse_source(name).is_ok()
+                    } else {
+                        name.is_empty() || ssd_mod::safe_relative(name)
+                    };
+                    (!good).then_some(name.as_str())
                 }
-                _ => walk(value),
+                _ => walk(value, portraits),
             }),
             _ => None,
         }
@@ -249,7 +251,7 @@ fn check_names(art_dir: &Path) -> anyhow::Result<()> {
         let text = std::fs::read_to_string(&index)?;
         let value: serde_json::Value =
             serde_json::from_str(&text).with_context(|| format!("{}", index.display()))?;
-        if let Some(name) = walk(&value) {
+        if let Some(name) = walk(&value, folder.file_name() == "class1") {
             anyhow::bail!("{}: `{name}` is not a file inside the pack", index.display());
         }
     }
@@ -1021,6 +1023,60 @@ mod tests {
             write(outside);
             assert!(check_names(dir.path()).is_err(), "{outside}");
         }
+    }
+
+    #[test]
+    fn the_names_of_a_shared_pack_are_accepted_and_a_portrait_comes_from_the_rom() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |folder: &str, index: &str| {
+            std::fs::create_dir_all(dir.path().join(folder)).unwrap();
+            std::fs::write(dir.path().join(folder).join("index.json"), index).unwrap();
+        };
+        // (the same keys as the pack `xtask hd-pack-public` writes)
+        let portrait = |source: &str, file: &str| {
+            format!(
+                r##"{{"assets": [{{"id": "obj-00", "source": "{source}", "file": "{file}",
+                     "palette_colours": {{"1": "#102030"}}}}]}}"##
+            )
+        };
+        write("class1", &portrait("rom 16:C60A half 0", "obj-00.webp"));
+        write(
+            "class2",
+            r##"{"assets_list": [{"id": "battle-a-000", "file": "battle-a-000.webp",
+                 "source_key": "00000000000000ff", "source_size": [16, 16],
+                 "palette_indexes_used": {"1": "#102030"}}]}"##,
+        );
+        write(
+            "cards",
+            r#"{"tiles": [{"code": 144, "base": "t090.webp", "roles": null}],
+                "tips": [{"code": 240, "image": "tip-0F0.webp"}]}"#,
+        );
+        write("bg", r#"{"layers": [{"id": "cmd-cave", "key": "ff", "file": "cmd-cave.webp"}]}"#);
+        write(
+            "maps",
+            r#"{"layers": [{"id": "map-01", "grid": "09:EE00", "metatiles": "09:EFB0",
+                 "tiles": "map-01/t{x}_{y}.webp"}]}"#,
+        );
+        write("mode7", r#"{"planes": [{"id": "plane", "tiles": "plane/t{x}_{y}.webp"}]}"#);
+        write(
+            "variants",
+            r#"{"variants": [{"id": "battle-a-000-x2", "art": "battle-a-000", "when": "kaioken",
+                 "file": "battle-a-000-x2.webp"}]}"#,
+        );
+        check_names(dir.path()).unwrap();
+        write("class1", &portrait("rom 16:C60A half 1 (32x32, 4bpp)", "obj-00.png"));
+        check_names(dir.path()).unwrap();
+
+        // A file is a file, and an address is an address, only where the import reads them so
+        write("class1", &portrait("rom 16:C60A half 0", "../obj-00.webp"));
+        assert!(check_names(dir.path()).is_err());
+        for source in ["../../evil.png", "C:/evil.png", "rom 16:C60A half 2", "obj-00-src.png"] {
+            write("class1", &portrait(source, "obj-00.webp"));
+            assert!(check_names(dir.path()).is_err(), "{source}");
+        }
+        write("class1", &portrait("rom 16:C60A half 0", "obj-00.webp"));
+        write("bg", r#"{"layers": [{"id": "cmd-cave", "source": "rom 16:C60A half 0"}]}"#);
+        assert!(check_names(dir.path()).is_err());
     }
 
     #[test]

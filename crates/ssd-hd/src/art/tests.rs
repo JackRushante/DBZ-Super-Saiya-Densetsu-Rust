@@ -469,6 +469,61 @@ fn a_fighter_fading_in_as_stripes_is_drawn_from_the_whole_pose_where_it_shows() 
     assert_eq!(pixel(&drawn, 41 * 4 + 1, 55 * 4 + 1), [0, 0, 255]);
 }
 
+/// A pose can have more than one drawing: one of the set that has most of the fighter's poses, made for the other facing,
+/// and one of its own facing in a smaller set. The frames of a fade-in where the fighter is whole are drawn from the
+/// first, and so are the ones where it is stripes: two drawings in turn would flicker.
+#[test]
+fn a_fade_in_is_drawn_from_one_drawing_whole_or_in_stripes() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&dir.path().join("art/set.png"), 64, 64, |x, _| {
+        if x < 32 { [255, 0, 0, 255] } else { [0, 0, 255, 255] }
+    });
+    write_png(&dir.path().join("art/single.png"), 64, 64, |_, _| [255, 255, 255, 255]);
+    // The top left corner is missing, so the pose is not its own mirror image
+    let (mut full, whole) = fighter_log(40, 50);
+    full.vram[..4].fill(0);
+    let mut striped = fighter_log(40, 50).0;
+    for tile in [0_usize, 1, 16, 17] {
+        striped.vram[tile * 16..tile * 16 + 8].fill(0xAA00);
+    }
+    striped.vram[..4].fill(0);
+    let arr: Vec<u8> =
+        (0..256).map(|n| if n % 16 < 8 && n / 16 < 4 { 0 } else { 2 }).collect::<Vec<u8>>();
+    let mirrored: Vec<u8> = arr.chunks(16).flat_map(|row| row.iter().rev()).copied().collect();
+    let mask = |arr: &[u8]| -> Vec<u8> {
+        arr.chunks(8)
+            .map(|bits| bits.iter().enumerate().map(|(n, &c)| u8::from(c != 0) << n).sum())
+            .collect()
+    };
+    let entry = |id: &str, arr: &[u8], art: &str| {
+        let mut entry = object(&whole, art, false);
+        entry.id = id.to_owned();
+        entry.key = super::resolve::pose_key(arr, 16, 16);
+        entry.mask = mask(arr);
+        entry.palette = Palette { mask: 0b100, ..Palette::default() };
+        entry.palette.colors[2] = [0, 255, 0];
+        entry
+    };
+    // The bigger set: another pose of it makes it so
+    let mut more = entry("battle-set-001", &arr, "art/set.png");
+    more.key ^= 1;
+    more.mask = vec![0; 32];
+    let objects = vec![
+        entry("gallery-single-000", &arr, "art/single.png"),
+        entry("battle-set-000", &mirrored, "art/set.png"),
+        more,
+    ];
+    let pack = pack_of(dir.path(), Vec::new(), ArtIndex::new(Vec::new(), objects));
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(pack));
+    for (frame, name) in [(&full, "whole"), (&striped, "in stripes")] {
+        let drawn = renderer.render_hd(frame, options(4)).unwrap();
+        // Drawn mirrored: the drawing's right half shows on the left
+        assert_eq!(pixel(&drawn, 42 * 4 + 1, 60 * 4 + 1), [0, 0, 255], "{name}");
+        assert_eq!(pixel(&drawn, 52 * 4 + 1, 60 * 4 + 1), [255, 0, 0], "{name}");
+    }
+}
+
 #[test]
 fn a_whole_fighter_with_no_art_is_not_taken_for_a_piece_of_another_pose() {
     let dir = tempfile::tempdir().unwrap();
@@ -981,6 +1036,58 @@ fn a_field_group_is_found_by_its_key_among_the_fields_art_only() {
     assert_eq!(pixel(&drawn, 41 * 4 + 1, 51 * 4 + 1), [0, 0, 255], "the field's art");
     let stats = renderer.art_stats();
     assert_eq!((stats.fighters.total, stats.field.art, stats.field.total), (0, 256, 256));
+}
+
+/// The two steps of a figure standing on the field are each other's mirror image but for a few pixels. Where one has art
+/// in the figure's set and the other only a picture made apart, both are drawn from the set: they would else flicker.
+#[test]
+fn the_two_steps_of_a_field_figure_are_drawn_from_its_own_set() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&dir.path().join("art/set.png"), 64, 64, |x, _| {
+        if x < 32 { [255, 0, 0, 255] } else { [0, 0, 255, 255] }
+    });
+    write_png(&dir.path().join("art/apart.png"), 64, 64, |_, _| [255, 255, 255, 255]);
+    let drawn = |corner: bool, own_colours: bool| {
+        let (mut frame, whole) = fighter_log(40, 50);
+        frame.oam_low[3] = 4 << 1;
+        frame.cgram_start[0x80 + 4 * 16 + 2] = 0x03E0;
+        // The top left corner missing makes the step differ from its mirror image
+        if corner {
+            frame.vram[..4].fill(0);
+        }
+        let hole = |x: usize, y: usize| corner && x < 8 && y < 4;
+        let row = |y: usize| -> [u8; 2] { [if hole(0, y) { 0 } else { 0xFF }, 0xFF] };
+        let step: Vec<u8> = (0..256).map(|n| if hole(n % 16, n / 16) { 0 } else { 2 }).collect();
+        let entry = |id: &str, key: u64, mask: Vec<u8>, art: &str, colour: [u8; 3]| {
+            let mut entry = object(&whole, art, false);
+            entry.id = id.to_owned();
+            entry.key = key;
+            entry.mask = mask;
+            entry.palette = Palette { mask: 0b100, ..Palette::default() };
+            entry.palette.colors[2] = colour;
+            entry
+        };
+        let green = [0, 255, 0];
+        let key = super::resolve::pose_key(&step, 16, 16);
+        let mask: Vec<u8> = (0..16).flat_map(row).collect();
+        let mirrored: Vec<u8> = (0..16).flat_map(|y| [row(y)[1], row(y)[0]]).collect();
+        let set = if own_colours { green } else { [0, 200, 90] };
+        let objects = vec![
+            entry("field-fg-0123456789", key, mask, "art/apart.png", green),
+            // (the other step's key: not the mirrored pixels', which the index would find itself)
+            entry("field-figure-000", 7, mirrored, "art/set.png", set),
+            entry("field-figure-001", 8, vec![0; 32], "art/set.png", set),
+        ];
+        let pack = pack_of(dir.path(), Vec::new(), ArtIndex::new(Vec::new(), objects));
+        let mut renderer = Renderer::new();
+        renderer.set_art(Some(pack));
+        let drawn = renderer.render_hd(&frame, options(4)).unwrap();
+        [pixel(&drawn, 42 * 4 + 1, 60 * 4 + 1), pixel(&drawn, 52 * 4 + 1, 60 * 4 + 1)]
+    };
+    assert_eq!(drawn(true, true), [[0, 0, 255], [255, 0, 0]], "the set's other step, mirrored");
+    let apart = [[255; 3]; 2];
+    assert_eq!(drawn(true, false), apart, "another figure's colours");
+    assert_eq!(drawn(false, true), apart, "a plain block is the mirror image of any other");
 }
 
 #[test]

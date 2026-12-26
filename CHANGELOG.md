@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.7.5 (2026-12-26)
+
+A release of fixes for the Remastered mode, again from your reports, and a new HD pack with corrected pictures. Your saves
+and the data packs stay as they are.
+
+### Fixes
+
+- **The HD pack installs again.** Since 0.7.2 a first install of `hd-pack.zip` stopped with "... is not a file inside the
+  pack". A pack installed before that kept working (#70).
+- **The pause menu on the map shows the whole party.** Only the first two members had their portrait and their HP and KI
+  bars (#45).
+- **The guests of Namek have their own portrait and name.** Nail, Tsumuri, Maima, Dende and Emi (Cargo) had a black picture
+  and a "?" in the Remastered menus, and Emi was called Tsumuri in battle (#54).
+- **Shops on Namek are kept by a Namekian**, not by Baba (#64).
+- **The training rooms show their choices, their cursor and the fighters again.** They were drawn as one of Baba's shops,
+  without a cursor (#47).
+- **Card descriptions are complete.** The "Z" and the dash of Yemma's, Baba's and Goku's cards were missing, for example in
+  "Change a card's attack to Z" (#63).
+- **Enemy names in battle messages no longer start with three apostrophes.** Classic shows them as the original does (#48).
+- **Bulma's welcome in her house on Namek stays inside the message box** (#62).
+- **In fast flight a random battle is no longer followed at once by another.** The original queues one or two more battles
+  half of the time; Classic still does (#56).
+- **Random battles on the first maps no longer stop** when Goku reaches level 5 or Piccolo level 4, as they do in the
+  original until the next chapter (#55).
+- **In caves and houses, holes, capsules and other objects in the side areas of the 16:9 view are drawn whole** (#67).
+- **Piccolo no longer flips between two drawings** on the field and when a battle fades in (#66).
+
+### New
+
+- **The Options screen shows the game's version** (#35).
+
+### HD pack
+
+A new `hd-pack.zip` comes with this release and needs this version of the game. On Windows put it next to the game: it is
+installed at the next start of the Remastered. On Android pick it with the HD pack button in Options > Game.
+
+- **Grandpa Gohan's card** no longer has a second pair of eyes on the forehead (#65).
+- **King Kai looks like King Kai** in his training battle and on his card (#68).
+- **Vegeta's portrait is whole when he lands on Earth**, and Nappa looks like himself in that scene. Yamcha's portrait shows
+  his scars and no blood (#69).
+- Dende, Nappa, Ginyu and Frieza showed another drawing in some scenes; they now show their own.
+
 ## 0.7.4 (2026-12-25)
 
 A release of fixes for the Remastered mode, all from your reports, and two new options. Your saves, the packs and the HD

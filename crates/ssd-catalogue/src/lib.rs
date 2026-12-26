@@ -21,6 +21,8 @@ mod rom;
 mod text;
 pub mod translation;
 
+use ssd_game::data as d;
+
 pub use art::{Portrait, face_portrait, lz_decode, object_portrait, pack_portrait};
 pub use cards::{Card, CardRules, CardValue};
 pub use characters::{Character, LevelRow};
@@ -56,6 +58,9 @@ pub enum CatalogueError {
 pub struct Catalogue {
     /// The playable characters, by character id.
     pub characters: Vec<Character>,
+    /// The name of the guest of the party without a character row: Dende's brother on Namek, whose record has the id
+    /// after the characters' (`docs/re/data/characters.md`).
+    pub guest: Name,
     /// The units (enemies and other fighters), by unit id.
     pub enemies: Vec<Enemy>,
     /// The groups of enemies a battle can start with, by group index.
@@ -79,8 +84,10 @@ impl Catalogue {
     /// the expected shape (a ROM other than the canonical one).
     pub fn from_rom(rom: &[u8]) -> Result<Self, CatalogueError> {
         let rom = RomView::new(rom)?;
+        let characters = characters::read(rom)?;
         Ok(Self {
-            characters: characters::read(rom)?,
+            guest: names::table_name(rom, d::STRING_POINTERS, characters.len() as u32)?,
+            characters,
             enemies: enemies::read(rom)?,
             encounters: encounters::read(rom)?,
             cards: cards::read(rom)?,

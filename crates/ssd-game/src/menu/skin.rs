@@ -74,6 +74,14 @@ const RADAR_STATE: u32 = 0x7E_133E;
 const RADAR_WAITS: u8 = 0x83;
 /// The bit of an attribute byte that the Sell list refuses.
 const NOT_SOLD: u8 = 0x04;
+/// `shop_mode` of a shop: running (bit 7), and the machine of its lists in the low six bits. The same byte runs the
+/// training room (machine 0) and the drop of an object with a full bag (machine 2), which are not shops.
+const SHOP_RUNS: u8 = 0x80;
+const MACHINE_BITS: u8 = 0x3F;
+const SHOP_MACHINE: u8 = 1;
+/// The first interior on Namek among the numbers of `landing_spot` that are shops. The ones before are Baba's, on
+/// Earth; in all the others a Namekian stands behind the counter.
+const FIRST_NAMEK_SHOP: u8 = 0x17;
 
 /// A screen the original is on that the HD draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,6 +141,18 @@ fn shop_message(wram: &[u8]) -> bool {
         && SHOP_STRINGS.contains(&word(wram, d::MESSAGE_STRING))
 }
 
+/// The original's shop runs, not another of the machines `shop_mode` starts.
+fn shop_runs(wram: &[u8]) -> bool {
+    let mode = read(wram, d::SHOP_MODE);
+    mode & SHOP_RUNS != 0 && mode & MACHINE_BITS == SHOP_MACHINE
+}
+
+/// Who keeps the original's shop the party is in. Its messages all carry Baba's portrait, on Namek too, so the place
+/// tells.
+fn shopkeeper(wram: &[u8]) -> &'static str {
+    if read(wram, d::LANDING_SPOT) < FIRST_NAMEK_SHOP { "Baba" } else { "Namekian" }
+}
+
 impl Skins {
     /// The screen of work RAM the HD draws, if any. `lifted`: the curtain is lifted for the original.
     pub(super) fn kind(self, probe: &MenuProbe<'_>, wram: &[u8], lifted: bool) -> Option<Kind> {
@@ -175,7 +195,7 @@ impl Skins {
         if self.shop && mode == TOWN_MODE {
             return Some(Kind::Shop);
         }
-        if mode == TOWN_MODE && (read(wram, d::SHOP_MODE) & 0x80 != 0 || shop_message(wram)) {
+        if mode == TOWN_MODE && (shop_runs(wram) || shop_message(wram)) {
             return Some(Kind::Shop);
         }
         let item = read(wram, d::MENU_ITEM_ID);
@@ -212,8 +232,7 @@ impl Skins {
 
     /// The list the shop shows.
     fn list(wram: &[u8]) -> Option<Trade> {
-        let mode = read(wram, d::SHOP_MODE);
-        if mode & 0x80 == 0 || mode & 0x3F != 1 {
+        if !shop_runs(wram) {
             return None;
         }
         match read(wram, d::SHOP_STEP) {
@@ -360,7 +379,9 @@ impl Skins {
             keeper: if pack.is_some_and(PackShop::keeperless) {
                 String::new()
             } else {
-                context.text.keeper.clone().unwrap_or_else(|| "Baba".to_owned())
+                context.text.keeper.clone().unwrap_or_else(|| {
+                    if pack.is_some() { "Baba" } else { shopkeeper(wram) }.to_owned()
+                })
             },
             face: pack.and_then(PackShop::portrait),
             zeni: word(wram, d::ZENI),
@@ -485,6 +506,31 @@ mod tests {
             vram: &vram,
         };
         Skins::shop_view(&wram, &context)
+    }
+
+    #[test]
+    fn a_shop_on_namek_is_kept_by_a_namekian() {
+        let mut wram = vec![0; 0x2_0000];
+        for (place, name) in
+            [(0x07, "Baba"), (0x10, "Baba"), (0x12, "Baba"), (0x17, "Namekian"), (0x83, "Namekian")]
+        {
+            wram[at(d::LANDING_SPOT)] = place;
+            assert_eq!(shopkeeper(&wram), name, "place {place:02X}");
+        }
+    }
+
+    #[test]
+    fn the_training_room_is_not_drawn_as_a_shop() {
+        let mut wram = vec![0; 0x2_0000];
+        wram[at(d::GAME_MODE)] = TOWN_MODE;
+        wram[at(d::FIELD_STATE)] = 1;
+        // Machine 1 is the shop, 0 the training room, 2 the drop of an object with a full bag
+        for (mode, kind) in [(0x81, Some(Kind::Shop)), (0x80, None), (0x82, None)] {
+            wram[at(d::SHOP_MODE)] = mode;
+            let labels = Labels::default();
+            let probe = MenuProbe::new(&wram, &labels);
+            assert_eq!(Skins::default().kind(&probe, &wram, false), kind, "mode {mode:02X}");
+        }
     }
 
     #[test]

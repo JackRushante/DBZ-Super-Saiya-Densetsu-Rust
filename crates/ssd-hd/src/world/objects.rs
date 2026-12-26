@@ -8,6 +8,9 @@
 //! skips it unless both coordinates are below 255 (unsigned), so an object whose origin is just
 //! outside the 256-pixel window is never drawn, even if its sprite would reach into it. For the
 //! rest, the builder hides a part whose x ends up above 255 and one whose y is not in `0..0xF0`.
+//! In a cave or a house (`$01E7` bit 7) the first loop takes another path (`03:9193`, builder
+//! `00:85B9`): no object is skipped, and each part is kept when its own place is within 256 pixels
+//! of the window's left edge on either side and its y in `0..0xF0`.
 //! Positions here are relative to the original window (the camera), so the wide view can place
 //! them wherever it puts that window.
 
@@ -22,6 +25,8 @@ const NPC_TABLE: u16 = 0x806C;
 const WALKER_TABLE: u16 = 0x82FE;
 /// The attribute bit that mirrors a part.
 const FLIP: u8 = 0x40;
+/// The builder keeps a part whose y is below this.
+const Y_LIMIT: i32 = 0xF0;
 /// A list ends with a `0x80` in the place of a part's y offset; this stops a damaged one.
 const MAX_PARTS: usize = 128;
 /// `03:91D4` sets the attribute bits to OR in (`$10` = 1: the second name table) and the tile base.
@@ -41,7 +46,8 @@ pub struct Part {
 }
 
 impl Part {
-    /// Whether the original builder keeps the part: it hides one whose x is above 255.
+    /// Whether the original builder keeps the part: it hides one whose x is above 255. (The one of
+    /// the caves and houses also hides one more than 256 pixels left of the window.)
     #[must_use]
     pub fn in_original(&self) -> bool {
         self.x <= 255
@@ -65,12 +71,18 @@ impl Part {
 #[must_use]
 pub fn metasprite(rom: Rom<'_>, kind: u8, base_x: i32, base_y: u8) -> Vec<Part> {
     let list = rom.word(LIST_BANK, LIST_TABLE.wrapping_add(u16::from(kind & 0x1F) * 2));
-    list_parts(rom, list, (base_x, base_y), ATTRIBUTE_OR, 0)
+    list_parts(rom, list, (base_x, i32::from(base_y)), ATTRIBUTE_OR, 0)
 }
 
 /// The parts of the metasprite list at `02:list`: `or` is set in every attribute byte and `flip`
 /// is the builder's mirror byte (`$03`), which also mirrors the parts' x offsets.
-fn list_parts(rom: Rom<'_>, list: u16, (base_x, base_y): (i32, u8), or: u8, flip: u8) -> Vec<Part> {
+fn list_parts(
+    rom: Rom<'_>,
+    list: u16,
+    (base_x, base_y): (i32, i32),
+    or: u8,
+    flip: u8,
+) -> Vec<Part> {
     let large = rom.byte(LIST_BANK, list) & 1 != 0;
     let mut parts = Vec::new();
     let mut at = list.wrapping_add(1);
@@ -86,8 +98,8 @@ fn list_parts(rom: Rom<'_>, list: u16, (base_x, base_y): (i32, u8), or: u8, flip
             x_offset = 0xF8_u8.wrapping_sub(x_offset);
         }
         at = at.wrapping_add(4);
-        let y = i32::from(base_y) + i32::from(y_offset as i8);
-        if !(0..0xF0).contains(&y) {
+        let y = base_y + i32::from(y_offset as i8);
+        if !(0..Y_LIMIT).contains(&y) {
             continue;
         }
         parts.push(Part {
@@ -108,6 +120,19 @@ struct Placed {
     y: i32,
     or: u8,
     flip: u8,
+    /// Placed part by part (the objects of a cave or a house): its origin does not cull it.
+    by_part: bool,
+}
+
+impl Placed {
+    /// Whether the original's loop draws the part `part` of the sprite.
+    fn keeps(&self, part: Part) -> bool {
+        if self.by_part {
+            (-256..=255).contains(&part.x)
+        } else {
+            (0..0xFF).contains(&self.x) && part.in_original()
+        }
+    }
 }
 
 /// A map object in use, relative to the camera.
@@ -120,7 +145,7 @@ pub struct MapObject {
 }
 
 impl MapObject {
-    /// Whether `03:9158` draws the object: both coordinates below 255 as unsigned numbers.
+    /// Whether `03:9158` draws the object outside the caves and houses: both coordinates below 255 as unsigned numbers.
     #[must_use]
     pub fn drawn_by_original(&self) -> bool {
         (0..0xFF).contains(&self.x) && (0..0xFF).contains(&self.y)
@@ -146,16 +171,15 @@ impl FieldState {
             i32::from(u16::from_le_bytes([low, high]).wrapping_sub(camera) as i16)
         };
         let mut placed = Vec::new();
-        // `$01E7` bit 7 selects another drawing path for the objects, which is not ported
-        if self.copy_select & 0x80 == 0 {
-            placed.extend(self.map_objects().map(|object| Placed {
-                list: rom.word(LIST_BANK, LIST_TABLE.wrapping_add(u16::from(object.kind) * 2)),
-                x: object.x,
-                y: object.y,
-                or: ATTRIBUTE_OR,
-                flip: 0,
-            }));
-        }
+        placed.extend(self.map_objects().map(|object| Placed {
+            list: rom.word(LIST_BANK, LIST_TABLE.wrapping_add(u16::from(object.kind) * 2)),
+            x: object.x,
+            y: object.y,
+            or: ATTRIBUTE_OR,
+            flip: 0,
+            // `$01E7` bit 7, a cave or a house: the loop's other path
+            by_part: self.copy_select & 0x80 != 0,
+        }));
         for npc in self.npcs.iter().filter(|npc| npc[0] & 0x80 != 0) {
             let frames = rom.word(LIST_BANK, NPC_TABLE.wrapping_add(u16::from(npc[0] & 0x3F) * 2));
             // A fixed picture (bit 7), or a facing with two frames that take turns
@@ -170,6 +194,7 @@ impl FieldState {
                 y: relative(npc[4], npc[5], self.camera.1),
                 or: ATTRIBUTE_OR,
                 flip: if npc[6] & 0x7F >= 6 { FLIP } else { 0 },
+                by_part: false,
             });
         }
         for walker in self.walkers.iter().filter(|walker| walker[0] & 0x80 != 0) {
@@ -181,6 +206,7 @@ impl FieldState {
                 // The second animal's tiles are in the first name table
                 or: if kind == 0 { ATTRIBUTE_OR } else { 0 },
                 flip: 0,
+                by_part: false,
             });
         }
         placed
@@ -202,13 +228,12 @@ impl FieldState {
     #[must_use]
     pub fn all_parts(&self, rom: Rom<'_>) -> Vec<ObjectPart> {
         let mut parts = Vec::new();
-        for sprite in self.placed(rom).into_iter().filter(|sprite| (0..0xFF).contains(&sprite.y)) {
-            let drawn = (0..0xFF).contains(&sprite.x);
-            let origin = (sprite.x, sprite.y as u8);
+        let shown = |sprite: &Placed| sprite.by_part || (0..0xFF).contains(&sprite.y);
+        for sprite in self.placed(rom).into_iter().filter(shown) {
             parts.extend(
-                list_parts(rom, sprite.list, origin, sprite.or, sprite.flip)
+                list_parts(rom, sprite.list, (sprite.x, sprite.y), sprite.or, sprite.flip)
                     .into_iter()
-                    .map(|part| ObjectPart { part, in_original: drawn && part.in_original() }),
+                    .map(|part| ObjectPart { part, in_original: sprite.keeps(part) }),
             );
         }
         parts
@@ -216,7 +241,7 @@ impl FieldState {
 
     /// The parts the original drops and a wider view can show: those of an object whose origin
     /// it culls horizontally, and the parts of the others that reach past x = 255. An object
-    /// culled vertically stays culled, and the other drawing path (`$01E7` bit 7) is not ported.
+    /// culled vertically stays culled.
     #[must_use]
     pub fn extra_parts(&self, rom: Rom<'_>) -> Vec<Part> {
         self.all_parts(rom)
@@ -362,13 +387,44 @@ mod tests {
     }
 
     #[test]
-    fn the_other_drawing_path_is_not_ported() {
+    fn in_a_cave_the_original_drops_the_parts_and_not_the_objects() {
         let rom = rom();
-        let mut state = state(&[(1, 1256, 130)], (1000, 80));
-        assert_eq!(state.extra_parts(Rom(&rom)).len(), 2);
+        // A: origin at 254, second part at 266. B: origin at 256, past the edge. C: origin at -8.
+        // D: origin 300 pixels left. E: origin above the top, its parts too. The same as outside
+        // but for C, whose parts the original draws itself.
+        let mut state = state(
+            &[(1, 1254, 130), (1, 1256, 130), (1, 992, 130), (1, 700, 130), (1, 1100, 70)],
+            (1000, 80),
+        );
         state.copy_select = 0x80;
-        assert_eq!(state.extra_parts(Rom(&rom)), Vec::<Part>::new());
-        assert_eq!(state.original_parts(Rom(&rom)), Vec::<Part>::new());
+        let places = |parts: Vec<Part>| parts.iter().map(|p| (p.x, p.y)).collect::<Vec<_>>();
+        assert_eq!(places(state.original_parts(Rom(&rom))), [(254, 50), (-8, 50), (4, 48)]);
+        assert_eq!(
+            places(state.extra_parts(Rom(&rom))),
+            [(266, 48), (256, 50), (268, 48), (-300, 50), (-288, 48)]
+        );
+    }
+
+    #[test]
+    fn a_hole_in_a_cave_wall_is_whole_across_the_edge() {
+        let mut image = rom();
+        // Four parts around the origin, as a hole in a wall is made
+        put(
+            &mut image,
+            2,
+            0x9000,
+            &[
+                0, 0, 0x1F, 0xA0, 0xF8, 0, 0x1F, 0xE0, 0, 0xF8, 0x1F, 0x60, 0, 0xF8, 0x1F, 0x20,
+                0xF8, 0x80,
+            ],
+        );
+        put(&mut image, 2, LIST_TABLE + 2, &0x9000_u16.to_le_bytes());
+        // The origin 262 pixels right of the window's left edge: the left half is the original's
+        let mut state = state(&[(1, 1262, 180)], (1000, 80));
+        state.copy_select = 0x80;
+        let xs = |parts: Vec<Part>| parts.iter().map(|p| p.x).collect::<Vec<_>>();
+        assert_eq!(xs(state.original_parts(Rom(&image))), [254, 254]);
+        assert_eq!(xs(state.extra_parts(Rom(&image))), [262, 262]);
     }
 
     #[test]

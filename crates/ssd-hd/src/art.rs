@@ -111,6 +111,9 @@ pub(crate) fn real(at: u32) -> usize {
     (at & !(MIRROR | STAND_IN | FLIP)) as usize
 }
 
+/// The start of the ids of the field's pictures made apart, each for one pose the figures' sets lack.
+const APART: &str = "field-fg-";
+
 /// Where the art of a pose came from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ArtSource {
@@ -1555,6 +1558,10 @@ impl ArtState {
             }
             let unit = self.unit_for(pose, &rows[n]);
             let (best, mirrored) = self.exact_art(pose, &rows[n], unit.as_ref());
+            let (best, mirrored) = match best.filter(|_| pose.field && !mirrored) {
+                Some(at) => self.figures_own_art(at, pose, &rows[n]),
+                None => (best, mirrored),
+            };
             // A cut of the borrowed unit's picture can have art of its own, for which no variant holds: the unit's
             // own pose comes first
             if let Some(at) = best
@@ -2482,6 +2489,8 @@ impl ArtState {
             }
         };
         let (at, dx, dy) = found?;
+        // (a unit with art of its own is looked for among its own drawings alone)
+        let at = if unit.is_none() { self.as_the_whole_pose(at, row) } else { at };
         let object = &self.pack.art.objects()[real(at)];
         // A sprite the screen's edge cuts shows a good part of its pose: a few pixels that fit
         // into some big art (a speed line's end) are not a piece of it
@@ -2492,6 +2501,49 @@ impl ArtState {
             }
         }
         Some((self.whole_pose(pose, at, (dx, dy)), at))
+    }
+
+    /// The art that draws the field pose `pose`, of which `at` is the art made for its pixels, and whether it is mirrored:
+    /// a picture made apart ([`APART`]) gives way to the drawing of the figure's own set for the other step of its walk,
+    /// when the pose has the mirrored silhouette of that one. The two steps would else be drawn in two styles in turn.
+    fn figures_own_art(&self, at: u32, pose: &Pose, row: &[[u8; 3]; 16]) -> (Option<u32>, bool) {
+        let apart = self.pack.art.objects()[at as usize].id.starts_with(APART);
+        if !apart || self.variant_file(at, pose).is_some() {
+            return (Some(at), false);
+        }
+        let whole = self.as_the_whole_pose(at, row);
+        (Some(real(whole) as u32), whole & MIRROR != 0)
+    }
+
+    /// The object that draws the whole pose object `at` was made for, as [`ArtState::exact_art`] chooses it (with
+    /// [`MIRROR`] when it was made for the pose facing the other way): a pose can have several drawings, and a
+    /// fighter that fades in, whole in one frame and in stripes in the next, is drawn from one of them.
+    fn as_the_whole_pose(&self, at: u32, row: &[[u8; 3]; 16]) -> u32 {
+        let index = &self.pack.art;
+        let object = &index.objects()[at as usize];
+        let (w, h) = (usize::from(object.width), usize::from(object.height));
+        let mirrors = |other: &crate::art_index::Object| {
+            (0..w * h)
+                .all(|n| other.opaque_at(n % w, n / w) == object.opaque_at(w - 1 - n % w, n / w))
+        };
+        // The index has no key of the mirrored pose: it is the one of the same colours and the mirrored silhouette
+        // (a silhouette that is its own mirror image, as a plain block, says nothing of what is in it)
+        let mirror = index
+            .objects_shaped(object.width, object.height, object.opaque())
+            .iter()
+            .map(|&other| &index.objects()[other as usize])
+            .filter(|_| object.palette.mask != 0 && !mirrors(object))
+            .find(|other| {
+                other.field() == object.field() && other.palette == object.palette && mirrors(other)
+            })
+            .map(|other| other.key);
+        let pose = resolve::PoseRef { key: object.key, mirror, field: object.field() };
+        let resolver = self.resolver();
+        let unit = resolver.unit_for(&pose, row);
+        match resolver.exact_art(&pose, row, unit.as_ref()) {
+            (Some(whole), mirrored) => whole | if mirrored { MIRROR } else { 0 },
+            (None, _) => at,
+        }
     }
 
     /// For a fighter whose unit the packs give variants (`unit N`), that crosses a side of `view` or the top or bottom of

@@ -537,6 +537,7 @@ mod tests {
         };
         let catalogue = Catalogue {
             characters: vec![character(0, rows, None), character(1, Vec::new(), Some(0))],
+            guest: crate::Name::default(),
             enemies: vec![unit],
             encounters: Vec::new(),
             cards: crate::CardRules::from_table([0; 32]),

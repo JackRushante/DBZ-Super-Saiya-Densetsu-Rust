@@ -91,6 +91,10 @@ pub(crate) fn read_attacks(rom: RomView<'_>) -> Result<Vec<Attack>, CatalogueErr
 const HELP_LINES: usize = 3;
 /// The tile that ends a line of help text.
 const LINE_END: u8 = 0xFF;
+/// The two signs of a card's value in a help text: the Z of the cards (the text engine's code for its own tile), and the
+/// dash between an attack and a defence.
+const CARD_Z: u8 = 0xFC;
+const CARD_DASH: u8 = 0x43;
 /// The bank of the help texts (the pointers of `item_help_pointers` are its words).
 const HELP_BANK: u8 = 0x07;
 /// The price of an object without one.
@@ -134,9 +138,22 @@ fn help_page(rom: RomView<'_>, i: u32) -> Result<Vec<Name>, CatalogueError> {
         if line.is_empty() {
             break;
         }
-        lines.push(Name::from_tiles(&line));
+        lines.push(help_line(line));
     }
     Ok(lines)
+}
+
+/// A line of help text: the letters of [`Name::from_tiles`], with a card's Z and dash ([`CARD_Z`]) spelt out.
+fn help_line(tiles: Vec<u8>) -> Name {
+    let mut text = String::with_capacity(tiles.len());
+    for &tile in &tiles {
+        match tile {
+            CARD_Z => text.push('Z'),
+            CARD_DASH => text.push('-'),
+            _ => text.push_str(&crate::text::decode(&[tile])),
+        }
+    }
+    Name { tiles, text }
 }
 
 /// The next byte of the ROM after `address`, crossing into the next bank as the CPU would
@@ -163,6 +180,18 @@ mod tests {
         assert_eq!(items.len(), 40);
         assert_eq!(items[0].name.text, "Kami");
         assert_eq!(items[0].id, 0);
+    }
+
+    #[test]
+    fn a_help_text_spells_the_z_and_the_dash_of_a_card() {
+        // "to Z-Z", then the end of the page
+        let rom = rom_with(&[
+            (d::ITEM_HELP_POINTERS, &[0x00, 0xC0]),
+            (0x07_C000, &[0x54, 0x1B, 0x01, 0xFC, 0x43, 0xFC, 0xFF, 0xFF]),
+        ]);
+        let items = read_items(RomView::new(&rom).unwrap()).unwrap();
+        let help: Vec<&str> = items[0].help.iter().map(|line| line.text.as_str()).collect();
+        assert_eq!(help, ["to Z-Z"]);
     }
 
     #[test]

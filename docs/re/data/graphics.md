@@ -145,6 +145,8 @@ columns near the camera.
   computes `screen = world - camera` and **skips it unless both coordinates are below 255** (an unsigned compare, so a
   negative one is skipped too), then calls the metasprite builder `00:85F5` with the list that the word table at `02:802E` gives for its
   type (the low 5 bits of the first byte). An object whose origin is outside the 256 x 255 window is never drawn, even if its sprite would reach into it.
+  In a cave or a house (`$01E7` bit 7) the same routine takes another path (`03:9193`, builder `00:85B9`): it skips no
+  object, and keeps each part whose own x is within 256 pixels of the window's left edge on either side and whose y is in `0..0xF0`.
 - **Two more lists, drawn right after the objects** (same compare below 255, so they need the same care in a wide view).
   `03:94A7` draws 16 slots of 7 bytes at `$1180` (people and places of the map, **cave mouths among them**): byte 0 has
   bit 7 when in use and the type in bits 0-5, then x and y words and a state byte. The word table at `02:806C` gives the

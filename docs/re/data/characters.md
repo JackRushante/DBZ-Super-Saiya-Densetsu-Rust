@@ -60,5 +60,11 @@ Vegeta, Nail, Tsumuri, Maima and Dende, in that order, named by the first twelve
 string table. The unit name table gives each of them the same name but id 8, whose unit row (34)
 is named Chiaotzu there.
 
+A guest has no row in these tables: Dende's brother (Emi, string 12), who joins on Namek with the character id 12. The
+routine `03:BB46` writes his record itself: unit id 84 (`$54`, an unused row that the unit name table calls Tsumuri),
+level 0, 51 HP, 6 KI and no BP. A menu that names him by his unit is wrong. He does not fight:
+with him fourth in the party, Pick's list has its arrow for more names, but the original's cursor stays on the third
+(seen, `emi` crafted save, a random battle).
+
 The unit id of a character is byte +01 of its record; the battle code uses it to find the
 commands of the fighter (`unit_command_pointers`).

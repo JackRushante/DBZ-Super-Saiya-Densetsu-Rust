@@ -611,7 +611,8 @@ folder, with pictures of our own in `variants/`:
 A character is redrawn over the frames of the figure he walks as in `leader_walks`, which gives the Classic look and does
 not change: Goku's, Gohan's or Piccolo's, each frame by the drawn picture of the same view (`FIGURE_FRAMES`). A picture
 stands on the frame's foot line, centred, and one larger than the frame gets a margin. Piccolo's standing view from
-the front is a picture apart (`field-fg-a9c8bea3cc`). Goku's frames 012 and 013, also
+the front is a picture apart (`field-fg-a9c8bea3cc`): the game draws it only for a character that has a variant of it, and
+Piccolo himself from `field-piccolo-001` mirrored, the other step of the same view. Goku's frames 012 and 013, also
 the pictures of a person on the pack maps, are left. A character with no drawing (Chiaotzu) keeps the game's figure.
 
 A frame of a flight, a take-off or a landing keeps its shadow, the original's: apart under the figure, or touching its
