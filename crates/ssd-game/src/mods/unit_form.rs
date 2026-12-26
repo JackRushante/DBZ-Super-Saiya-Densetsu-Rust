@@ -267,7 +267,7 @@ pub(super) fn hit(bus: &mut impl Bus, target: u32, lethal: bool) -> bool {
 
 /// The registers the record builder and the award are called with: 8-bit A, 16-bit X and Y, the direct page and the data
 /// bank 0 (both read work RAM through absolute addresses).
-fn call(ctx: &mut Ctx<'_>, address: u32) -> bool {
+pub(super) fn call(ctx: &mut Ctx<'_>, address: u32) -> bool {
     ctx.set_m8(true);
     ctx.set_x8(false);
     ctx.set_d(0);
@@ -307,8 +307,8 @@ pub(super) fn change(ctx: &mut Ctx<'_>, slot: u32, unit: u8) -> bool {
     true
 }
 
-/// The form of `slot` is left behind: its EXP is added to the battle's, and it counts for the money.
-fn leave_behind(ctx: &mut Ctx<'_>, slot: u32) {
+/// The game's EXP award for the enemy in `slot`, as when it is beaten: added to the battle's.
+pub(super) fn award(ctx: &mut Ctx<'_>, slot: u32) {
     let record = enemy_record(slot);
     let offset = ctx.peek16(ENEMY_OFFSET);
     ctx.write16(ENEMY_OFFSET, (slot * RECORD) as u16);
@@ -316,6 +316,12 @@ fn leave_behind(ctx: &mut Ctx<'_>, slot: u32) {
     ctx.write8(EXP_UNITS + slot, unit);
     call(ctx, AWARD);
     ctx.write16(ENEMY_OFFSET, offset);
+}
+
+/// The form of `slot` is left behind: its EXP is added to the battle's, and it counts for the money.
+fn leave_behind(ctx: &mut Ctx<'_>, slot: u32) {
+    award(ctx, slot);
+    let record = enemy_record(slot);
     // The money counts the forms left behind where a battle start has cleared the count: a pack with `next_form` data.
     if !in_image(&Cpu(&mut *ctx)) {
         return;

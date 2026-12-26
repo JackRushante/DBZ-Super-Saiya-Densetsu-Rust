@@ -191,6 +191,11 @@ pub enum Action {
     OptionsOpen(Opens),
     /// On the options screen, "Apply video changes?" was answered: Keep (`true`) or Revert (`false`).
     OptionsVideo { keep: bool },
+    /// On the options screen, "Restart the game?" was answered Yes: the game ends and starts again.
+    Restart,
+    /// On the options screen, the save of the slot `0` (0 to 2) was chosen and its question answered Yes: the game starts
+    /// from it, as after Continue on the title.
+    LoadSlot(u8),
     /// On the Text screen, A kept the speed (the byte of `$01D0`: 0 the fastest to 4 the slowest).
     TextKeep(u8),
     /// On the Save screen, the slot `0` (0 to 2) was chosen, and the overwrite question, if there was one, answered Yes.
@@ -394,6 +399,17 @@ pub struct OptionsNav {
     listening: bool,
     /// The Controls page refused the last key.
     refused: Option<Refusal>,
+    /// What the Game page asks before the player leaves the game.
+    leave: Option<Leave>,
+}
+
+/// What the Game page of the options asks before the player leaves the game they are in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leave {
+    /// "Restart the game?": the choice under the cursor, 0 Yes and 1 No.
+    Restart(u8),
+    /// The save slots: the one under the cursor (0 to 2), and the choice while "Load slot 0N?" asks.
+    Load { slot: u8, ask: Option<u8> },
 }
 
 /// The cursors and the sheet of the bag's screen.
@@ -474,6 +490,12 @@ impl Nav {
     pub fn open_text(&mut self, speed: u8) {
         self.enter(Screen::Text);
         self.text.open(speed);
+    }
+
+    /// What the Game page of the options asks, while it does.
+    #[must_use]
+    pub const fn leave(&self) -> Option<Leave> {
+        self.options.leave
     }
 
     /// Whether the chapter start the questions lead to replaces the chapter's save ("Start again").
@@ -612,10 +634,7 @@ impl Nav {
     /// The category the options screen is on.
     #[must_use]
     pub fn options_category(&self) -> Category {
-        {
-            let shown = Category::shown();
-            shown[self.options.category.min(shown.len() - 1)]
-        }
+        Category::ALL[self.options.category.min(Category::ALL.len() - 1)]
     }
 
     /// The row of the options screen under the cursor (an index of the category's rows; 0 when it has none).
@@ -1074,6 +1093,9 @@ impl Nav {
             }
             return Action::None;
         }
+        if let Some(leave) = self.options.leave {
+            return self.key_leave(key, leave);
+        }
         if self.options.listening {
             // The host gives the next key or button through the capture; a navigation key does nothing meanwhile.
             return Action::None;
@@ -1099,7 +1121,13 @@ impl Nav {
                     if key != Key::Left
                         && let crate::options::Source::Opens(opens) = def.source
                     {
-                        return Action::OptionsOpen(opens);
+                        match opens {
+                            Opens::Restart => self.options.leave = Some(Leave::Restart(1)),
+                            Opens::Load => {
+                                self.options.leave = Some(Leave::Load { slot: 0, ask: None });
+                            }
+                            _ => return Action::OptionsOpen(opens),
+                        }
                     }
                     return Action::None;
                 }
@@ -1124,6 +1152,50 @@ impl Nav {
             Key::ResetAll => self.options.confirm = Some(1),
             Key::Cancel => return Action::Back,
             Key::Up | Key::Down | Key::Apply => {}
+        }
+        Action::None
+    }
+
+    /// What `key` does while the Game page asks: on the slots Up and Down move (wrapping), A on one that holds a game asks,
+    /// and B goes back to the page; on a question Left and Right (or any direction) move between Yes and No, A answers and
+    /// B is No.
+    fn key_leave(&mut self, key: Key, leave: Leave) -> Action {
+        let choice = match leave {
+            Leave::Restart(choice) | Leave::Load { ask: Some(choice), .. } => choice,
+            Leave::Load { slot, ask: None } => {
+                let slots = crate::screens::SAVE_SLOTS as u8;
+                let (slot, ask) = match key {
+                    Key::Up => ((slot + slots - 1) % slots, None),
+                    Key::Down => ((slot + 1) % slots, None),
+                    Key::Confirm if self.save.holds(slot) => (slot, Some(1)),
+                    Key::Cancel => {
+                        self.options.leave = None;
+                        return Action::None;
+                    }
+                    _ => (slot, None),
+                };
+                self.options.leave = Some(Leave::Load { slot, ask });
+                return Action::None;
+            }
+        };
+        // The question with its cursor on `choice`, or gone: a No leaves the slots up
+        let with = |choice: Option<u8>| match leave {
+            Leave::Restart(_) => choice.map(Leave::Restart),
+            Leave::Load { slot, .. } => Some(Leave::Load { slot, ask: choice }),
+        };
+        match key {
+            Key::Up | Key::Down | Key::Left | Key::Right | Key::Tab | Key::TabBack => {
+                self.options.leave = with(Some(choice ^ 1));
+            }
+            Key::Confirm if choice == 0 => {
+                self.options.leave = None;
+                return match leave {
+                    Leave::Restart(_) => Action::Restart,
+                    Leave::Load { slot, .. } => Action::LoadSlot(slot),
+                };
+            }
+            Key::Confirm | Key::Cancel => self.options.leave = with(None),
+            Key::ResetPage | Key::ResetAll | Key::Apply => {}
         }
         Action::None
     }
@@ -1424,10 +1496,15 @@ mod tests {
         assert_eq!(key(&mut nav, Key::Confirm), Action::OptionsOpen(Opens::Cheats));
         assert_eq!(key(&mut nav, Key::Right), Action::OptionsOpen(Opens::Cheats));
         assert_eq!(key(&mut nav, Key::Left), Action::None);
+        let last = crate::options::difficulty::ROWS.len() - 1;
+        for row in 6..=last {
+            assert_eq!(key(&mut nav, Key::Down), Action::None);
+            assert_eq!(nav.options_row(), row, "the rules of the random battles");
+        }
         assert_eq!(key(&mut nav, Key::Down), Action::None);
         assert_eq!(nav.options_row(), 0, "the rows wrap to the preset");
         assert_eq!(key(&mut nav, Key::Up), Action::None);
-        assert_eq!(nav.options_row(), 5, "Up wraps to the button");
+        assert_eq!(nav.options_row(), last, "Up wraps to the last");
         // R is the next page, with the cursor on its first row; L goes back and wraps.
         assert_eq!(key(&mut nav, Key::Tab), Action::None);
         assert_eq!(nav.options_category(), Category::Gameplay);
@@ -1450,7 +1527,9 @@ mod tests {
         );
         key(&mut nav, Key::TabBack);
         key(&mut nav, Key::TabBack);
-        assert_eq!(nav.options_category(), Category::Accessibility, "L wraps to the last page");
+        assert_eq!(nav.options_category(), Category::Game, "L wraps to the last page");
+        key(&mut nav, Key::TabBack);
+        assert_eq!(nav.options_category(), Category::Accessibility);
         assert_eq!(nav.options_row(), 0);
         assert_eq!(
             key(&mut nav, Key::Right),
@@ -2236,6 +2315,70 @@ mod tests {
         assert_eq!(nav.key_mods(Key::Cancel, &[]), Action::Back);
         nav.resume(Screen::Options);
         assert_eq!(nav.options_row(), 6, "back on the Options, on the button");
+    }
+
+    /// The options on the Game page, with the cursor on `row`: 0 Load game, 1 Restart game.
+    fn game_page(row: usize) -> Nav {
+        let mut nav = Nav::default();
+        nav.enter(Screen::Options);
+        nav.key(Key::TabBack, false, false, 0);
+        assert_eq!(nav.options_category(), Category::Game);
+        for _ in 0..row {
+            nav.key(Key::Down, false, false, 0);
+        }
+        assert_eq!(nav.options_row(), row);
+        nav
+    }
+
+    #[test]
+    fn the_restart_asks_first_with_the_cursor_on_no() {
+        let _guard =
+            crate::options::GAME_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut nav = game_page(1);
+        let key = |nav: &mut Nav, key| nav.key(key, false, false, 0);
+        assert_eq!(key(&mut nav, Key::Confirm), Action::None, "A only asks");
+        assert_eq!(nav.leave(), Some(Leave::Restart(1)), "the cursor is on No");
+        assert_eq!(key(&mut nav, Key::Confirm), Action::None);
+        assert_eq!(nav.leave(), None, "No closes the question");
+        key(&mut nav, Key::Confirm);
+        assert_eq!(key(&mut nav, Key::Cancel), Action::None);
+        assert_eq!(nav.leave(), None, "B closes it, and the page stays");
+        assert_eq!((nav.options_category(), nav.options_row()), (Category::Game, 1));
+        key(&mut nav, Key::Confirm);
+        key(&mut nav, Key::Left);
+        assert_eq!(nav.leave(), Some(Leave::Restart(0)));
+        assert_eq!(key(&mut nav, Key::Confirm), Action::Restart);
+        assert_eq!(nav.leave(), None);
+    }
+
+    #[test]
+    fn a_game_is_loaded_from_a_slot_that_holds_one_after_a_yes() {
+        let _guard =
+            crate::options::GAME_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut nav = game_page(0);
+        nav.set_save_used([true, false, true]);
+        let key = |nav: &mut Nav, key| nav.key(key, false, false, 0);
+        let list = |slot| Some(Leave::Load { slot, ask: None });
+        assert_eq!(key(&mut nav, Key::Confirm), Action::None);
+        assert_eq!(nav.leave(), list(0));
+        key(&mut nav, Key::Down);
+        assert_eq!(key(&mut nav, Key::Confirm), Action::None);
+        assert_eq!(nav.leave(), list(1), "an empty slot asks nothing");
+        key(&mut nav, Key::Down);
+        key(&mut nav, Key::Down);
+        assert_eq!(nav.leave(), list(0), "the slots wrap");
+        key(&mut nav, Key::Up);
+        key(&mut nav, Key::Confirm);
+        assert_eq!(nav.leave(), Some(Leave::Load { slot: 2, ask: Some(1) }), "on No");
+        assert_eq!(key(&mut nav, Key::Confirm), Action::None);
+        assert_eq!(nav.leave(), list(2), "No goes back to the slots");
+        key(&mut nav, Key::Confirm);
+        key(&mut nav, Key::Right);
+        assert_eq!(key(&mut nav, Key::Confirm), Action::LoadSlot(2));
+        assert_eq!(nav.leave(), None);
+        key(&mut nav, Key::Confirm);
+        assert_eq!(key(&mut nav, Key::Cancel), Action::None);
+        assert_eq!(nav.leave(), None, "B leaves the slots for the page");
     }
 
     #[test]

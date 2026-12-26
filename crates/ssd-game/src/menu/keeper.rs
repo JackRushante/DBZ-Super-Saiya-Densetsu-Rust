@@ -8,9 +8,11 @@
 //! is a unit gone from its stack. Then it writes the list back as the bag projects it
 //! ([`Bag::project`]), so the original always sees the list the bag implies.
 
+use super::trade::Deal;
 use crate::data as d;
 use crate::mods::chapter::LOAD_SLOT;
 use ssd_menus::bag::{Bag, Class, LIST_FULL, Rules, Sidecar};
+use ssd_menus::screens::shop::Trade;
 use ssd_menus::{Labels, ObjectLabel};
 use ssd_oracle::HostEvent;
 use ssd_save::{CHECKSUM_OFFSET, IMAGE_LEN, PAGE_LEN, SLOT_BASES, SaveFile, SlotStatus};
@@ -400,6 +402,58 @@ impl Keeper {
         (added, self.project(wram, labels, None))
     }
 
+    /// How many units of `object` a shop can sell to the player one after the other: until the original refuses one, its
+    /// list being full, or the bag has no room (at most a stack's units at a time).
+    pub(super) fn room_for(&self, labels: &Labels, object: u8) -> u16 {
+        let Some(mut bag) = self.bag.clone() else { return 0 };
+        let class = class_of(labels, object);
+        let mut units = 0;
+        while units < bag.rules().stack
+            && bag.project(self.front).len() < LIST_FULL
+            && bag.add(object, 0, class).is_ok()
+        {
+            units += 1;
+        }
+        units
+    }
+
+    /// The other units of a trade the original has made one of (`super::trade`): they leave the stack of the row sold, whose
+    /// last unit is the original's to take out, or join the bag as the unit it added. Returns the list's writes.
+    pub(super) fn trade_more(
+        &mut self,
+        wram: &[u8],
+        labels: &Labels,
+        deal: Deal,
+    ) -> Vec<HostEvent> {
+        let Some(bag) = self.bag.as_mut() else { return Vec::new() };
+        match deal.trade {
+            Trade::Sell => {
+                if let Some(shown) = self.shown.get(usize::from(deal.row))
+                    && shown.object == deal.object
+                    && let Some(stack) = bag.stack(shown.id)
+                {
+                    let units = deal.more.min(stack.count - 1);
+                    bag.take(shown.id, units);
+                }
+                // The original's list is in transit until its message has run: nothing is written into it.
+                Vec::new()
+            }
+            Trade::Buy => {
+                let class = class_of(labels, deal.object);
+                for _ in 0..deal.more {
+                    if bag.add(deal.object, 0, class).is_err() {
+                        break;
+                    }
+                }
+                let front = self.front;
+                self.project(wram, labels, front);
+                // Written even when the entries are the same: the attribute of the unit the original added is still 0, and
+                // the purchase after it would have filled it
+                list_writes(&self.shown, labels, group_of(wram))
+            }
+        }
+    }
+
     /// Whether the item spawner warns before `object`: a key item of the bag (the story bit, or a Dragon Ball), or one
     /// the story hands out itself (`ssd_menus::bag::story_object`).
     #[must_use]
@@ -428,6 +482,23 @@ impl Keeper {
             return None;
         }
         self.bag.as_ref()?.stack(shown.id).map(|stack| stack.count)
+    }
+
+    /// The units of the stack at `row` of the shop's Sell list: [`Keeper::count_at`], and while a sale runs, with the list
+    /// in transit, those of the row as it was, without the one the original is taking out of the row under the cursor.
+    #[must_use]
+    pub(super) fn stock_at(&self, wram: &[u8], row: usize) -> Option<u16> {
+        if !self.sale {
+            return self.count_at(wram, row);
+        }
+        let stack = self.bag.as_ref()?.stack(self.shown.get(row)?.id)?;
+        let cursor = wram.get(d::MENU_ROW as usize - 0x7E_0000).copied().unwrap_or(0);
+        Some(stack.count - u16::from(row == usize::from(cursor)))
+    }
+
+    /// Whether a sale runs: the original has not taken the unit off its list yet, nor the keeper out of the bag.
+    pub(super) fn selling(&self) -> bool {
+        self.sale
     }
 
     /// Whether a use's stack is held at the top of the list.
@@ -879,6 +950,7 @@ mod tests {
             1,
             "the last entry is not taken for the sold one"
         );
+        assert_eq!([0, 1, 2].map(|row| keeper.stock_at(&ram, row)), [Some(2), Some(1), None]);
         // The shop took the sold entry out: one unit of the stack is gone, the row stays, and the shop's copy of
         // the list for its screen shows the rows again.
         ram[d::ITEM_LIST as usize - 0x7E_0000..][..2].copy_from_slice(&[16, 0]);

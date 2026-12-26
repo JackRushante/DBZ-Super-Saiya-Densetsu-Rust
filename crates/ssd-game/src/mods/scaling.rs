@@ -27,15 +27,16 @@
 //! `super::state` keeps it: the low 24 bits in the record and the high 16 in the enemy's part of the mod state block, which the
 //! hook makes live when it must (the block is left alone while every BP fits 24 bits).
 
+use super::choices::{self, ORIGINAL_ENEMIES, ORIGINAL_HELD};
 use super::redirect::overlay;
 use super::state::{
-    BATTLE_KIND, BLOCK, ENEMY_CHOICE, ENEMY_CHOICE_MARKER, ENEMY_HIGH, ENEMY_SLOTS, KIND_MARKER,
-    MARKER, MARKER_AT, PARTY_SLOTS, SCRATCH_END, enemy_record, party_record, split,
+    BATTLE_KIND, BLOCK, ENEMY_HIGH, ENEMY_SLOTS, KIND_MARKER, MARKER, MARKER_AT, PARTY_SLOTS,
+    SCRATCH_END, enemy_record, party_record, split,
 };
 use ssd_menus::levels::RECORD_LEVEL_MAX;
 use ssd_mod::Family;
 use ssd_mod::feature::{ENEMY_SCALING, SCALING_OFFSETS};
-use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, HostEvent, ReturnKind, RoutineFn};
+use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind, RoutineFn};
 
 /// `01:F7F1`: the `RTL` of `01:F719`, which the loop over the five enemy slots reaches when it is done.
 pub(super) const STATS_KEY: u32 = 0x01_F7F1;
@@ -354,57 +355,34 @@ fn fighters(ctx: &Ctx<'_>) -> Vec<Fighter> {
     fighters
 }
 
-//  The player's choice (Options > Difficulty, "Enemy levels"): a marker and a byte of flags in the mod state block.
-//  Without the marker (the power-on fill of work RAM, a run nobody changed the row in) the enemies follow the party.
-
-/// The bus address of the marker of the choice, and of its flags.
-const CHOICE_MARKER_AT: u32 = BLOCK + ENEMY_CHOICE as u32;
-const CHOICE_AT: u32 = CHOICE_MARKER_AT + 4;
-/// The row says "Original": written by the host.
-const CHOSEN: u8 = 0x01;
-/// The battle whose records were built last keeps the original's enemies: taken from [`CHOSEN`] when they are built,
-/// so a change of the row in the middle of a battle waits for the next one.
-const HELD: u8 = 0x02;
-
-/// The flags of the choice, zero without the marker.
-fn choice_flags(read: impl Fn(u32) -> u8) -> u8 {
-    let marked = (CHOICE_MARKER_AT..).zip(ENEMY_CHOICE_MARKER).all(|(at, byte)| read(at) == byte);
-    if marked { read(CHOICE_AT) } else { 0 }
-}
-
-/// The write that makes work RAM say what the Difficulty page says (`original`), if it says otherwise. The write is an
-/// event of the frame, so a replay carries it; a run that keeps the default writes nothing.
-#[must_use]
-pub fn choice_event(wram: &[u8], original: bool) -> Option<HostEvent> {
-    let flags =
-        choice_flags(|address| wram.get((address - 0x7E_0000) as usize).copied().unwrap_or(0));
-    ((flags & CHOSEN != 0) != original).then(|| {
-        let mut bytes = ENEMY_CHOICE_MARKER.to_vec();
-        bytes.push((flags & !CHOSEN) | if original { CHOSEN } else { 0 });
-        HostEvent::Wram { address: CHOICE_MARKER_AT, bytes }
-    })
-}
+//  The player's choice (Options > Difficulty, "Enemy levels", `super::choices`). A battle takes it when its records are
+//  built ([`ORIGINAL_HELD`]), so a change of the row in the middle of a battle waits for the next one.
 
 /// A battle's records are being built: it takes the choice as it is now.
 fn hold_choice(ctx: &mut Ctx<'_>) {
-    let flags = choice_flags(|address| ctx.peek8(address));
-    let held = if flags & CHOSEN != 0 { flags | HELD } else { flags & !HELD };
+    let flags = choices::flags(ctx);
+    let held =
+        if flags & ORIGINAL_ENEMIES != 0 { flags | ORIGINAL_HELD } else { flags & !ORIGINAL_HELD };
     if held != flags {
-        ctx.write8(CHOICE_AT, held);
+        choices::set_flags(ctx, held);
     }
 }
 
 /// Runs `build`, a build of records inside the battle in progress (an enemy's next form), with the choice the battle
 /// began with, whatever the row says by now.
 pub(super) fn with_the_battles_choice(ctx: &mut Ctx<'_>, build: impl FnOnce(&mut Ctx<'_>)) {
-    let flags = choice_flags(|address| ctx.peek8(address));
-    let during = if flags & HELD != 0 { flags | CHOSEN } else { flags & !CHOSEN };
+    let flags = choices::flags(ctx);
+    let during = if flags & ORIGINAL_HELD != 0 {
+        flags | ORIGINAL_ENEMIES
+    } else {
+        flags & !ORIGINAL_ENEMIES
+    };
     if during != flags {
-        ctx.write8(CHOICE_AT, during);
+        choices::set_flags(ctx, during);
     }
     build(ctx);
     if during != flags {
-        ctx.write8(CHOICE_AT, flags);
+        choices::set_flags(ctx, flags);
     }
 }
 
@@ -413,7 +391,7 @@ pub(super) fn with_the_battles_choice(ctx: &mut Ctx<'_>, build: impl FnOnce(&mut
 /// the fight is a scripted loss, or no fighter is in the party.
 fn active(ctx: &Ctx<'_>) -> Option<(Scaling, u32)> {
     let scaling = scaling_of(ctx)?;
-    if choice_flags(|address| ctx.peek8(address)) & HELD != 0 && trial_of(ctx).is_none() {
+    if choices::on(ctx, ORIGINAL_HELD) && trial_of(ctx).is_none() {
         return None;
     }
     if crate::cheats::SCRIPTED_LOSS.contains(&ctx.peek8(GROUP_INDEX)) {
@@ -467,10 +445,13 @@ fn make_kind_live(ctx: &mut Ctx<'_>) {
     }
 }
 
-/// Whether the two kinds of battle are told apart: the pack gives offsets, or its battles pay money (`battle_money`); the
-/// difficulty alone treats them alike, and leaves work RAM alone.
-fn with_offsets(ctx: &Ctx<'_>) -> bool {
-    matches!(scaling_of(ctx), Some(Scaling::Offsets { .. })) || super::battle_money::on(ctx)
+/// Whether the two kinds of battle are told apart: the pack gives offsets, its battles pay money (`battle_money`), or the
+/// player turned on a rule of the random battles ([`choices::RANDOM_ONLY`]); the difficulty alone treats them alike, and
+/// leaves work RAM alone.
+fn told_apart(ctx: &Ctx<'_>) -> bool {
+    matches!(scaling_of(ctx), Some(Scaling::Offsets { .. }))
+        || super::battle_money::on(ctx)
+        || choices::on(ctx, choices::RANDOM_ONLY)
 }
 
 /// Whether the battle whose records were built last is a random encounter.
@@ -486,7 +467,7 @@ pub(super) fn party_level(ctx: &Ctx<'_>) -> Option<u8> {
 
 /// `02:D37C`: a random encounter's group has been picked, and the battle it starts has not built its records yet.
 fn pick_wrapper(ctx: &mut Ctx<'_>) {
-    if with_offsets(ctx) {
+    if told_apart(ctx) {
         make_kind_live(ctx);
         ctx.write8(PENDING_AT, 1);
     }
@@ -497,7 +478,12 @@ fn pick_wrapper(ctx: &mut Ctx<'_>) {
 /// taken (a builder run for a form change, or for the next story battle, finds none), and the kind is kept for the EXP award
 /// of the same battle ([`stored_kind`]).
 fn take_kind(ctx: &mut Ctx<'_>) -> Kind {
-    if !with_offsets(ctx) {
+    if !told_apart(ctx) {
+        // The bytes of a battle before (the player has turned the rule off since) say nothing of this one.
+        if kind_live(ctx) && (ctx.peek8(PENDING_AT) | ctx.peek8(KIND_AT)) != 0 {
+            ctx.write8(PENDING_AT, 0);
+            ctx.write8(KIND_AT, 0);
+        }
         return Kind::Story;
     }
     make_kind_live(ctx);

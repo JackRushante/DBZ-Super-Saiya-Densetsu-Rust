@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.7.7 (2026-12-26)
+
+Five additions that players asked for, all in the Remastered, and three fixes. Your saves, the data packs and the HD pack
+of 0.7.5 stay as they are.
+
+### New
+
+- **The shop sells and buys several units at once.** A counter asks how many: Left/Right changes it by 1, Up/Down by 10
+  (#58).
+- **Load game and Restart game** in Options > Game, now on the PC too: load another save, or restart the game, without
+  leaving it. On Android the Game page gets Load game (#53).
+- **Quick win** (Options > Difficulty, off by default): a random battle against enemies with less than half your party's
+  BP is won at once, with its EXP, items and Zeni. Story battles are always fought (#57).
+- **Zeni from battles** (Options > Difficulty, off by default): a won random battle also pays 1 to 3 Zeni, more with more
+  enemies (#52).
+- **Always drop** (Cheats > Battle): the enemies you beat always leave the items they can leave (#49).
+
+### Fixes
+
+- **The message about who leaves the party on Namek names the right people.** When Nail left, it said "Chiaotzu and Emi
+  leave the group", as the original game does (#71).
+- **In 4:3, the original game's windows no longer show above and below the Remastered shop and the Continue list.**
+- **A save state made before the first Save keeps the slot's difficulty and money choice.**
+
+### For translators
+
+- `docs/ui-rows.txt` lists the English rows of the newer menus, ready to copy into a `ui-<code>.tsv`.
+
 ## 0.7.6 (2026-12-26)
 
 More fixes for the Remastered menus from your reports. Your saves, the data packs and the HD pack of 0.7.5 stay as they

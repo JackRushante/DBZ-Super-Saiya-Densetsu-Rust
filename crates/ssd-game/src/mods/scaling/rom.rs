@@ -820,6 +820,11 @@ fn the_cheats_wrappers_around_the_pick_and_the_builder_leave_the_kinds_apart() {
 
 // ---- The player's choice (Options > Difficulty, "Enemy levels") ----
 
+fn choice_event(wram: &[u8], original_enemies: bool) -> Option<HostEvent> {
+    let choices = crate::mods::BattleChoices { original_enemies, ..Default::default() };
+    crate::mods::battle_choices_event(wram, choices)
+}
+
 /// The Difficulty page says `original`: the host's write, as a frame's event makes it.
 fn choose(machine: &mut Machine, original: bool) {
     if let Some(HostEvent::Wram { address, bytes }) = choice_event(machine.wram(), original) {

@@ -63,6 +63,7 @@ shop's own, "Own lines"), with the shop's `portrait` and `name` (or the original
   object that has a price is bought at the original's (the pack object's own price, or the game's). An object with no price (0,
   or a pack object's `$FF`) and one with bit 2 of its attribute byte ("cannot be dropped") are refused in every shop, with the
   original's message for an object that cannot be sold; the HD shop names the object in that line.
+- In Remastered, A on an object the player can trade more than one of asks how many, and they are traded at once.
 - **Leaving** (B) goes back to the pack map, with the party free, as in the original's towns.
 
 Prices are the shop's, not the game's or the object's own: the same object can cost more in one shop than in another, and an

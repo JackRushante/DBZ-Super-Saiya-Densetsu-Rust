@@ -3,7 +3,9 @@
 //! of its own, so nothing of the original's windows shows around it.
 
 use crate::draw::{Align, DrawList, Op, Rect};
-use crate::layout::{CURSOR_HEIGHT, LARGE_TEXT, LINE, PORTRAIT_FRAME, SMALL_TEXT, fit, palette};
+use crate::layout::{
+    CURSOR_HEIGHT, LARGE_TEXT, LINE, PORTRAIT_FRAME, SMALL_TEXT, fit, palette, text_width,
+};
 use crate::view::Picture;
 
 use super::parts::{choice_chips, ground, message_window, money};
@@ -40,6 +42,19 @@ pub struct Message {
     pub question: Option<([&'static str; 2], u8)>,
 }
 
+/// How many units the trade is for, while the player chooses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Count {
+    pub units: u16,
+    /// The most there can be.
+    pub max: u16,
+    /// The money the units give or cost, and the money the player has after them.
+    pub zeni: u16,
+    pub after: u16,
+    /// The money after them is the most the game holds.
+    pub full: bool,
+}
+
 /// What the shop screen shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShopView {
@@ -58,6 +73,8 @@ pub struct ShopView {
     pub help: Vec<String>,
     /// The units of it the bag holds.
     pub held: u32,
+    /// The counter, in the place of the message.
+    pub count: Option<Count>,
     pub message: Message,
 }
 
@@ -81,6 +98,11 @@ pub fn shop_screen(view: &ShopView) -> DrawList {
     if let Some(trade) = view.list {
         entries(&mut list, view, trade);
         detail(&mut list, view);
+    }
+    if let (Some(trade), Some(count)) = (view.list, view.count) {
+        counter(&mut list, trade, count);
+        hints(&mut list, view);
+        return list;
     }
     message_window(&mut list, MESSAGE, None, &view.message.text, view.message.more);
     if let Some((answers, choice)) = view.message.question {
@@ -170,9 +192,43 @@ fn detail(list: &mut DrawList, view: &ShopView) {
     list.text(left, DETAIL.bottom() - 26.0, &held, SMALL_TEXT, palette::DARK_RED, Align::Left);
 }
 
+/// The counter: how many of the object under the cursor, between the arrows that change it, and what they come to.
+fn counter(list: &mut DrawList, trade: Trade, count: Count) {
+    list.push(Op::Window { rect: MESSAGE });
+    let left = MESSAGE.x + 30.0;
+    let (ask, sum) = match trade {
+        Trade::Buy => ("How many do you buy?", format!("You pay {}", money(count.zeni))),
+        Trade::Sell => ("How many do you sell?", format!("You get {}", money(count.zeni))),
+    };
+    list.text(left, MESSAGE.y + 36.0, ask, LARGE_TEXT, palette::BLACK, Align::Left);
+    let chip = Rect::new(left + 40.0, MESSAGE.y + 72.0, 220.0, 48.0);
+    list.fill(chip, palette::ORANGE);
+    list.push(Op::Outline { rect: chip, width: LINE, color: palette::DARK_RED });
+    let (centre, middle) = (chip.x + chip.w / 2.0, chip.middle_y());
+    let units = format!("{} / {}", count.units, count.max);
+    list.text(centre, middle, &units, LARGE_TEXT, palette::CREAM, Align::Centre);
+    let y = middle - CURSOR_HEIGHT / 2.0;
+    list.push(Op::Arrow { x: chip.x - 34.0, y, left: true });
+    list.push(Op::Arrow { x: chip.right() + 16.0, y, left: false });
+    let right = MESSAGE.right() - 30.0;
+    list.text(right, chip.y + 8.0, &sum, LARGE_TEXT, palette::BLACK, Align::Right);
+    let after = if count.full {
+        format!("You will have {}, the most there can be", money(count.after))
+    } else {
+        format!("You will have {}", money(count.after))
+    };
+    list.text(right, chip.bottom() - 4.0, &after, SMALL_TEXT, palette::DARK_RED, Align::Right);
+}
+
 fn hints(list: &mut DrawList, view: &ShopView) {
     list.push(Op::Window { rect: HINTS });
     let hints: &[&str] = match (view.message.question, view.list) {
+        (_, Some(Trade::Buy)) if view.count.is_some() => {
+            &["Left/Right  1", "Up/Down  10", "A  Buy", "B  Back"]
+        }
+        (_, Some(Trade::Sell)) if view.count.is_some() => {
+            &["Left/Right  1", "Up/Down  10", "A  Sell", "B  Back"]
+        }
         (None, _) if view.message.more => &["A  Next"],
         (Some(_), _) => &["Left/Right  Choose", "A  OK"],
         (None, Some(Trade::Buy)) => &["A  Buy", "B  Back"],
@@ -182,6 +238,62 @@ fn hints(list: &mut DrawList, view: &ShopView) {
     let mut x = LEFT + 28.0;
     for hint in hints {
         list.text(x, HINTS.middle_y(), hint, SMALL_TEXT, palette::DARK_RED, Align::Left);
-        x += crate::layout::text_width(hint, SMALL_TEXT) + 40.0;
+        x += text_width(hint, SMALL_TEXT) + 40.0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn view(trade: Trade, count: Option<Count>) -> ShopView {
+        let entry = Entry { object: 1, name: "Senzu".into(), price: Some(10), units: Some(12) };
+        ShopView {
+            keeper: "Baba".into(),
+            face: None,
+            zeni: 990,
+            list: Some(trade),
+            entries: vec![entry],
+            cursor: 0,
+            help: Vec::new(),
+            held: 12,
+            count,
+            message: Message { text: "\"What do you want?\"".into(), ..Message::default() },
+        }
+    }
+
+    #[test]
+    fn the_counter_takes_the_place_of_the_message_and_tells_the_money() {
+        let count = Count { units: 5, max: 12, zeni: 9, after: 999, full: true };
+        let list = shop_screen(&view(Trade::Sell, Some(count)));
+        let shown: Vec<&str> = list.texts().map(|(_, _, text)| text).collect();
+        for text in [
+            "5 / 12",
+            "You get 9 Zeni",
+            "You will have 999 Zeni, the most there can be",
+            "Up/Down  10",
+            "A  Sell",
+        ] {
+            assert!(shown.contains(&text), "{text}: {shown:?}");
+        }
+        assert!(!shown.iter().any(|text| text.contains("What do you want")));
+        let count = Count { units: 2, max: 9, zeni: 20, after: 970, full: false };
+        let list = shop_screen(&view(Trade::Buy, Some(count)));
+        let shown: Vec<&str> = list.texts().map(|(_, _, text)| text).collect();
+        for text in ["2 / 9", "You pay 20 Zeni", "You will have 970 Zeni", "A  Buy"] {
+            assert!(shown.contains(&text), "{text}: {shown:?}");
+        }
+    }
+
+    #[test]
+    fn the_counters_two_sides_never_meet() {
+        // The widest lines at the right start after the arrow at the right of the number
+        let arrow = MESSAGE.x + 30.0 + 40.0 + 220.0 + 16.0 + 20.0;
+        for (text, size) in [
+            ("You will have 999 Zeni, the most there can be", SMALL_TEXT),
+            ("You get 999 Zeni", LARGE_TEXT),
+        ] {
+            assert!(MESSAGE.right() - 30.0 - text_width(text, size) > arrow, "{text}");
+        }
     }
 }

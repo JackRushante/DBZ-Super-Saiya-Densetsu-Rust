@@ -8,6 +8,8 @@
 use ssd_catalogue::Game;
 use ssd_game::menu::driver::Driver;
 use ssd_menus::Labels;
+use ssd_menus::cheats::{CheatSidecar, GAIN};
+use ssd_menus::nav::Key;
 use ssd_mod::chapter::Source;
 use ssd_oracle::{
     DEFAULT_WRAM_SEED, HookTable, HostEvent, Joypad, Machine, MemorySaveStore, NullAudio, Stopped,
@@ -65,6 +67,12 @@ fn picture() -> Vec<u8> {
     out
 }
 
+/// The names, prices and attributes of the game's objects and of the pack's.
+fn labels(objects: &[ssd_mod::PackObject]) -> Labels {
+    let catalogue = ssd_catalogue::Catalogue::from_rom(&rom()).unwrap();
+    ssd_catalogue::with_pack_objects(ssd_catalogue::menu_labels(&catalogue), objects)
+}
+
 /// A 2 x 2 pack map with the shopkeeper (record 9) at (304, 248).
 fn pack_map(message: u8) -> String {
     r#"{ "type": "map", "orientation": "orthogonal", "width": 2, "height": 2, "tilewidth": 256, "tileheight": 256,
@@ -83,6 +91,12 @@ fn pack_map(message: u8) -> String {
 struct Run {
     machine: Machine,
     driver: Driver,
+    /// The shops of the image, as the driver reads them.
+    shops: Vec<u8>,
+    /// The new objects of the pack.
+    objects: Vec<ssd_mod::PackObject>,
+    /// The machine gets the pad the menus leave it, as in the game ([`Run::remastered`]); without, the player's own.
+    menus: bool,
     /// The calls of the block drawer watched, when they are.
     watch: Option<Watch>,
 }
@@ -162,7 +176,10 @@ impl Run {
         let options =
             ssd_mod::CheckOptions { chapter: Some("shops".to_owned()), ..Default::default() };
         ssd_mod::check_set(&rom, &packs, options).expect("accepted");
-        let image = ssd_mod::build(&rom, &packs, Some("shops")).unwrap().bytes;
+        let built = ssd_mod::build(&rom, &packs, Some("shops")).unwrap();
+        let shops = built.commands().shops;
+        let objects = ssd_mod::pack_objects(&packs, Some("shops")).unwrap();
+        let image = built.bytes;
         let chapter = packs[0].chapters(&packs[0].manifest.chapters[0]).unwrap().unwrap().remove(0);
         let game = Game::from_rom(&rom).unwrap().with_image(&image);
         let synthesized = ssd_mod::chapter::synthesize(&game, &chapter, &Source::Fresh).unwrap();
@@ -174,8 +191,25 @@ impl Run {
         let mut table = HookTable::new();
         ssd_game::mods::install(&mut table);
         machine.set_hook_table(Some(table));
-        let driver = Driver::new(Labels::default());
-        Self { machine, driver, watch: None }
+        // Without prices the menus leave the original's shop alone: the pads of these runs are the machine's own
+        let mut labels = labels(&objects);
+        labels.objects.iter_mut().for_each(|label| label.price = None);
+        let driver = Driver::new(labels);
+        Self { machine, driver, shops, objects, menus: false, watch: None }
+    }
+
+    /// The chapter as a Remastered run has it: the names and prices of the game and of the pack in the menus, and the
+    /// cheats installed.
+    fn remastered(mut self) -> Self {
+        self.driver = Driver::new(labels(&self.objects))
+            .with_cheats(CheatSidecar::empty())
+            .with_shops(ssd_game::mods::pack_shops(&self.shops));
+        let mut table = HookTable::new();
+        ssd_game::cheats::install(&mut table);
+        ssd_game::mods::install(&mut table);
+        self.machine.set_hook_table(Some(table));
+        self.menus = true;
+        self
     }
 
     fn step(&mut self, pad: Joypad) {
@@ -186,6 +220,7 @@ impl Run {
                 self.machine.write_wram(*address, bytes).unwrap();
             }
         }
+        let pad = if self.menus { frame.pad } else { pad };
         if self.watch.is_none() {
             self.machine.run_frame(pad, &mut NullAudio).unwrap();
             return;
@@ -305,7 +340,13 @@ impl Run {
 /// Talks to the shopkeeper: A opens the command menu, A again chooses Talk.
 fn talk(run: &mut Run) {
     run.press_a(60);
-    run.press_a(250);
+    if run.menus {
+        // The Remastered command menu takes the keys, and presses the original's Talk
+        run.driver.key(Key::Confirm, run.machine.wram());
+        run.wait(254);
+    } else {
+        run.press_a(250);
+    }
 }
 
 /// B closes the list, B again the goodbye; the party is free on the field again.
@@ -607,4 +648,193 @@ fn a_keeperless_shop_opened_twenty_times_leaves_the_stack_and_the_widths_as_the_
     assert!(watch.problems.is_empty(), "{:#?}", watch.problems);
     assert_eq!(watch.calls, watch.skipped, "each call on the way is the face's block, skipped");
     assert_eq!(run.machine.cpu_registers().s, stack, "the main loop's stack pointer");
+}
+
+/// Walks to the shopkeeper of [`Run::remastered`] and opens the list `step`.
+fn open_list(run: &mut Run, step: u8) {
+    run.wait(TO_THE_MAP);
+    for _ in 0..90 {
+        run.step(Joypad { right: true, ..Joypad::default() });
+    }
+    run.wait(10);
+    talk(run);
+    if step == SELL_LIST {
+        run.press_down(10);
+    }
+    run.press_a(200);
+    assert_eq!(run.byte(SHOP_STEP), step);
+}
+
+/// Everything a trade changes: the list, its count and state words, the money, the shop's own copy, and the bag.
+fn traded(run: &Run) -> (Vec<u8>, u16, Vec<u8>, ssd_menus::bag::Bag) {
+    let wram = run.machine.wram();
+    let list = wram[ITEM_LIST..ITEM_LIST + 48].to_vec();
+    let words = ssd_game::data::ITEM_EXTRA as usize - 0x7E_0000;
+    let stock = ssd_game::data::SHOP_STOCK as usize - 0x7E_0000;
+    let count = [run.byte(ITEM_COUNT)];
+    let rest = [&count[..], &wram[words..words + 48], &wram[stock..stock + 0x42]].concat();
+    (list, run.zeni(), rest, run.driver.bag().expect("bound").clone())
+}
+
+/// Trades `units` of the entry under the cursor at once: A opens the counter, Right counts, A trades.
+fn trade(run: &mut Run, step: u8, units: u32) {
+    run.press_a(10);
+    assert_eq!(run.byte(SHOP_STEP), step, "the counter is open and the game has not had the A");
+    for _ in 1..units {
+        run.press_right(2);
+    }
+    run.press_a(250);
+    back_to(run, step);
+}
+
+/// The money multiplier of the cheats, as the Cheats screen's zeni gained writes it.
+fn zeni_gained(run: &mut Run, times: u8) {
+    let at = ssd_game::cheats::BLOCK + GAIN as u32;
+    run.machine.write_wram(at, &[times, 1]).unwrap();
+}
+
+/// Several units sold at once leave the bag, the list, the shop's copy of it and the money as as many sales of one unit do:
+/// in the original's shop and in a pack's, for a part of a stack and for a whole one, at x1 and x3 zeni, and past the 999.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn several_units_sold_at_once_are_as_many_sales_of_one() {
+    let items = "{ object = 2, count = 7 }, { object = 3, count = 5 }, { object = 23, count = 1 }";
+    for (pack, zeni, row, units, times) in [
+        (false, 100, 0, 3, 1),
+        (false, 100, 1, 5, 1),
+        (false, 100, 0, 6, 3),
+        (false, 990, 0, 4, 1),
+        (true, 100, 0, 7, 1),
+        (true, 100, 0, 4, 3),
+    ] {
+        let case = format!("pack {pack}, zeni {zeni}, row {row}, {units} units, x{times}");
+        let start = || {
+            let mut run = Run::start_with(pack, items, zeni, "", "").remastered();
+            open_list(&mut run, SELL_LIST);
+            assert_eq!(run.bag(), [2, 3, RADAR], "{case}: a row a stack");
+            zeni_gained(&mut run, times);
+            to_row(&mut run, row);
+            run
+        };
+        let mut at_once = start();
+        let before = traded(&at_once);
+        trade(&mut at_once, SELL_LIST, units);
+        let mut one_by_one = start();
+        assert!(before == traded(&one_by_one), "{case}: the same start");
+        for left in (1..=units).rev() {
+            to_row(&mut one_by_one, row);
+            let all = if row == 0 { 7 } else { 5 } - (units - left);
+            if all > 1 {
+                trade(&mut one_by_one, SELL_LIST, 1);
+            } else {
+                // The last unit has no counter: the A is the game's
+                one_by_one.press_a(250);
+                back_to(&mut one_by_one, SELL_LIST);
+            }
+        }
+        let (sold, singly) = (traded(&at_once), traded(&one_by_one));
+        println!("{case}: zeni {} -> {}, list {:?}", before.1, sold.1, at_once.bag());
+        assert_eq!(sold.1, singly.1, "{case}: the money");
+        assert!(sold.1 > before.1);
+        assert_eq!(sold.0, singly.0, "{case}: the list");
+        assert_eq!(sold.2, singly.2, "{case}: the count, the state words and the shop's copy");
+        assert_eq!(sold.3, singly.3, "{case}: the bag");
+        let object = if row == 0 { 2 } else { 3 };
+        let held = if row == 0 { 7 } else { 5 };
+        assert_eq!(sold.3.units_of(object), held - units, "{case}");
+        leave(&mut at_once);
+        assert_eq!(traded(&at_once).3, sold.3, "{case}: the same bag on the field");
+    }
+}
+
+/// Several units bought at once: as many purchases of one, and never more than the money pays.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn several_units_bought_at_once_are_as_many_purchases_of_one() {
+    for (row, price, units) in [(0, PRICE_ORIGINAL, 4), (1, PRICE_PACK, 3)] {
+        let start = || {
+            let mut run = Run::start(true, ITEMS).remastered();
+            open_list(&mut run, BUY_LIST);
+            to_row(&mut run, row);
+            run
+        };
+        let mut at_once = start();
+        trade(&mut at_once, BUY_LIST, units);
+        let mut one_by_one = start();
+        for _ in 0..units {
+            to_row(&mut one_by_one, row);
+            if one_by_one.zeni() >= 2 * price {
+                trade(&mut one_by_one, BUY_LIST, 1);
+            } else {
+                one_by_one.press_a(250);
+                back_to(&mut one_by_one, BUY_LIST);
+            }
+        }
+        let bought = traded(&at_once);
+        assert_eq!(bought, traded(&one_by_one));
+        assert_eq!(bought.1, 100 - price * units as u16);
+        // Left goes from one to the most the money pays: nothing is left for one more
+        let mut most = start();
+        most.press_a(10);
+        most.press_left(4);
+        most.press_a(250);
+        back_to(&mut most, BUY_LIST);
+        assert_eq!(most.zeni(), 100 % price);
+        leave(&mut most);
+    }
+}
+
+/// B on the counter goes back to the list with nothing sold, and an object with one unit is sold by the A itself, as ever.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn the_counter_is_left_with_b_and_never_opens_for_one_unit() {
+    let items = "{ object = 2, count = 3 }, { object = 3, count = 1 }, { object = 23, count = 1 }";
+    let mut run = Run::start(false, items).remastered();
+    open_list(&mut run, SELL_LIST);
+    let before = traded(&run);
+    run.press_a(10);
+    run.press_right(4);
+    run.press_b(120);
+    assert_eq!(run.byte(SHOP_STEP), SELL_LIST, "the B closed the counter, not the list");
+    assert_eq!(traded(&run), before);
+    // The Radar is refused by the original, as ever
+    to_row(&mut run, 2);
+    run.press_a(250);
+    assert_eq!(run.word(MESSAGE_STRING), 0x12D);
+    back_to(&mut run, SELL_LIST);
+    assert_eq!(traded(&run), before);
+    to_row(&mut run, 1);
+    run.press_a(250);
+    back_to(&mut run, SELL_LIST);
+    assert_eq!(run.bag(), [2, RADAR]);
+    leave(&mut run);
+}
+
+/// "Load game" of the Options in a chapter, whose session has no title: with one save it is in it at once, and with more
+/// it is on the list of them.
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn load_game_goes_to_a_chapters_save_with_one_save_and_with_two() {
+    for slot in [0_u8, 2] {
+        let mut run = Run::start_with(true, ITEMS, 100, "", "").remastered();
+        if slot == 2 {
+            let mut file = ssd_save::SaveFile::from_bytes(run.machine.sram().unwrap()).unwrap();
+            let mut other = file.slot(0).unwrap();
+            other.set_zeni(77).unwrap();
+            file.set_slot(2, &other).unwrap();
+            run.machine.write_sram(0, file.as_bytes()).unwrap();
+        }
+        run.driver.load_slot(slot);
+        let mut frames = 0;
+        while run.driver.loading() {
+            assert!(frames < 3_600, "slot {slot}: the party is on its map");
+            run.wait(1);
+            frames += 1;
+        }
+        println!("slot {slot}: {frames} frames");
+        run.wait(60);
+        assert_eq!(run.byte(MAP_ID), 64, "the chapter's map");
+        assert_eq!(run.zeni(), if slot == 0 { 100 } else { 77 }, "the save of the slot");
+        assert_eq!(run.driver.bag().map(|bag| bag.units_of(BOUGHT)), Some(1));
+    }
 }

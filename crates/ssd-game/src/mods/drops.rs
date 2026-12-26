@@ -11,6 +11,10 @@
 //! times a frame, so the draw follows the player's timing as the original's table does) moved by the unit's place in the
 //! group, so two units of a group do not share a roll.
 //!
+//! **The cheat "Always drop"** (`super::choices`). With it on every roll of a won battle succeeds: an original group leaves
+//! each object of its row that has a chance at all ([`always_row`]), a pack unit its drop and a group its loot. What has no
+//! chance still leaves nothing, and the game gives and refuses the objects as it does without the cheat.
+//!
 //! **Loot.** A pack group with `loot` may also leave one object of the loot pool (`ssd_mod::loot`: every object but the
 //! story's and the debug ones), picked by the same random bytes ([`add_loot`]).
 //!
@@ -20,6 +24,7 @@
 //! message still prints the award. The turn order's tie-break byte (record `+0E`, read at [`TIE_KEYS`] when the next fighter
 //! is picked among equal cards) is lowered by the sum of the slowings, in percent.
 
+use super::choices::{self, ALWAYS_DROP};
 use super::levels::carry_exp;
 use super::redirect::overlay;
 use super::state::party_record;
@@ -43,6 +48,9 @@ const TIE_NEXT: [u32; 2] = [0x05_B23C, 0x05_B257];
 /// `$14F6`: the three drops; `$FF` is none.
 const DROPS: u32 = 0x7E_14F6;
 const DROP_SLOTS: u32 = 3;
+/// `1D:934E`: the original groups' drops, a row of four bytes each: two pairs of a threshold (the chance in sixteenths; 0
+/// is never) and an object.
+const DROP_TABLE: u32 = 0x1D_934E;
 /// `$14F3`: the battle's EXP award, 24 bits.
 const AWARD: u32 = 0x7E_14F3;
 /// `$0EA3`: the encounter group of the battle.
@@ -124,15 +132,15 @@ fn unit_drop(ctx: &Ctx<'_>, unit: u8) -> Option<(u8, u8)> {
     (object != NO_DROP).then(|| (object, ctx.peek8(at + UNIT_DROP_CHANCE_AT)))
 }
 
-/// Adds the drops of the battle's group's pack units to the free places of `$14F6`.
-fn add_unit_drops(ctx: &mut Ctx<'_>) {
+/// Adds the drops of the battle's group's pack units to the free places of `$14F6`; with `always` no roll fails.
+fn add_unit_drops(ctx: &mut Ctx<'_>, always: bool) {
     let (a, b) = (ctx.peek8(SEED_A), ctx.peek8(SEED_B));
     for (place, unit) in (0..).zip(group_units(ctx, ctx.peek8(GROUP))) {
         if unit == EMPTY {
             continue;
         }
         let Some((object, chance)) = unit_drop(ctx, unit) else { continue };
-        if !rolled(a, b, place, chance) {
+        if !(always && chance != 0 || rolled(a, b, place, chance)) {
             continue;
         }
         let Some(free) = (0..DROP_SLOTS).map(|k| DROPS + k).find(|&at| ctx.peek8(at) == NO_DROP)
@@ -160,8 +168,8 @@ fn pool(ctx: &Ctx<'_>) -> Vec<u8> {
 }
 
 /// A group with `loot` ([`Family::GroupRules`]) may leave one object of the loot pool, in a free place of `$14F6`. A gravity
-/// trial, which can be repeated at will, leaves none.
-fn add_loot(ctx: &mut Ctx<'_>) {
+/// trial, which can be repeated at will, leaves none. With `always` the roll does not fail.
+fn add_loot(ctx: &mut Ctx<'_>, always: bool) {
     if super::gravity::trial(|address| ctx.peek8(address)).is_some() {
         return;
     }
@@ -170,7 +178,7 @@ fn add_loot(ctx: &mut Ctx<'_>) {
     let chance = ctx.peek8(rules + GROUP_LOOT_AT);
     let (a, b) = (ctx.peek8(SEED_A), ctx.peek8(SEED_B));
     // A place of its own in the roll, after the five of the units.
-    if chance == 0 || !rolled(a, b, LOOT_PLACE, chance) {
+    if chance == 0 || !(always || rolled(a, b, LOOT_PLACE, chance)) {
         return;
     }
     let Some(free) = (0..DROP_SLOTS).map(|k| DROPS + k).find(|&at| ctx.peek8(at) == NO_DROP) else {
@@ -181,12 +189,31 @@ fn add_loot(ctx: &mut Ctx<'_>) {
 
 /// What a pack adds to a won battle's drops: its units', then its group's loot.
 pub(super) fn add_pack_drops(ctx: &mut Ctx<'_>) {
-    add_unit_drops(ctx);
-    add_loot(ctx);
+    let always = choices::on(ctx, ALWAYS_DROP);
+    add_unit_drops(ctx, always);
+    add_loot(ctx, always);
 }
 
-/// [`DROP_KEY`]: the packs' drops after the table's pick of an original group.
+/// The three drops of an original group whose row is `row` when every roll succeeds.
+#[must_use]
+fn always_row(row: [u8; 4]) -> [u8; DROP_SLOTS as usize] {
+    let mut drops = [NO_DROP; DROP_SLOTS as usize];
+    let objects = row.as_chunks::<2>().0.iter().filter(|pair| pair[0] != 0).map(|pair| pair[1]);
+    for (slot, object) in drops.iter_mut().zip(objects) {
+        *slot = object;
+    }
+    drops
+}
+
+/// [`DROP_KEY`]: the packs' drops after the table's pick of an original group, which the cheat makes a full one.
 fn pick(ctx: &mut Ctx<'_>) {
+    if choices::on(ctx, ALWAYS_DROP) {
+        let row = DROP_TABLE + 4 * u32::from(ctx.peek8(GROUP));
+        let drops = always_row(std::array::from_fn(|k| ctx.peek8(row + k as u32)));
+        for (at, object) in (DROPS..).zip(drops) {
+            ctx.write8(at, object);
+        }
+    }
     add_pack_drops(ctx);
     ctx.resume_at(DROP_KEY);
 }
@@ -280,6 +307,14 @@ mod tests {
         assert!((70..=90).contains(&under(30)), "about 30 percent of 256 draws: {}", under(30));
         let places: Vec<bool> = (0..5).map(|place| rolled(0, 0, place, 50)).collect();
         assert_eq!(places, [true, true, false, true, true], "the places do not share one answer");
+    }
+
+    #[test]
+    fn with_always_drop_a_row_leaves_each_object_that_has_a_chance_and_no_other() {
+        assert_eq!(always_row([1, 40, 0, 0]), [40, NO_DROP, NO_DROP]);
+        assert_eq!(always_row([5, 40, 1, 41]), [40, 41, NO_DROP], "both");
+        assert_eq!(always_row([0, 40, 3, 41]), [41, NO_DROP, NO_DROP], "a chance of 0 is never");
+        assert_eq!(always_row([0, 0, 0, 0]), [NO_DROP; 3]);
     }
 
     #[test]

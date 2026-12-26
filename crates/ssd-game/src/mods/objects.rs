@@ -20,7 +20,8 @@
 //! - `01:D15F` (M16): a name a message writes. `A` is the pointer, `$00` still the table's address, `Y` 2 x the id, doubled
 //!   in 8 bits (so an id is at most 127). The table is the objects', the units' or the attacks', and the wrapper serves
 //!   all three: a pack's new id is past the end of its table, and the name's copy takes its length from what it finds
-//!   there, so it would run over the buffer into the state of the scene in progress.
+//!   there, so it would run over the buffer into the state of the scene in progress. In a Remastered run it also gives
+//!   Nail and Emi their own names ([`guest_name_address`]).
 //! - `01:D0F5`, `01:D103`, `01:D111`: the index of a name slot, doubled in 8 bits, about to go into `Y`. A pack's unit from
 //!   128 up gets the whole doubled id back, so [`SLOT_NAME_KEY`] names it and not the unit 128 below.
 //! - `01:C55C` and `01:C694`: the attribute byte in `A`, about to go into the list's entry; `X` is the id.
@@ -153,9 +154,32 @@ pub(super) fn slot_name_address(
     overlay(family, id).map(|item| item + at)
 }
 
+/// Nail's unit in the party, which the original's unit names call Chiaotzu, and the unit whose name is Nail.
+const NAIL: u16 = 0x22;
+const NAIL_NAMED: u16 = 0x67;
+/// The unit of the guest Emi (Dende's brother), which the unit names call Tsumuri, and his character id, whose name in
+/// `string_pointers` is his own.
+const EMI: u16 = 0x54;
+const EMI_CHARACTER: u16 = 12;
+
+/// The right name of a guest of Namek whom the original's unit names call by another's (`table` and `id` as for
+/// [`slot_name_address`]), in a Remastered run.
+pub(super) fn guest_name_address(ctx: &Ctx<'_>, table: u16, id: u16) -> Option<u32> {
+    if table != UNIT_NAME_TABLE {
+        return None;
+    }
+    let entry = match id {
+        NAIL => d::UNIT_NAME_POINTERS + 2 * u32::from(NAIL_NAMED),
+        EMI => d::STRING_POINTERS + 2 * u32::from(EMI_CHARACTER),
+        _ => return None,
+    };
+    crate::cheats::remastered(ctx).then(|| entry & 0xFF_0000 | u32::from(ctx.peek16(entry)))
+}
+
 fn slot_name_wrapper(ctx: &mut Ctx<'_>) {
-    let found =
-        slot_name_address(ctx.peek16(POINTER), ctx.y() / 2, |family, id| overlay(ctx, family, id));
+    let (table, id) = (ctx.peek16(POINTER), ctx.y() / 2);
+    let found = slot_name_address(table, id, |family, id| overlay(ctx, family, id))
+        .or_else(|| guest_name_address(ctx, table, id));
     if let Some(address) = found {
         send_pointer(ctx, address);
     }

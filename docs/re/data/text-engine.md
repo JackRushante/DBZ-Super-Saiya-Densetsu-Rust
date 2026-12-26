@@ -111,6 +111,14 @@ sentences: the second starts in the middle of a line, passes the window's border
 screen, in the original too. It is the only string of table 2 with a portrait code in the middle of a line (seen: all 366). A
 Remastered run reads a copy with `FE FF` before it, so the second sentence is a page of its own.
 
+The narration `str3:0x67` tells who leaves the party on Namek. Its text is `{name:1} and Emi`, then `leave the group.`: "and Emi" is
+fixed, although the scenes fill two name slots, the second with nobody when one guest leaves. Three scenes show it (seen, in the
+original): `$2D`, Dende and Emi stay with the Guru (right); `$51`, Nail leaves on map 11 once flag 2 is set (slot 1 the unit
+`$22`, which the unit names call Chiaotzu: "Chiaotzu and Emi"); `$1C`, Tsumuri and Maima leave ("Tsumuri and Emi", and " and Emi"
+when Maima is alone, for the slot of the one who is not there holds the unit `$52`, whose name is a space). A Remastered run reads
+a copy with the names of the slots in use, and the verb in the singular for one; Classic shows the original's. No other
+string says who joins or leaves: the joins are told in dialogues without a name slot.
+
 ## Which string, page, line and window is on screen
 
 While `message_state` bit 7 is set and its low nibble is 1 (writing), 2 or 3 (a page waiting for A), 5 (writing a name) or 6

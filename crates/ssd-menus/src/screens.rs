@@ -5,8 +5,8 @@
 use crate::cheats::Row;
 use crate::draw::{Align, Color, DrawList, Op, Rect};
 use crate::layout::{
-    ADVANCE, BAR_HEIGHT, COMMAND_ROW, CORNER_PORTRAIT, CURSOR_HEIGHT, CURSOR_WIDTH, FRAME, HEIGHT,
-    HELP_LINE, ITEM_PORTRAIT, ITEM_ROW, LARGE_TEXT, LINE, MARGIN, PADDING, PORTRAIT_FRAME,
+    ADVANCE, BAR_HEIGHT, COMMAND_ROW, CORNER_PORTRAIT, COVER, CURSOR_HEIGHT, CURSOR_WIDTH, FRAME,
+    HEIGHT, HELP_LINE, ITEM_PORTRAIT, ITEM_ROW, LARGE_TEXT, LINE, MARGIN, PADDING, PORTRAIT_FRAME,
     SMALL_TEXT, WIDTH, fit, palette, text_width,
 };
 use crate::nav::{Entry, MENU_ROWS, ModsAsk, command_rows};
@@ -23,7 +23,7 @@ mod use_item;
 pub mod wishes;
 pub use save::{
     ContinueView, MAX_FACES, SLOTS as SAVE_SLOTS, SaveNav, SavePhase, SaveView, SlotState, Summary,
-    continue_screen, place_name, save_screen,
+    continue_screen, load_list, loading_screen, place_name, save_screen,
 };
 pub use text::{TextNav, TextView, text_screen};
 pub use use_item::{Foe, UsePhase, UseView, over_battle, use_screen};
@@ -619,7 +619,7 @@ pub fn cheats_screen(view: &CheatsView) -> DrawList {
         &mut list,
         view,
         left,
-        &[&[Row::Damage, Row::Defence, Row::Exp], &[Row::ZCards, Row::ZFor]],
+        &[&[Row::Damage, Row::Defence, Row::Exp, Row::AlwaysDrop], &[Row::ZCards, Row::ZFor]],
     );
     cheats_panel(
         &mut list,
@@ -1802,7 +1802,22 @@ pub fn options_screen(view: &OptionsView) -> DrawList {
     options_rows(&mut list, view);
     options_help(&mut list, view);
     if let Some(choice) = view.confirm {
-        options_question(&mut list, choice);
+        options_question(
+            &mut list,
+            "-- Options --",
+            "Reset all options to their defaults?",
+            "Difficulty, Gameplay, Video, Audio, Controls and Accessibility.",
+            choice,
+        );
+    }
+    if let Some(choice) = view.restart {
+        options_question(
+            &mut list,
+            "-- Game --",
+            "Restart the game?",
+            "What you have not saved is lost.",
+            choice,
+        );
     }
     if let Some(ask) = &view.video {
         options_video_question(&mut list, ask);
@@ -1826,11 +1841,10 @@ fn options_categories(list: &mut DrawList, view: &OptionsView) {
         Align::Left,
     );
     let mut y = top + OPT_TITLE + 6.0;
-    let shown = Category::shown();
-    // Seven pages (the Game page is on) are packed a little closer so that the list keeps its room.
-    let step = if shown.len() > 6 { OPT_CATEGORY_ROW_TIGHT } else { OPT_CATEGORY_ROW };
+    // The text of a row is placed for a taller one: seven pages are packed a little closer, so that the list keeps its room.
+    let step = OPT_CATEGORY_ROW_TIGHT;
     let squeeze = step / OPT_CATEGORY_ROW;
-    for &category in shown {
+    for category in Category::ALL {
         let row = Rect::new(left, y, width, step);
         if category == view.category {
             list.fill(row, OPT_TINT);
@@ -2132,32 +2146,19 @@ fn options_help(list: &mut DrawList, view: &OptionsView) {
     );
 }
 
-/// Reset all's question over a veil: the words, Yes and No (the cursor on `choice`, 0 Yes and 1 No), and the hint.
-fn options_question(list: &mut DrawList, choice: u8) {
-    list.fill(Rect::new(0.0, 0.0, WIDTH, HEIGHT), OPT_VEIL);
+/// A question over a veil (Reset all's, the restart's): the words, Yes and No (the cursor on `choice`, 0 Yes and 1 No),
+/// and the hint.
+fn options_question(list: &mut DrawList, title: &str, question: &str, body: &str, choice: u8) {
+    list.fill(COVER, OPT_VEIL);
     let window = Rect::new(340.0, 220.0, 600.0, 270.0);
     list.push(Op::Window { rect: window });
     let left = window.x + FRAME + 28.0;
     let top = window.y + FRAME + OPT_PAD_TOP;
-    list.text(
-        left,
-        top + OPT_TITLE - 9.0,
-        "-- Options --",
-        GROUP_TEXT,
-        palette::DARK_RED,
-        Align::Left,
-    );
-    list.text(
-        left,
-        top + 49.0,
-        "Reset all options to their defaults?",
-        26.0,
-        palette::BLACK,
-        Align::Left,
-    );
+    list.text(left, top + OPT_TITLE - 9.0, title, GROUP_TEXT, palette::DARK_RED, Align::Left);
+    list.text(left, top + 49.0, question, 26.0, palette::BLACK, Align::Left);
     // The second line wraps inside the window (the design's text is wider than its box), and the buttons move down.
     let chars = ((window.w - 2.0 * (FRAME + 28.0)) / (ADVANCE * ROW_TEXT)).floor() as usize;
-    let lines = wrap("Difficulty, Gameplay, Video, Audio, Controls and Accessibility.", chars);
+    let lines = wrap(body, chars);
     for (line, text) in lines.iter().enumerate() {
         let y = top + 81.0 + 22.0 * line as f32;
         list.text(left, y, text, ROW_TEXT, palette::BLACK, Align::Left);
@@ -2184,7 +2185,7 @@ fn options_question(list: &mut DrawList, choice: u8) {
 /// "Apply video changes?" over a veil: what the video would be, Keep and Revert (the cursor on `ask.choice`), the
 /// countdown with its bar, and the hint.
 fn options_video_question(list: &mut DrawList, ask: &VideoAsk) {
-    list.fill(Rect::new(0.0, 0.0, WIDTH, HEIGHT), OPT_VEIL);
+    list.fill(COVER, OPT_VEIL);
     let window = Rect::new(340.0, 220.0, 600.0, 280.0);
     list.push(Op::Window { rect: window });
     let left = window.x + FRAME + 28.0;
@@ -2644,7 +2645,7 @@ mod tests {
         assert!(version().starts_with(|c: char| c.is_ascii_digit()), "{}", version());
         let shown = format!("Version {}", version());
         let end = MARGIN + FRAME + 22.0 + text_width(&shown, SMALL_TEXT);
-        for &category in Category::shown() {
+        for category in Category::ALL {
             for (row, option) in category.rows().iter().enumerate() {
                 let list = options_screen(&options_view(category, row, None));
                 assert!(list.texts().any(|(_, _, text)| text == shown), "{category:?}");
@@ -2699,7 +2700,7 @@ mod tests {
 
     fn options_view(category: Category, row: usize, confirm: Option<u8>) -> OptionsView {
         let values = category.rows().iter().map(crate::options::RowDef::default_index).collect();
-        OptionsView { category, row, values, confirm, video: None, controls: None }
+        OptionsView { category, row, values, confirm, video: None, controls: None, restart: None }
     }
 
     fn controls_view(
@@ -2897,17 +2898,18 @@ mod tests {
     }
 
     #[test]
-    fn the_game_page_shows_with_its_rows_when_the_platform_turns_it_on_and_fits_the_list() {
+    fn the_game_page_loads_and_restarts_and_has_the_setup_where_the_platform_offers_it() {
         let _guard =
             crate::options::GAME_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        crate::options::show_game_page(true);
+        crate::options::offer_setup(true);
         crate::options::set_game_info("Enhanced", "Installed, 0.9 GB");
         let list = options_screen(&options_view(Category::Game, 1, None));
         let text = texts(&list);
-        crate::options::show_game_page(false);
+        crate::options::offer_setup(false);
         for label in [
             "Game",
             "This device",
+            "Load game",
             "Change mode",
             "Install the HD pack",
             "Enhanced",
@@ -2915,11 +2917,17 @@ mod tests {
         ] {
             assert!(text.contains(&label), "{label} in {text:?}");
         }
-        assert_eq!(
-            Category::Accessibility.next(),
-            Category::Difficulty,
-            "hidden again: the old ring"
-        );
+        assert!(!text.contains(&"Restart game"), "the touch MENU has it there: {text:?}");
+        let mut view = options_view(Category::Game, 1, None);
+        let list = options_screen(&view);
+        let text = texts(&list);
+        for label in ["Load game", "Load...", "Restart game", "Restart..."] {
+            assert!(text.contains(&label), "{label} in {text:?}");
+        }
+        assert!(!text.contains(&"Change mode") && !text.contains(&"Install the HD pack"));
+        view.restart = Some(1);
+        let list = options_screen(&view);
+        assert!(texts(&list).contains(&"Restart the game?"));
     }
 
     #[test]
@@ -2928,12 +2936,11 @@ mod tests {
             crate::options::GAME_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let list = options_screen(&options_view(Category::Gameplay, 0, None));
         let text = texts(&list);
-        assert!(!text.contains(&"Game"), "the Game page is hidden unless the platform turns it on");
-        for &category in Category::shown() {
+        for category in Category::ALL {
             assert!(text.contains(&category.name()), "{}", category.name());
         }
         assert_eq!(text.iter().filter(|t| **t == "Saved with the game").count(), 2);
-        assert_eq!(text.iter().filter(|t| **t == "This PC").count(), 4);
+        assert_eq!(text.iter().filter(|t| **t == "This PC").count(), 5);
         for label in
             ["-- Options --", "Reset this page", "Reset all", "Text speed", "Random encounters"]
         {
@@ -2945,9 +2952,9 @@ mod tests {
         );
         let cursor_ys: Vec<f32> = cursors(&list).iter().map(|c| c.1).collect();
         assert_eq!(cursor_ys.len(), 2, "one for the category, one for the row");
-        // The cursor of the category sits on the second category row (Gameplay), 58 px below the first.
+        // The cursor of the category sits on the second category row (Gameplay), one row below the first.
         let first_row_top = 32.0 + 6.0 + 12.0 + 26.0 + 6.0;
-        let want = first_row_top + 58.0 + 29.0 - CURSOR_HEIGHT / 2.0;
+        let want = first_row_top + OPT_CATEGORY_ROW_TIGHT * 1.5 - CURSOR_HEIGHT / 2.0;
         assert!((cursor_ys[0] - want).abs() < 1e-3, "{cursor_ys:?}");
         let hints = text.iter().find(|t| t.contains("Select  Reset all")).copied().unwrap_or("");
         for hint in
@@ -2990,6 +2997,7 @@ mod tests {
             row,
             values: crate::options::Options::default().indices(Category::Difficulty, cheats, 0),
             confirm: None,
+            restart: None,
             video: None,
             controls: None,
         };
@@ -3035,7 +3043,11 @@ mod tests {
             .iter()
             .filter(|op| matches!(op, Op::Fill { rect, color } if *color == palette::ORANGE && (rect.h - CHOICE_HEIGHT).abs() < 1e-3))
             .count();
-        assert_eq!(chosen, 0, "none of Easy, Normal, Hard is highlighted");
+        let switches = crate::options::difficulty::ROWS
+            .iter()
+            .filter(|row| matches!(row.source, crate::options::Source::Stored { .. }))
+            .count();
+        assert_eq!(chosen, switches, "none of Easy, Normal, Hard is highlighted");
     }
 
     #[test]
@@ -3174,7 +3186,7 @@ mod tests {
             .iter()
             .filter(|op| matches!(op, Op::Fill { rect, color } if *color == palette::ORANGE && rect.x < 960.0))
             .count();
-        assert_eq!(highlights, 13, "one highlight in each row of choices, the For cycler has none");
+        assert_eq!(highlights, 14, "one highlight in each row of choices, the For cycler has none");
     }
 
     #[test]

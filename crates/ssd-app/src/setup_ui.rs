@@ -45,18 +45,19 @@ mod tests {
     #[test]
     fn the_game_page_of_the_options_draws_offscreen() {
         let Ok(mut offscreen) = Offscreen::new(1280, 720) else { return };
-        ssd_menus::options::show_game_page(true);
+        ssd_menus::options::offer_setup(true);
         ssd_menus::options::set_game_info("Enhanced", "Revision 3, 0.9 GB");
         let view = ssd_menus::view::OptionsView {
             category: ssd_menus::options::Category::Game,
             row: 1,
             values: vec![0; 4],
             confirm: None,
+            restart: None,
             video: None,
             controls: None,
         };
         let list = ssd_menus::screens::options_screen(&view);
-        ssd_menus::options::show_game_page(false);
+        ssd_menus::options::offer_setup(false);
         let mut art = Art::empty();
         let pixels = offscreen
             .draw(&[], |ui, _| {

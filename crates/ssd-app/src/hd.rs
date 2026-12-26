@@ -92,6 +92,10 @@ const NOTE_FRAMES: u32 = 480;
 pub const MOVED_NOTE: [&str; 2] = ["The chapter was updated.", "The party is back at its start."];
 pub const SLOT_STATE_NOTE: [&str; 2] =
     ["Not loaded: this state is from", "another version of the data packs."];
+/// "Load game" while a replay plays or records (the machine is the replay's), and when the save file could not be written
+/// first (the game goes on, so that nothing saved is lost).
+pub const REPLAY_LOAD_NOTE: [&str; 2] = ["Not loaded: a replay", "is playing or recording."];
+pub const UNSAVED_LOAD_NOTE: [&str; 2] = ["Not loaded: the save file", "could not be written."];
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub const KEPT_STATE_NOTE: [&str; 2] =
     ["The data packs were updated:", "the game goes on from your save."];
@@ -841,6 +845,22 @@ impl Hd {
     /// What a button of the Options asked of the program, once: the log, or (Android) a page of the setup.
     pub fn take_setup_request(&mut self) -> Option<ssd_menus::options::Opens> {
         self.driver.take_setup_request()
+    }
+
+    /// The slot "Load game" of the Options was answered Yes for, once (see [`Driver::take_load_request`]).
+    pub fn take_load_request(&mut self) -> Option<u8> {
+        self.driver.take_load_request()
+    }
+
+    /// The machine was started again for the save of `slot` (see [`Driver::load_slot`]).
+    pub fn load_slot(&mut self, slot: u8) {
+        self.driver.load_slot(slot);
+    }
+
+    /// Whether the way to a save is under way, behind its cover (see [`Driver::loading`]).
+    #[must_use]
+    pub fn loading(&self) -> bool {
+        self.driver.loading()
     }
 
     /// The request the Data packs screen made, once (see [`Driver::take_mods_request`]).
@@ -2241,7 +2261,7 @@ mod tests {
     /// The screens in the design as drawn: see [`every_screen`].
     /// The shop with its keeper and with nobody in it, on its Buy list and at its first question.
     fn shop_screens() -> Vec<DrawList> {
-        use ssd_menus::screens::shop::{Entry, Message, ShopView, Trade, shop_screen};
+        use ssd_menus::screens::shop::{Count, Entry, Message, ShopView, Trade, shop_screen};
         let entry =
             |object, name: &str| Entry { object, name: name.into(), price: Some(30), units: None };
         let entries: Vec<Entry> = (0..8).map(|k| entry(k, "Senzu Bean")).collect();
@@ -2254,6 +2274,7 @@ mod tests {
             cursor: 1,
             help: vec!["Heals the party.".into()],
             held: 2,
+            count: None,
             message: Message {
                 text: "Nobody is here. A note says to leave the money.".into(),
                 more: false,
@@ -2265,6 +2286,13 @@ mod tests {
             for list in [Some(Trade::Buy), None] {
                 screens.push(shop_screen(&view(keeper, face, list)));
             }
+        }
+        for list in [Trade::Buy, Trade::Sell] {
+            let count = Count { units: 10, max: 99, zeni: 999, after: 999, full: true };
+            screens.push(shop_screen(&ShopView {
+                count: Some(count),
+                ..view("Clerk", None, Some(list))
+            }));
         }
         screens
     }
@@ -2427,6 +2455,7 @@ mod tests {
                     row,
                     values: vec![1; category.rows().len()],
                     confirm: None,
+                    restart: None,
                     video: None,
                     controls: None,
                 };
@@ -2434,13 +2463,41 @@ mod tests {
             }
         }
         screens.push(ssd_menus::screens::notice("Cheats off for this fight"));
-        for lines in
-            [MOVED_NOTE, SLOT_STATE_NOTE, KEPT_STATE_NOTE, CHAPTER_DONE_NOTE, CHAPTER_ROAM_NOTE]
-        {
+        for lines in [
+            MOVED_NOTE,
+            SLOT_STATE_NOTE,
+            REPLAY_LOAD_NOTE,
+            UNSAVED_LOAD_NOTE,
+            KEPT_STATE_NOTE,
+            CHAPTER_DONE_NOTE,
+            CHAPTER_ROAM_NOTE,
+        ] {
             screens.push(ssd_menus::screens::note(lines));
         }
         for which in [SlotList::Continue, SlotList::Save] {
             screens.push(ssd_menus::screens::slot_badges(which, [true; 3]));
+        }
+        // Load game of the Options: a slot of a full party, one that cannot be read and an empty one, and the question.
+        let saved = ssd_menus::screens::Summary {
+            faces: vec![Some(1); 5],
+            place: Some("King Kai's planet"),
+            level: 99,
+            zeni: 9999,
+            items: 60,
+        };
+        for cursor in 0..3 {
+            let view = ssd_menus::screens::ContinueView {
+                slots: [
+                    ssd_menus::screens::SlotState::Used(Some(saved.clone())),
+                    ssd_menus::screens::SlotState::Used(None),
+                    ssd_menus::screens::SlotState::Empty,
+                ],
+                badges: [true, true, false],
+                cursor,
+            };
+            for ask in [None, Some(1)] {
+                screens.push(ssd_menus::screens::load_list(&view, ask));
+            }
         }
         screens
     }
@@ -2492,7 +2549,16 @@ mod tests {
     #[test]
     fn every_element_of_every_hd_screen_lies_inside_the_game_picture() {
         let ctx = measuring_context();
-        let screens = every_screen();
+        // A cover is larger than the picture on purpose, and the painting cuts it there.
+        let covers = |op: &Op| matches!(op, Op::Fill { rect, .. } if *rect == layout::COVER);
+        let screens: Vec<DrawList> = every_screen()
+            .iter()
+            .map(|list| {
+                let mut rest = DrawList::new();
+                list.ops().iter().filter(|op| !covers(op)).for_each(|op| rest.push(op.clone()));
+                rest
+            })
+            .collect();
         // A picture of the Classic frame (256 x 224 at 8:7), a square one, a widescreen one, at the
         // sizes the window takes with the panel open and closed, and at display scales of 1.25 and 1.5.
         let areas = [

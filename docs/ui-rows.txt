@@ -1,0 +1,94 @@
+# Rows for a translation's ui-<code>.tsv: the English of the Remastered training rooms, gravity machine, healing pod, messages of
+# Talk and Look, shop, of Load game and Restart game, and of Zeni from battles, Quick win and Always drop. Copy a row, add a tab and the translation; {} is a part the
+# game fills in (a number, an amount), and the translation has as many, in the same order. The first row with {} that
+# fits a text wins, so the longer ones stand before "{} Zeni". A row that is missing leaves its text in English.
+
+# The training rooms
+Training
+Trainings left: {}
+Cost: {} Zeni
+Fight
+Raise KI
+Fight the monsters here and earn Zeni.
+One warrior trains to raise the KI.
+Guest
+LV {}
+KI {}/{}
+Arrows  Choose
+A  Train
+
+# The gravity machine
+Choose the level of gravity training.
+{}x Gravity
+Left/Right  Change
+
+# The healing pod and the other questions and messages on the map
+Yes
+No
+Eat
+Nothing
+Left/Right  Choose
+A  OK
+A  Next
+B  Back
+
+# The shop and its counter
+Shop
+Buy
+Sell
+Page {}/{}
+In bag: {}
+Not bought
+The {} can't be sold.
+How many do you buy?
+How many do you sell?
+You pay {}
+You get {}
+You will have {}, the most there can be
+You will have {}
+Left/Right  1
+Up/Down  10
+A  Buy
+A  Sell
+
+# Load game and Restart game (Options > Game)
+Game
+Load game
+Load...
+Restart game
+Restart...
+Go on from the game saved in a slot, as Continue on the title does. What you have not saved is lost.
+Start the game again, for a change that needs it, such as a new HD pack. What you have not saved is lost.
+-- Game --
+Restart the game?
+A  OK   B  No
+What you have not saved is lost.
+Which slot?
+Empty
+Saved game
+CHEATS
+LV {}  ·  {}  ·  {} items
+LV {}  ·  {}  ·  {} item
+{}, LV {}
+Go on from the game in slot {}. What you have not saved is lost.
+Slot {} is empty.
+Load slot {}?
+Loading slot {}...
+A  Load
+Not loaded: a replay
+is playing or recording.
+Not loaded: the save file
+could not be written.
+
+# Options > Difficulty: Zeni from battles and Quick win; the Cheats screen: Always drop
+Zeni from battles
+A won random battle also pays Zeni, more for more enemies. Packs that pay keep their own amounts.
+Quick win
+A random battle against less than half your party's BP is won at once, with its EXP and items.
+Always drop
+Beaten enemies always leave the items they can leave.
+Drops
+always
+
+# An amount of money, last (see above)
+{} Zeni

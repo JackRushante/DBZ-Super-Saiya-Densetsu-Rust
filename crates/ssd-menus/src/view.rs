@@ -377,6 +377,8 @@ pub struct OptionsView {
     pub values: Vec<usize>,
     /// Reset all's question: the choice under the cursor, 0 Yes and 1 No.
     pub confirm: Option<u8>,
+    /// "Restart the game?" while it asks: the choice under the cursor, 0 Yes and 1 No.
+    pub restart: Option<u8>,
     /// "Apply video changes?" while it asks.
     pub video: Option<VideoAsk>,
     /// The Controls page's state while it waits for a key or shows a refusal (none on the other pages).

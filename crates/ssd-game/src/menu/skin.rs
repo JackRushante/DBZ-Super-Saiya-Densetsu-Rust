@@ -15,7 +15,7 @@ use crate::data as d;
 use crate::mods::{PackShop, open_shop, selected_gravity};
 use ssd_menus::bag::LIST_FULL;
 use ssd_menus::screens::battle::battle_screen;
-use ssd_menus::screens::shop::{Entry, Message, ShopView, Trade, shop_screen};
+use ssd_menus::screens::shop::{Count, Entry, Message, ShopView, Trade, shop_screen};
 use ssd_menus::screens::title::{LoadView, load_screen, title_menu};
 use ssd_menus::screens::training::{
     self, Behind, Fighter, Fighters, TrainingView, empty_screen, field_screen, flight_screen,
@@ -23,7 +23,7 @@ use ssd_menus::screens::training::{
 };
 use ssd_menus::screens::wishes::{WishView, Wishing, wish_screen};
 use ssd_menus::screens::{
-    ContinueView, SAVE_SLOTS as SLOTS, SlotState, continue_screen,
+    ContinueView, SAVE_SLOTS as SLOTS, SlotState, continue_screen, loading_screen,
     radar::{radar_cover, radar_screen},
 };
 use ssd_menus::{DrawList, Labels};
@@ -163,6 +163,8 @@ pub(super) enum Kind {
     Load,
     /// The battle's menu windows (see `battle`).
     Battle,
+    /// The way to the save of a slot under way (see `super::load`).
+    Loading(u8),
 }
 
 /// The skins' own state: whether the shop is up, and the A kept from the game.
@@ -203,6 +205,21 @@ fn read(wram: &[u8], address: u32) -> u8 {
 
 fn word(wram: &[u8], address: u32) -> u16 {
     u16::from_le_bytes([read(wram, address), read(wram, address + 1)])
+}
+
+/// The cursor of a question, or of the Continue list.
+pub(super) fn choice(wram: &[u8]) -> u8 {
+    byte(wram, CHOICE)
+}
+
+/// The cursor of the title's menu: 0 the new game, else Continue.
+pub(super) fn title_cursor(wram: &[u8]) -> u8 {
+    byte(wram, TITLE_CURSOR)
+}
+
+/// The title is on, from its first picture to the choice of its menu.
+pub(super) fn title_runs(wram: &[u8]) -> bool {
+    read(wram, d::GAME_MODE) == TITLE_MODE
 }
 
 /// The title's menu waits for the player.
@@ -274,10 +291,10 @@ impl Skins {
             let ended = (self.message || self.training).then_some(Kind::Closed);
             return if self.flight { Some(Kind::Flight) } else { ended };
         }
-        if self.shop && mode == TOWN_MODE {
-            return Some(Kind::Shop);
-        }
-        if mode == TOWN_MODE && (shop_runs(wram) || shop_message(wram)) {
+        // The map of a data pack has the map's mode, with its shops on it: there a message that starts can still have the
+        // string of the shop's last one
+        let says = shop_message(wram) && (mode == TOWN_MODE || message_written(wram));
+        if matches!(mode, MAP_MODE | TOWN_MODE) && (self.shop || shop_runs(wram) || says) {
             return Some(Kind::Shop);
         }
         if let Some(kind) = self.field_kind(probe, wram, lifted) {
@@ -413,6 +430,8 @@ pub(super) struct Context<'a> {
     pub labels: &'a Labels,
     pub keeper: &'a Keeper,
     pub pack_shops: &'a [PackShop],
+    /// How many units the shop's trade is for, while the player chooses.
+    pub count: Option<Count>,
     pub text: &'a SkinText,
     /// The slots of the cartridge, and the ones saved with a cheat on.
     pub slots: [SlotState; SLOTS],
@@ -433,7 +452,7 @@ impl Skins {
         wram: &[u8],
         context: Context<'_>,
     ) -> DrawList {
-        let choice = byte(wram, CHOICE);
+        let choice = choice(wram);
         match kind {
             Kind::Battle => battle_screen(&probe.battle_view(
                 Windows::of(wram).and(self.picture).and(Windows::shown(wram, context.vram)),
@@ -441,6 +460,7 @@ impl Skins {
                 context.narrow,
             )),
             Kind::Shop => shop_screen(&Self::shop_view(wram, &context)),
+            Kind::Loading(slot) => loading_screen(slot),
             Kind::Training => training_screen(&training_view(probe, wram, context.text)),
             Kind::Gravity => {
                 let gravity = selected_gravity(wram).unwrap_or(10 * (u16::from(choice.min(9)) + 1));
@@ -460,7 +480,7 @@ impl Skins {
                 message: None,
             }),
             Kind::Wishes => wish_screen(&wish_view(probe, wram, context.text)),
-            Kind::Title => title_menu(u8::from(byte(wram, TITLE_CURSOR) != 0)),
+            Kind::Title => title_menu(u8::from(title_cursor(wram) != 0)),
             Kind::Continue => continue_screen(&ContinueView {
                 slots: context.slots,
                 badges: context.marks,
@@ -476,30 +496,8 @@ impl Skins {
 
     fn shop_view(wram: &[u8], context: &Context<'_>) -> ShopView {
         let pack = open_shop(wram, context.pack_shops);
-        let trade = Self::list(wram);
-        let count = usize::from(read(wram, d::SHOP_STOCK_COUNT)).min(LIST_FULL);
-        let entries: Vec<Entry> = (0..if trade.is_some() { count } else { 0 })
-            .map(|row| {
-                let object = byte(wram, at(d::SHOP_STOCK) + 2 * row);
-                let attribute = byte(wram, at(d::SHOP_STOCK) + 2 * row + 1);
-                let label = context.labels.objects.get(usize::from(object));
-                let usual = label.and_then(|label| label.price).map(u16::from);
-                let selling = trade == Some(Trade::Sell);
-                // A pack shop pays its own price for what it lists and the usual one for the rest of the bag, as the original's
-                // shop does; an object with no usual price is nothing to sell
-                let price = match pack {
-                    Some(pack) => pack.price(selling, object).map(u16::from).or(usual),
-                    None => usual,
-                };
-                let refused = selling && (attribute & NOT_SOLD != 0 || price == Some(0));
-                Entry {
-                    object,
-                    name: label.map_or_else(|| "?".to_owned(), |label| label.name.clone()),
-                    price: price.filter(|_| !refused),
-                    units: selling.then(|| context.keeper.count_at(wram, row).unwrap_or(1)),
-                }
-            })
-            .collect();
+        let (trade, entries) =
+            shop_entries(wram, context.labels, context.keeper, context.pack_shops);
         let cursor = usize::from(read(wram, d::MENU_ROW)).min(entries.len().saturating_sub(1));
         let object = entries.get(cursor).map(|entry| entry.object);
         let help = object
@@ -512,7 +510,7 @@ impl Skins {
                         .filter(|&row| byte(wram, at(d::ITEM_LIST) + 2 * row) == object);
                     u32::try_from(listed.count()).unwrap_or(0)
                 },
-                |bag| bag.units_of(object),
+                |bag| bag.units_of(object).saturating_sub(context.keeper.selling().into()),
             )
         });
         let asking = Self::question(Kind::Shop, wram);
@@ -550,6 +548,7 @@ impl Skins {
             cursor,
             help,
             held,
+            count: context.count,
             message: Message {
                 text: without_leading_zeros(&said),
                 more: read(wram, d::MESSAGE_STATE) == 0x83,
@@ -557,6 +556,41 @@ impl Skins {
             },
         }
     }
+}
+
+/// The list the shop shows and its entries, priced as the original trades them.
+pub(super) fn shop_entries(
+    wram: &[u8],
+    labels: &Labels,
+    keeper: &Keeper,
+    pack_shops: &[PackShop],
+) -> (Option<Trade>, Vec<Entry>) {
+    let pack = open_shop(wram, pack_shops);
+    let trade = Skins::list(wram);
+    let count = usize::from(read(wram, d::SHOP_STOCK_COUNT)).min(LIST_FULL);
+    let entries = (0..if trade.is_some() { count } else { 0 })
+        .map(|row| {
+            let object = byte(wram, at(d::SHOP_STOCK) + 2 * row);
+            let attribute = byte(wram, at(d::SHOP_STOCK) + 2 * row + 1);
+            let label = labels.objects.get(usize::from(object));
+            let usual = label.and_then(|label| label.price).map(u16::from);
+            let selling = trade == Some(Trade::Sell);
+            // A pack shop pays its own price for what it lists and the usual one for the rest of the bag, as the original's
+            // shop does; an object with no usual price is nothing to sell
+            let price = match pack {
+                Some(pack) => pack.price(selling, object).map(u16::from).or(usual),
+                None => usual,
+            };
+            let refused = selling && (attribute & NOT_SOLD != 0 || price == Some(0));
+            Entry {
+                object,
+                name: label.map_or_else(|| "?".to_owned(), |label| label.name.clone()),
+                price: price.filter(|_| !refused),
+                units: selling.then(|| keeper.stock_at(wram, row).unwrap_or(1)),
+            }
+        })
+        .collect();
+    (trade, entries)
 }
 
 fn behind(lifted: bool) -> Behind {
@@ -786,6 +820,7 @@ mod tests {
             labels: &labels,
             keeper: &keeper,
             pack_shops: &[],
+            count: None,
             text: &text,
             slots: std::array::from_fn(|_| SlotState::Empty),
             marks: [false; SLOTS],
@@ -983,8 +1018,11 @@ mod tests {
         step(&mut skins, Kind::Message, &written, a());
         assert_eq!(kind_of(skins, &held_field(MAP_MODE, 0, 0, nothing), true), Some(Kind::Closed));
         // Somebody speaks: their words are the original's, with their face
-        let speaks = held_field(MAP_MODE, 0, 0x81, (2, 0x48));
+        let speaks = held_field(MAP_MODE, 0, 0x81, (2, 0x10));
         assert_eq!(kind_of(Skins { held: 3, ..Skins::default() }, &speaks, true), None);
+        // The shopkeeper of a data pack's map does as the one of a town
+        let trades = held_field(MAP_MODE, 0, 0x81, (2, ASK_TRADE));
+        assert_eq!(kind_of(Skins::default(), &trades, true), Some(Kind::Shop));
         // The original's own picture is never hidden for long
         assert_eq!(kind_of(Skins { held: LONGEST_HOLD, ..Skins::default() }, &starts, true), None);
     }
@@ -1044,6 +1082,7 @@ mod tests {
             labels: &labels,
             keeper: &keeper,
             pack_shops: &shops,
+            count: None,
             text: &text,
             slots: std::array::from_fn(|_| SlotState::Empty),
             marks: [false; SLOTS],

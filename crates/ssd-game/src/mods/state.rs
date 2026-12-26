@@ -42,8 +42,8 @@
 //! - `+0xCC`: the high parts of the enemy records the split-party scenes keep aside (`$7E:2B00`, `bp_roster`): the marker
 //!   `SSDa` (4 bytes), then 2 bytes for each of the 5 slots. Its own marker, since several hooks make this block live; the
 //!   sidecar keeps the parts after the high parts.
-//! - `+0xDA` to `+0xDE`: the player's choice of the enemies' levels (`scaling`): the marker `SSDo` (4 bytes), then the
-//!   flags. Its own marker, valid whether or not this block is live; not saved (the Difficulty page writes it again).
+//! - `+0xDA` to `+0xDE`: the player's choices the battle hooks read (`choices`): the marker `SSDo` (4 bytes), then the
+//!   flags. Its own marker, valid whether or not this block is live; not saved (the host writes it again).
 //! - `+0xE0`: the shop block (`shops`): the marker `SSDs` (4 bytes), then the number of the shop the party last talked to (from 1,
 //!   0 for none) and the list it is on (1 Buy, 2 Sell, 0 before the choice). Its own marker, valid whether or not this block is
 //!   live; not saved (a shop is a modal screen).
@@ -132,10 +132,10 @@ pub const BATTLE_KIND: usize = 0x50;
 /// The marker of the kind-of-battle bytes.
 pub const KIND_MARKER: [u8; 4] = *b"SSDe";
 
-/// The player's choice of the enemies' levels (`scaling`): the block offset of its marker, four bytes of it and one
+/// The player's choices the battle hooks read (`choices`): the block offset of their marker, four bytes of it and one
 /// of flags.
 pub const ENEMY_CHOICE: usize = 0xDA;
-/// The marker of the choice.
+/// The marker of the choices.
 pub const ENEMY_CHOICE_MARKER: [u8; 4] = *b"SSDo";
 
 /// The member pick of `party_boosts` (`party_boosts`, the HD driver): six bytes at `+0x58`, none of them saved with the block or

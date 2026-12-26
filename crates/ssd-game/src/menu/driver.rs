@@ -14,9 +14,11 @@
 use super::battle::Windows;
 use super::cards;
 use super::keeper::{BIND_TAG, Keeper, SPAWN_TAG, between_runs, good_checksum, label_now};
+use super::load::Loader;
 use super::order;
 use super::presses::{Button, Next, Outcome, Player, Step, Until};
 use super::skin::{self, SkinText, Skins};
+use super::trade::{self, Counter, Deal, TRADE_TAG};
 use super::{
     MenuProbe, PORUNGA, SAVE_DONE_STEP, SAVE_LIST_STEP, SAVE_SCREEN, SCREEN_BATTLE_MENU, status,
 };
@@ -24,13 +26,13 @@ use super::{item_use, save, text};
 use crate::cheats::{CHEATS_TAG, block_events, frame_events, hand_events, settings_events};
 use crate::data as d;
 use crate::gameplay::{self, AutoRun};
-use crate::mods::PackShop;
 use crate::mods::state::{MODS_TAG, apply_events, capture, clear_events};
+use crate::mods::{BattleChoices, PackShop};
 use ssd_menus::bag::{Bag, Rules, SavedBag, Sidecar};
 use ssd_menus::cheats::{CHARACTERS, CheatSidecar, Cheats, SavedCheats};
 use ssd_menus::mods_state::{ModState, ModsSidecar};
 use ssd_menus::nav::{
-    Action, Entry, ItemRow, Key, ModsLine, Nav, ORIGINAL_MENU_ROWS, SPAWNER_PAGE, Spawner,
+    Action, Entry, ItemRow, Key, Leave, ModsLine, Nav, ORIGINAL_MENU_ROWS, SPAWNER_PAGE, Spawner,
     command_rows, spawner_objects,
 };
 use ssd_menus::options::{
@@ -225,6 +227,11 @@ struct State {
     /// The screens drawn over the original's own ([`super::skin`]), and the shops of the run's data packs.
     skins: Skins,
     pack_shops: Vec<PackShop>,
+    /// How many units the shop's next trade is for.
+    counter: Counter,
+    /// The slot "Load game" was answered Yes for, until the host takes it, and the way to it under way.
+    load_request: Option<u8>,
+    loader: Option<Loader>,
 }
 
 /// The frames a second the video question counts its ten seconds in (the console's rate, which the host paces to).
@@ -312,6 +319,9 @@ impl Driver {
                 swallow_b: false,
                 skins: Skins::default(),
                 pack_shops: Vec::new(),
+                counter: Counter::default(),
+                load_request: None,
+                loader: None,
             },
         }
     }
@@ -342,6 +352,9 @@ impl Driver {
     }
 
     fn skin_kind(&self, probe: &MenuProbe<'_>, wram: &[u8]) -> Option<skin::Kind> {
+        if let Some(loader) = self.state.loader {
+            return Some(skin::Kind::Loading(loader.slot()));
+        }
         let curtain = self.state.curtain;
         (curtain != Curtain::Up)
             .then(|| self.state.skins.kind(probe, wram, curtain == Curtain::Lifted))
@@ -373,6 +386,7 @@ impl Driver {
             labels: &self.labels,
             keeper: &state.keeper,
             pack_shops: &state.pack_shops,
+            count: state.counter.view(),
             text,
             narrow: self.narrow(),
             vram,
@@ -498,7 +512,10 @@ impl Driver {
         }
         // The options came later than the version: a reader of the first two parts leaves them out, and this one reads a
         // session without them.
-        let options = state.options.game.to_text().into_bytes();
+        // The settings kept beside the cheats (the money, "Always drop") reach the options at a Save: here they are as now.
+        let mut options = state.options.game.clone();
+        difficulty::store(&state.cheats, &mut options);
+        let options = options.to_text().into_bytes();
         for part in [bag.to_bytes(), state.cheats.to_bytes(), options] {
             out.extend(u32::try_from(part.len()).ok()?.to_le_bytes());
             out.extend(part);
@@ -698,7 +715,30 @@ impl Driver {
             swallow_b: false,
             skins: Skins::default(),
             pack_shops: self.state.pack_shops.clone(),
+            counter: Counter::default(),
+            load_request: None,
+            loader: None,
         };
+    }
+
+    /// The slot (0 to 2) "Load game" was answered Yes for, once: the host starts the machine again with the cartridge as it
+    /// is, and calls [`Driver::load_slot`].
+    pub fn take_load_request(&mut self) -> Option<u8> {
+        self.state.load_request.take()
+    }
+
+    /// The machine is at power-on, for the save of `slot`: the menus are those of a run that starts, and the presses of
+    /// the title and of Continue are the driver's until the party is on its map ([`Driver::loading`]).
+    pub fn load_slot(&mut self, slot: u8) {
+        self.reset();
+        self.state.resumed = false;
+        self.state.loader = Some(Loader::new(slot));
+    }
+
+    /// Whether the way to a save is under way (see [`Driver::load_slot`]): a cover hides it, and it runs as fast as it can.
+    #[must_use]
+    pub fn loading(&self) -> bool {
+        self.state.loader.is_some()
     }
 
     /// The cheats of the run: the choices the Cheats screen shows.
@@ -796,7 +836,7 @@ impl Driver {
     /// Whether a plan is running: the menu is busy with a choice, and the keys wait.
     #[must_use]
     pub fn busy(&self) -> bool {
-        self.state.running.is_some()
+        self.state.running.is_some() || self.loading()
     }
 
     /// Whether the running plan should burst in the window loop (`HD_BURST`): every running plan, but for the press
@@ -804,7 +844,8 @@ impl Driver {
     /// not burst the audio.
     #[must_use]
     pub fn bursts(&self) -> bool {
-        self.state.running.as_ref().is_some_and(|running| !running.player.taking())
+        self.loading()
+            || self.state.running.as_ref().is_some_and(|running| !running.player.taking())
     }
 
     /// What the last plan that ended reached, if one has ended.
@@ -887,6 +928,10 @@ impl Driver {
                     return Err(format!("a spawn event of {} bytes", payload.len()));
                 };
                 Ok(self.state.keeper.spawn(wram, &self.labels, object, count).1)
+            }
+            TRADE_TAG => {
+                let deal = Deal::from_payload(payload)?;
+                Ok(self.state.keeper.trade_more(wram, &self.labels, deal))
             }
             _ => Ok(Vec::new()),
         }
@@ -1065,7 +1110,8 @@ impl State {
             _ => self.nav.key(key, flying, town, probe.item_count()),
         };
         match action {
-            Action::None => {}
+            // (the Game page asks first, and answers with `Restart` and `LoadSlot`)
+            Action::None | Action::OptionsOpen(Opens::Restart | Opens::Load) => {}
             Action::Notice(text) => self.notice = Some(text),
             // The battle's Menu: Stats, Order and Text are the original's rows, which take the presses; the HD's screens
             // come up over what it opens (see `observe`).
@@ -1136,7 +1182,7 @@ impl State {
                 }
             }
             Action::OptionsResetPage(category) => self.reset_options(&[category], probe, wram),
-            Action::OptionsResetAll => self.reset_options(Category::shown(), probe, wram),
+            Action::OptionsResetAll => self.reset_options(&Category::ALL, probe, wram),
             Action::OptionsOpen(Opens::Cheats) => self.nav.enter_cheats_from_options(),
             // A restart of the game would lose the battle.
             Action::OptionsOpen(Opens::Mode | Opens::Pack | Opens::Packs) if probe.in_battle() => {
@@ -1146,6 +1192,8 @@ impl State {
                 controls::reset_touch_layout(&mut self.options.pc);
                 self.settings_changed = true;
             }
+            Action::Restart => self.setup_request = Some(Opens::Restart),
+            Action::LoadSlot(slot) => self.load_request = Some(slot),
             Action::OptionsOpen(opens @ (Opens::Mode | Opens::Pack | Opens::Log)) => {
                 self.setup_request = Some(opens);
             }
@@ -1490,11 +1538,14 @@ impl State {
         if self.cheats_installed {
             events.extend(frame_events(wram));
             events.extend(crate::gameplay::smart_auto_event(wram, &self.options.game));
-            events.extend(crate::mods::enemy_levels_event(
-                wram,
-                difficulty::enemy_levels_offered()
+            let choices = BattleChoices {
+                original_enemies: difficulty::enemy_levels_offered()
                     && difficulty::original_enemies(&self.options.game),
-            ));
+                battle_zeni: difficulty::battle_zeni(&self.options.game),
+                quick_win: difficulty::quick_win(&self.options.game),
+                always_drop: self.cheats.always_drop(),
+            };
+            events.extend(crate::mods::battle_choices_event(wram, choices));
         }
         // The ending of the game (`mods::chapter`): the marker its wrapper set is reported once.
         events.extend(crate::mods::chapter::completion_events(wram));
@@ -1516,7 +1567,9 @@ impl State {
             SavedBag { slot, checksum, bag }
         });
         let saved_options = saved_cheats.is_some();
-        if self.nav.screen() == Screen::Save {
+        let loads = self.nav.screen() == Screen::Options
+            && matches!(self.nav.leave(), Some(Leave::Load { .. }));
+        if self.nav.screen() == Screen::Save || loads {
             self.refresh_save_slots(labels, sram);
         }
         if self.nav.screen() == Screen::Mods {
@@ -1709,11 +1762,23 @@ impl State {
                 self.swallow_b = false;
                 self.auto_run = AutoRun::default();
                 self.skins = Skins::default();
+                self.counter = Counter::default();
                 Joypad::default()
             }
             Curtain::Up | Curtain::Down | Curtain::Lifted => {
-                // A finished message that waits for A: the host presses it after the Gameplay page's wait.
+                let lifted = self.curtain == Curtain::Lifted;
+                let kind = self.skins.kind(probe, wram, lifted);
+                // The way to a save: its presses take the place of the player's until the party is on its map.
                 let mut pad = live;
+                if let Some(loader) = self.loader.as_mut() {
+                    pad = loader.pad(kind, wram);
+                    if loader.lost() || (self.keeper.bound() && probe.field_free()) {
+                        self.loader = None;
+                        pad = Joypad::default();
+                        (self.swallow_a, self.swallow_b) = (live.a, live.b);
+                    }
+                }
+                // A finished message that waits for A: the host presses it after the Gameplay page's wait.
                 if self.swallow_a {
                     if pad.a {
                         pad.a = false;
@@ -1729,9 +1794,15 @@ impl State {
                     }
                 }
                 self.auto_run.apply(wram, &self.options.game, &mut pad);
-                let lifted = self.curtain == Curtain::Lifted;
-                let kind = self.skins.kind(probe, wram, lifted);
                 self.skins.input(kind, wram, &mut pad);
+                let State { counter, keeper, pack_shops, .. } = self;
+                let shop = kind == Some(skin::Kind::Shop);
+                let deal = counter
+                    .frame(shop, wram, &mut pad, || trade::offer(wram, labels, keeper, pack_shops));
+                if let Some(deal) = deal {
+                    events.extend(keeper.trade_more(wram, labels, deal));
+                    events.extend(trade::settle(wram, labels, deal));
+                }
                 pad
             }
         }
@@ -1756,6 +1827,11 @@ impl State {
             return Some(screens::cheats_screen(&self.cheats_view(labels)));
         }
         if self.nav.screen() == Screen::Options {
+            if let Some(Leave::Load { slot, ask }) = self.nav.leave() {
+                let (slots, badges) = (self.save_slots.clone(), self.save_marks);
+                let view = screens::ContinueView { slots, badges, cursor: slot };
+                return Some(screens::load_list(&view, ask));
+            }
             let mut list = screens::options_screen(&self.options_view(probe));
             if let Some(text) = self.notice {
                 list.append(screens::notice(text));
@@ -1836,6 +1912,10 @@ impl State {
             row: self.nav.options_row(),
             values: self.options.indices(category, &self.cheats, probe.text_speed()),
             confirm: self.nav.options_confirm(),
+            restart: match self.nav.leave() {
+                Some(Leave::Restart(choice)) => Some(choice),
+                _ => None,
+            },
             controls: (category == Category::Controls).then(|| {
                 let device = self.nav.controls_device();
                 ControlsView {
@@ -4421,6 +4501,43 @@ mod tests {
         assert!(clean.saved_cheats.is_some_and(|saved| !saved.marked), "Normal is clean");
         let kept = driver.option_slots().entry_for(0, checksum).unwrap();
         assert_eq!((kept.get("difficulty.money"), kept.get("difficulty.preset")), (None, None));
+    }
+
+    /// The flags of the player's choices the frame writes for the battle hooks (`mods::choices`), if it writes them.
+    fn choice_flags(frame: &Frame) -> Option<u8> {
+        frame.events.iter().find_map(|event| match event {
+            HostEvent::Wram { address: 0x7F_FBDA, bytes } => Some(bytes[4]),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn always_drop_is_told_to_the_battles_marks_the_save_and_follows_its_slot_and_its_states() {
+        let sram = saved_slots(&[0]);
+        let checksum = checksum_of_slot(&sram, 0);
+        let (mut driver, mut menu) = driver_on_options(&sram);
+        let frame = driver.frame(&menu.wram(), None, Joypad::default());
+        assert_eq!(choice_flags(&frame), None, "the defaults write nothing");
+        driver.state.cheats.set_always_drop(true);
+        let frame = driver.frame(&menu.wram(), None, Joypad::default());
+        assert_eq!(choice_flags(&frame), Some(0x10));
+        // A state made before any Save has it too.
+        let session = driver.session_bytes().expect("a bound bag");
+        let mut from_state = Driver::new(Labels::default());
+        from_state.restore_session(&session, &menu.wram(), None).unwrap();
+        assert!(from_state.cheats().always_drop());
+        // A Save keeps it in the options file, where an older version leaves it alone, and marks the slot.
+        let saved = save_into(&mut driver, &mut menu, &sram, 0);
+        assert!(saved.saved_cheats.is_some_and(|saved| saved.marked), "a cheat marks the save");
+        let kept = driver.option_slots().entry_for(0, checksum).unwrap();
+        assert_eq!(kept.get("cheats.always_drop"), Some(1));
+        let mut fresh = Driver::new(Labels::default())
+            .with_cheats(driver.cheat_sidecar().clone())
+            .with_options(driver.option_slots().clone(), Values::new());
+        fresh.state.curtain = Curtain::Up;
+        let again = fresh.frame(&menu.wram(), Some(&sram), Joypad::default());
+        assert!(fresh.cheats().always_drop());
+        assert_eq!(choice_flags(&again), Some(0x10), "from the first frame of the continued game");
     }
 
     /// The Data packs of a run: `Alpha` on (with a chapter that is open and one that waits), `Beta` off, `Gamma` refused.

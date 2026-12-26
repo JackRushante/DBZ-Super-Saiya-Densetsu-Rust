@@ -7,10 +7,14 @@
 //! battle): the amount is paid there, its digits are put in the message's second number slot, and a mark says the message is to be
 //! given its second line. The string reader then sends the engine to a copy of the string with that line ([`redirect`]). A lost
 //! story battle shows another message and pays nothing; a gravity trial pays nothing either.
+//!
+//! **The player's option** (Options > Difficulty, "Zeni from battles", `super::choices`) has a won random battle pay without a
+//! pack: a few zeni by the enemies beaten ([`option_pay`]), with the same message. Where a pack's feature pays, it alone does.
 
 use super::redirect::overlay;
 use super::state::enemy_record;
-use super::{drops, scaling, wrap};
+use super::{choices, drops, scaling, wrap};
+use crate::data as d;
 use ssd_mod::Family;
 use ssd_mod::feature::BATTLE_MONEY;
 use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind};
@@ -23,6 +27,10 @@ const XP_MESSAGE: u16 = 0x0061;
 /// The range of a random battle's pay and of any other battle's.
 const RANDOM_PAY: (u32, u32) = (10, 150);
 const STORY_PAY: (u32, u32) = (50, 200);
+
+/// `$17C1`: the unit of each of the five enemies the battle began with (`$FF`: none), written at its start (`05:973E`).
+const STARTED_WITH: u32 = 0x7E_17C1;
+const ENEMIES: u32 = 5;
 
 /// `$0EA3`: the encounter group of the battle.
 const GROUP: u32 = 0x7E_0EA3;
@@ -58,6 +66,14 @@ fn hardness(count: u32, levels_over: i32, class: u32) -> u32 {
 fn pay(random: bool, hardness: u32) -> u32 {
     let (low, high) = if random { RANDOM_PAY } else { STORY_PAY };
     low + (high - low) * hardness.min(100) / 100
+}
+
+/// The zeni the player's option pays for a random battle of `count` enemies: 1, and 1 more for every two enemies past the
+/// first. The cheapest healing object costs 3 in every shop of the game, on Earth and on Namek, and the one that heals all
+/// the HP 10 (`docs/re/data/battle.md`, "The rules a player adds"), so 1 is the closest whole amount to a tenth of it.
+#[must_use]
+fn option_pay(count: u32) -> u32 {
+    count.div_ceil(2)
 }
 
 /// The victory's string with its second line: `string` up to its end (`FF FF`), a line end, "Got ", the second number and
@@ -106,18 +122,35 @@ fn amount(ctx: &Ctx<'_>) -> Option<u32> {
     Some(pay(scaling::random_battle(ctx), hardness(count, over, classes / count)))
 }
 
+/// The zeni of the player's option for the battle that has just been won, a random one: by the enemies it began with and
+/// the forms they left behind.
+fn option_amount(ctx: &Ctx<'_>) -> Option<u32> {
+    if !choices::on(ctx, choices::BATTLE_ZENI) || !scaling::random_battle(ctx) {
+        return None;
+    }
+    let units = (0..ENEMIES).filter(|&slot| ctx.peek8(STARTED_WITH + slot) != END).count() as u32;
+    let (left, _, _) = super::unit_form::left_behind(|address| ctx.peek8(address));
+    Some(option_pay(units + left)).filter(|&zeni| zeni != 0)
+}
+
 /// [`PAY_KEY`]: the won battle pays, once, before its message starts.
 fn pay_wrapper(ctx: &mut Ctx<'_>) {
     if marked(ctx) {
         ctx.write8(MARK_AT, 0);
     }
-    let paid = (on(ctx)
-        && ctx.y() == XP_MESSAGE
-        && super::gravity::trial(|address| ctx.peek8(address)).is_none())
-    .then(|| amount(ctx))
-    .flatten();
-    if let Some(zeni) = paid {
-        let given = crate::cheats::pay_zeni(ctx, zeni);
+    let pays =
+        ctx.y() == XP_MESSAGE && super::gravity::trial(|address| ctx.peek8(address)).is_none();
+    let paid = match (pays, on(ctx)) {
+        (false, _) => None,
+        (true, true) => amount(ctx).map(|zeni| crate::cheats::pay_zeni(ctx, zeni)),
+        // What the option gives is what the message tells: a full purse takes no more, and there is no line then.
+        (true, false) => option_amount(ctx).and_then(|zeni| {
+            let before = ctx.peek16(d::ZENI);
+            crate::cheats::pay_zeni(ctx, zeni);
+            Some(u32::from(ctx.peek16(d::ZENI) - before)).filter(|&given| given != 0)
+        }),
+    };
+    if let Some(given) = paid {
         for (k, tile) in (0..).zip(super::androids::number_tiles(given)) {
             ctx.write8(NUMBER_2 + k, tile);
         }
@@ -184,6 +217,12 @@ mod tests {
         assert_eq!(random, [25, 46, 67, 88, 109]);
         // Their story battles (three levels over): one boss, then two.
         assert_eq!((pay(false, hardness(1, 3, 3)), pay(false, hardness(2, 3, 3))), (93, 116));
+    }
+
+    #[test]
+    fn the_players_option_pays_1_to_3_by_the_enemies_beaten() {
+        let paid: Vec<u32> = (0..=5).map(option_pay).collect();
+        assert_eq!(paid, [0, 1, 1, 2, 2, 3]);
     }
 
     #[test]

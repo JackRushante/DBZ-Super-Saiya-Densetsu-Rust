@@ -10,7 +10,7 @@
 //! cursor on No. An empty slot saves at once.
 
 use crate::draw::{Align, Color, DrawList, Op, Rect};
-use crate::layout::{CURSOR_HEIGHT, LARGE_TEXT, LINE, SMALL_TEXT, palette, text_width};
+use crate::layout::{COVER, CURSOR_HEIGHT, LARGE_TEXT, LINE, SMALL_TEXT, palette, text_width};
 use crate::nav::{Action, Key};
 use crate::view::Picture;
 
@@ -150,6 +150,11 @@ impl SaveNav {
         self.phase
     }
 
+    /// Whether `slot` holds a game, as the host last saw the cartridge.
+    pub(crate) const fn holds(self, slot: u8) -> bool {
+        self.used[slot as usize]
+    }
+
     /// The host tells which slots hold a game (every frame the screen is up).
     pub fn set_used(&mut self, used: [bool; SLOTS]) {
         self.used = used;
@@ -265,7 +270,9 @@ pub fn save_screen(view: &SaveView) -> DrawList {
         (SavePhase::Done(slot), _) => {
             message(&mut list, &format!("Saved to slot {}.", number(slot)), Some("A  OK"));
         }
-        (SavePhase::Browse, Some(choice)) => question(&mut list, view, choice),
+        (SavePhase::Browse, Some(choice)) => {
+            question(&mut list, "Overwrite slot", &view.slots, view.cursor, None, choice);
+        }
         (SavePhase::Browse, None) => slots(&mut list, view),
     }
     list
@@ -275,9 +282,60 @@ pub fn save_screen(view: &SaveView) -> DrawList {
 #[must_use]
 pub fn continue_screen(view: &ContinueView) -> DrawList {
     let mut list = DrawList::new();
-    list.fill(Rect::new(0.0, 0.0, crate::layout::WIDTH, crate::layout::HEIGHT), palette::BLACK);
+    list.fill(COVER, palette::BLACK);
+    saved_games(&mut list, view, "Continue");
+    help(&mut list, "Go on from the game saved in a slot.", &["A  Load"]);
+    list
+}
+
+/// "Load game" of the options' Game page: the list of [`continue_screen`] over the field, and the question while it asks
+/// (`ask`: 0 Yes and 1 No).
+#[must_use]
+pub fn load_list(view: &ContinueView, ask: Option<u8>) -> DrawList {
+    let mut list = DrawList::new();
+    list.push(Op::Backdrop);
+    if let Some(choice) = ask {
+        question(&mut list, "Load slot", &view.slots, view.cursor, Some(LOST), choice);
+        return list;
+    }
+    saved_games(&mut list, view, "Load game");
+    match view.slots[usize::from(view.cursor.min(SLOTS as u8 - 1))] {
+        SlotState::Empty => {
+            help(&mut list, &format!("Slot {} is empty.", number(view.cursor)), &["B  Back"]);
+        }
+        SlotState::Used(_) => {
+            let line = format!("Go on from the game in slot {}. {LOST}", number(view.cursor));
+            help(&mut list, &line, &["A  Load", "B  Back"]);
+        }
+    }
+    list
+}
+
+/// What the player is told before the game they are in goes.
+const LOST: &str = "What you have not saved is lost.";
+
+/// The cover while the host goes through the title to load `slot` (0 to 2).
+#[must_use]
+pub fn loading_screen(slot: u8) -> DrawList {
+    let mut list = DrawList::new();
+    list.fill(COVER, palette::BLACK);
+    message(&mut list, &format!("Loading slot {}...", number(slot)), None);
+    list
+}
+
+/// The help window: a line, and the keys.
+fn help(list: &mut DrawList, line: &str, keys: &[&str]) {
+    list.push(Op::Window { rect: HELP_WINDOW });
+    list.text(LEFT, 655.0, line, HELP_TEXT, palette::BLACK, Align::Left);
+    for (x, text) in [LEFT, 326.0, 446.0].into_iter().zip(keys) {
+        list.text(x, 688.0, text, SMALL_TEXT, palette::DARK_RED, Align::Left);
+    }
+}
+
+/// The three slots with what each one holds, under `title`.
+fn saved_games(list: &mut DrawList, view: &ContinueView, title: &str) {
     list.push(Op::Window { rect: WINDOW });
-    list.text(LEFT, 69.0, "Continue", LARGE_TEXT, palette::BLACK, Align::Left);
+    list.text(LEFT, 69.0, title, LARGE_TEXT, palette::BLACK, Align::Left);
     list.text(RIGHT, 69.0, "Which slot?", SMALL_TEXT, palette::DARK_RED, Align::Right);
     list.fill(Rect::new(LEFT, 96.0, RULE_WIDTH, LINE), palette::DARK_RED);
     for (index, slot) in view.slots.iter().enumerate() {
@@ -291,22 +349,11 @@ pub fn continue_screen(view: &ContinueView) -> DrawList {
             list.fill(Rect::new(190.0, top + 2.0, 900.0, CONTINUE_ROW - 2.0), ROW_TINT);
             list.push(Op::Cursor { x: 194.0, y: mid - CURSOR_HEIGHT / 2.0 });
         }
-        row(&mut list, index as u8, slot, mid);
+        row(list, index as u8, slot, mid);
         if view.badges[index] {
-            badge(&mut list, mid);
+            badge(list, mid);
         }
     }
-    list.push(Op::Window { rect: HELP_WINDOW });
-    list.text(
-        LEFT,
-        655.0,
-        "Go on from the game saved in a slot.",
-        HELP_TEXT,
-        palette::BLACK,
-        Align::Left,
-    );
-    list.text(LEFT, 688.0, "A  Load", SMALL_TEXT, palette::DARK_RED, Align::Left);
-    list
 }
 
 /// What the Continue list shows.
@@ -374,7 +421,6 @@ fn slots(list: &mut DrawList, view: &SaveView) {
             badge(list, mid);
         }
     }
-    list.push(Op::Window { rect: HELP_WINDOW });
     let line = match view.slots[usize::from(view.cursor.min(SLOTS as u8 - 1))] {
         SlotState::Empty => {
             format!("Slot {} is empty. Saving puts the game you are in there.", number(view.cursor))
@@ -384,10 +430,7 @@ fn slots(list: &mut DrawList, view: &SaveView) {
             number(view.cursor)
         ),
     };
-    list.text(LEFT, 655.0, &line, HELP_TEXT, palette::BLACK, Align::Left);
-    for (x, text) in [(LEFT, "A  Save"), (326.0, "B  Back"), (446.0, "Start  Close")] {
-        list.text(x, 688.0, text, SMALL_TEXT, palette::DARK_RED, Align::Left);
-    }
+    help(list, &line, &["A  Save", "B  Back", "Start  Close"]);
 }
 
 /// The party's faces in a row of boxes of the size of `first`, `step` apart, up to [`MAX_FACES`]. Returns how many.
@@ -454,31 +497,41 @@ fn badge(list: &mut DrawList, mid: f32) {
     );
 }
 
-/// "Overwrite slot 0N?" over the field: what the slot holds, and Yes and No with the cursor on `choice`.
-fn question(list: &mut DrawList, view: &SaveView, choice: u8) {
-    list.push(Op::Window { rect: Rect::new(380.0, 250.0, 520.0, 200.0) });
+/// "Overwrite slot 0N?" (or what `ask` says) over the field: what the slot holds, the line `warns` if there is one, and
+/// Yes and No with the cursor on `choice`.
+fn question(
+    list: &mut DrawList,
+    ask: &str,
+    slots: &[SlotState; SLOTS],
+    slot: u8,
+    warns: Option<&str>,
+    choice: u8,
+) {
+    let more = if warns.is_some() { 30.0 } else { 0.0 };
+    list.push(Op::Window { rect: Rect::new(380.0, 250.0, 520.0, 200.0 + more) });
     list.text(
         640.0,
         306.0,
-        &format!("Overwrite slot {}?", number(view.cursor)),
+        &format!("{ask} {}?", number(slot)),
         LARGE_TEXT,
         palette::BLACK,
         Align::Centre,
     );
-    if let SlotState::Used(Some(summary)) =
-        &view.slots[usize::from(view.cursor.min(SLOTS as u8 - 1))]
-    {
+    if let SlotState::Used(Some(summary)) = &slots[usize::from(slot.min(SLOTS as u8 - 1))] {
         list.text(640.0, 344.0, &summary.headline(), SMALL_TEXT, palette::DARK_RED, Align::Centre);
+    }
+    if let Some(line) = warns {
+        list.text(640.0, 374.0, line, SMALL_TEXT, palette::DARK_RED, Align::Centre);
     }
     for (index, (centre, label)) in [(520.0, "Yes"), (740.0, "No")].into_iter().enumerate() {
         let on = index as u8 == choice;
         if on {
-            let chip = Rect::new(centre - 60.0, 380.0, 120.0, 44.0);
+            let chip = Rect::new(centre - 60.0, 380.0 + more, 120.0, 44.0);
             list.fill(chip, palette::ORANGE);
             list.push(Op::Outline { rect: chip, width: LINE, color: palette::DARK_RED });
         }
         let color = if on { palette::CREAM } else { palette::BLACK };
-        list.text(centre, 402.0, label, 24.0, color, Align::Centre);
+        list.text(centre, 402.0 + more, label, 24.0, color, Align::Centre);
     }
 }
 
@@ -547,6 +600,39 @@ mod tests {
         assert_eq!(place_name(20), Some("Spaceship"));
         assert_eq!(place_name(40), None, "the caves of the late maps have no name in the notes");
         assert_eq!(place_name(255), None);
+    }
+
+    #[test]
+    fn the_load_list_says_what_is_lost_and_asks_before_a_load() {
+        let mut view = ContinueView {
+            slots: [
+                SlotState::Used(Some(summary(Some("Namek"), 5))),
+                SlotState::Empty,
+                SlotState::Used(None),
+            ],
+            badges: [true, false, false],
+            cursor: 0,
+        };
+        let shown = texts(&load_list(&view, None));
+        for text in ["Load game", "Which slot?", "Namek", "CHEATS", "Empty", "A  Load", "B  Back"] {
+            assert!(shown.contains(&text.to_owned()), "{text} in {shown:?}");
+        }
+        let line = "Go on from the game in slot 01. What you have not saved is lost.";
+        assert!(shown.contains(&line.to_owned()), "{shown:?}");
+        assert!(LEFT + text_width(line, HELP_TEXT) <= RIGHT, "the line fits the window");
+        let asked = texts(&load_list(&view, Some(1)));
+        for text in ["Load slot 01?", "Namek, LV 44", LOST, "Yes", "No"] {
+            assert!(asked.contains(&text.to_owned()), "{text} in {asked:?}");
+        }
+        assert!(!asked.contains(&"Load game".to_owned()), "the question is alone");
+        view.cursor = 1;
+        assert!(texts(&load_list(&view, None)).contains(&"Slot 02 is empty.".to_owned()));
+        assert_eq!(texts(&loading_screen(2)), ["Loading slot 03..."]);
+        let covers = loading_screen(2)
+            .ops()
+            .first()
+            .is_some_and(|op| matches!(op, Op::Fill { rect, .. } if *rect == COVER));
+        assert!(covers, "the title does not show through");
     }
 
     #[test]

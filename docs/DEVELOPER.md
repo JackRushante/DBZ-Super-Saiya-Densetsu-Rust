@@ -243,9 +243,12 @@ menu stays open for the player. Drop asks Yes or No and drops one unit. A tab wi
 on it. The Dragon Balls and the story's objects are pinned at the top and cannot be dropped, and a full bag refuses
 what it is offered, with a notice. A shop is an HD screen too: the keeper (Baba, or a Namekian on Namek), the money, the Buy or Sell list with each price
 and, in the Sell list, the units of each stack (`×03`; the original draws a stack as one row with no count), and the
-keeper's own messages and questions. As in the original, A on a list entry is the trade itself. A sale takes
-one unit of the stack the cursor is on (the bag waits for the shop to take the entry out of the list), and the row stays in
-the list until the last unit is sold. The bag lives in `saves/ssd.bag` beside the battery save (one bag per save slot,
+keeper's own messages and questions. As in the original, A on a list entry is the trade itself, unless the player can trade
+more than one: then it asks how many (`menu/trade.rs`; Left and Right by one, Up and Down by ten), from one to the units of the
+stack, or, buying, to what the money pays and the bag holds, with the Zeni they give or take. The original trades the
+first unit and may still refuse it; the host then trades the others, and the state is the one as many trades of one unit
+leave (the 999 Zeni limit and the Zeni gained cheat included). A sale takes the units off the stack the cursor is on (the bag
+waits for the shop to take its entry out of the list), and the row stays in the list until the last unit is sold. The bag lives in `saves/ssd.bag` beside the battery save (one bag per save slot,
 keyed by the slot's checksum: a save changed by Classic play rebuilds its bag from the game's list; a file that cannot
 be read is kept as `ssd.bag.bad` and the bags are rebuilt). A save state keeps the bag and the cheats beside it
 (`states/slotN.hd`, `Hd::session_bytes`), and loading the state brings them back; a state without that file rebuilds
@@ -311,7 +314,10 @@ the layout).
 
 In Enhanced mode the Menu list's Cheats entry opens the Cheats screen (original style, over the field; the original's
 Menu list stays open unseen underneath). Up and Down choose a row, Left and Right (or X) cycle its choices, X on Reset all
-turns everything off, Z goes back. The rows: damage dealt x1/2 to x10, defence x1/2 to x10, EXP x1 to x10, Z cards
+turns everything off, Z goes back. The rows: damage dealt x1/2 to x10, defence x1/2 to x10, EXP x1 to x10, Always drop (Off or On: a won battle leaves every
+object its enemies can leave, once each; a group that can leave nothing leaves nothing; kept in `saves/ssd.options` as
+`cheats.always_drop`, since the cheats' file and block keep their layouts, and read by the drop hooks from the mod state block,
+`mods::battle_choices_event`), Z cards
 (Off, Attack, Defence, Both; for the whole party or one character), maximum zeni, zeni gained x1 to x10 (from selling and
 from the story's events: the wrapper of the sale `03:A790` adds the rest of the price first, the money event's scales its
 amount; the pair `GAIN` lies after the money's in the block, and a zero reads x1), endless items, the item spawner (A opens
@@ -378,12 +384,16 @@ frame, in Enhanced mode, so the bag of a replay is the save's; the units keep st
 
 In Enhanced mode the Menu list's Options entry opens the Options screen (original style, over the field; the original's Menu
 list stays open unseen underneath, as for the Cheats). A category list on the left (Difficulty, Gameplay, Video, Audio,
-Controls, Accessibility, each labelled "Saved with the game" or "This PC") (on Android a seventh page, Game, labelled "This device", see "Android (M9)"), the rows of the chosen category on the right, and a
+Controls, Accessibility, Game, each labelled "Saved with the game" or "This PC"; on Android Game is "This device", see "Android (M9)"), the rows of the chosen category on the right, and a
 help strip with the game's version (the newest one of `CHANGELOG.md`) and the key hints. Up and Down choose a row, Left and Right (or X) change it, L and R change the page, Y is Reset
 this page, Select is Reset all (a Yes/No question, the cursor on No), Z goes back. The rows so far: Gameplay has the text
 speed (the original Menu's Text entry: the same byte, `$01D0`, five speeds) and the random-encounter rate (the Cheats
 screen's rows Random battles and How often); Video is applied at once, no restart (see below);
-Difficulty has the preset (Easy, Normal, Hard), the three values it sets, a button that opens the Cheats screen and, in the main story with a data pack that has `enemy_scaling`, Enemy levels (Follow the party or Original; `docs/mods/free-progression.md`). The pages of the later tasks show a note until their rows land.
+Difficulty has the preset (Easy, Normal, Hard), the three values it sets, a button that opens the Cheats screen and, in the main story with a data pack that has `enemy_scaling`, Enemy levels (Follow the party or Original; `docs/mods/free-progression.md`).
+Under the Cheats button are two rules of the random battles, off by default and no cheats (no badge; `docs/re/data/battle.md`, "The rules a player adds"):
+Zeni from battles (`difficulty.battle_zeni`: a won one pays 1 to 3 zeni by its enemies, told in the victory's message; a data pack with
+`battle_money` keeps its own pay), and Quick win (`difficulty.quick_win`: one whose enemies have together less than half the party's BP is won
+at once, with all a win gives). The pages of the later tasks show a note until their rows land.
 
 The Gameplay page (saved with the game, per slot in `saves/ssd.options`; keys `gameplay.auto_run`, `gameplay.auto_wait`,
 `gameplay.anim_speed`, `gameplay.smart_auto`): Messages has the Text speed (the Menu's Text entry, the byte `$01D0`: 0 writes the most characters a
@@ -443,6 +453,17 @@ is room beside it and inside its window, and never less than drawn), High contra
 selections) and Cursor (Safe is a bigger blue arrow with a bar under the row). The "Sample" window under the rows shows the choices
 at once. With the three at their defaults the menus are the design exactly: `ssd_menus::Style` is applied to each finished draw list
 and returns it unchanged. The windows keep their size, so a text grows only as far as its window and its neighbours allow. Card numbers (Original or "1 2 3") draws the defence value of a card as a western digit on every card the Remastered draws (battle hand, Cards screen, Cheats preview); the Z stays.
+
+The Game page has two buttons and stores nothing. **Load game** shows the three slots as Continue does (`screens::load_list`;
+an empty slot cannot be chosen) and asks "Load slot 0N?" with the cursor on No. On Yes the app (`load_game` in `app.rs`) writes
+the battery save, builds a new machine at power-on with the same image, hook modes and freezes, and the menus' driver
+(`Driver::load_slot`, `menu/load.rs`) presses what a player presses on the title (Start, Continue, the slot, Yes) under a
+"Loading slot 0N..." cover, 64 frames to one of the window and without sound, until the party is on its map: the original loads
+the save itself, and the bag, the cheats, the options and the packs' state bind to it as after any Continue
+(`tests/save_slots_real_rom.rs` compares the work RAM byte for byte with the title's). It is refused, with a note, while a replay
+plays or records and when the battery save cannot be written first. **Restart game** (desktop only) asks "Restart the game?" and
+ends the run as closing the window does; `main` starts the same one once its files are written (`packs::ask_same_run`: the same
+arguments, a chapter stays in its chapter, `--chapter-from`, `--chapter-again` and `--install-hd-pack` are not repeated).
 
 The Audio page (this PC, keys `audio.volume`, `audio.output`): Volume (0 to 100 in steps of ten, default 100) and Sound (stereo or
 mono). The game's sound reaches the host as one mix, so music and effects cannot be told apart without a change to the vendored
@@ -588,8 +609,9 @@ drawing and shows the steps. A wrong file shows the reason on the same page and 
 `files/android-mode.txt` (`--mode` in the arguments file wins). An install copies the picked `hd-pack.zip` (deleted afterwards)
 and runs the desktop installer; Skip writes Classic when there is no pack yet. A launch that needs nothing opens no setup window.
 
-Later: the Options have a Game page on Android only (`options::show_game_page`; the rows are hidden on the desktop). It shows the
-current mode and the HD pack (revision and size) and has Change mode and Install the HD pack. A button ends the game and the
+Later: the Options' Game page has the setup's rows on Android only (`options::offer_setup`; the desktop does not have them). Beside
+Load game (see "Options (M7)") it shows the current mode and the HD pack (revision and size) and has Change mode and Install the
+HD pack; the restart stays in the touch MENU. A button of the setup ends the game and the
 launch loop (`SDL_main` in `android.rs`) runs the setup again at that page (`android_setup::request`), then starts the game in
 the new mode, so "applied at the next start" costs a second of waiting and no manual restart. Classic has no Options, so there
 Select + Start held for two seconds does the same (the Mode page). `hd_art` forgets its pack and font between runs, so a pack
@@ -1479,7 +1501,7 @@ field) or from a replay's frame N (the town: the shop replay at frame 4340, befo
 every entry of the field's command window and of the Menu list, the flying window, the cancels, and an abort (a plan
 that cannot reach its state closes the menu, and the party walks again); each check is printed, and the exit code is 1
 when one fails. `town` runs the town's command window (four rows, no Fly), its Item and Menu, and its Talk. `town town-sell --frames 65340` (the shop replay in front of the shopkeeper, with the bag bound) sells a stack of three
-from the Sell list, one unit at a time: the count reads x03, x02, x01, the shop's list keeps the row, and the last unit takes it off. `diff` plays
+from the Sell list, one unit at a time (the counter's first A opens it, the second sells): the count reads x03, x02, x01, the shop's list keeps the row, and the last unit takes it off. `diff` plays
 each choice with the HD driver and checks that its joypad words (its presses), replayed as a plain Classic run, end in
 the same work RAM, every byte, and that the hand-written Classic presses of the same choice reach the same game state
 (items, money, party, travel, map and position). `items` plays the bag on saves it crafts from `<file.sav>` (any save with a party, with the window's hooks installed):
@@ -1684,7 +1706,8 @@ screen are in `docs/re/data/text-engine.md`.
 
 A translation is the player's files in the data folder (or beside the executable), named by the language's code:
 `<code>.tsv`, the game's text keyed as `text-dump` writes it (a `key` and a `zh` column), `ui-<code>.tsv`, the HD menus'
-words (optional), and a font in `fonts/`. Every `<code>.tsv` there is offered on the first launch and in Options >
+words (optional; `docs/ui-rows.txt` lists the English rows of the training rooms, the gravity machine, the healing pod, the shop,
+Load game and Restart game, Zeni from battles, Quick win and Always drop, and a test keeps it complete), and a font in `fonts/`. Every `<code>.tsv` there is offered on the first launch and in Options >
 Accessibility > Language, after English and sorted by code, and `--lang <code>` picks it for a run. The file may start
 with lines that say how to present it, before its columns:
 

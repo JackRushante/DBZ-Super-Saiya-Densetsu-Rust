@@ -119,6 +119,9 @@ const Z_DEFENCE: u8 = 2;
 const ENCOUNTER_TIMER: u32 = d::ENCOUNTER_TIMER;
 const ENCOUNTER_RELOAD: u8 = 59;
 const CHAIN: u32 = 0x7E_01BF;
+/// What a queue can hold: the table's counts are 0 to 2, and the count goes down to 0 before the byte is cleared. The game's
+/// screen of the saves fills the page of this byte with `$FF` for a while: that is no queue, and is left alone.
+const QUEUED: std::ops::RangeInclusive<u8> = 0x80..=0x82;
 /// The map (`$01A0`) and the battle counter (`$01B0`, a byte the story reads). Maps 22 and 24 are the story's
 /// Frieza maps, whose forced fights ride the random roll and count the battles of the roll.
 const MAP_ID: u32 = d::MAP_ID;
@@ -372,7 +375,7 @@ pub fn frame_events(wram: &[u8]) -> Vec<HostEvent> {
     if wram[at + ZENI] != 0 && zeni != MAX_ZENI {
         events.push(HostEvent::Wram { address: d::ZENI, bytes: MAX_ZENI.to_le_bytes().to_vec() });
     }
-    if wram[(CHAIN - WRAM_BASE) as usize] & 0x80 != 0 {
+    if QUEUED.contains(&wram[(CHAIN - WRAM_BASE) as usize]) {
         events.push(HostEvent::Wram { address: CHAIN, bytes: vec![0] });
     }
     let rate_at = at + Setting::Encounters.offset();
@@ -619,6 +622,23 @@ fn sale_wrapper(ctx: &mut Ctx<'_>) {
         ctx.write8(d::ZENI + 1, (total >> 8) as u8);
     }
     ctx.resume_at(SALE_ENTRY);
+}
+
+/// What the zeni gained of the cheat block of `wram` adds to the sale of a unit whose own price is `price`, as
+/// [`sale_wrapper`] adds it (0 at x1, and without a block).
+pub(crate) fn sale_extra(wram: &[u8], price: u8) -> u32 {
+    let at = (BLOCK - WRAM_BASE) as usize;
+    let Some(block) = wram
+        .get(at..)
+        .filter(|block| block.get(MARKER..MARKER + MARKER_BYTES.len()) == Some(&MARKER_BYTES[..]))
+    else {
+        return 0;
+    };
+    let (Some(&num @ 1..), Some(&den @ 1..)) = (block.get(GAIN), block.get(GAIN + 1)) else {
+        return 0;
+    };
+    let price = u32::from(price);
+    Multiplier::new(num, den).scale(price, u32::MAX).saturating_sub(price)
 }
 
 /// `01:F692`, the enemy group of a battle is set up (`rtl`). A group of a scripted fight turns the
@@ -1076,6 +1096,8 @@ mod tests {
         }
         wram[chain] = 0;
         assert!(frame_events(&wram).is_empty(), "nothing queued");
+        wram[chain] = 0xFF;
+        assert!(frame_events(&wram).is_empty(), "the page filled by the screen of the saves");
     }
 
     #[test]

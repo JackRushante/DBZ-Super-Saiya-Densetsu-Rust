@@ -26,8 +26,14 @@
 //! **The missing page.** One dialogue of the original (table 2, string `$117`: Bulma's welcome in her house on Namek) has
 //! no page end between its two sentences, and the second runs over the window's border and round the screen. A Remastered
 //! run reads a copy with the page end ([`paged`]).
+//!
+//! **Who leaves the party.** The original has one message for the guests of Namek who leave (table 3, string `$67`), and
+//! "and Emi" is part of its text, although its scenes fill two name slots: Nail, Tsumuri or Maima leaves "and Emi" too. A
+//! Remastered run reads a copy that names the slots in use, one or two ([`farewell`]).
 
-use super::objects::{ATTACK_NAME_TABLE, NAME_TABLE, UNIT_NAME_TABLE, slot_name_address};
+use super::objects::{
+    ATTACK_NAME_TABLE, NAME_TABLE, UNIT_NAME_TABLE, guest_name_address, slot_name_address,
+};
 use super::redirect::overlay;
 use ssd_oracle::Ctx;
 
@@ -62,6 +68,10 @@ const BATTLE_TABLE: u8 = 1;
 /// `message_table` of the dialogue, whose portrait code has one operand.
 const DIALOGUE_TABLE: u8 = 2;
 const DIALOGUE_PORTRAIT_LEN: usize = 2;
+/// `message_table` of the narration, its string for the guests who leave, and `message_string`.
+const NARRATION_TABLE: u8 = 3;
+const FAREWELL: u16 = 0x67;
+const STRING: u32 = 0x7E_0723;
 
 /// What a slot of a message fills in: the cells of the three names and of the three numbers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -75,6 +85,7 @@ pub(super) struct Slots {
 /// The codes of a string the wrap reads.
 const SPACE: u8 = 0x01;
 const APOSTROPHE: u8 = 0x42;
+const LETTER_S: u8 = 0x53;
 const END: u8 = 0xFF;
 const PAGE: u8 = 0xFE;
 const CLOSE: u8 = 0xFD;
@@ -228,6 +239,32 @@ fn paged(string: &[u8]) -> Option<Vec<u8>> {
     (out.len() > string.len() && out.len() <= MAX_STRING).then_some(out)
 }
 
+/// The farewell `string` (`{name:1} and Emi`, then `leave the group.`) with the names of the slots in use (`present`, the
+/// first two): both with the original's "and", or one with the verb in the singular. `None` when no slot is in use, or
+/// when the string does not have that form (a changed ROM).
+fn farewell(string: &[u8], present: [bool; 2]) -> Option<Vec<u8>> {
+    let line = string.iter().position(|&code| code == END)?;
+    let (names, rest) = string.split_at(line);
+    let mut words = names.split(|&code| code == SPACE);
+    let (first, and, _emi) = (words.next()?, words.next()?, words.next()?);
+    if first != [NAME_CODES[0]] || and.is_empty() || words.any(|word| !word.is_empty()) {
+        return None;
+    }
+    let verb = rest.iter().position(|&code| code == SPACE)?;
+    let mut out = match present {
+        [true, true] => [first, &[SPACE], and, &[SPACE, NAME_CODES[1]]].concat(),
+        [true, false] => vec![NAME_CODES[0]],
+        [false, true] => vec![NAME_CODES[1]],
+        [false, false] => return None,
+    };
+    out.extend(&rest[..verb]);
+    if present != [true, true] {
+        out.push(LETTER_S);
+    }
+    out.extend(&rest[verb..]);
+    Some(out)
+}
+
 /// The places of the line ends of the page from `page` to `end`.
 fn line_ends_of(string: &[u8], page: usize, end: usize, slots: &Slots) -> Option<Vec<usize>> {
     let (mut at, mut ends) = (page, Vec::new());
@@ -270,9 +307,9 @@ fn fill(out: &mut [u8], string: &[u8], start: usize, end: usize, slots: &Slots) 
     Some(())
 }
 
-/// The cells of the name a slot holds: the length byte of the name at the address the slot's table gives, and whether the
-/// name is a pack's.
-fn name_cells(ctx: &Ctx<'_>, slot: u32) -> (usize, bool) {
+/// The address of the name a slot holds (its length byte, then its tiles), and whether the name is a pack's; `None` for
+/// an empty slot.
+fn name_address(ctx: &Ctx<'_>, slot: u32) -> Option<(u32, bool)> {
     let (id, kind) = (ctx.peek8(slot), ctx.peek8(slot + 1));
     let table = if kind & TYPE_UNIT != 0 {
         UNIT_NAME_TABLE
@@ -283,13 +320,29 @@ fn name_cells(ctx: &Ctx<'_>, slot: u32) -> (usize, bool) {
     } else if kind & TYPE_OTHER != 0 {
         OTHER_NAME_TABLE
     } else {
-        return (0, false);
+        return None;
     };
     let pack = slot_name_address(table, u16::from(id), |family, id| overlay(ctx, family, id));
-    let address = pack.unwrap_or_else(|| {
-        NAME_BANK | u32::from(ctx.peek16(NAME_BANK + u32::from(table) + 2 * u32::from(id)))
-    });
-    (u32::from(ctx.peek8(address)).min(LONGEST_NAME) as usize, pack.is_some())
+    let address =
+        pack.or_else(|| guest_name_address(ctx, table, u16::from(id))).unwrap_or_else(|| {
+            NAME_BANK | u32::from(ctx.peek16(NAME_BANK + u32::from(table) + 2 * u32::from(id)))
+        });
+    Some((address, pack.is_some()))
+}
+
+/// The cells of the name a slot holds, and whether the name is a pack's.
+fn name_cells(ctx: &Ctx<'_>, slot: u32) -> (usize, bool) {
+    name_address(ctx, slot).map_or((0, false), |(address, pack)| {
+        (u32::from(ctx.peek8(address)).min(LONGEST_NAME) as usize, pack)
+    })
+}
+
+/// Whether a slot names someone: the original's scenes fill the slot of a guest who is not there with a unit whose name
+/// is a space.
+fn names_someone(ctx: &Ctx<'_>, slot: u32) -> bool {
+    let cells = name_cells(ctx, slot).0 as u32;
+    name_address(ctx, slot)
+        .is_some_and(|(address, _)| (1..=cells).any(|k| ctx.peek8(address + k) != SPACE))
 }
 
 /// The cells of the number slot at `slot`: its tiles up to the `$FF`.
@@ -340,12 +393,17 @@ pub(super) fn write_wrapped(ctx: &mut Ctx<'_>, string: Vec<u8>) -> u32 {
 
 /// The string pointer the engine has just stored (`$00..$02`), sent to the copy when the message needs one: a pack's name
 /// to wrap, or, in a Remastered run, the apostrophes of message 149.
-/// A dialogue is sent to its copy with the missing page end ([`paged`]). The strings of the other tables are left alone.
+/// A dialogue is sent to its copy with the missing page end ([`paged`]), and the narration of the guests who leave to the
+/// one with their names ([`farewell`]). The strings of the other tables are left alone.
 pub(super) fn redirect(ctx: &mut Ctx<'_>, pointer: u32) -> Option<u32> {
     let copy = match ctx.peek8(TABLE) {
         BATTLE_TABLE => battle_copy(ctx, pointer)?,
         DIALOGUE_TABLE if crate::cheats::remastered(ctx) => {
             paged(&read_string(|k| ctx.peek8(pointer + k)))?
+        }
+        NARRATION_TABLE if ctx.peek16(STRING) == FAREWELL && crate::cheats::remastered(ctx) => {
+            let present = [0, 2].map(|k| names_someone(ctx, NAME_SLOTS + k));
+            farewell(&read_string(|k| ctx.peek8(pointer + k)), present)?
         }
         _ => return None,
     };
@@ -449,6 +507,24 @@ attacks
         // A portrait's number is not a code
         assert_eq!(paged(&[PORTRAIT, PORTRAIT, 0x20, END, END]), None);
         assert_eq!(paged(&[]), None);
+    }
+
+    #[test]
+    fn a_farewell_names_the_guests_who_leave_and_nobody_else() {
+        // `{name:1} and Emi ` and `leave the group.`, with made-up letters
+        let (one, two) = (NAME_CODES[0], NAME_CODES[1]);
+        let end = [END, 0x21, 0x22, SPACE, 0x23, END, END];
+        let message = [&[one, SPACE, 0x24, 0x25, SPACE, 0x26, 0x27, SPACE][..], &end].concat();
+        let both = [&[one, SPACE, 0x24, 0x25, SPACE, two][..], &end].concat();
+        assert_eq!(farewell(&message, [true, true]), Some(both));
+        let alone = |name| vec![name, END, 0x21, 0x22, LETTER_S, SPACE, 0x23, END, END];
+        assert_eq!(farewell(&message, [true, false]), Some(alone(one)));
+        assert_eq!(farewell(&message, [false, true]), Some(alone(two)));
+        assert_eq!(farewell(&message, [false, false]), None);
+        // Another text
+        assert_eq!(farewell(&end, [true, false]), None);
+        assert_eq!(farewell(&[0x20, SPACE, 0x24, SPACE, 0x26, END, END], [true, false]), None);
+        assert_eq!(farewell(&[], [true, false]), None);
     }
 
     fn slots(first: usize, second: usize) -> Slots {

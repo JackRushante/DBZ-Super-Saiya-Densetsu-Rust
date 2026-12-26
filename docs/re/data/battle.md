@@ -247,12 +247,53 @@ of the EXP award (`1D:8C66`). What the code around them showed, read in the list
   object in the name slot (`$1640`, type `$40` in `$1641`), and adds it with `1D:8AA2`. A drop of a unit therefore only has
   to write an object into a free byte of `$14F6` before `05:B19C`; `05:B17F` (after the table's loop) is the point for an
   original group, and a new group, which `tables` sends past the table, takes it at `05:B152`'s hook.
+- **How likely a drop is.** The row's two pairs are tried in order against one number from 0 to 15 (`rng_seed_a & $0F`). A pair
+  gives its object when its threshold is above the number, so the first pair's chance is its threshold in sixteenths: 16 is always,
+  0 never. After a success the number is set to 15 for the next pair, which then only succeeds at a threshold of 16;
+  after a miss the threshold is taken off the number, so the second pair has its own sixteenths of what is left. A battle of the
+  map therefore leaves one object at most, except where both thresholds are 16 (some story groups). The object depends on the
+  group alone: how many enemies are beaten, their units and the party's luck do not count. Many groups have a row of zeros.
+- **The cheat "Always drop"** (`mods::drops`, `mods::choices`) rewrites the three bytes at `05:B17F` with every object of the row
+  whose threshold is not 0, and lets no roll of a data pack's drops and loot fail. The two forced objects come after it, as
+  they do in the original. `battle_rules_real_rom` wins the same battles with it and without it.
 - **The member's EXP** is added at `05:8FC8` to `05:8FDA` for the record at `Y` (`$14F9`, `$20` a frame); `05:8FC6`, in front, is
   where a bonus for one member is added to the record without touching the award that every member and the message share.
 - **Who acts next** is `05:B20E` (`JSL` from `05:84DA`): among the party records in the battle (bit 6 of `+00`) whose `+18`
   has bit 7 set and is under `$F0`, the one with the highest card values `+14` then `+15`; equal values go to the higher `+0E`
   (`05:B239` compares it, `05:B254` keeps the best one's), and equal bytes to a roll of `rng_seed_a` bit 6. It then does the
   same over the enemy records at `$0E00`. A result is `Y` (the party's) and the counts in `$03` and `$04`.
+
+## The rules a player adds
+
+Remastered only, off by default, read by the hooks from one byte of the mod state block (`ssd_game::mods::choices`,
+`docs/mods/state.md`). `battle_rules_real_rom` plays each in a random battle met on the first map, to the state after it.
+
+- **A random battle, and no other.** The rules below act only when the battle's group was picked by `02:D34A` (see "Random
+  encounters"): the hook at `02:D37C` leaves a mark, the record builder takes it, and a battle built without one (a script's, the
+  roll's own story branch, a change of form, a trial) is a story battle for them.
+- **What the game's money is worth.** The 30 shops (place list `03:982F`, stock lists from `03:9851`) charge one price for an
+  object everywhere (`01:CB8B`), on Earth and on Namek. The cheapest healing object, 25 HP, costs 3 and every shop has it; 50 HP cost 6; all
+  the HP, or all the KI, 10. An object sells for what it costs, so a drop is worth 3 to 20. The story's event pays 40, twice in
+  the game. The purse holds 999.
+- **Zeni from battles** (`mods::battle_money`): 1 zeni, and 1 more for every two enemies past the first (1, 1, 2, 2, 3 for one to
+  five). A twentieth to a tenth of the cheapest healing object would be less than the smallest amount there is, so the pay starts
+  at 1, a tenth of the object that heals everything, and grows slowly: a few battles pay for a small heal, and a drop stays the
+  better find. The enemies counted are those the battle began with (`$17C1`) and the forms they left behind. The money
+  multipliers of the cheats apply; the message tells what went into the purse, and has no line when it is full.
+- **Quick win** (`mods::quick_win`): the enemies standing have together less than half the BP of the party members standing
+  (`2 * enemies < party`, exactly half is fought; the Kaioken and the BP a data pack or a cheat gives count, as the records
+  hold them). Judged once, when the battle's records are complete (`00:907E`) and before anything is drawn. A battle that passes takes
+  the road of the end of the commands (`01:9E75`) to the action view. In place of the first attack (phase 1, `05:844E`) the
+  enemies are beaten: each pays its EXP through the award (`1D:8C33`). Phase 2 then loads the sky, the message box and the
+  letters, which the victory shows and does not load itself, and at its last step (`05:8887`) the state becomes the one the
+  last blow leaves (`05:9FD1`: `$15FA` = `$80`, phase `$13`). From there everything is the original's victory: message,
+  objects, zeni, levels, the way back. The original's debug switch (`$1700` bit 7, `05:8235`) ends a battle from any state in the same way.
+  The commands' screen has asked for its fade in by then (`$0716`, with `field_state` 2 to be set at its end from `$27`): it is
+  withdrawn, or it would take the action view out of its state, and the mosaic (`$2106`) that it would have undone is
+  undone. Nothing has been spent: no card, no KI, no turn.
+  Always fought: a battle that is not a random one (above), one with an enemy that has a next form, one the Scouter reads
+  (`$01AE` bit 7), and any with a story state on (`$1648` bit 7, `$01D6`, `$01E7` bit 1). The roll by which an enemy runs away from a
+  far stronger party (`01:F890`) comes with the commands, so a battle won at once is never lost to it.
 
 ## A paralysed fighter
 

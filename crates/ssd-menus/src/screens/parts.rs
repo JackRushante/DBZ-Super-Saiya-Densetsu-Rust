@@ -12,7 +12,7 @@ const GROUND: Color = Color::rgb(0x2A, 0x14, 0x0C);
 
 /// Covers the whole screen with the ground.
 pub(super) fn ground(list: &mut DrawList) {
-    list.fill(Rect::new(0.0, 0.0, crate::layout::WIDTH, crate::layout::HEIGHT), GROUND);
+    list.fill(crate::layout::COVER, GROUND);
 }
 
 /// A sum of money as every HD screen writes it: the figure without leading zeros, then the unit the original's

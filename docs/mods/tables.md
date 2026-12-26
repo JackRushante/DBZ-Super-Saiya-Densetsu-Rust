@@ -391,6 +391,8 @@ its chance in percent (100 when left out). `drop_chance` without `drop` is refus
 
 - Each unit of the battle's group is rolled once, whether it stands or has been beaten; a group of three robots with
   `drop_chance = 30` leaves up to three parts, each at its own roll. A group whose units drop nothing leaves what it left.
+- The player's cheat Always drop makes every roll succeed: a unit with a drop always leaves it, a group with `loot` always leaves
+  one object of the pool, and an original group leaves each object of its row.
 - The roll is the game's own random bytes (the same that pick the original's drops), moved by the unit's place in the group,
   so two units do not share a roll. The result follows the game's state, so the same replay drops the same.
 - The three places are shared with the original's table for a group of the original game (`$0EA3` below 112): the table's

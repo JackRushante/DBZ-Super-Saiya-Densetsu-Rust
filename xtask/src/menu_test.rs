@@ -1207,6 +1207,15 @@ fn town_sell(h: &mut Harness, r: &mut Report, rom: &[u8]) -> anyhow::Result<()> 
     let before = h.driver.bag().map_or(0, |bag| bag.stacks().len());
     for left in (0..units).rev() {
         h.press(a())?;
+        // A stack asks how many first, from one
+        if left > 0 {
+            h.frames(10)?;
+            r.check(
+                list_up(h) && held(h) == left + 1,
+                "the A opens the counter, and sells nothing",
+            );
+            h.press(a())?;
+        }
         for _ in 0..30 {
             h.frames(MESSAGE_RUN / 2)?;
             if list_up(h) {

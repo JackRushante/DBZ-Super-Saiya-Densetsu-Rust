@@ -13,6 +13,7 @@ mod cards;
 pub mod driver;
 pub mod item_use;
 pub mod keeper;
+mod load;
 mod order;
 pub mod presses;
 mod save;
@@ -21,6 +22,7 @@ mod status;
 #[cfg(test)]
 mod testing;
 mod text;
+mod trade;
 
 use crate::data as d;
 use crate::mods::state::{
@@ -78,6 +80,8 @@ const FLIGHT_MASK: u8 = 0x0F;
 const FLIGHT_IN_THE_AIR: u8 = 1;
 /// `game_mode` of a town or an interior (`$24`; `docs/re/data/menus.md`).
 const TOWN_MODE: u8 = 0x01;
+/// `game_mode` of a map gone to from another one, or from a save: the maps of the data packs, with their shops.
+const MAP_MODE: u8 = 0x00;
 /// `game_mode` of the field, a chapter map walked or flown (`$24`).
 const FIELD_MODE: u8 = 0x06;
 /// The bit of `$0D67` that is set while the window queue of the menu is empty (everything drawn).
@@ -266,11 +270,12 @@ impl<'a> MenuProbe<'a> {
         self.byte(d::GAME_MODE).is_some_and(|mode| mode == FIELD_MODE || mode == TOWN_MODE)
     }
 
-    /// The step of the shop's lists machine, while the shop runs its lists in a town (`None` otherwise).
+    /// The step of the shop's lists machine, while the shop runs its lists in a town, or on the map of a data pack, whose
+    /// mode is the map's (`None` otherwise).
     fn shop_step(&self) -> Option<u8> {
         let mode = self.byte(d::SHOP_MODE)?;
         let listing = mode & SHOP_ON != 0 && mode & SHOP_MODE_MASK == SHOP_LIST_MODE;
-        if !listing || self.byte(d::GAME_MODE) != Some(TOWN_MODE) {
+        if !listing || !matches!(self.byte(d::GAME_MODE), Some(MAP_MODE | TOWN_MODE)) {
             return None;
         }
         self.byte(d::SHOP_STEP)
@@ -767,6 +772,8 @@ mod tests {
         assert_eq!(MenuProbe::new(&ram, &labels).sell_row(), None, "no count while it runs");
         set(&mut ram, d::GAME_MODE, FIELD_MODE);
         assert!(!MenuProbe::new(&ram, &labels).sale_pending(), "not in a town");
+        set(&mut ram, d::GAME_MODE, MAP_MODE);
+        assert!(MenuProbe::new(&ram, &labels).sale_pending(), "a pack's shop is on a map");
         set(&mut ram, d::GAME_MODE, TOWN_MODE);
         set(&mut ram, d::SHOP_STEP, 7);
         assert_eq!(MenuProbe::new(&ram, &labels).sell_row(), None, "the Buy list's step");

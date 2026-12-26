@@ -44,16 +44,21 @@ pub(crate) static GAME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[cfg(test)]
 pub(crate) static LANGUAGES_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-static GAME_PAGE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SETUP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The translations the player has, besides English, sorted by code (see [`offer_languages`]).
 static LANGUAGES: std::sync::Mutex<Vec<Locale>> = std::sync::Mutex::new(Vec::new());
 static GAME_INFO: std::sync::Mutex<(String, String)> =
     std::sync::Mutex::new((String::new(), String::new()));
 
-/// Shows (or hides) the Game page of the Options: the app turns it on where the platform has the setup to open
-/// (Android). Off by default, and the desktop never turns it on.
-pub fn show_game_page(on: bool) {
-    GAME_PAGE.store(on, std::sync::atomic::Ordering::Relaxed);
+/// Gives the Game page the rows of the setup (the mode and the HD pack): the app turns them on where the platform has
+/// the setup to open (Android). Off by default, and the desktop never turns them on: its Game page restarts the game.
+pub fn offer_setup(on: bool) {
+    SETUP.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the platform has the setup to open.
+fn setup_offered() -> bool {
+    SETUP.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Offers the translations the player has (their files in the data folder): the app sets them. With one or more,
@@ -95,16 +100,6 @@ pub fn set_game_info(mode: &str, pack: &str) {
 }
 
 impl Category {
-    /// The categories the Options shows: all of them where the Game page is on, else without it.
-    #[must_use]
-    pub fn shown() -> &'static [Category] {
-        if GAME_PAGE.load(std::sync::atomic::Ordering::Relaxed) {
-            &Self::ALL
-        } else {
-            &Self::ALL[..Self::ALL.len() - 1]
-        }
-    }
-
     /// Every category, the Game page last.
     pub const ALL: [Category; 7] = [
         Category::Difficulty,
@@ -138,10 +133,10 @@ impl Category {
 
     /// The small label under the name: where the category is kept.
     #[must_use]
-    pub const fn scope_label(self) -> &'static str {
+    pub fn scope_label(self) -> &'static str {
         if self.per_game() {
             "Saved with the game"
-        } else if matches!(self, Self::Game) {
+        } else if matches!(self, Self::Game) && setup_offered() {
             "This device"
         } else {
             "This PC"
@@ -160,13 +155,14 @@ impl Category {
             Self::Controls => controls::ROWS,
             Self::Accessibility if language_row_shown() => accessibility::ROWS_WITH_LANGUAGE,
             Self::Accessibility => accessibility::ROWS,
+            Self::Game if setup_offered() => game::ROWS_WITH_SETUP,
             Self::Game => game::ROWS,
         }
     }
 
     /// The line under the rows, if the category has one.
     #[must_use]
-    pub const fn note(self) -> Option<&'static str> {
+    pub fn note(self) -> Option<&'static str> {
         match self {
             Self::Difficulty => difficulty::NOTE,
             Self::Gameplay => gameplay::NOTE,
@@ -174,7 +170,8 @@ impl Category {
             Self::Audio => audio::NOTE,
             Self::Controls => controls::NOTE,
             Self::Accessibility => accessibility::NOTE,
-            Self::Game => game::NOTE,
+            Self::Game if setup_offered() => game::NOTE_OF_SETUP,
+            Self::Game => None,
         }
     }
 
@@ -192,19 +189,13 @@ impl Category {
     /// The category after this one (wrapping).
     #[must_use]
     pub fn next(self) -> Self {
-        {
-            let shown = Self::shown();
-            shown[(self.index() + 1) % shown.len()]
-        }
+        Self::ALL[(self.index() + 1) % Self::ALL.len()]
     }
 
     /// The category before this one (wrapping).
     #[must_use]
     pub fn previous(self) -> Self {
-        {
-            let shown = Self::shown();
-            shown[(self.index() + shown.len() - 1) % shown.len()]
-        }
+        Self::ALL[(self.index() + Self::ALL.len() - 1) % Self::ALL.len()]
     }
 
     /// The place in [`Category::ALL`].
@@ -245,6 +236,10 @@ pub enum Opens {
     Mode,
     /// The HD pack install of the setup (Android): the game restarts into it.
     Pack,
+    /// The question before the game starts again (desktop; on Android the touch MENU has it).
+    Restart,
+    /// The save slots, to load one as Continue on the title does.
+    Load,
     /// The Data packs screen (M10): the installed packs, the set the game runs with, and the chapters.
     Packs,
     /// The touch controls' places and sizes go back to the design (M9).
@@ -800,8 +795,8 @@ mod tests {
         assert_eq!(per_game, [&Category::Difficulty, &Category::Gameplay]);
         assert_eq!(Category::Video.scope_label(), "This PC");
         assert_eq!(Category::Gameplay.scope_label(), "Saved with the game");
-        assert_eq!(Category::Accessibility.next(), Category::Difficulty);
-        assert_eq!(Category::Difficulty.previous(), Category::Accessibility);
+        assert_eq!(Category::Game.next(), Category::Difficulty);
+        assert_eq!(Category::Difficulty.previous(), Category::Game);
     }
 
     #[test]
@@ -870,7 +865,7 @@ mod tests {
 
     #[test]
     fn the_cheats_button_opens_the_cheats_and_has_no_value() {
-        let row = difficulty::ROWS.last().unwrap();
+        let row = difficulty::ROWS.iter().find(|row| row.key == "difficulty.cheats").unwrap();
         let (mut values, mut cheats) = (Values::new(), Cheats::neutral());
         assert_eq!(row.step(&mut values, &mut cheats, 0, 1), Effect::Open(Opens::Cheats));
         assert_eq!(row.reset(&mut values, &mut cheats), Effect::None);

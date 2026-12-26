@@ -9,7 +9,9 @@ use ssd_game::data as d;
 use ssd_game::menu::driver::{Driver, Frame};
 use ssd_game::scripts::{MENUS_FRAMES, menus_input};
 use ssd_menus::bag::{Bag, Class, Rules, Sidecar};
-use ssd_menus::nav::Key;
+use ssd_menus::cheats::{CheatSidecar, Cheats};
+use ssd_menus::nav::{Key, Leave};
+use ssd_menus::options::{Category, SlotOptions, Values, difficulty};
 use ssd_menus::{Labels, Screen};
 use ssd_oracle::{HookTable, HostEvent, Joypad, Machine, MemorySaveStore, NullAudio};
 use ssd_save::{CHECKSUM_OFFSET, Item, SLOT_BASES, SaveFile};
@@ -19,6 +21,10 @@ use ssd_save::{CHECKSUM_OFFSET, Item, SLOT_BASES, SaveFile};
 const GAME_MODE: usize = 0x24;
 const TITLE_CURSOR: usize = 0x82;
 const LOADED_CHECKSUM: usize = 0x01FE;
+/// The choices the battle hooks read: a marker and a byte of flags (`docs/mods/state.md`), and what each slot of
+/// [`choices`] makes of it.
+const CHOICES: usize = 0x1_FBDA;
+const CHOICE_FLAGS: [u8; 3] = [0, 0x04, 0x18];
 /// The object the three bags have different counts of.
 const OBJECT: u8 = 3;
 
@@ -235,4 +241,166 @@ fn a_state_loaded_after_a_newer_save_leaves_it_until_the_next_save() {
     let mut next = Run::new(written, run.driver.sidecar().clone());
     next.continue_from(1);
     assert_eq!(next.units(), Some(8), "a Save from the state writes the game of the state");
+}
+
+/// Three saves that differ, each with its bag and with a cheat of its own (the Zeni gained, the random battles).
+fn three_games() -> (Vec<u8>, Sidecar, CheatSidecar) {
+    let mut file = SaveFile::from_bytes(&three_saves()).unwrap();
+    for k in 0..3_u8 {
+        let mut slot = file.slot(usize::from(k)).unwrap();
+        slot.set_zeni(100 * (u16::from(k) + 1)).unwrap();
+        file.set_slot(usize::from(k), &slot).unwrap();
+    }
+    let sram = file.as_bytes().to_vec();
+    let (mut bags, mut cheats) = (Sidecar::empty(), CheatSidecar::empty());
+    for slot in 0..3_u8 {
+        let word = checksum(&sram, usize::from(slot));
+        bags.store(slot, word, &bag(4 * (slot + 1)));
+        let mut own = Cheats::neutral();
+        own.set_random_battles_off(slot == 1);
+        own.set_gain_index(usize::from(slot));
+        cheats.store(slot, word, own);
+    }
+    (sram, bags, cheats)
+}
+
+/// The rules for the battles each of the three saves was made with: none, Zeni from battles, and Quick win with Always drop.
+fn choices(sram: &[u8]) -> SlotOptions {
+    let mut options = SlotOptions::empty();
+    let keys: [&[&str]; 3] = [
+        &[],
+        &[difficulty::BATTLE_ZENI_KEY],
+        &[difficulty::QUICK_WIN_KEY, difficulty::ALWAYS_DROP_KEY],
+    ];
+    for (slot, keys) in keys.into_iter().enumerate() {
+        let mut values = Values::new();
+        for key in keys {
+            values.set(key, 1);
+        }
+        options.store(slot as u8, checksum(sram, slot), values);
+    }
+    options
+}
+
+/// The frames of `Run::frame`, with the joypads the game got.
+fn frames(run: &mut Run, pads: impl IntoIterator<Item = Joypad>) -> Vec<Joypad> {
+    pads.into_iter().map(|pad| run.frame(pad).pad).collect()
+}
+
+/// Options > Game > Load game, from the field, down to the question of `slot`.
+fn ask_to_load(run: &mut Run, slot: u8) {
+    run.press(Joypad { a: true, ..none() }, 60);
+    for downs in [4, 6] {
+        for _ in 0..downs {
+            run.key(Key::Down);
+        }
+        run.key(Key::Confirm);
+    }
+    assert_eq!(run.driver.nav().screen(), Screen::Options);
+    run.key(Key::TabBack);
+    assert_eq!(run.driver.nav().options_category(), Category::Game);
+    run.key(Key::Confirm);
+    for _ in 0..slot {
+        run.key(Key::Down);
+    }
+    run.key(Key::Confirm);
+    assert_eq!(run.driver.nav().leave(), Some(Leave::Load { slot, ask: Some(1) }), "on No");
+}
+
+/// What the application does with the request: a new machine with the cartridge as it is, the same menus.
+fn load(run: &mut Run) -> Vec<Joypad> {
+    let slot = run.driver.take_load_request().expect("a load is asked for");
+    let sram = run.machine.sram().unwrap().to_vec();
+    run.machine = machine(Some(sram));
+    run.driver.load_slot(slot);
+    let mut pads = Vec::new();
+    while run.driver.loading() {
+        assert!(pads.len() < 3_600, "the party is on its map");
+        // The player's own buttons do nothing meanwhile.
+        pads.extend(frames(run, [Joypad { b: true, down: true, ..none() }]));
+    }
+    pads
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_game_loaded_from_the_options_is_the_one_continue_loads() {
+    let (sram, bags, cheats) = three_games();
+    for slot in 0..3_u8 {
+        let new = || {
+            let mut run = Run::new(sram.clone(), bags.clone());
+            run.driver =
+                run.driver.with_cheats(cheats.clone()).with_options(choices(&sram), Values::new());
+            run
+        };
+        // A game in progress, from another slot, with something in it that no save has.
+        let mut run = new();
+        run.continue_from(usize::from(slot + 1) % 3);
+        run.find_one();
+        ask_to_load(&mut run, slot);
+        run.key(Key::Left);
+        run.driver.key(Key::Confirm, run.machine.wram());
+        let pads = load(&mut run);
+        println!("slot {}: {} frames from power-on to the map", slot + 1, pads.len());
+        assert_eq!(run.machine.sram(), Some(&sram[..]), "nothing is saved");
+        frames(&mut run, [none(); 120]);
+
+        // The player at the title who presses the same buttons: the same machine, byte for byte, and the same menus.
+        let mut title = new();
+        frames(&mut title, pads);
+        assert!(title.driver.bag().is_some());
+        frames(&mut title, [none(); 120]);
+        assert!(run.machine.wram() == title.machine.wram(), "the same work RAM");
+        assert_eq!(run.machine.sram(), title.machine.sram());
+
+        // And the player in their own time: the same game (the page a save keeps), bag and cheats.
+        let mut own = new();
+        own.continue_from(usize::from(slot));
+        let page = |run: &Run| run.machine.wram()[0x100..0x200].to_vec();
+        assert_eq!(page(&run), page(&own), "the page of the save");
+        for other in [&title, &own] {
+            assert_eq!(run.driver.bag(), other.driver.bag());
+            assert_eq!(run.driver.cheats(), other.driver.cheats());
+        }
+        assert_eq!(run.units(), Some(4 * (u32::from(slot) + 1)), "the bag of the slot");
+        assert_eq!(run.driver.cheats().gain_index(), usize::from(slot), "the cheats of the slot");
+        for run in [&run, &own] {
+            let block = &run.machine.wram()[CHOICES..];
+            let flags = if block.starts_with(b"SSDo") { block[4] } else { 0 };
+            assert_eq!(flags, CHOICE_FLAGS[usize::from(slot)], "the battle rules of slot {slot}");
+        }
+
+        // The game goes on: a Save from it writes the loaded game, under the slot it is saved to.
+        let saved = run.save_into(usize::from(slot)).expect("a save");
+        assert_eq!(saved.0, slot);
+        let mut next = Run::new(run.machine.sram().unwrap().to_vec(), run.driver.sidecar().clone());
+        next.continue_from(usize::from(slot));
+        assert_eq!(next.units(), Some(4 * (u32::from(slot) + 1)));
+    }
+}
+
+#[test]
+#[ignore = "needs the ROM (SSD_ROM_PATH)"]
+fn a_load_refused_with_no_or_b_leaves_the_game_as_it_is() {
+    let (sram, bags, cheats) = three_games();
+    let mut run = Run::new(sram.clone(), bags);
+    run.driver = run.driver.with_cheats(cheats);
+    run.continue_from(0);
+    run.find_one();
+    ask_to_load(&mut run, 2);
+    // (the menu that opened has put its own marks into the list of objects)
+    let page = run.machine.wram()[0x100..0x200].to_vec();
+    run.key(Key::Confirm);
+    assert_eq!(run.driver.nav().leave(), Some(Leave::Load { slot: 2, ask: None }), "No: the slots");
+    run.key(Key::Cancel);
+    assert_eq!(run.driver.nav().leave(), None);
+    for _ in 0..3 {
+        run.key(Key::Cancel);
+    }
+    run.press(none(), 60);
+    assert_eq!(run.driver.take_load_request(), None);
+    assert_eq!(run.driver.screen(), None, "the field again");
+    assert_eq!(run.units(), Some(5), "with what was found");
+    assert_eq!(run.machine.wram()[0x100..0x200], page[..]);
+    assert_eq!(run.machine.sram(), Some(&sram[..]));
 }

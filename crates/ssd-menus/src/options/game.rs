@@ -1,10 +1,34 @@
-//! The Game page (Android only; see [`super::show_game_page`]): the mode and the HD pack, which the setup screens
-//! change. A button restarts the game into the setup page; the two lines say what is now.
+//! The Game page: loading another save and starting the game again without going through the title or the desktop. Where
+//! the platform has the setup to open (Android; see [`super::offer_setup`]) it also has the mode and the HD pack, which
+//! the setup screens change: a button restarts the game into the setup page, and the two lines say what is now. There the
+//! touch MENU has the restart.
 
 use super::{Kind, Opens, RowDef, Source};
 
+const LOAD: RowDef = RowDef {
+    key: "game.load",
+    label: "Load game",
+    group: "Game",
+    help: "Go on from the game saved in a slot, as Continue on the title does. What you have not saved is lost.",
+    kind: Kind::Button("Load..."),
+    source: Source::Opens(Opens::Load),
+};
+
 /// The rows of the page.
 pub const ROWS: &[RowDef] = &[
+    LOAD,
+    RowDef {
+        key: "game.restart",
+        label: "Restart game",
+        group: "Game",
+        help: "Start the game again, for a change that needs it, such as a new HD pack. What you have not saved is lost.",
+        kind: Kind::Button("Restart..."),
+        source: Source::Opens(Opens::Restart),
+    },
+];
+
+/// The rows of the page where the platform has the setup.
+pub const ROWS_WITH_SETUP: &[RowDef] = &[
     RowDef {
         key: "game.mode",
         label: "Current mode",
@@ -37,10 +61,12 @@ pub const ROWS: &[RowDef] = &[
         kind: Kind::Button("Install..."),
         source: Source::Opens(Opens::Pack),
     },
+    LOAD,
 ];
 
-/// A line under the rows.
-pub const NOTE: Option<&str> = Some("The game restarts when a button here opens the setup.");
+/// A line under the rows, where the platform has the setup.
+pub const NOTE_OF_SETUP: Option<&str> =
+    Some("The game restarts when a button here opens the setup.");
 
 /// The text of the read-only row `key`.
 #[must_use]

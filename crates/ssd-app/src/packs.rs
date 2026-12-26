@@ -735,6 +735,15 @@ pub fn drop_chapter(args: &mut Vec<OsString>) {
     args.retain(|arg| arg != AGAIN);
 }
 
+/// `args`, the arguments of a run, for the same run again: a chapter continues from its own save, so without the save its
+/// levels came from and without "Start again"; a pack of HD art to install is installed.
+fn same_args(mut args: Vec<OsString>) -> Vec<OsString> {
+    drop_option(&mut args, "--chapter-from");
+    drop_option(&mut args, "--install-hd-pack");
+    args.retain(|arg| arg != AGAIN);
+    args
+}
+
 /// What was asked of the next run on Android.
 #[cfg(any(target_os = "android", test))]
 enum AndroidRun {
@@ -778,12 +787,7 @@ pub fn android_run_args(launch: &[OsString]) -> Vec<OsString> {
         Some(AndroidRun::Asked { chapter, from, again }) => {
             restart_args(launch.iter().cloned(), chapter.as_deref(), from.as_ref(), again)
         }
-        Some(AndroidRun::Same) => {
-            let mut args = last.clone();
-            drop_option(&mut args, "--chapter-from");
-            args.retain(|arg| arg != AGAIN);
-            args
-        }
+        Some(AndroidRun::Same) => same_args(last.clone()),
         None => launch.to_vec(),
     };
     last.clone_from(&args);
@@ -799,6 +803,13 @@ static NEXT_RUN: Mutex<Option<Vec<OsString>>> = Mutex::new(None);
 #[cfg(not(target_os = "android"))]
 fn ask_next_run(args: Vec<OsString>) {
     *NEXT_RUN.lock().unwrap_or_else(PoisonError::into_inner) = Some(args);
+}
+
+/// Asks for this run again once it has ended: "Restart game" of the Options. The new run starts at the title with the same
+/// arguments and the set the set file has by then; a chapter's stays in the chapter (see [`same_args`]).
+#[cfg(not(target_os = "android"))]
+pub fn ask_same_run() {
+    ask_next_run(same_args(std::env::args_os().skip(1).collect()));
 }
 
 /// Starts the run asked for, if one was asked for (see [`ask_next_run`]): `main` calls it when the window's run has ended and
@@ -1342,6 +1353,17 @@ mod tests {
         let own = args(&["--chapter", "c1", "--chapter-again", "--touch-ui"]);
         assert_eq!(restart_args(own, None, None, false), args(&["--touch-ui"]));
         assert_eq!(android_run_args(&launch), launch);
+    }
+
+    #[test]
+    fn a_restarted_game_has_the_arguments_of_its_run_but_for_what_was_for_one_start() {
+        let args = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
+        let run = args(&["--mode", "enhanced", "--mods=a", "--hd-pack", "art"]);
+        assert_eq!(same_args(run.clone()), run);
+        let own = ["--chapter", "c1", "--chapter-from", "2", "--chapter-again", "--lang", "it"];
+        assert_eq!(same_args(args(&own)), args(&["--chapter", "c1", "--lang", "it"]));
+        let install = args(&["--install-hd-pack", "pack.zip", "--mode", "enhanced"]);
+        assert_eq!(same_args(install), args(&["--mode", "enhanced"]));
     }
 
     #[test]

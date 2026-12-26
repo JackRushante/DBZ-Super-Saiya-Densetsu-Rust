@@ -18,6 +18,10 @@ pub const MONEY_KEY: &str = "difficulty.money";
 /// The key the preset is written under in the slot file when a save is made (informational: it is read off the cheats).
 pub const PRESET_KEY: &str = "difficulty.preset";
 
+/// The key the cheat "Always drop" is kept under in the slot file: beside the money and for the same reason, the layout
+/// of the saved cheats stays the one an older version reads.
+pub const ALWAYS_DROP_KEY: &str = "cheats.always_drop";
+
 /// What a preset sets: the step of the enemy power, of the EXP, and of the money, in their lists.
 /// Easy: power x1/2, EXP x2, money x2. Normal: all x1. Hard: power x2, EXP x1, money x1/2.
 const SETS: [(usize, usize, usize); 3] = [(0, 1, 2), (1, 0, MONEY_NEUTRAL), (2, 0, 0)];
@@ -37,13 +41,18 @@ pub fn preset_of(cheats: &Cheats) -> Option<usize> {
     SETS.iter().position(|&set| set == now)
 }
 
-/// Copies the run's difficulty into the slot's values for a save: the money step and the preset (a value that is the
-/// default is left out, so the file only holds what differs).
+/// Copies the run's difficulty into the slot's values for a save: the money step, the preset and the cheat "Always drop"
+/// (a value that is the default is left out, so the file only holds what differs).
 pub fn store(cheats: &Cheats, values: &mut Values) {
     if cheats.money_on() {
         values.set(MONEY_KEY, cheats.money_index() as i64);
     } else {
         values.remove(MONEY_KEY);
+    }
+    if cheats.always_drop() {
+        values.set(ALWAYS_DROP_KEY, 1);
+    } else {
+        values.remove(ALWAYS_DROP_KEY);
     }
     match preset_of(cheats) {
         Some(NORMAL) => values.remove(PRESET_KEY),
@@ -52,13 +61,14 @@ pub fn store(cheats: &Cheats, values: &mut Values) {
     }
 }
 
-/// Puts the slot's saved money step into `cheats` (the other values of the difficulty come with the cheats).
+/// Puts the slot's saved money step and "Always drop" into `cheats` (the other values come with the cheats).
 pub fn restore(values: &Values, cheats: &mut Cheats) {
     let index = values
         .get(MONEY_KEY)
         .and_then(|value| usize::try_from(value).ok())
         .unwrap_or(MONEY_NEUTRAL);
     cheats.set_money_index(index);
+    cheats.set_always_drop(values.get(ALWAYS_DROP_KEY) == Some(1));
 }
 
 /// The key of the Enemy levels row (stored: 0 follows the party, 1 is the original's).
@@ -86,6 +96,25 @@ pub fn original_enemies(values: &Values) -> bool {
     values.get(ENEMY_LEVELS_KEY) == Some(1)
 }
 
+/// The key of the Zeni from battles row (stored: 0 off, as the original; 1 on).
+pub const BATTLE_ZENI_KEY: &str = "difficulty.battle_zeni";
+
+/// Whether the slot's `values` ask for zeni from the random battles.
+#[must_use]
+pub fn battle_zeni(values: &Values) -> bool {
+    values.get(BATTLE_ZENI_KEY) == Some(1)
+}
+
+/// The key of the Quick win row (stored: 0 off, as the original; 1 on).
+pub const QUICK_WIN_KEY: &str = "difficulty.quick_win";
+
+/// Whether the slot's `values` ask for the random battles against weak enemies to be won at once.
+#[must_use]
+pub fn quick_win(values: &Values) -> bool {
+    values.get(QUICK_WIN_KEY) == Some(1)
+}
+
+const OFF_ON: &[&str] = &["Off", "On"];
 const POWER: &[&str] = &["×½", "×1", "×2", "×3", "×5"];
 const EXP: &[&str] = &["×1", "×2", "×3", "×5", "×10"];
 const MONEY: &[&str] = &["×½", "×1", "×2"];
@@ -167,6 +196,22 @@ macro_rules! rows {
                 help: "Damage, defence, encounters, Z cards and more, step by step. A preset changed there reads Custom.",
                 kind: Kind::Button("Open Cheats"),
                 source: Source::Opens(Opens::Cheats),
+            },
+            RowDef {
+                key: BATTLE_ZENI_KEY,
+                label: "Zeni from battles",
+                group: "Fine control",
+                help: "A won random battle also pays Zeni, more for more enemies. Packs that pay keep their own amounts.",
+                kind: Kind::Choice(OFF_ON),
+                source: Source::Stored { default: 0 },
+            },
+            RowDef {
+                key: QUICK_WIN_KEY,
+                label: "Quick win",
+                group: "Fine control",
+                help: "A random battle against less than half your party's BP is won at once, with its EXP and items.",
+                kind: Kind::Choice(OFF_ON),
+                source: Source::Stored { default: 0 },
             },
             $($extra,)*
         ]
@@ -277,6 +322,26 @@ mod tests {
     }
 
     #[test]
+    fn the_rules_of_the_random_battles_are_off_until_they_are_changed_and_are_no_cheats() {
+        let check = |key: &str, on: fn(&Values) -> bool| {
+            let row = ROWS.iter().find(|row| row.key == key).expect("in every run");
+            let (mut values, mut cheats) = (Values::new(), Cheats::neutral());
+            assert_eq!(row.index(&values, &cheats, 0), 0, "{key}: an old save has no value");
+            assert!(!on(&values));
+            assert_eq!(row.step(&mut values, &mut cheats, 0, 1), Effect::Stored);
+            assert!(on(&values), "{key}");
+            assert!(cheats.is_neutral(), "no badge");
+            // A Save writes the values with the difficulty's own, and leaves these alone.
+            store(&cheats, &mut values);
+            assert!(on(&values), "{key}");
+            assert_eq!(row.reset(&mut values, &mut cheats), Effect::Stored);
+            assert!(values.is_empty());
+        };
+        check(BATTLE_ZENI_KEY, battle_zeni);
+        check(QUICK_WIN_KEY, quick_win);
+    }
+
+    #[test]
     fn the_slot_keeps_the_money_and_the_preset_for_a_save() {
         let mut cheats = Cheats::neutral();
         let mut values = Values::new();
@@ -293,5 +358,24 @@ mod tests {
         assert_eq!(values.get(PRESET_KEY), Some(3), "Custom");
         restore(&Values::new(), &mut again);
         assert!(!again.money_on());
+    }
+
+    #[test]
+    fn the_slot_keeps_always_drop_beside_the_money_and_the_cheats_bytes_stay_those_of_an_older_version()
+     {
+        let mut cheats = Cheats::neutral();
+        cheats.set_always_drop(true);
+        assert_eq!(cheats.to_bytes(), Cheats::neutral().to_bytes(), "an older version reads them");
+        let mut values = Values::new();
+        store(&cheats, &mut values);
+        assert_eq!(values.get(ALWAYS_DROP_KEY), Some(1));
+        assert_eq!(values.get(PRESET_KEY), None, "it is no part of a preset");
+        let mut again = Cheats::neutral();
+        restore(&values, &mut again);
+        assert!(again.always_drop() && !again.is_neutral());
+        store(&Cheats::neutral(), &mut values);
+        assert!(values.is_empty(), "off leaves the file as it was");
+        restore(&values, &mut again);
+        assert!(!again.always_drop());
     }
 }

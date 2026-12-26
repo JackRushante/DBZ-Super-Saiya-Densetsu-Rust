@@ -79,7 +79,7 @@ pub extern "C" fn SDL_main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
             }
             let (mode, pack) = android_setup::game_info(&dir);
             ssd_menus::options::set_game_info(&mode, &pack);
-            ssd_menus::options::show_game_page(true);
+            ssd_menus::options::offer_setup(true);
         }
         log::info!("arguments {args:?}");
         // A panic is said on screen too, not only in the log.

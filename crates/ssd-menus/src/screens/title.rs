@@ -49,7 +49,7 @@ const ROWS_HEIGHT: f32 = 380.0;
 #[must_use]
 pub fn load_screen(view: &LoadView) -> DrawList {
     let mut list = DrawList::new();
-    list.fill(Rect::new(0.0, 0.0, crate::layout::WIDTH, crate::layout::HEIGHT), palette::BLACK);
+    list.fill(crate::layout::COVER, palette::BLACK);
     list.push(Op::Window { rect: WINDOW });
     list.text(LEFT, 69.0, "Continue", LARGE_TEXT, palette::BLACK, Align::Left);
     list.text(RIGHT, 69.0, &money(view.zeni), SMALL_TEXT, palette::DARK_RED, Align::Right);

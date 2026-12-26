@@ -29,6 +29,8 @@ mod bp_roster;
 mod cast;
 mod cell;
 pub mod chapter;
+mod choices;
+pub use choices::{BattleChoices, battle_choices_event};
 mod contact;
 mod doors;
 mod drops;
@@ -37,6 +39,7 @@ mod features;
 mod field_set;
 mod forms;
 mod gravity;
+pub use gravity::selected as selected_gravity;
 mod heart_virus;
 mod interludes;
 mod ladder;
@@ -50,10 +53,9 @@ pub(crate) mod objects;
 mod order;
 mod party_boosts;
 mod progression;
+mod quick_win;
 mod redirect;
 mod scaling;
-pub use gravity::selected as selected_gravity;
-pub use scaling::choice_event as enemy_levels_event;
 mod scene_ext;
 mod shops;
 mod smart_auto;
@@ -222,6 +224,8 @@ pub fn hook_entries() -> Vec<HookEntry> {
     entries.extend(smart_auto::hook_entries());
     // Battle drops and the weighted object (`drops`): each declines for a run without a pack unit's drop or weighted object.
     entries.extend(drops::hook_entries());
+    // The player's quick win over weak enemies (`quick_win`): its hooks decline while the option is off.
+    entries.extend(quick_win::hooks());
     // The wide levels and BP on the battle screens (`wide_numbers`): each writes only a number the original cannot show.
     entries.extend(wide_numbers::hook_entries());
     // The 16-bit HP and KI and the wide BP kept from wrapping and truncation (`limits`): each acts only past the widths.
@@ -549,6 +553,9 @@ mod tests {
                 "mod_weighted_exp",
                 "mod_weighted_tie_best",
                 "mod_weighted_tie_keep",
+                "mod_quick_win_decide",
+                "mod_quick_win_round",
+                "mod_quick_win_loaded",
                 "mod_wide_hud_a",
                 "mod_wide_hud_b",
                 "mod_wide_party_bp",
@@ -878,6 +885,9 @@ mod tests {
                 drops::EXP_KEY,
                 drops::TIE_KEYS[0],
                 drops::TIE_KEYS[1],
+                quick_win::DECIDE_KEY,
+                quick_win::ROUND_KEY,
+                quick_win::LOADED_KEY,
                 wide_numbers::HUD_KEYS[0],
                 wide_numbers::HUD_KEYS[1],
                 wide_numbers::PARTY_BP_KEY,

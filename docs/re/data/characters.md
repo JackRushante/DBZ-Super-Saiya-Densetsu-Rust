@@ -58,7 +58,8 @@ values are read as stored.
 (see `units.md`). The characters are Goku, Gohan, Piccolo, Krillin, Tien, Yamcha, Chiaotzu,
 Vegeta, Nail, Tsumuri, Maima and Dende, in that order, named by the first twelve entries of the
 string table. The unit name table gives each of them the same name but id 8, whose unit row (34)
-is named Chiaotzu there.
+is named Chiaotzu there. So every message that takes his name from his unit calls him Chiaotzu in the original (the battle's, a
+level gained, his farewell); in a Remastered run the name slots of a message give Nail and Emi (below) their own names.
 
 A guest has no row in these tables: Dende's brother (Emi, string 12), who joins on Namek with the character id 12. The
 routine `03:BB46` writes his record itself: unit id 84 (`$54`, an unused row that the unit name table calls Tsumuri),

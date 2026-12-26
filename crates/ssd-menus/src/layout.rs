@@ -6,6 +6,9 @@
 pub const WIDTH: f32 = 1280.0;
 /// Height of the logical space.
 pub const HEIGHT: f32 = 720.0;
+/// What hides the game's own picture whole: more than the logical space, since a 4:3 picture goes on over and under it.
+pub const COVER: crate::draw::Rect =
+    crate::draw::Rect::new(0.0, -HEIGHT / 2.0, WIDTH, HEIGHT * 2.0);
 
 /// Distance of the windows from the edges of the space (the command window's left and bottom).
 pub const MARGIN: f32 = 40.0;

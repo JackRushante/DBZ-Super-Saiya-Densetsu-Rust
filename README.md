@@ -326,10 +326,14 @@ the story's objects are pinned at the top and cannot be dropped, and a full bag 
 notice. The bag lives in `saves/ssd.bag` beside the battery save, one per save slot. The battle's Item screen keeps
 the original's look.
 
+**Shop.** A on an object you can trade more than one of asks how many: Left and Right change the number by one, Up and
+Down by ten, and the window shows the Zeni you get or pay and what you will have. A trades them all at once, B goes back.
+
 **Cheats.** Up and Down choose a row, Left and Right (or X) cycle its choices, X on *Reset all* turns everything
-off. Rows: damage dealt x1/2 to x10, defence x1/2 to x10, EXP x1 to x10, Z cards (off, attack, defence, both; for
-the whole party or one character), maximum zeni, zeni gained (x1 to x10, from selling and from the story; a battle
-pays no zeni in this game), endless items, an **item spawner** (any object into the bag, with its description and how many;
+off. Rows: damage dealt x1/2 to x10, defence x1/2 to x10, EXP x1 to x10, **Always drop** (the enemies you beat always
+leave the items they can leave, which in the original is a matter of luck; those with nothing to leave still leave
+nothing), Z cards (off, attack, defence, both; for the whole party or one character), maximum zeni, zeni gained (x1 to x10, from selling and from the story; a battle
+pays no zeni in this game, unless you turn on *Zeni from battles* in the Options), endless items, an **item spawner** (any object into the bag, with its description and how many;
 story objects such as the Dragon Balls and the Dragon Radar are red and ask before they are added, since they can break
 the story: save first), random battles on or off, how often they come
 (x1/4 to x4), enemies per battle (x1/2 to x3) and enemy power (x1/2 to x5). An "On: N" box counts what is active.
@@ -338,13 +342,18 @@ Fights that the story expects you to lose (today Nail against Frieza) **suspend 
 cheats, and a save made with a cheat on shows a CHEATS badge in the slot lists. Cheats act in the running game only
 and are never part of Classic.
 
-**Options.** Six pages, chosen on the left (L and R change page); each says whether it is saved with the game or
+**Options.** Seven pages, chosen on the left (L and R change page); each says whether it is saved with the game or
 kept for this PC. *Reset this page* (Y) and *Reset all* (Select, with a Yes/No question) restore the defaults.
 
 - **Difficulty** (saved with the game): Easy (enemy power x1/2, EXP x2, money x2), Normal (the original) or Hard
   (enemy power x2, money x1/2). The preset writes the same numbers as the Cheats screen, which stays the fine control
   (changing a cheat shows *Custom*); money here is the zeni the story's events give, since the original pays none for
   battles. Easy and Hard mark the save with the CHEATS badge.
+  **Zeni from battles** (Off, On) has a won random battle also pay a few zeni, 1 to 3 by the number of enemies, with or
+  without data packs (a story chapter whose battles already pay keeps its own amounts).
+  **Quick win** (Off, On) wins a random battle at once when all its enemies together have less than half your party's BP:
+  you go straight to the victory, with its EXP, items and zeni. Story battles, bosses and training are always fought,
+  and so is a battle while the Scouter is on. Neither is a cheat: no badge.
 - **Gameplay** (saved with the game): text speed (the original's five steps, Slowest to Fastest, the same setting as
   the Menu's Text entry), message auto-run after a short, normal or long wait, battle animation speed (x2 to x4: the
   attack animations run faster with the outcome unchanged; the music skips while they do), random encounters.
@@ -356,6 +365,9 @@ kept for this PC. *Reset this page* (Y) and *Reset all* (Select, with a Yes/No q
   refused and the help says by which action.
 - **Accessibility** (this PC): larger text, high-contrast menus (white windows, black text and frames) and a
   colour-blind-safe cursor (a bigger blue arrow with a bar under the row), with a sample window.
+- **Game**: *Load game* goes on from the save of another slot without passing by the title, and *Restart game* closes the
+  game and starts it again, for a change that waits for the next start such as a new HD pack. Both ask first: what you have
+  not saved is lost. On Android the page also changes the mode and installs the HD pack, and Restart is in the touch MENU.
 
 ## Getting started
 
@@ -513,7 +525,8 @@ The game's text and the HD menus can be translated by players, without any chang
 (`%LOCALAPPDATA%\dbz-ssd-recompiled\`) or beside the executable; a `#name` line gives the name the game shows and a `#font`
 line the font to draw it with (put the font in `fonts\`). The first launch and **Options > Accessibility > Language** list
 English and every translation found. No translation is included: the format and the tool that lists the game's text are in
-[`docs/DEVELOPER.md`](docs/DEVELOPER.md) (`text-dump`).
+[`docs/DEVELOPER.md`](docs/DEVELOPER.md) (`text-dump`), and [`docs/ui-rows.txt`](docs/ui-rows.txt) has the English rows of
+the newer menus (training rooms, gravity machine, healing pod, shop, Load game and Restart game, Zeni from battles, Quick win and Always drop) to copy into a `ui-<code>.tsv`.
 
 ## Building from source
 

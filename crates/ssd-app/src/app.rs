@@ -1453,7 +1453,10 @@ fn window_frames(
         if round > 0 && !state.hd.as_ref().is_some_and(hd::Hd::bursts) {
             break;
         }
-        frames_run += run_frames(state, machine, session, symbols, pad, audio, frames)?;
+        // (the title's music, on the way to a save, would be heard in pieces)
+        let sink: &mut dyn AudioSink =
+            if state.hd.as_ref().is_some_and(Hd::loading) { &mut NullAudio } else { &mut *audio };
+        frames_run += run_frames(state, machine, session, symbols, pad, sink, frames)?;
         // (the frames of a menu's press, behind its curtain, run from where the first left off)
         state.continuous = false;
         rounds += 1;
@@ -1662,6 +1665,51 @@ fn begin_recording(
         }
         Err(error) => state.panel.replays.notice = Some(format!("Cannot record: {error:#}")),
     }
+}
+
+/// "Load game" of the Options, once a slot was chosen and confirmed: the cartridge's save is written, the machine starts
+/// again at power-on with it, and the HD menu goes the title's way to the slot (`Hd::load_slot`), so that the original loads
+/// the save as it does from the title. A replay's machine is left alone: the player reads why.
+fn load_game(state: &mut WindowState, machine: &mut Machine, session: &mut Session, env: &Env<'_>) {
+    let Some(slot) = state.hd.as_mut().and_then(Hd::take_load_request) else { return };
+    let refuse = |state: &mut WindowState, note| {
+        if let Some(hd) = state.hd.as_mut() {
+            hd.show_note(note);
+        }
+    };
+    if session.is_active() || env.verify.is_some() {
+        return refuse(state, crate::hd::REPLAY_LOAD_NOTE);
+    }
+    keep_means(state, machine);
+    // Before the new machine is built, which reads the same save file, as in `begin_recording`.
+    if let Err(error) = flush_saves(machine) {
+        log::warn!("the game was not loaded: its save file could not be written first: {error:#}");
+        return refuse(state, crate::hd::UNSAVED_LOAD_NOTE);
+    }
+    let mut fresh = match fresh_machine(env.rom, session, state.controls.hooks, env.switch) {
+        Ok(fresh) => fresh,
+        Err(error) => {
+            log::warn!("the game was not loaded: {error:#}");
+            return;
+        }
+    };
+    if let Some(switch) = env.switch.filter(|_| state.controls.hooks_mixed)
+        && let Err(error) = switch.apply_modes(&mut fresh, &routine_modes(machine))
+    {
+        log::warn!("keeping the routines' modes failed: {error:#}");
+    }
+    if let Err(error) = fresh.set_freezes(state.panel.memory.active_freezes()) {
+        log::warn!("keeping the freezes failed: {error}");
+    }
+    *machine = fresh;
+    after_table_change(state, machine);
+    state.controls.paused = false;
+    (state.hd_view, state.view) = (None, None);
+    sync_breakpoints(machine, &state.panel.debug, false);
+    if let Some(hd) = state.hd.as_mut() {
+        hd.load_slot(slot);
+    }
+    log::info!("loading the game of slot {}", u32::from(slot) + 1);
 }
 
 /// Ends the playback: the machine goes on with the live buttons (a recording goes on with them
@@ -2504,6 +2552,13 @@ fn windowed_loop(
         if asked == Some(ssd_menus::options::Opens::Log) && paths::persists() {
             crate::logger::show();
         }
+        // "Restart game" of the Options: this run ends and writes its files, and `main` starts the same one again.
+        #[cfg(not(target_os = "android"))]
+        if asked == Some(ssd_menus::options::Opens::Restart) {
+            packs::ask_same_run();
+            break 'main;
+        }
+        load_game(&mut state, machine, session, &env);
         // Android: the Options' Game page asks for the setup (Enhanced); in Classic, Select + Start held for two seconds
         // does (Classic has no Options). The game ends and the launch loop shows the page.
         #[cfg(target_os = "android")]
@@ -2852,6 +2907,7 @@ fn draw_snapshot(
             _ => run_script_line(line, &mut state, machine, session, &mut env),
         };
         done.with_context(|| format!("UI script, line {}", line.number))?;
+        load_game(&mut state, machine, session, &env);
         refresh_controls(&mut state, session, machine, &env);
     }
     write_picture(request.out, request, &mut offscreen, machine, &mut state, &env)
