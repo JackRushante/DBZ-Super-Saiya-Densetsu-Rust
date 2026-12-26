@@ -86,6 +86,9 @@ pub enum Op {
     /// it froze over the game picture (the rect the live frame is drawn in); nothing is painted where
     /// no frame was frozen.
     Backdrop,
+    /// The part of the [`Op::Backdrop`] at these pixels of the original's picture (left, top, right, bottom), in its
+    /// place, over the game picture: it hides a window of the original's with the field that was there.
+    FieldPatch { pixels: [f32; 4] },
     /// A filled rectangle.
     Fill { rect: Rect, color: Color },
     /// A filled disc inside `rect`: a circle when the rectangle is square (the balls of a card).

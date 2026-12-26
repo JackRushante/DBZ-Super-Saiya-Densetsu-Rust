@@ -323,6 +323,26 @@ attribute; the stock list of the shop or, when selling, a copy of `item_list`) a
 - **The other machines.** The low six bits of `$07AF` pick a machine of the table at `03:A3C7`: 1 is the shop (`$81`), 0
   (`$80`, set by the answer to "Begin the training?", `01:D589`) the training room with its choice of Fight or Raise KI and of a
   fighter, and 2 (`$82`, `01:D6DC`) the drop of an object when a found one does not fit. Only 1 is drawn as a shop.
+- **The training room** (machine 0, `03:A3CD`). `shop_step` 0 and 1 ask "Which?" (cursor `$0734`: 0 Fight, 1 Raise KI; B
+  leaves), 2 and 3 say "Which warrior?", 4 is a grid of three by three over the party records (column `$0734`, row `$0735`;
+  a character id of 8 or more, the guests of Namek, is refused; B goes back to "Which?"), 5 and 6 explain the fight and
+  ask "Are you ready?" (only A answers), 7 says goodbye. `$01E4` counts the trainings left. A fight costs `$10C6` zeni,
+  by the highest level of the party (`03:A587`), and is offered to who has twice as much (`01:D5A4`); the English text
+  does not tell the price, the HD screen does. While a message is up the machine waits. After a training `game_mode` is
+  `$00`, not `$01`, until the party leaves the room, so a test for the town's mode fails there. The HD screens
+  (`skin::Kind::Training`) take both.
+- **Questions of a scene.** The healing pod (scene `$1B`, message `$D4`) and the ship's gravity machine (scene `$45`, message
+  `$125`, handler `$2D`) ask with `field_state` 5 and no menu open, so the HD windows stand over the game's own picture
+  there. The original writes the gravity's number over the end of the word "Gravity" (`$06EA`), which cuts it in the
+  English text.
+- **The original's windows between two pictures.** After Talk or Look the command window stays up for some ten frames, until
+  the first letter of the message; a take-off (screen 1) and a landing (screen 5) keep it up to their end, about 60
+  frames, and the picture of the first free frame after them still has it. The HD covers it with the field
+  (`skin::Kind::Held`, `Closed` and `Flight`). Near an edge of the map the camera (`$33`, `$35`) stops and the party
+  (`$01A2`, `$01A4`) walks on, so it can stand under those windows.
+- **Where the rooms are.** The gravity machine is the column of the ship's second room (maps 20 and 21), the healing pod
+  and the trainer are in houses of Namek (map 9). The trainer's refusal of a fight without the Zeni is string `$9C` of the
+  narration, said once the machine has ended.
 - **Flow.** BUY or SELL, then the list (six rows a page with the portrait and price box of the chosen object, the buyer's
   money under Baba's face) under "What do you want?". The A on an entry is the trade itself, with no question before it:
   "That'll be 10 Zeni." (the figure from `item_prices`), "Thank you!" and "Anything else?" (Yes/No). Refusals: "You can't carry any more" (24 entries), "You don't have enough money", and "You

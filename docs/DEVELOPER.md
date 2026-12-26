@@ -233,7 +233,10 @@ under the cursor with its maximums and BP, the hand for a card to change, the or
 at max!", "Item is not usable!"), "... used.", and the Use or Drop and Drop? questions a refusal leads back to. The
 original runs under it: its cursors, effects and refusals are the ones shown. Porunga's wishes (the list, and the
 fighter of the level wish) and the Dragon Radar are not part of it: there the curtain lifts and they have HD screens of
-their own over the original's; the Radar's own picture stays inside an HD frame and stays up until B leaves it. The HD's
+their own over the original's; the Radar's own picture stays inside an HD frame and stays up until B leaves it. The training rooms (Fight or Raise KI, the choice of the fighter with
+the faces, levels and KI, the price of a fight), the gravity machine, the healing pod's question and the messages of Talk and
+Look with nobody speaking ("Nothing there!") have HD screens in the same way, and during a take-off or a landing the field
+covers the original's command window. The HD's
 Item screen comes back when the original is on its item list again, and goes when the menu closes. An object the original
 refuses (Saiba) is greyed out; one refused at the moment of use (Mr. Popo or Puar at full KI) keeps its unit and the
 menu stays open for the player. Drop asks Yes or No and drops one unit. A tab with no stack says so when A is pressed
@@ -794,6 +797,14 @@ skipped, and a line that is not an action is a usage error (exit 2) that names i
 - `pause` (pauses; nothing when paused already)
 - `step into`, `step over` or `step out` (while paused; a warning otherwise)
 - `frames N`: runs N frames, even while paused; a breakpoint ends them early and pauses the game
+- `hold up,a N`: runs N frames with those buttons held, then one with none; a replay still playing stops there
+- `write 7E0734=01`: puts bytes in work RAM, to stage a moment of the game
+- `load FILE`: loads a save state
+- `view 16:9` or `view 4:3`: the Aspect of the Video page
+- `window N` or `window N up,a`: runs N frames on the window's own path, with Latency Smooth, where a picture is shown one
+  frame late; `window key a` gives the HD menu a key whose presses the next `window` frames run
+- `shot FILE.png`: writes the picture as it is at that line, so that one run gives a film of a moment
+- `dump FILE`: writes the 128 KiB of work RAM (derived from the game: `.work/` only)
 - `select SYMBOL` (or an address, as the Memory tab's "Go to" field takes it)
 - `breakpoint SYMBOL` (or an address, as the Debugger's field takes it)
 - `mode ROUTINE original`, `mode ROUTINE rust` or `mode ROUTINE verify`

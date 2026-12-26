@@ -3,7 +3,7 @@
 
 use super::wrap;
 use crate::draw::{Align, Color, DrawList, Op, Rect};
-use crate::layout::{ADVANCE, LARGE_TEXT, LINE, palette};
+use crate::layout::{ADVANCE, LARGE_TEXT, LINE, palette, text_width};
 use crate::view::Picture;
 
 /// The plain ground of a screen that stands over one of the original's: a deep brown, opaque, so that none of the
@@ -47,6 +47,9 @@ pub(super) fn message_window(
     }
 }
 
+/// The width of an answer's cell, for the short ones; a long answer has a wider one.
+const CHIP_WIDTH: f32 = 140.0;
+
 /// The two answers of a question side by side, centred on (`centre`, `middle`), the chosen one in the orange cell.
 pub(super) fn choice_chips(
     list: &mut DrawList,
@@ -55,11 +58,14 @@ pub(super) fn choice_chips(
     answers: [&str; 2],
     choice: u8,
 ) {
+    let width =
+        answers.iter().map(|label| text_width(label, LARGE_TEXT) + 40.0).fold(CHIP_WIDTH, f32::max);
+    let apart = width / 2.0 + 20.0;
     for (index, label) in answers.into_iter().enumerate() {
-        let x = centre + if index == 0 { -90.0 } else { 90.0 };
+        let x = centre + if index == 0 { -apart } else { apart };
         let on = usize::from(choice) == index;
         if on {
-            let chip = Rect::new(x - 70.0, middle - 22.0, 140.0, 44.0);
+            let chip = Rect::new(x - width / 2.0, middle - 22.0, width, 44.0);
             list.fill(chip, palette::ORANGE);
             list.push(Op::Outline { rect: chip, width: LINE, color: palette::DARK_RED });
         }

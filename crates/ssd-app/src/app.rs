@@ -278,6 +278,8 @@ struct WindowState {
     /// The last frame run was one the Enhanced picture refuses with the PPU's pixels undrawn: the window keeps the
     /// picture it had, for that one frame.
     held_picture: bool,
+    /// The picture on show has an HD screen over windows of the original's (see [`Hd::covers`]).
+    covered: bool,
     /// What the last frame run started with, for the picture drawn after it (`--hd-scale`).
     frame_start: Option<FrameStart>,
     /// The frames left in which the PPU draws its pixels whatever the run (see [`may_skip_pixels`]): a frame the
@@ -341,6 +343,7 @@ impl WindowState {
             continuous: false,
             ppu_stale: false,
             held_picture: false,
+            covered: false,
             frame_start: None,
             compose_hold: 0,
         }
@@ -1370,7 +1373,7 @@ fn note_pixels(state: &mut WindowState, machine: &Machine, composed: bool) {
 /// frames it just ran ([`run_frames`] draws none).
 fn draw_shown(state: &mut WindowState, machine: &Machine) {
     let drawn = Instant::now();
-    let draw = if state.fast_forward {
+    let draw = if state.fast_forward && !state.covered {
         Draw::Later
     } else if drawn_next(state, machine) {
         Draw::Next
@@ -1378,6 +1381,7 @@ fn draw_shown(state: &mut WindowState, machine: &Machine) {
         Draw::Again
     };
     note_view(state, machine, draw);
+    state.covered = state.hd.as_ref().is_some_and(|hd| hd.covers(machine.wram()));
     state.stages.hd += drawn.elapsed();
 }
 
@@ -1385,7 +1389,8 @@ fn draw_shown(state: &mut WindowState, machine: &Machine) {
 /// Smooth). Not when it must be shown now: the picture on show was not that of the frame before (the first frame, a
 /// load, a reset), a single frame is stepped, a screenshot is waiting (the picture and the state beside it are one
 /// frame), a breakpoint is set, or a menu has the field (its curtain, a press under way): those draw the frame and
-/// show it at once.
+/// show it at once. So does the first frame after an HD screen that hid the original's windows (`covered`): the picture
+/// on show still has them, and nothing hides them any more.
 fn drawn_next(state: &WindowState, machine: &Machine) -> bool {
     state.video.smooth
         && state.scaled.is_some()
@@ -1393,7 +1398,8 @@ fn drawn_next(state: &WindowState, machine: &Machine) -> bool {
         && !state.step_once
         && state.shot.is_none()
         && machine.breakpoints().is_empty()
-        && state.hd.as_ref().is_some_and(Hd::field_free)
+        && !state.covered
+        && state.hd.as_ref().is_some_and(|hd| hd.field_free() && !hd.covers(machine.wram()))
 }
 
 /// A window frame that runs no frame (paused) shows the picture of the last frame run, which Latency Smooth may still be
@@ -2838,11 +2844,30 @@ fn draw_snapshot(
         session.stop_playback();
     }
     for line in request.script {
-        run_script_line(line, &mut state, machine, session, &mut env)
-            .with_context(|| format!("UI script, line {}", line.number))?;
+        let done = match &line.command {
+            Command::Shot(path) => {
+                let out = Path::new(path);
+                write_picture(out, request, &mut offscreen, machine, &mut state, &env)
+            }
+            _ => run_script_line(line, &mut state, machine, session, &mut env),
+        };
+        done.with_context(|| format!("UI script, line {}", line.number))?;
         refresh_controls(&mut state, session, machine, &env);
     }
+    write_picture(request.out, request, &mut offscreen, machine, &mut state, &env)
+}
 
+/// Writes the window's picture of the frame the machine is at, drawn offscreen, to the PNG `out`.
+fn write_picture(
+    out: &Path,
+    request: &snapshot::Request<'_>,
+    offscreen: &mut snapshot::Offscreen,
+    machine: &mut Machine,
+    state: &mut WindowState,
+    env: &Env<'_>,
+) -> anyhow::Result<()> {
+    let (width, height) = request.size;
+    let rom = env.rom;
     let hd_view = current_hd_view(state.hd_view.as_ref(), machine);
     let picture = match request.enhanced {
         Some(options) if hd_view.is_none() => {
@@ -2887,9 +2912,9 @@ fn draw_snapshot(
     })?;
     // Without input the panel asks for nothing: an action here would be a bug in the drawing.
     debug_assert!(actions.is_empty(), "drawing asks for nothing without input");
-    png::write_rgba(request.out, width, height, &pixels)
-        .with_context(|| format!("writing {}", request.out.display()))?;
-    log::info!("UI snapshot written to {}", request.out.display());
+    png::write_rgba(out, width, height, &pixels)
+        .with_context(|| format!("writing {}", out.display()))?;
+    log::info!("UI snapshot written to {}", out.display());
     Ok(())
 }
 
@@ -2922,8 +2947,46 @@ fn run_script_line(
             }
         }
         Command::Frames(count) => {
-            snapshot_frames(*count, state, machine, session, env)?;
+            snapshot_frames(*count, Joypad::default(), state, machine, session, env)?;
         }
+        Command::Hold(pad, count) => {
+            // The buttons are live: a replay still playing stops here.
+            if session.is_playing() {
+                session.stop_playback();
+            }
+            snapshot_frames(*count, *pad, state, machine, session, env)?;
+            snapshot_frames(1, Joypad::default(), state, machine, session, env)?;
+        }
+        Command::Write { address, bytes } => machine.write_wram(*address, bytes)?,
+        Command::Window(pad, count) => {
+            session.stop_playback();
+            let mut audio = audio::Audio::muted();
+            for _ in 0..*count {
+                window_frames(state, machine, session, env, *pad, &mut audio, 1)?;
+            }
+        }
+        Command::WindowKey(key) => {
+            session.stop_playback();
+            let hd = state.hd.as_mut().context("window keys need --mode enhanced")?;
+            hd.key(*key, machine.wram());
+        }
+        Command::Load(path) => {
+            let bytes = std::fs::read(path).with_context(|| format!("reading {path}"))?;
+            session.stop_playback();
+            machine.load_state(&bytes).with_context(|| format!("loading {path}"))?;
+        }
+        Command::View { narrow } => {
+            state.video.narrow = *narrow;
+            // The battle's windows read the row itself.
+            if let Some(hd) = state.hd.as_mut() {
+                hd.pc_options_mut().set("video.aspect", u8::from(*narrow).into());
+            }
+        }
+        Command::Dump(path) => {
+            std::fs::write(path, machine.wram()).with_context(|| format!("writing {path}"))?;
+        }
+        // Drawn by the caller, which has the offscreen renderer.
+        Command::Shot(_) => {}
         Command::Select(target) => {
             let address =
                 tab_memory::parse_target(target, env.symbols()).map_err(anyhow::Error::msg)?;
@@ -3076,9 +3139,10 @@ fn act(
 
 /// Runs up to `count` frames as the window does while it runs: a breakpoint ends the run early
 /// and pauses the machine. A script runs its frames even while the machine is paused, since it
-/// asks for them.
+/// asks for them. `live` is the joypad held.
 fn snapshot_frames(
     count: u64,
+    live: Joypad,
     state: &mut WindowState,
     machine: &mut Machine,
     session: &mut Session,
@@ -3086,8 +3150,8 @@ fn snapshot_frames(
 ) -> anyhow::Result<()> {
     let stops = Stops { frame_end: true, breakpoint: true, ..Stops::default() };
     for _ in 0..count {
-        // The HD menu, when it has the curtain, presses for the frame; otherwise nothing is pressed.
-        let (pad, events) = hd_frame(state, machine, session, Joypad::default());
+        // The HD menu, when it has the curtain, presses for the frame; otherwise `live` is what is pressed.
+        let (pad, events) = hd_frame(state, machine, session, live);
         state.frame_start = Some(FrameStart::before(machine.frame_count(), machine.wram()));
         let stopped = session.run(machine, pad, &events, &mut NullAudio, &stops)?;
         if let Stopped::Breakpoint { key } = stopped {
@@ -3686,7 +3750,8 @@ mod tests {
         machine.set_breakpoint(0x00_800A);
         let mut session = Session::default();
         let env = Env { rom: &[], switch: None, verify: None };
-        snapshot_frames(5, &mut state, &mut machine, &mut session, &env).unwrap();
+        snapshot_frames(5, Joypad::default(), &mut state, &mut machine, &mut session, &env)
+            .unwrap();
         assert!(machine.frame_count() < 5, "the breakpoint ends the run early");
         assert!(state.controls.paused);
         let banner = state.panel.debug.banner.clone().expect("a stop banner");
@@ -4320,6 +4385,63 @@ mod tests {
         }
         // SAFETY: serialised by ENV_LOCK.
         unsafe { std::env::remove_var("SSD_DATA_DIR") };
+    }
+
+    /// Latency Smooth keeps the last picture for one window frame when it starts again after a menu. That picture has the
+    /// original's windows under the HD screen, so the first frame with nothing over it shows its own picture: here at the
+    /// end of a take-off, where the windows flashed (#46).
+    #[test]
+    #[ignore = "needs SSD_ROM_PATH and the reference replays (.work/replays)"]
+    fn the_first_frame_after_an_hd_screen_shows_its_own_picture_in_smooth_latency_too() {
+        let rom = std::fs::read(std::env::var("SSD_ROM_PATH").expect("SSD_ROM_PATH")).unwrap();
+        let replay =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.work/replays/menus.ssdreplay");
+        let ruleset = Ruleset::enhanced();
+        let env = Env { rom: &rom, switch: None, verify: None };
+        // The picture on show and whether an HD screen is over it, after each window frame of a take-off
+        let run = |smooth: bool| -> Vec<(u32, bool)> {
+            let mut session = Session::new(Some(replay.as_path()), None, &rom).unwrap();
+            enhanced_session(&mut session, ruleset).unwrap();
+            let mut machine = new_machine(rom.clone(), None, &mut session).unwrap();
+            let mut state = WindowState::new(Controls::new(
+                HooksArg::Original,
+                HooksSwitch::Allowed,
+                false,
+                false,
+            ));
+            state.hd = hd_layer(&rom, ruleset).unwrap();
+            state.hd.as_mut().unwrap().set_replaying();
+            state.scaled = Some(HdOptions { scale: 2, look: ssd_hd::Look::Crisp });
+            state.video.smooth = smooth;
+            machine.set_line_log(true);
+            while machine.frame_count() < 3700 {
+                let idle = Joypad::default();
+                snapshot_frames(1, idle, &mut state, &mut machine, &mut session, &env).unwrap();
+            }
+            session.stop_playback();
+            state.hd.as_mut().unwrap().open();
+            run_hd_choice(&mut state, &mut machine, &mut session).unwrap();
+            for key in [ssd_menus::Key::Down, ssd_menus::Key::Down, ssd_menus::Key::Confirm] {
+                state.hd.as_mut().unwrap().key(key, machine.wram());
+            }
+            let mut audio = audio::Audio::muted();
+            let mut shown = Vec::new();
+            for _ in 0..120 {
+                let idle = Joypad::default();
+                window_frames(&mut state, &mut machine, &mut session, &env, idle, &mut audio, 1)
+                    .unwrap();
+                let (_, view) = state.hd_view.as_ref().expect("a picture is on show");
+                shown.push((ssd_rom::crc32(&view.picture.picture.rgba), state.covered));
+            }
+            shown
+        };
+        let (low, smooth) = (run(false), run(true));
+        let free =
+            smooth.windows(2).position(|pair| pair[0].1 && !pair[1].1).expect("the take-off ends")
+                + 1;
+        assert_eq!(smooth[free], low[free], "the first free frame shows its own picture");
+        assert_ne!(smooth[free].0, smooth[free - 1].0, "not the one with the windows");
+        assert!(smooth[free..].iter().all(|(_, covered)| !covered), "and nothing comes back");
     }
 
     /// A menu's presses behind the curtain run without the PPU's pixels (#41, the stutter of the Cards screen on the

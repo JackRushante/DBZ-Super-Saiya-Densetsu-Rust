@@ -151,6 +151,20 @@ fn phase_of(read: &impl Fn(u32) -> u8) -> u8 {
     if marked(read) { read(PHASE) } else { 0 }
 }
 
+/// The number a pack's gravity selector shows, from the slots it keeps it in; `None` while no selector of a pack is up (the
+/// ship's own machine counts by its cursor).
+#[must_use]
+pub fn selected(wram: &[u8]) -> Option<u16> {
+    let read = |address: u32| wram.get((address - 0x7E_0000) as usize).copied().unwrap_or(SLOT_END);
+    (phase_of(&read) == SELECTING).then(|| {
+        (0..=CELLS)
+            .map(|cell| read(NUMBER_SLOTS + cell))
+            .take_while(|&tile| tile != SLOT_END)
+            .filter(|tile| (DIGIT_TILE..DIGIT_TILE + 10).contains(tile))
+            .fold(0, |number, tile| number * 10 + u16::from(tile - DIGIT_TILE))
+    })
+}
+
 /// The trial of the fight in progress: `Some` while the fight of a gravity trial is on.
 #[must_use]
 pub(super) fn trial(read: impl Fn(u32) -> u8) -> Option<Trial> {
@@ -691,6 +705,22 @@ mod tests {
         assert_eq!(trial(|a| memory.read(a)), Some(Trial { level: 5, hp: 400, exp: 800 }));
         result(&mut memory, pointer, 1);
         assert_eq!(trial(|a| memory.read(a)), None, "the trial ends with the fight");
+    }
+
+    #[test]
+    fn the_number_of_a_packs_selector_is_read_back_from_its_slots() {
+        let at = |address: u32| (address - 0x7E_0000) as usize;
+        let mut wram = vec![0; 0x2_0000];
+        assert_eq!(selected(&wram), None, "the ship's own machine");
+        wram[at(TRIAL)..at(TRIAL) + 4].copy_from_slice(&MARKER);
+        wram[at(PHASE)] = SELECTING;
+        for (tiles, number) in [
+            ([BLANK_TILE, BLANK_TILE, 0x81, 0x80, SLOT_END], 10),
+            ([0x81, 0x80, 0x80, 0x85, SLOT_END], 1005),
+        ] {
+            wram[at(NUMBER_SLOTS)..at(NUMBER_SLOTS) + 5].copy_from_slice(&tiles);
+            assert_eq!(selected(&wram), Some(number));
+        }
     }
 
     #[test]

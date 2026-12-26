@@ -3,7 +3,7 @@
 The original's spaceship has a gravity room: Goku picks a gravity, fights a trial made for it and, on a win, gains levels. A
 pack can give a map the same machine, with gravities of its own: the numbers the selector shows, the enemies of each trial,
 how strong they are over the party, how many HP they have and how much EXP they pay. The machine uses the original's window
-and its keys; the pack adds no screen.
+and its keys (in Remastered, the HD window of the ship's own machine); the pack adds no screen.
 
 A machine and its gravities are tables of a triggers file (`triggers.md`), and the machine starts a scene that holds the
 scene command `gravity`.

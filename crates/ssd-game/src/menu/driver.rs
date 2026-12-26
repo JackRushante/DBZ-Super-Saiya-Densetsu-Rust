@@ -330,6 +330,17 @@ impl Driver {
         self.skin_kind(&MenuProbe::new(wram, &self.labels), wram).is_some()
     }
 
+    /// Whether an HD screen hides windows of the original on the field: a menu's curtain, or a screen drawn over one of the
+    /// original's own. The picture behind must be the one of the frame the screen was made for. (The battle's windows are
+    /// not among them: they last as long as the battle, and follow the picture's own memory.)
+    #[must_use]
+    pub fn covers(&self, wram: &[u8]) -> bool {
+        self.state.curtain != Curtain::Down
+            || self
+                .skin_kind(&MenuProbe::new(wram, &self.labels), wram)
+                .is_some_and(|kind| kind != skin::Kind::Battle)
+    }
+
     fn skin_kind(&self, probe: &MenuProbe<'_>, wram: &[u8]) -> Option<skin::Kind> {
         let curtain = self.state.curtain;
         (curtain != Curtain::Up)
@@ -365,6 +376,7 @@ impl Driver {
             text,
             narrow: self.narrow(),
             vram,
+            lifted: state.curtain == Curtain::Lifted,
             slots: save::slots(
                 sram.filter(|_| listing),
                 &self.labels,

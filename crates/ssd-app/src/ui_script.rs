@@ -8,6 +8,14 @@
 //! pause
 //! step into|over|out
 //! frames <n>
+//! hold <buttons> <n>
+//! write <address>=<hex bytes>
+//! window <n> [<buttons>]
+//! window key <key>
+//! load <state file>
+//! view 16:9|4:3
+//! shot <file.png>
+//! dump <file>
 //! select <symbol or address>
 //! breakpoint <symbol or address>
 //! mode <routine> original|rust|verify
@@ -23,6 +31,13 @@
 //! touch hold select+start <ms>
 //! ```
 //!
+//! `hold` runs `n` frames with the buttons held (`up down left right a b x y l r start select`, joined by commas) and one
+//! with none, and `write` puts bytes in work RAM before the next frame, to stage a moment of the game. `load` loads a save
+//! state. `window` runs `n` window frames on the window's own path (Latency Smooth, which shows a picture a frame late) with
+//! the buttons held, and `window key` gives the HD menu a key whose presses the next window frames run. `view` is the
+//! Aspect of the Video page. `shot` writes the picture as it is at that line, so that one run gives a film of a moment, and
+//! `dump` writes the 128 KiB of work RAM. A path has no spaces.
+//!
 //! The `menu` lines are for `--mode enhanced`, and play the HD menu as a player does: `menu open`
 //! presses A on the field, `menu key` gives the HD a key (`a` confirms, `b` cancels), and the
 //! presses of the choice it starts run to their end before the next line. `menu show` checks that
@@ -34,7 +49,7 @@ use crate::panel::Tab;
 use ssd_menus::Key;
 use ssd_menus::options::controls::{self, Capture, Device};
 use ssd_menus::view::Tab as BagTab;
-use ssd_oracle::HookMode;
+use ssd_oracle::{HookMode, Joypad};
 use std::fmt;
 
 /// One action of a script.
@@ -50,6 +65,22 @@ pub enum Command {
     Step(StepKind),
     /// Runs this many frames, as a window does while it runs: a breakpoint ends them early.
     Frames(u64),
+    /// Runs this many frames with the buttons held, then one with none.
+    Hold(Joypad, u64),
+    /// Writes bytes into work RAM at a bus address, as the host's own writes do.
+    Write { address: u32, bytes: Vec<u8> },
+    /// Runs this many window frames as the window does, with the buttons held.
+    Window(Joypad, u64),
+    /// Gives the HD menu a key, and leaves its presses to the window frames that follow.
+    WindowKey(Key),
+    /// Loads a save state file.
+    Load(String),
+    /// The 4:3 view (the original window alone) or the 16:9 one.
+    View { narrow: bool },
+    /// Writes the picture as it is now, as the snapshot at the end is written.
+    Shot(String),
+    /// Writes the work RAM.
+    Dump(String),
     /// Selects a symbol or an address in the Memory tab, as its "Go to" field does.
     Select(String),
     /// Adds a breakpoint at a routine or an address, as the Debugger's field does.
@@ -174,6 +205,28 @@ fn parse_command(text: &str) -> Result<Command, String> {
             .map(Command::Frames)
             .map_err(|_| format!("frames takes a number of frames, not `{count}`")),
         ("frames", _) => Err("frames takes one number of frames".to_owned()),
+        ("hold", [buttons, count]) => {
+            let pad = buttons_named(buttons)?;
+            let count = count.parse().map_err(|_| HOLD_USAGE.to_owned())?;
+            Ok(Command::Hold(pad, count))
+        }
+        ("hold", _) => Err(HOLD_USAGE.to_owned()),
+        ("write", [write]) => wram_write(write),
+        ("write", _) => Err(WRITE_USAGE.to_owned()),
+        ("window", ["key", key]) => menu_key_named(key).map(Command::WindowKey),
+        ("window", [count, rest @ ..]) if rest.len() < 2 => {
+            let pad = rest.first().map_or(Ok(Joypad::default()), |names| buttons_named(names))?;
+            let count = count.parse().map_err(|_| WINDOW_USAGE.to_owned())?;
+            Ok(Command::Window(pad, count))
+        }
+        ("window", _) => Err(WINDOW_USAGE.to_owned()),
+        ("load", [path]) => Ok(Command::Load((*path).to_owned())),
+        ("shot", [path]) => Ok(Command::Shot((*path).to_owned())),
+        ("dump", [path]) => Ok(Command::Dump((*path).to_owned())),
+        ("load" | "shot" | "dump", _) => Err(format!("{action} takes the path of a file")),
+        ("view", ["16:9"]) => Ok(Command::View { narrow: false }),
+        ("view", ["4:3"]) => Ok(Command::View { narrow: true }),
+        ("view", _) => Err("view takes 16:9 or 4:3".to_owned()),
         ("select", [target]) => Ok(Command::Select((*target).to_owned())),
         ("breakpoint", [target]) => Ok(Command::Breakpoint((*target).to_owned())),
         ("select" | "breakpoint", _) => Err(format!("{action} takes one symbol or address")),
@@ -205,10 +258,55 @@ fn parse_command(text: &str) -> Result<Command, String> {
         ("touch", rest) if !rest.is_empty() => Ok(Command::Touch(rest.join(" "))),
         ("touch", _) => Err("touch takes a word, such as menu, edit or press up,a".to_owned()),
         _ => Err(format!(
-            "unknown action `{action}`: expected panel, tab, pause, step, frames, select, \
+            "unknown action `{action}`: expected panel, tab, pause, step, frames, hold, write, window, \
+             load, view, shot, dump, select, \
              breakpoint, mode, menu, install or touch"
         )),
     }
+}
+
+/// What the `hold`, `window` and `write` lines take, for the error messages.
+const HOLD_USAGE: &str = "hold takes buttons and a number of frames, such as hold up,a 4";
+const WINDOW_USAGE: &str =
+    "window takes a number of frames and the buttons held, or key and a menu key: window 8 up";
+const WRITE_USAGE: &str = "write takes a work RAM address and hex bytes, such as write 7E0734=01";
+
+/// The joypad of a list of buttons joined by commas.
+fn buttons_named(names: &str) -> Result<Joypad, String> {
+    let mut pad = Joypad::default();
+    for name in names.split(',') {
+        *(match name {
+            "up" => &mut pad.up,
+            "down" => &mut pad.down,
+            "left" => &mut pad.left,
+            "right" => &mut pad.right,
+            "a" => &mut pad.a,
+            "b" => &mut pad.b,
+            "x" => &mut pad.x,
+            "y" => &mut pad.y,
+            "l" => &mut pad.l,
+            "r" => &mut pad.r,
+            "start" => &mut pad.start,
+            "select" => &mut pad.select,
+            _ => return Err(format!("`{name}` is not a button: {HOLD_USAGE}")),
+        }) = true;
+    }
+    Ok(pad)
+}
+
+/// The write of a `write` line: `ADDRESS=HEX`.
+fn wram_write(text: &str) -> Result<Command, String> {
+    let usage = || WRITE_USAGE.to_owned();
+    let (address, hex) = text.split_once('=').ok_or_else(usage)?;
+    let address = u32::from_str_radix(address, 16).map_err(|_| usage())?;
+    if !(0x7E_0000..0x80_0000).contains(&address) || hex.is_empty() || !hex.is_ascii() {
+        return Err(usage());
+    }
+    let bytes: Result<Vec<u8>, _> = (0..hex.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(hex.get(at..at + 2).unwrap_or(""), 16))
+        .collect();
+    Ok(Command::Write { address, bytes: bytes.map_err(|_| usage())? })
 }
 
 /// What a `menu` line takes, for the error message.
@@ -372,6 +470,27 @@ mod tests {
     }
 
     #[test]
+    fn the_lines_that_film_a_moment_parse_to_their_commands() {
+        assert_eq!(command("window 8"), Command::Window(Joypad::default(), 8));
+        let up = Joypad { up: true, ..Joypad::default() };
+        assert_eq!(command("window 8 up"), Command::Window(up, 8));
+        assert_eq!(command("window key a"), Command::WindowKey(Key::Confirm));
+        assert_eq!(command("load a/slot1.state"), Command::Load("a/slot1.state".to_owned()));
+        assert_eq!(command("view 16:9"), Command::View { narrow: false });
+        assert_eq!(command("view 4:3"), Command::View { narrow: true });
+        assert_eq!(command("shot a/one.png"), Command::Shot("a/one.png".to_owned()));
+        assert_eq!(command("dump a/one.bin"), Command::Dump("a/one.bin".to_owned()));
+        for bad in ["window", "window up", "window 8 z", "window 8 up a"] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+        assert!(error("window key w").message.contains("unknown menu key `w`"));
+        assert!(error("view 21:9").message.contains("view takes 16:9 or 4:3"));
+        for bad in ["load", "shot", "dump", "shot a b"] {
+            assert!(error(bad).message.contains("takes the path of a file"), "{bad}");
+        }
+    }
+
+    #[test]
     fn a_bad_menu_line_says_what_it_takes() {
         assert!(error("menu").message.contains("menu takes open"));
         assert!(error("menu show submenu").message.contains("unknown menu screen `submenu`"));
@@ -432,5 +551,19 @@ mod tests {
     fn the_first_bad_line_is_the_one_reported() {
         let error = error("tab memory\nframes x\nfly\n");
         assert_eq!(error.line, 2);
+    }
+
+    #[test]
+    fn hold_and_write_stage_a_moment() {
+        let lines = parse("hold up,a 4\nwrite 7E071B=80FF\n").unwrap();
+        let pad = Joypad { up: true, a: true, ..Joypad::default() };
+        assert_eq!(lines[0].command, Command::Hold(pad, 4));
+        assert_eq!(
+            lines[1].command,
+            Command::Write { address: 0x7E_071B, bytes: vec![0x80, 0xFF] }
+        );
+        for bad in ["hold", "hold z 4", "hold a x", "write", "write 7E0000", "write 000000=1"] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
     }
 }

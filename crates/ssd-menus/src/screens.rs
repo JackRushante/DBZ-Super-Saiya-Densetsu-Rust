@@ -18,6 +18,7 @@ mod save;
 pub mod shop;
 mod text;
 pub mod title;
+pub mod training;
 mod use_item;
 pub mod wishes;
 pub use save::{

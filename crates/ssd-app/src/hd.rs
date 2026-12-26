@@ -743,6 +743,12 @@ impl Hd {
         self.driver.curtain() == Curtain::Down && !self.driver.busy()
     }
 
+    /// Whether an HD screen hides windows of the original (see [`Driver::covers`]).
+    #[must_use]
+    pub fn covers(&self, wram: &[u8]) -> bool {
+        self.driver.covers(wram)
+    }
+
     /// Opens the Cheats screen over a battle (see [`Driver::open_battle_cheats`]).
     pub fn open_battle_cheats(&mut self) -> bool {
         self.driver.open_battle_cheats()
@@ -1210,6 +1216,27 @@ impl Art {
         self.backdrop.as_ref().map(|(_, _, texture)| texture.id())
     }
 
+    /// Where the original's pixels (left, top, right, bottom) are in the backdrop, in parts of its width and height: an
+    /// Enhanced picture tells where it has the original's window (in the middle, but at an edge of the map nearer to that
+    /// side), and the 4:3 view is cut to it.
+    fn patch(&self, [left, top, right, bottom]: [f32; 4]) -> egui::Rect {
+        let (start, across) = match self.field.as_ref().map(|field| &field.source) {
+            Some(FieldSource::Picture(shared)) if !self.shape.crop => {
+                let picture = &shared.picture.picture;
+                let width = picture.width.max(1) as f32;
+                (picture.logical.x as f32 / width, picture.logical.width as f32 / width)
+            }
+            Some(FieldSource::Pixels { width, height, .. }) => {
+                let across = part_of_original(*width, *height);
+                ((1.0 - across) / 2.0, across)
+            }
+            _ => (0.0, 1.0),
+        };
+        let point = |x: f32, y: f32| egui::pos2(start + across * x / 256.0, y / ORIGINAL_LINES);
+        let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+        egui::Rect::from_min_max(point(left, top), point(right, bottom)).intersect(whole)
+    }
+
     /// The texture of the preview card with the Z corners given and its size in pixels, drawn from the
     /// card art on first use; `None` without card art (or when it lacks a tile of the card).
     fn card(
@@ -1556,6 +1583,14 @@ pub fn paint_clear(
     paint_fit(ui, picture, &Fit::new(within), list, art);
 }
 
+/// The lines of the original's picture as the Enhanced view shows it.
+const ORIGINAL_LINES: f32 = 239.0;
+
+/// The part of the width of a `width` x `height` picture that the original's 256 pixels are.
+fn part_of_original(width: u32, height: u32) -> f32 {
+    (height as f32 * 256.0 / ORIGINAL_LINES / width.max(1) as f32).min(1.0)
+}
+
 /// [`paint`] with the fit of the list's own logical space.
 pub fn paint_fit(ui: &egui::Ui, picture: egui::Rect, fit: &Fit, list: &DrawList, art: &mut Art) {
     let fit = *fit;
@@ -1566,6 +1601,14 @@ pub fn paint_fit(ui: &egui::Ui, picture: egui::Rect, fit: &Fit, list: &DrawList,
                 if let Some(id) = art.backdrop(ui.ctx()) {
                     let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
                     painter.image(id, picture, uv, egui::Color32::WHITE);
+                }
+            }
+            Op::FieldPatch { pixels } => {
+                if let Some(id) = art.backdrop(ui.ctx()) {
+                    let uv = art.patch(*pixels);
+                    let at = |point: egui::Pos2| picture.min + point.to_vec2() * picture.size();
+                    let rect = egui::Rect::from_min_max(at(uv.min), at(uv.max));
+                    painter.image(id, rect, uv, egui::Color32::WHITE);
                 }
             }
             Op::Fill { rect, color } => {
@@ -1784,6 +1827,28 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
+    fn a_patch_of_the_field_is_at_the_originals_pixels_in_every_picture() {
+        let mut art = Art::empty();
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+        for (width, left, right) in
+            [(256, 16.0 / 256.0, 80.0 / 256.0), (372, 74.0 / 372.0, 138.0 / 372.0)]
+        {
+            let rgba = vec![0; width as usize * 239 * 4];
+            art.keep_field(1, FieldSource::Pixels { width, height: 239, rgba });
+            let patch = art.patch([16.0, 0.0, 80.0, 239.0]);
+            assert!(near(patch.min.x, left) && near(patch.max.x, right), "{width}: {patch:?}");
+            assert!(near(patch.min.y, 0.0) && near(patch.max.y, 1.0));
+        }
+        // An Enhanced picture says where the original's window is: not in the middle at an edge of the map
+        art.note_field_shared(&a_wide_picture_with_the_window_at(1));
+        let patch = art.patch([0.0, 0.0, 128.0, 239.0]);
+        assert!(near(patch.min.x, 1.0 / 12.0) && near(patch.max.x, 4.0 / 12.0), "{patch:?}");
+        art.set_shape(Shape { crop: true, filters: Filters::default() });
+        let patch = art.patch([0.0, 0.0, 128.0, 239.0]);
+        assert!(near(patch.min.x, 0.0) && near(patch.max.x, 0.5), "{patch:?}");
+    }
+
+    #[test]
     fn the_cards_come_from_the_cartridge_without_the_packs_card_art() {
         // A blank cartridge image, long enough for the UI tiles
         let rom = vec![0_u8; 0x11 * 0x8000 + 0x36 + 384 * 16];
@@ -1801,9 +1866,13 @@ mod tests {
 
     /// An Enhanced 16:9 picture whose pixels are all different, with the original window in its middle.
     fn a_wide_picture() -> SharedHd {
+        a_wide_picture_with_the_window_at(3)
+    }
+
+    fn a_wide_picture_with_the_window_at(x: u32) -> SharedHd {
         let (width, height) = (12_u32, 4_u32);
         let rgba = (0..width * height).flat_map(|n| [n as u8, 200 - n as u8, 7, 255]).collect();
-        let logical = ssd_hd::Rect { x: 3, y: 0, width: 6, height: 4 };
+        let logical = ssd_hd::Rect { x, y: 0, width: 6, height: 4 };
         SharedHd::new(WideHd {
             picture: ssd_hd::HdFrame { rgba, width, height, scale: 1, logical },
             scene: ssd_hd::world::Scene::Field,
@@ -2046,7 +2115,7 @@ mod tests {
         let mut boxes = Vec::new();
         for op in list.ops() {
             match op {
-                Op::Backdrop => {}
+                Op::Backdrop | Op::FieldPatch { .. } => {}
                 Op::Fill { rect, .. }
                 | Op::Disc { rect, .. }
                 | Op::Outline { rect, .. }

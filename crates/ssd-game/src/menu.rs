@@ -113,6 +113,8 @@ const RECORD_EXP: u32 = 0x0F;
 const MOD_RAM: usize = 0x2_0000;
 /// A record is in use when bit 7 of its flags is set.
 const RECORD_IN_USE: u8 = 0x80;
+/// The bit of the flags of a fighter who is with the party.
+const RECORD_IN_PARTY: u8 = 0x40;
 /// The end of the party order.
 const PARTY_END: u8 = 0xFF;
 /// The step of the item effect (`$073C`).
@@ -482,6 +484,19 @@ impl<'a> MenuProbe<'a> {
                 .map_while(|index| self.byte(d::PARTY_ORDER + index).filter(|&id| id != PARTY_END))
                 .collect()
         })
+    }
+
+    /// The party records of the training room's fighter choice in their slots: the character and its figures, `None` for
+    /// a slot the choice does not take (`03:A48F` tests the same bit).
+    pub(super) fn training_rows(&self) -> Vec<Option<(u8, Member)>> {
+        (0..RECORDS)
+            .map(|row| {
+                let record = d::PARTY_RECORDS + row * RECORD_LENGTH;
+                let here = self.byte(record + RECORD_FLAGS)? & RECORD_IN_PARTY != 0;
+                let character = self.byte(record + RECORD_CHARACTER).filter(|_| here)?;
+                Some((character, self.member(character)?))
+            })
+            .collect()
     }
 
     /// The member of a character: its record in the party, if it has one.

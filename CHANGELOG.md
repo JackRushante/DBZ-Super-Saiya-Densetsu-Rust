@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.6 (2026-12-26)
+
+More fixes for the Remastered menus from your reports. Your saves, the data packs and the HD pack of 0.7.5 stay as they
+are.
+
+### Fixes
+
+- **The training rooms, the gravity machine and the healing pod have their own Remastered screens.** They showed the
+  original game's windows (#47, #61, #51).
+- **The training room tells what a fight costs and how many trainings are left**, and shows the trainer's answer when you
+  cannot pay.
+- **Taking off, landing, and Talk or Look with nobody in front of you no longer show the original menu**, not even for a
+  moment, in 16:9 and in 4:3 (#46).
+
 ## 0.7.5 (2026-12-26)
 
 A release of fixes for the Remastered mode, again from your reports, and a new HD pack with corrected pictures. Your saves
