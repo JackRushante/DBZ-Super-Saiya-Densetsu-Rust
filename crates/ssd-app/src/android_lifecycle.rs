@@ -9,6 +9,18 @@ use crate::hd::Hd;
 use ssd_oracle::Machine;
 use std::path::PathBuf;
 
+/// SDL can wait for a resume inside window creation, or while the loading screen is up.
+/// It sends these events directly to watchers, before the game loop can mark the interruption.
+#[cfg(target_os = "android")]
+pub fn startup_event(event: sdl3::event::Event) {
+    use sdl3::event::Event;
+    match event {
+        Event::AppWillEnterBackground { .. } => crate::logger::background(true),
+        Event::AppDidEnterForeground { .. } => crate::logger::background(false),
+        _ => {}
+    }
+}
+
 /// The state file kept in the background (the HD menus' part of it is beside it, `background.hd`).
 pub fn path() -> PathBuf {
     crate::chapter::state_dir().join("background.ssdstate")

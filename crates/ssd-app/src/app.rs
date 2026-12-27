@@ -2153,7 +2153,13 @@ fn windowed_loop(
     if touch_on {
         sdl3::hint::set("SDL_TOUCH_MOUSE_EVENTS", "0");
     }
-    // A launch after the system killed the app in the background continues from the state kept then.
+    #[cfg(target_os = "android")]
+    let opening = sdl.event()?.add_event_watch(crate::android_lifecycle::startup_event);
+    let mut shown = (state.controls.speed, state.controls.slot);
+    let mut video = video::Video::new(&video_subsystem, &window_title(shown.0, shown.1))?;
+    #[cfg(target_os = "android")]
+    drop(opening);
+    // Take the state only once the window is ready. A second kill while waiting must keep it.
     #[cfg(target_os = "android")]
     if paths::persists() && !session.is_active() {
         use crate::android_lifecycle::Kept;
@@ -2178,8 +2184,6 @@ fn windowed_loop(
     }
     refresh_controls(&mut state, session, machine, &env);
     refresh_replays(&mut state, &env);
-    let mut shown = (state.controls.speed, state.controls.slot);
-    let mut video = video::Video::new(&video_subsystem, &window_title(shown.0, shown.1))?;
     state.touch = Touch::new(
         touch_on,
         touch::settings::Settings::from_values(&settings_file),
