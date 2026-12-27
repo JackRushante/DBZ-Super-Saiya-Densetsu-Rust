@@ -256,7 +256,9 @@ waits for the shop to take its entry out of the list), and the row stays in the 
 keyed by the slot's checksum: a save changed by Classic play rebuilds its bag from the game's list; a file that cannot
 be read is kept as `ssd.bag.bad` and the bags are rebuilt). A save state keeps the bag and the cheats beside it
 (`states/slotN.hd`, `Hd::session_bytes`), and loading the state brings them back; a state without that file rebuilds
-the bag from the game's list when the field is free. The saves themselves stay as they are: see "Saves".
+the bag from the game's list when the field is free. If a menu covers the field, the slot also keeps the last clear
+picture in `slotN.field`, in the same format as Android's `background.field`. The picture is written after the state.
+A missing or unreadable picture does not prevent loading. The battery saves stay as they are (see "Saves").
 In a battle the Item command opens the same Item screen over the battle: the bag with its counts and pages, the
 stacks a battle can use in full colour and the others greyed out (the original answers "can't use" for those). A use
 stages the chosen stack first on the original's list, which takes it through its own battle item code, and the steps

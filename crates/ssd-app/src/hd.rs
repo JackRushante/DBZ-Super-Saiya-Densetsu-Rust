@@ -1032,9 +1032,8 @@ impl Hd {
         }
     }
 
-    /// The field hidden by the original's windows when Android backgrounds the game. Keep the
+    /// The field hidden by the original's windows when the player saves a state. Keep the
     /// original window's rectangle (all zero for a PPU frame) and the pixels before any filters.
-    #[cfg(any(target_os = "android", test))]
     pub fn field_bytes(&self) -> Option<Vec<u8>> {
         let view = self.art.field.as_ref()?.view()?;
         let mut bytes = bytemuck::bytes_of(&view.logical.unwrap_or_default()).to_vec();
@@ -1042,9 +1041,18 @@ impl Hd {
         Some(bytes)
     }
 
+    /// Drop the previous scene even if the loaded state has no picture or its picture is damaged.
+    pub fn load_field(&mut self, bytes: Option<&[u8]>) {
+        self.art.field = None;
+        if let Some(bytes) = bytes
+            && let Err(error) = self.restore_field(bytes)
+        {
+            log::warn!("the menu backdrop was not restored: {error}");
+        }
+    }
+
     /// Puts back the backdrop kept by [`Hd::field_bytes`] if the rectangle and the picture are intact.
-    #[cfg(any(target_os = "android", test))]
-    pub fn restore_field(&mut self, bytes: &[u8]) -> anyhow::Result<()> {
+    fn restore_field(&mut self, bytes: &[u8]) -> anyhow::Result<()> {
         let (rect, png) =
             bytes.split_at_checked(size_of::<[u32; 4]>()).context("missing field rectangle")?;
         let rect: [u32; 4] = bytemuck::pod_read_unaligned(rect);

@@ -206,6 +206,13 @@ fn keep_battery_save(machine: &mut Machine, kept: &[u8]) {
     }
 }
 
+/// A state kept in memory in a run that writes no files.
+struct KeptState {
+    machine: Vec<u8>,
+    session: Option<Vec<u8>>,
+    field: Option<Vec<u8>>,
+}
+
 /// What the windowed loop keeps between iterations besides the machine.
 struct WindowState {
     controls: Controls,
@@ -249,11 +256,7 @@ struct WindowState {
     /// The watch that steps the Remastered picture down on a device too slow for it (Android, while the player has not
     /// chosen a scale; see [`crate::auto_scale`]).
     auto_scale: Option<AutoScale>,
-    /// The save states a run that does not persist made, by slot: they stay in memory, as no state file is written
-    /// (see [`apply_controls`]).
-    kept_states: BTreeMap<u8, Vec<u8>>,
-    /// The HD menus' part of each of those states (see [`Hd::session_bytes`]).
-    kept_sessions: BTreeMap<u8, Vec<u8>>,
+    kept_states: BTreeMap<u8, KeptState>,
     /// The player's save on its way to the disk.
     saves: saves::Writes,
     /// The keys and buttons of the player's Controls page.
@@ -327,7 +330,6 @@ impl WindowState {
             video_apply: false,
             auto_scale: None,
             kept_states: BTreeMap::new(),
-            kept_sessions: BTreeMap::new(),
             saves: saves::Writes::default(),
             bindings: Bindings::default(),
             release_input: false,
@@ -740,7 +742,10 @@ fn apply_controls(
             let session = state.hd.as_ref().and_then(Hd::session_bytes);
             if paths::persists() {
                 match save_state(machine, slot, session.as_deref()) {
-                    Ok(path) => log::info!("state saved to {}", path.display()),
+                    Ok(path) => {
+                        saves::write_field(&path, state.hd.as_ref(), machine.wram());
+                        log::info!("state saved to {}", path.display());
+                    }
                     Err(e) => {
                         log::warn!("saving state failed: {e:#}");
                         let reason = e.root_cause();
@@ -749,11 +754,14 @@ fn apply_controls(
                 }
             } else {
                 // A run that does not persist keeps the state in memory: no state file is written.
-                state.kept_states.insert(slot, machine.save_state());
-                match session {
-                    Some(session) => state.kept_sessions.insert(slot, session),
-                    None => state.kept_sessions.remove(&slot),
-                };
+                let field = state
+                    .hd
+                    .as_ref()
+                    .filter(|hd| hd.covers(machine.wram()))
+                    .and_then(Hd::field_bytes);
+                state
+                    .kept_states
+                    .insert(slot, KeptState { machine: machine.save_state(), session, field });
                 log::info!("state of slot {slot} kept in memory: this run writes no state file");
             }
         }
@@ -765,12 +773,10 @@ fn apply_controls(
                 machine.sram().map(<[u8]>::to_vec)
             });
             // A state this run kept is loaded from memory; any other is read from the states folder.
-            let (loaded, session) = match state.kept_states.get(&slot) {
-                Some(bytes) => (
-                    machine.load_state(bytes).map_err(anyhow::Error::from),
-                    state.kept_sessions.get(&slot).cloned(),
-                ),
-                None => (load_state(machine, slot), read_session(&hotkeys::state_path(slot))),
+            let kept = state.kept_states.get(&slot);
+            let loaded = match kept {
+                Some(kept) => machine.load_state(&kept.machine).map_err(anyhow::Error::from),
+                None => load_state(machine, slot),
             };
             match loaded {
                 Ok(()) => {
@@ -782,6 +788,14 @@ fn apply_controls(
                     // The HD menu and the bag described the game that was there: the state's own come back with it.
                     if let Some(hd) = state.hd.as_mut() {
                         hd.reset();
+                        let session = if let Some(kept) = kept {
+                            hd.load_field(kept.field.as_deref());
+                            kept.session.clone()
+                        } else {
+                            let path = hotkeys::state_path(slot);
+                            hd.load_field(saves::read_field(&path).as_deref());
+                            read_session(&path)
+                        };
                         match &session {
                             Some(session) => {
                                 if let Err(e) = hd.restore_session(session, machine) {
@@ -4006,6 +4020,45 @@ mod tests {
         assert!(state.saves.tick(None, 120.0).is_some_and(|told| told.contains("written now")));
         assert_eq!(std::fs::read(paths::saves_dir().join("ssd.sav")).unwrap(), sram);
         assert_eq!(state.saves.tick(None, 130.0), None);
+        no_more_persisting();
+    }
+
+    #[test]
+    fn a_state_saved_in_the_menu_keeps_its_own_backdrop() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        persisting_in(data.path());
+        let env = Env { rom: &[], switch: None, verify: None };
+        let (mut machine, _) = sram_counter_machine();
+        machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
+        let mut state = window_state(HooksSwitch::Allowed);
+        let mut hd = Hd::for_test();
+        hd.note_field(&machine.frame());
+        let picture = hd.field_bytes().unwrap();
+        machine.write_wram(ssd_game::data::FIELD_STATE, &[1]).unwrap();
+        machine.write_wram(ssd_game::data::MENU_DRAW_DONE, &[0x80]).unwrap();
+        hd.frame(machine.wram(), machine.sram(), Joypad::default());
+        assert!(hd.covers(machine.wram()));
+        state.hd = Some(hd);
+        apply_controls(PanelAction::SaveState, &mut state, &mut machine, &env);
+
+        state.hd = Some(Hd::for_test());
+        apply_controls(PanelAction::LoadState, &mut state, &mut machine, &env);
+        assert_eq!(state.hd.as_ref().unwrap().field_bytes(), Some(picture));
+
+        // A broken picture cannot prevent the load or leave the previous scene on screen.
+        let field = hotkeys::state_path(1).with_extension("field");
+        std::fs::write(&field, b"broken").unwrap();
+        machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
+        apply_controls(PanelAction::LoadState, &mut state, &mut machine, &env);
+        assert_eq!(machine.frame_count(), 1);
+        assert!(state.hd.as_ref().unwrap().field_bytes().is_none());
+
+        // Reusing the slot outside a menu drops its old picture.
+        machine.write_wram(ssd_game::data::FIELD_STATE, &[0]).unwrap();
+        state.hd.as_mut().unwrap().reset();
+        apply_controls(PanelAction::SaveState, &mut state, &mut machine, &env);
+        assert!(!field.exists());
         no_more_persisting();
     }
 

@@ -14,19 +14,12 @@ pub fn path() -> PathBuf {
     crate::chapter::state_dir().join("background.ssdstate")
 }
 
-/// Save the game first. Only a menu that covers the field needs the last unobstructed picture,
-/// and running out of space for it must never cost the player the state.
+/// Save the game and the last unobstructed picture behind a menu.
 pub fn save(machine: &Machine, hd: Option<&Hd>) -> anyhow::Result<()> {
     let path = path();
-    let field = path.with_extension("field");
-    let _ = std::fs::remove_file(&field);
     let session = hd.and_then(Hd::session_bytes);
     crate::saves::write_state(&path, &machine.save_state(), session.as_deref())?;
-    if let Some(bytes) = hd.filter(|hd| hd.covers(machine.wram())).and_then(Hd::field_bytes)
-        && let Err(error) = ssd_oracle::write_atomic(&field, &bytes)
-    {
-        log::warn!("saving the menu backdrop failed: {error}");
-    }
+    crate::saves::write_field(&path, hd, machine.wram());
     Ok(())
 }
 
@@ -58,10 +51,8 @@ pub fn take(machine: &mut Machine, hd: Option<&mut Hd>) -> Kept {
     let loaded = machine.load_state(&bytes);
     if loaded.is_ok()
         && let Some(hd) = hd
-        && let Ok(bytes) = std::fs::read(path.with_extension("field"))
-        && let Err(error) = hd.restore_field(&bytes)
     {
-        log::warn!("the menu backdrop was not restored: {error}");
+        hd.load_field(crate::saves::read_field(&path).as_deref());
     }
     discard();
     match loaded {
