@@ -632,11 +632,18 @@ unchanged: the Android parts are `cfg(target_os = "android")` or separate crates
 
 Build (Linux, or any host with the Android SDK and NDK, a JDK 17+, cmake, Rust with the Android targets and `cargo-ndk`):
 
-    export ANDROID_HOME=~/Android/Sdk ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653
-    android/build-apk.sh                 # x86_64 for the emulator; add arm64-v8a for a phone; --release first for release
+    export ANDROID_HOME=~/Android/Sdk
+    export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653
+    bash android/build-apk.sh            # x86_64 for the emulator; add arm64-v8a for a phone; --release first for release
     # the APK: android/app/build/outputs/apk/debug/app-debug.apk
 
-A release build (`android/build-apk.sh --release arm64-v8a`) is unsigned unless `SSD_KEYSTORE_PROPERTIES` names a
+Both native libraries need 16 KB alignment. `cargo-ndk` handles libmain.so and `android/android.toolchain.cmake`
+sets it for SDL on NDKs before r28. If Cargo has cached SDL from an older build, run
+`cargo clean -p sdl3-sys --target aarch64-linux-android --release` once before a phone release build.
+Check the `LOAD` alignment of both libraries with `llvm-readelf -lW` (at least `0x4000`) and the APK with
+`zipalign -c -P 16 -v 4 app-release.apk` (Build Tools 35 or newer).
+
+A release build (`bash android/build-apk.sh --release arm64-v8a`) is unsigned unless `SSD_KEYSTORE_PROPERTIES` names a
 properties file, kept outside the repository with the keystore it points to:
 
     storeFile=/path/to/release.jks

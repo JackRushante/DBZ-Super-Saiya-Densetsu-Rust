@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Android app: libmain.so (the game) and libSDL3.so for the ABIs given, SDL's Java glue, then the APK.
-#   android/build-apk.sh [--release | --fast] [abi ...]   default ABI: x86_64 (the emulator); use arm64-v8a for a phone
+#   bash android/build-apk.sh [--release | --fast] [abi ...]   default ABI: x86_64 (the emulator); use arm64-v8a for a phone
 # --fast: a signed release APK built with the `phone` profile (no LTO, incremental) and a warm Gradle daemon, for test builds.
 # Needs: Rust with the Android targets, cargo-ndk, the Android SDK and NDK (ANDROID_HOME, ANDROID_NDK_HOME),
 # a JDK 17+, cmake. The APK lands in android/app/build/outputs/apk/.
@@ -26,6 +26,8 @@ if [ "$profile" != debug ]; then
     export CARGO_ENCODED_RUSTFLAGS
 fi
 
+: "${ANDROID_NDK_HOME:?}"
+export CMAKE_TOOLCHAIN_FILE="$PWD/android/android.toolchain.cmake"
 jni=android/app/src/main/jniLibs
 target="${CARGO_TARGET_DIR:-target}"
 rm -rf "$jni"
@@ -35,7 +37,7 @@ for abi in "${abis[@]}"; do
         x86_64) triple=x86_64-linux-android ;;
         *) echo "unsupported ABI $abi" >&2; exit 2 ;;
     esac
-    export CMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME:?}/build/cmake/android.toolchain.cmake" ANDROID_ABI="$abi" ANDROID_PLATFORM=android-26
+    export ANDROID_ABI="$abi" ANDROID_PLATFORM=android-26
     cargo ndk -t "$abi" -o "$jni" build -p ssd-android "${cargo_profile[@]}"
     # cargo-ndk copies libmain.so only; SDL's shared library is built by its build script.
     sdl=$(ls -t "$target"/"$triple"/"$profile"/build/sdl3-sys-*/out/lib/libSDL3.so 2>/dev/null | head -1 || true)
@@ -71,4 +73,4 @@ done
 
 # Gradle packages an APK incrementally over the last one and never gives back the room of a bigger old library.
 rm -rf android/app/build/outputs/apk
-(cd android && ./gradlew "$daemon" "$gradle_task")
+(cd android && sh ./gradlew "$daemon" "$gradle_task")
