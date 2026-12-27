@@ -795,6 +795,7 @@ fn apply_controls(
                             ),
                         }
                     }
+                    rebase_picture(state, machine);
                     log::info!("state loaded from slot {slot}");
                 }
                 Err(e) => {
@@ -956,6 +957,16 @@ enum Draw {
     /// As [`Draw::Later`] for a run at its own speed (Latency Smooth): the picture of the frame before is waited for
     /// when it is not done, so no frame is dropped, and the drawing of this one overlaps the next window frame's.
     Next,
+}
+
+/// A state load can land on the same frame number in a different scene. Forget the pictures
+/// from before the load. The next frame starts with the restored map, camera and game mode,
+/// just as if the preceding frame had run without being drawn.
+fn rebase_picture(state: &mut WindowState, machine: &Machine) {
+    state.view = None;
+    state.hd_view = None;
+    state.frame_start = None;
+    note_view(state, machine, Draw::Skip);
 }
 
 /// The 16:9 view of the frame that just ran, in Enhanced mode: the picture the window shows, and
@@ -1372,7 +1383,7 @@ fn note_pixels(state: &mut WindowState, machine: &Machine, composed: bool) {
 /// frames it just ran ([`run_frames`] draws none).
 fn draw_shown(state: &mut WindowState, machine: &Machine) {
     let drawn = Instant::now();
-    let draw = if state.fast_forward && !state.covered {
+    let draw = if state.fast_forward && state.continuous && !state.covered {
         Draw::Later
     } else if drawn_next(state, machine) {
         Draw::Next
@@ -1953,6 +1964,7 @@ fn open_state(row: usize, state: &mut WindowState, machine: &mut Machine) {
             if let Some(hd) = state.hd.as_mut() {
                 hd.reset();
             }
+            rebase_picture(state, machine);
             state.panel.debug.banner = Some(Banner {
                 label: "Opened".to_owned(),
                 title: stem(&report.state),
@@ -2170,6 +2182,7 @@ fn windowed_loop(
                             "the bag and the cheats of the background state were not restored: {e:#}"
                         );
                     }
+                    rebase_picture(&mut state, machine);
                 }
                 Kept::Refused { other_data: true } => hd.show_note(crate::hd::KEPT_STATE_NOTE),
                 Kept::Refused { other_data: false } | Kept::None => {}
@@ -3046,6 +3059,7 @@ fn run_script_line(
             let bytes = std::fs::read(path).with_context(|| format!("reading {path}"))?;
             session.stop_playback();
             machine.load_state(&bytes).with_context(|| format!("loading {path}"))?;
+            rebase_picture(state, machine);
         }
         Command::View { narrow } => {
             state.video.narrow = *narrow;
@@ -4388,6 +4402,42 @@ mod tests {
         }
         *previous = pad;
         window_frames(state, machine, session, env, pad, audio, frames).unwrap();
+    }
+
+    #[test]
+    #[ignore = "needs SSD_ROM_PATH and the reference replays (.work/replays)"]
+    fn loading_a_field_state_shows_the_map_wide_on_the_first_frame() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        paths::set_persistent(false);
+        let rom = std::fs::read(std::env::var("SSD_ROM_PATH").expect("SSD_ROM_PATH")).unwrap();
+        let replay =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.work/replays/menus.ssdreplay");
+        let ruleset = Ruleset::enhanced();
+        let env = Env { rom: &rom, switch: None, verify: None };
+        let mut session = Session::new(Some(&replay), None, &rom).unwrap();
+        enhanced_session(&mut session, ruleset).unwrap();
+        let mut machine = new_machine(rom.clone(), None, &mut session).unwrap();
+        let mut state = window_state(HooksSwitch::Allowed);
+        state.hd = hd_layer(&rom, ruleset).unwrap();
+        state.scaled = Some(HdOptions { scale: 2, look: ssd_hd::Look::Crisp });
+        let idle = Joypad::default();
+        let mut audio = audio::Audio::muted();
+        let start = machine.save_state();
+        // The field before take-off in the menus replay.
+        run_frames(&mut state, &mut machine, &mut session, None, idle, &mut audio, 3700).unwrap();
+        session.stop_playback();
+        apply_controls(PanelAction::SaveState, &mut state, &mut machine, &env);
+        for speed in [1, 2] {
+            machine.load_state(&start).unwrap();
+            window_frames(&mut state, &mut machine, &mut session, &env, idle, &mut audio, 1)
+                .unwrap();
+            apply_controls(PanelAction::LoadState, &mut state, &mut machine, &env);
+            assert_eq!(machine.frame_count(), 3700);
+            window_frames(&mut state, &mut machine, &mut session, &env, idle, &mut audio, speed)
+                .unwrap();
+            let view = current_hd_view(state.hd_view.as_ref(), &machine).unwrap();
+            assert_eq!(view.picture.scene, ssd_hd::world::Scene::Field);
+        }
     }
 
     /// Latency Smooth and the PPU's pixels left undrawn, on the window's own frame path with the real game: the work
