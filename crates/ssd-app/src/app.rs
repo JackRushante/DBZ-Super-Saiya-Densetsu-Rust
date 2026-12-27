@@ -971,12 +971,8 @@ fn note_view(state: &mut WindowState, machine: &Machine, draw: Draw) {
         // The Enhanced picture in the 16:9 view; a frame it refuses is drawn as the 256-wide one
         let view = match draw {
             Draw::Again => hd.redraw_frame_hd_shared(machine.frame_log(), options),
-            Draw::Later => hd
-                .redraw_frame_hd_pipelined(machine.frame_log(), options)
-                .map(ssd_hd::world::SharedHd::new),
-            Draw::Next => hd
-                .redraw_frame_hd_next(machine.frame_log(), options)
-                .map(ssd_hd::world::SharedHd::new),
+            Draw::Later => hd.redraw_frame_hd_pipelined(machine.frame_log(), options),
+            Draw::Next => hd.redraw_frame_hd_next(machine.frame_log(), options),
             _ => hd.note_frame_hd_shared(machine.wram(), machine.frame_log(), options),
         };
         if matches!(draw, Draw::Again | Draw::Later | Draw::Next) && view.is_none() {
@@ -1405,11 +1401,9 @@ fn drawn_next(state: &WindowState, machine: &Machine) -> bool {
 /// drawing: waits for it. A picture of a machine that moved since (a state loaded) is dropped.
 fn settle_draw(state: &mut WindowState, machine: &Machine) {
     let Some(hd) = state.hd.as_mut().filter(|hd| hd.drawing()) else { return };
-    let picture = hd.finish_drawing();
-    if let Some(picture) = picture
+    if let Some(shared) = hd.finish_drawing()
         && current_hd_view(state.hd_view.as_ref(), machine).is_some()
     {
-        let shared = ssd_hd::world::SharedHd::new(picture);
         hd.note_field_picture(&shared);
         state.hd_view = Some((machine.frame_count(), shared));
     }

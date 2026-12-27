@@ -186,7 +186,7 @@ impl FieldState {
             let frame = if npc[6] & 0x80 != 0 {
                 u16::from(npc[6] & 0x7F) * 2
             } else {
-                u16::from(npc[6]) * 2 + u16::from((self.frame_counter >> 3) & 2)
+                u16::from(npc[6]) * 2 + u16::from(self.npc_frame)
             };
             placed.push(Placed {
                 list: rom.word(LIST_BANK, frames.wrapping_add(frame)),

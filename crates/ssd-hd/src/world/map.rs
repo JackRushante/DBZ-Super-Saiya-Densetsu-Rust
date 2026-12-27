@@ -182,8 +182,8 @@ pub struct FieldState {
     pub(crate) npcs: [[u8; NPC_SIZE]; NPC_COUNT],
     /// The roaming animals (`$0C43`).
     pub(crate) walkers: [[u8; WALKER_SIZE]; WALKER_COUNT],
-    /// The low byte of the frame counter (`$4F`), which steps the second list's animation.
-    pub(crate) frame_counter: u8,
+    /// The second list's animation offset. Only bit 4 of `$4F` affects the picture.
+    pub(crate) npc_frame: u8,
 }
 
 impl FieldState {
@@ -229,7 +229,7 @@ impl FieldState {
             objects,
             npcs,
             walkers,
-            frame_counter: wram[FRAME_COUNTER],
+            npc_frame: (wram[FRAME_COUNTER] >> 3) & 2,
         })
     }
 
@@ -383,6 +383,10 @@ pub(crate) mod tests {
         assert_eq!(state.map.metatiles, (0x0C, 0xA000));
         assert_eq!(state.camera, (0x123, 0x456));
         assert!(state.is_field(), "bit 7 only says 'just entered'");
+        wram[FRAME_COUNTER] = 15;
+        assert_eq!(FieldState::from_wram(&wram).unwrap(), state);
+        wram[FRAME_COUNTER] = 16;
+        assert_ne!(FieldState::from_wram(&wram).unwrap(), state, "the NPCs change pose");
         wram[GAME_MODE] = 0x05;
         assert!(FieldState::from_wram(&wram).unwrap().is_field(), "the map after a building");
         wram[GAME_MODE] = 0x07;

@@ -18,7 +18,7 @@ use ssd_game::cheats::BLOCK;
 use ssd_game::data as d;
 use ssd_game::menu::driver::{Binding, Curtain, Driver, Frame as HdFrame};
 use ssd_game::menu::{SAVE_LIST_STEP, SAVE_SCREEN};
-use ssd_hd::world::{SharedHd, WideFrame, WideHd, WideRun};
+use ssd_hd::world::{SharedHd, WideFrame, WideRun};
 use ssd_menus::bag::Sidecar;
 use ssd_menus::cheats::{CheatSidecar, MARKER, MARKER_BYTES, SUSPENDED};
 use ssd_menus::layout::{self, palette};
@@ -965,7 +965,7 @@ impl Hd {
         &mut self,
         log: Option<&FrameLog>,
         options: ssd_hd::HdOptions,
-    ) -> Option<WideHd> {
+    ) -> Option<SharedHd> {
         self.wide.redraw_hd_pipelined(log, options)
     }
 
@@ -976,7 +976,7 @@ impl Hd {
         &mut self,
         log: Option<&FrameLog>,
         options: ssd_hd::HdOptions,
-    ) -> Option<WideHd> {
+    ) -> Option<SharedHd> {
         self.wide.redraw_hd_next(log, options)
     }
 
@@ -987,7 +987,7 @@ impl Hd {
     }
 
     /// Waits for the picture being drawn in the background and returns it: the picture of the last frame handed over.
-    pub fn finish_drawing(&mut self) -> Option<WideHd> {
+    pub fn finish_drawing(&mut self) -> Option<SharedHd> {
         self.wide.finish_pipelined()
     }
 
@@ -1944,7 +1944,7 @@ mod tests {
         let (width, height) = (12_u32, 4_u32);
         let rgba = (0..width * height).flat_map(|n| [n as u8, 200 - n as u8, 7, 255]).collect();
         let logical = ssd_hd::Rect { x, y: 0, width: 6, height: 4 };
-        SharedHd::new(WideHd {
+        SharedHd::new(ssd_hd::world::WideHd {
             picture: ssd_hd::HdFrame { rgba, width, height, scale: 1, logical },
             scene: ssd_hd::world::Scene::Field,
             logical: ssd_hd::world::Rect::default(),

@@ -1247,15 +1247,12 @@ pub type WorkerStart = Arc<dyn Fn() + Send + Sync>;
 struct DrawJob {
     renderer: WideRenderer,
     rom: Arc<[u8]>,
-    game_mode: u8,
-    field: Option<FieldState>,
-    log: FrameLog,
+    inputs: Inputs,
     options: WideOptions,
-    hd: HdOptions,
 }
 
 /// What the worker hands back: the renderer, and the picture (`None`: the frame is refused).
-type DrawDone = (WideRenderer, Option<WideHd>);
+type DrawDone = (WideRenderer, Option<Drawn>);
 
 /// The thread `hd-draw` and the two channels to it. It lives as long as the [`WideRun`] (its jobs channel closing ends
 /// it), so a picture in the background costs no thread of its own.
@@ -1275,18 +1272,21 @@ impl Worker {
                     first();
                 }
                 while let Ok(mut job) = job_queue.recv() {
-                    let rom = Rom(&job.rom);
+                    let inputs = job.inputs;
+                    let (game_mode, field, conditions) = &inputs.started;
+                    job.renderer.set_conditions(*conditions);
                     let picture = job
                         .renderer
                         .render_hd(
-                            rom,
-                            job.game_mode,
-                            job.field.as_ref(),
-                            &job.log,
+                            Rom(&job.rom),
+                            *game_mode,
+                            field.as_ref(),
+                            &inputs.log,
                             job.options,
-                            job.hd,
+                            inputs.hd,
                         )
-                        .ok();
+                        .ok()
+                        .map(|picture| Drawn { inputs, shared: SharedHd::new(picture) });
                     if done_tx.send((job.renderer, picture)).is_err() {
                         break;
                     }
@@ -1304,7 +1304,7 @@ enum Settled {
     /// It is still being drawn.
     Busy,
     /// It is done: the picture, or `None` for a frame the renderer refused.
-    Done(Option<WideHd>),
+    Done(Option<SharedHd>),
 }
 
 /// The wide view of a run, one frame at a time: each frame is drawn as its scene class, from the
@@ -1317,8 +1317,8 @@ pub struct WideRun {
     /// The thread that draws the pictures in the background ([`WideRun::redraw_hd_pipelined`]), started on the first
     /// one (or by [`WideRun::start_worker`]) and kept for the run.
     worker: Option<Worker>,
-    /// A picture is being drawn in the background: the renderer is with the worker and comes back with it.
-    drawing: bool,
+    /// A repeated picture is ready immediately, but still due on the next call.
+    repeated: Option<SharedHd>,
     /// What the worker does first, on its own thread (see [`WideRun::set_worker_start`]).
     worker_start: Option<WorkerStart>,
     /// The main loop's state and the field variables at the end of the last frame noted.
@@ -1331,7 +1331,7 @@ pub struct WideRun {
     text: Option<TextRun>,
     /// The battle window's page, for the one that overruns it (see [`crate::reflow`]).
     page: PageRun,
-    /// The last picture [`WideRun::note_hd_shared`] drew, with the inputs it was drawn from.
+    /// The last shared picture drawn in the foreground or by the worker, with its inputs.
     shared: Option<Drawn>,
 }
 
@@ -1454,7 +1454,7 @@ impl WideRun {
             rom: Arc::from(rom),
             renderer: Some(WideRenderer::new()),
             worker: None,
-            drawing: false,
+            repeated: None,
             worker_start: None,
             ended: None,
             skipped: None,
@@ -1466,7 +1466,6 @@ impl WideRun {
 
     /// The pictures of the scene stills of the Enhanced pictures (see [`crate::Renderer::set_stills`]).
     pub fn set_stills(&mut self, stills: Option<Arc<crate::Stills>>) {
-        self.shared = None;
         self.renderer().set_stills(stills);
     }
 
@@ -1474,7 +1473,6 @@ impl WideRun {
     /// the original's text); see [`crate::translate`].
     pub fn set_overlay(&mut self, overlay: Option<Arc<Overlay>>) {
         self.text = overlay.is_some().then(TextRun::default);
-        self.shared = None;
         self.renderer().set_overlay(overlay);
     }
 
@@ -1495,7 +1493,10 @@ impl WideRun {
     ///
     /// The drawing in the background panicked.
     fn settle(&mut self, wait: bool) -> Settled {
-        if !self.drawing {
+        if let Some(picture) = self.repeated.take() {
+            return Settled::Done(Some(picture));
+        }
+        if self.renderer.is_some() {
             return Settled::Idle;
         }
         let worker = self.worker.as_ref().expect("a picture in the background has its worker");
@@ -1508,15 +1509,16 @@ impl WideRun {
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
             }
         };
-        let (renderer, picture) = done.expect("the drawing in the background panicked");
-        self.drawing = false;
+        let (renderer, drawn) = done.expect("the drawing in the background panicked");
         self.renderer = Some(renderer);
-        Settled::Done(picture)
+        self.shared = drawn;
+        Settled::Done(self.shared.as_ref().map(|drawn| drawn.shared.clone()))
     }
 
     fn renderer(&mut self) -> &mut WideRenderer {
-        // (a picture still in the background is thrown away)
+        // Mutating the renderer invalidates even a picture that just came back.
         self.settle(true);
+        self.shared = None;
         self.renderer.as_mut().expect("the renderer is back once the drawing is done")
     }
 
@@ -1536,11 +1538,11 @@ impl WideRun {
     /// Whether a picture is being drawn in the background, or done and not yet taken.
     #[must_use]
     pub fn drawing(&self) -> bool {
-        self.drawing
+        self.renderer.is_none() || self.repeated.is_some()
     }
 
     /// Waits for the picture being drawn in the background and returns it (`None`: none is, or the frame was refused).
-    pub fn finish_pipelined(&mut self) -> Option<WideHd> {
+    pub fn finish_pipelined(&mut self) -> Option<SharedHd> {
         match self.settle(true) {
             Settled::Done(picture) => picture,
             Settled::Idle | Settled::Busy => None,
@@ -1600,6 +1602,26 @@ impl WideRun {
         self.shared_picture(started, log?, hd)
     }
 
+    fn inputs(&self, started: Started, log: &FrameLog, hd: HdOptions) -> Inputs {
+        let text = self.text.as_ref().and_then(|text| text.started.clone());
+        Inputs { started, text, page: self.page.started.clone(), hd, log: log.clone() }
+    }
+
+    /// A match keeps the texture serial as well as the pixels.
+    fn repeated_picture(
+        &self,
+        started: &Started,
+        log: &FrameLog,
+        hd: HdOptions,
+    ) -> Option<SharedHd> {
+        let drawn = self.shared.as_ref()?;
+        let text = self.text.as_ref().and_then(|text| text.started.as_ref());
+        drawn
+            .inputs
+            .is(started, text, self.page.started.as_ref(), hd, log)
+            .then(|| drawn.shared.clone())
+    }
+
     /// The picture of a frame that started as `started` with render log `log`: the picture drawn last when its
     /// inputs are the same, else a new one. A frame the renderer refuses is not kept.
     fn shared_picture(
@@ -1608,13 +1630,11 @@ impl WideRun {
         log: &FrameLog,
         hd: HdOptions,
     ) -> Option<SharedHd> {
-        let text = self.text.as_ref().and_then(|text| text.started.clone());
-        if let Some(drawn) = &self.shared
-            && drawn.inputs.is(&started, text.as_ref(), self.page.started.as_ref(), hd, log)
-        {
-            return Some(drawn.shared.clone());
+        self.settle(true);
+        if let Some(picture) = self.repeated_picture(&started, log, hd) {
+            return Some(picture);
         }
-        let (game_mode, field, conditions) = started.clone();
+        let (game_mode, ref field, conditions) = started;
         let options = WideOptions { width: WIDTH_16_9, hud: HudPlacement::Window };
         let rom = Arc::clone(&self.rom);
         self.hand_text();
@@ -1622,9 +1642,8 @@ impl WideRun {
         renderer.set_conditions(conditions);
         let picture =
             renderer.render_hd(Rom(&rom), game_mode, field.as_ref(), log, options, hd).ok()?;
-        let shared = SharedHd { serial: next_serial(), picture: Arc::new(picture) };
-        let inputs =
-            Inputs { started, text, page: self.page.started.clone(), hd, log: log.clone() };
+        let shared = SharedHd::new(picture);
+        let inputs = self.inputs(started, log, hd);
         self.shared = Some(Drawn { inputs, shared: shared.clone() });
         Some(shared)
     }
@@ -1661,7 +1680,7 @@ impl WideRun {
         renderer.render_hd(Rom(&rom), game_mode, field.as_ref(), log?, options, hd).ok()
     }
 
-    /// [`WideRun::redraw_hd`] drawn in the background, for a run whose pictures are shown a window
+    /// [`WideRun::redraw_hd_shared`] drawn in the background, for a run whose pictures are shown a window
     /// frame late (a fast-forward): the frame is handed to the worker and the call returns the
     /// picture of the frame handed over by the call before if it is done; if it is not (a batch of
     /// frames is shorter than the drawing, or the machine is loaded), the call returns `None` and
@@ -1674,7 +1693,11 @@ impl WideRun {
     /// # Panics
     ///
     /// The thread cannot be started, or the drawing in the background panicked.
-    pub fn redraw_hd_pipelined(&mut self, log: Option<&FrameLog>, hd: HdOptions) -> Option<WideHd> {
+    pub fn redraw_hd_pipelined(
+        &mut self,
+        log: Option<&FrameLog>,
+        hd: HdOptions,
+    ) -> Option<SharedHd> {
         self.redraw_hd_ahead(log, hd, false)
     }
 
@@ -1685,7 +1708,7 @@ impl WideRun {
     /// # Panics
     ///
     /// As for [`WideRun::redraw_hd_pipelined`].
-    pub fn redraw_hd_next(&mut self, log: Option<&FrameLog>, hd: HdOptions) -> Option<WideHd> {
+    pub fn redraw_hd_next(&mut self, log: Option<&FrameLog>, hd: HdOptions) -> Option<SharedHd> {
         self.redraw_hd_ahead(log, hd, true)
     }
 
@@ -1694,7 +1717,7 @@ impl WideRun {
         log: Option<&FrameLog>,
         hd: HdOptions,
         wait: bool,
-    ) -> Option<WideHd> {
+    ) -> Option<SharedHd> {
         // A picture still being drawn is not waited for (unless asked): this frame is not drawn (the
         // window keeps the last picture it has, and the next frame of the run is drawn instead). The
         // skipped frame stays for the next call, which finds the worker done.
@@ -1703,60 +1726,53 @@ impl WideRun {
             Settled::Done(picture) => picture,
             Settled::Idle => None,
         };
-        let started = self.skipped.take().zip(log).map(|((game_mode, field, conditions), log)| {
-            (game_mode, field, conditions, log.clone())
-        });
-        let Some((game_mode, field, conditions, log)) = started else {
+        let Some((started, log)) = self.skipped.take().zip(log) else {
             return previous;
         };
+        self.repeated = self.repeated_picture(&started, log, hd);
+        if self.repeated.is_some() {
+            return previous;
+        }
+        let inputs = self.inputs(started, log, hd);
         let options = WideOptions { width: WIDTH_16_9, hud: HudPlacement::Window };
         let rom = Arc::clone(&self.rom);
         self.hand_text();
-        let mut renderer =
-            self.renderer.take().expect("the renderer is back once the drawing is done");
-        renderer.set_conditions(conditions);
+        let renderer = self.renderer.take().expect("the renderer is back once the drawing is done");
         self.start_worker();
-        let job = DrawJob { renderer, rom, game_mode, field, log, options, hd };
+        let job = DrawJob { renderer, rom, inputs, options };
         let worker = self.worker.as_ref().expect("the worker is started");
         worker.jobs.send(job).expect("the worker of the pictures is running");
-        self.drawing = true;
         previous
     }
 
     /// The art the Enhanced pictures draw (`None`: none).
     pub fn set_art(&mut self, pack: Option<Arc<Pack>>) {
-        self.shared = None;
         self.renderer().set_art(pack);
     }
 
     /// [`WideRenderer::drop_art_pictures`].
     pub fn drop_art_pictures(&mut self) {
-        self.shared = None;
         self.renderer().drop_art_pictures();
     }
 
     /// Makes the Enhanced pictures of a scale of 2 or more draw the game's UI text from `font`.
     pub fn set_font(&mut self, font: Option<Arc<Font>>) {
-        self.shared = None;
         self.renderer().set_font(font);
     }
 
     /// Measures the colours the art draws against the original's ([`crate::ArtStats::drawn`]).
     pub fn set_art_measure(&mut self, on: bool) {
-        self.shared = None;
         self.renderer().set_art_measure(on);
     }
 
     /// Keeps the layers' art with its colour transfer between frames, or (off) applies each transfer as it draws
     /// ([`WideRenderer::set_transfer_cache`]).
     pub fn set_transfer_cache(&mut self, on: bool) {
-        self.shared = None;
         self.renderer().set_transfer_cache(on);
     }
 
     /// Draws the art of the backgrounds alone ([`WideRenderer::set_art_backgrounds_only`]).
     pub fn set_art_backgrounds_only(&mut self, on: bool) {
-        self.shared = None;
         self.renderer().set_art_backgrounds_only(on);
     }
 
@@ -1769,14 +1785,12 @@ impl WideRun {
 
     /// Counts the pixels of the pictures instead of drawing the art ([`WideRenderer::set_tally`]).
     pub fn set_tally(&mut self, on: bool) {
-        self.shared = None;
         self.renderer().set_tally(on);
     }
 
     /// Draws the frames of a field state as the field whatever BG2 holds
     /// ([`WideRenderer::set_trust_field`]).
     pub fn set_trust_field(&mut self, trust: bool) {
-        self.shared = None;
         self.renderer().set_trust_field(trust);
     }
 
@@ -3309,16 +3323,23 @@ mod tests {
         assert!(run.drawing());
         run.skip(&wram);
         let first = run.redraw_hd_next(Some(&lit), hd).expect("the first picture, a call later");
-        assert_eq!(first.picture.rgba, expected[0]);
+        assert_eq!(first.picture.picture.rgba, expected[0]);
+        // A repeated picture is also delivered a call late and only once.
+        run.skip(&wram);
+        let lit_once = run.redraw_hd_next(Some(&lit), hd).unwrap();
+        assert_ne!(lit_once.serial, first.serial);
+        assert!(run.drawing());
         // Nothing to draw: the picture of the call before still comes back, once
         let second = run.redraw_hd_next(None, hd).expect("the second picture");
-        assert_eq!(second.picture.rgba, expected[1]);
+        assert_eq!(second.serial, lit_once.serial);
+        assert!(Arc::ptr_eq(&second.picture, &lit_once.picture));
+        assert_eq!(second.picture.picture.rgba, expected[1]);
         assert!(!run.drawing());
         assert!(run.redraw_hd_next(None, hd).is_none() && run.finish_pipelined().is_none());
         // A frame that is waited for at the end of the run
         run.skip(&wram);
         assert!(run.redraw_hd_pipelined(Some(&plain), hd).is_none());
-        assert_eq!(run.finish_pipelined().unwrap().picture.rgba, expected[0]);
+        assert_eq!(run.finish_pipelined().unwrap().picture.picture.rgba, expected[0]);
         // One thread for all of it, started by the first picture and named
         assert_eq!(*started.lock().unwrap(), [Some("hd-draw".to_owned())]);
         // The foreground draws again once the picture in the background is thrown away
