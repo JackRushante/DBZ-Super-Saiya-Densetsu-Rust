@@ -495,7 +495,7 @@ impl Driver {
     }
 
     /// What a save state of the window keeps of the HD menus beside the machine's state, which does not hold it: the bag,
-    /// the cheats, the save they belong to and the game's options. `None` while no bag is bound.
+    /// the cheats, the save they belong to, the game's options and the field menu cursor. `None` while no bag is bound.
     /// [`Driver::restore_session`] reads it back.
     #[must_use]
     pub fn session_bytes(&self) -> Option<Vec<u8>> {
@@ -510,13 +510,17 @@ impl Driver {
             }
             None => out.extend([0; 4]),
         }
-        // The options came later than the version: a reader of the first two parts leaves them out, and this one reads a
-        // session without them.
+        // The options and the field cursor came later. Older readers stop after the parts they know.
         // The settings kept beside the cheats (the money, "Always drop") reach the options at a Save: here they are as now.
         let mut options = state.options.game.clone();
         difficulty::store(&state.cheats, &mut options);
         let options = options.to_text().into_bytes();
-        for part in [bag.to_bytes(), state.cheats.to_bytes(), options] {
+        let cursor = if self.screen().is_some() && !self.busy() && !state.battle_hub {
+            state.nav.field_cursor()
+        } else {
+            None
+        };
+        for part in [bag.to_bytes(), state.cheats.to_bytes(), options].into_iter().chain(cursor) {
             out.extend(u32::try_from(part.len()).ok()?.to_le_bytes());
             out.extend(part);
         }
@@ -551,7 +555,7 @@ impl Driver {
         let (head, mut rest) = body.split_at_checked(4).ok_or_else(not)?;
         let save = (head[0] == 1).then(|| (head[1], u16::from_le_bytes([head[2], head[3]])));
         let mut parts = Vec::new();
-        while parts.len() < 2 || (parts.len() < 3 && !rest.is_empty()) {
+        while parts.len() < 2 || (parts.len() < 4 && !rest.is_empty()) {
             let (len, tail) = rest.split_at_checked(4).ok_or_else(not)?;
             let len = u32::from_le_bytes([len[0], len[1], len[2], len[3]]) as usize;
             let (part, tail) = tail.split_at_checked(len).ok_or_else(not)?;
@@ -590,6 +594,28 @@ impl Driver {
         });
         state.cheats = cheats;
         difficulty::restore(&state.options.game, &mut state.cheats);
+        // The original still holds the command window or the Menu list under the HD. Check it
+        // before raising the curtain: a mismatched session must never hide a different screen.
+        let probe = MenuProbe::new(wram, &self.labels);
+        if let Some(path) = parts.get(3)
+            && probe.menu_open()
+            && probe.ready()
+            && !probe.in_battle()
+        {
+            let Context { flying, town } = context(&probe);
+            if let Some(nav) = Nav::from_field_cursor(
+                command_rows(flying, town),
+                path,
+                controls::page(&state.options.pc),
+            ) && matches!(
+                (probe.screen(), nav.screen()),
+                (Some(super::SCREEN_COMMANDS | super::SCREEN_TOWN), Screen::Command)
+                    | (Some(super::SCREEN_MENU), Screen::Menu | Screen::Options)
+            ) {
+                state.nav = nav;
+                state.curtain = Curtain::Up;
+            }
+        }
         events.extend(block_events(&state.cheats));
         events.extend(hand_events(&state.cheats, wram));
         events.push(state.cheats_app_event());
@@ -2853,6 +2879,49 @@ mod tests {
         assert_eq!(driver.curtain(), Curtain::Up);
         assert_eq!(frame(&mut driver, &mut menu, a), Joypad::default(), "live keys go to the HD");
         assert_eq!(driver.nav().screen(), Screen::Command);
+    }
+
+    #[test]
+    fn a_session_keeps_the_highlighted_command_and_menu_choice() {
+        let mut driver = Driver::new(Labels::default());
+        let sram = listed_slots(&[(0, &[3], 1)]);
+        let (mut menu, _) = continue_from(&mut driver, &sram, 0, &[3]);
+        open_by_player(&mut driver, &mut menu);
+        for (key, screen, row) in [(Key::Up, Screen::Command, 4), (Key::Down, Screen::Menu, 1)] {
+            driver.key(key, &menu.wram());
+            let session = driver.session_bytes().unwrap();
+            driver.reset();
+            driver.restore_session(&session, &menu.wram(), Some(&sram)).unwrap();
+            frame(&mut driver, &mut menu, Joypad::default());
+            assert_eq!(driver.screen(), Some(screen));
+            assert_eq!(driver.nav().cursor(), row);
+            choose(&mut driver, &mut menu, Key::Confirm);
+        }
+        assert_eq!(driver.screen(), Some(Screen::Status), "the original cursor was on Cards");
+    }
+
+    #[test]
+    fn a_session_restores_options_only_over_the_matching_menu() {
+        let mut driver = Driver::new(Labels::default());
+        let sram = listed_slots(&[(0, &[3], 1)]);
+        let (mut menu, _) = continue_from(&mut driver, &sram, 0, &[3]);
+        open_by_player(&mut driver, &mut menu);
+        let command = menu.wram();
+        for key in [Key::Up, Key::Confirm, Key::Up, Key::Confirm, Key::Tab, Key::Tab, Key::Down] {
+            choose(&mut driver, &mut menu, key);
+        }
+        let mut session = driver.session_bytes().unwrap();
+        driver.reset();
+        driver.restore_session(&session, &menu.wram(), Some(&sram)).unwrap();
+        assert_eq!(driver.screen(), Some(Screen::Options));
+        assert_eq!(driver.nav().options_category(), Category::Video);
+        assert_eq!(driver.nav().options_row(), 1);
+        driver.reset();
+        driver.restore_session(&session, &command, Some(&sram)).unwrap();
+        assert_eq!(driver.screen(), None, "the menu list is not open");
+        *session.last_mut().unwrap() = u8::MAX;
+        driver.restore_session(&session, &menu.wram(), Some(&sram)).unwrap();
+        assert_eq!(driver.screen(), None, "no such row");
     }
 
     #[test]
