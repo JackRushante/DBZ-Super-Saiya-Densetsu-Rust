@@ -279,8 +279,7 @@ fn run_one(
                     history,
                     touch: None,
                 };
-                let layer =
-                    frame_layer(scene.as_ref(), overlay.as_ref(), hd_art.as_deref_mut(), false);
+                let layer = frame_layer(scene.as_ref(), overlay.as_ref(), hd_art.as_deref_mut());
                 ui::draw(ui, &view, games, panel, &mut actions, layer);
             })?;
         let wall = frame_started.elapsed();

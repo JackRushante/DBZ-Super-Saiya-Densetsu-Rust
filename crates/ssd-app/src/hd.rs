@@ -799,12 +799,6 @@ impl Hd {
             && !self.driver.busy()
     }
 
-    /// Whether the Data packs screen is what the HD shows.
-    #[must_use]
-    pub fn on_data_packs(&self) -> bool {
-        self.driver.screen() == Some(ssd_menus::view::Screen::Mods)
-    }
-
     /// Whether the Data packs can open over the game of `wram` now: on the title (see [`Hd::title_offers`]) and on the
     /// free field, not in a battle or under a menu or a message of the game.
     #[must_use]
@@ -1600,7 +1594,11 @@ pub fn paint_clear(
     list: &DrawList,
     art: &mut Art,
 ) {
-    let within = clear.map_or(picture, |clear| picture.intersect(clear));
+    // A custom layout can leave no room at all. Keep the menu usable even then.
+    let within = clear
+        .map(|area| picture.intersect(area))
+        .filter(egui::Rect::is_positive)
+        .unwrap_or(picture);
     paint_fit(ui, picture, &Fit::new(within), list, art);
 }
 

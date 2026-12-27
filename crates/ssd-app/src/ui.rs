@@ -73,8 +73,6 @@ pub struct Layer<'a> {
     pub list: &'a DrawList,
     pub art: &'a mut Art,
     pub menu: bool,
-    /// The menu is drawn where no touch control is over it (the Data packs screen and its questions).
-    pub clear_of_touch: bool,
 }
 
 /// The HD layer of a frame, if there is one.
@@ -94,17 +92,14 @@ pub fn draw(
     let on_screen = hd.as_ref().is_some_and(|layer| layer.menu);
     // The touch controls (M9) shrink the picture's area to what the controls leave, and paint over everything.
     let touch = view.touch.filter(|t| t.enabled && !panel.open);
-    let area = touch.and_then(crate::touch::Touch::picture_area);
-    let clear = touch.filter(|_| hd.as_ref().is_some_and(|layer| layer.clear_of_touch));
-    let clear = clear.and_then(crate::touch::Touch::clear_area);
     if panel.open {
         header(ui, view, actions);
         side_panel(ui, view, panel, actions);
         let now = ui.ctx().input(|i| i.time);
         controls_bar(ui, view.controls, panel.notice(now), actions);
-        game_area(ui, games, view.verify_labels.as_ref(), GROUND, hd, None, None);
+        game_area(ui, games, view.verify_labels.as_ref(), GROUND, hd, None);
     } else {
-        game_area(ui, games, view.verify_labels.as_ref(), Color32::BLACK, hd, area, clear);
+        game_area(ui, games, view.verify_labels.as_ref(), Color32::BLACK, hd, touch);
         if !on_screen && touch.is_none() {
             pill(ui.ctx(), view.status.fps, actions);
         }
@@ -123,7 +118,7 @@ pub fn draw(
 /// The game alone, as the window shows it with the panel closed and nothing over it: the picture of a
 /// screenshot. An HD menu on screen takes the area as in [`draw`].
 pub fn draw_game(ui: &mut Ui, games: &[GameImage], hd: Hd<'_>) {
-    game_area(ui, games, None, Color32::BLACK, hd, None, None);
+    game_area(ui, games, None, Color32::BLACK, hd, None);
 }
 
 // --- the game ---------------------------------------------------------------------------------
@@ -131,23 +126,22 @@ pub fn draw_game(ui: &mut Ui, games: &[GameImage], hd: Hd<'_>) {
 /// The game views in what the panels leave: one frame, as large as a whole scale allows and
 /// centred; or two side by side, each captioned with its label. An HD menu on screen replaces the
 /// frame: it is painted over the frame's own picture (the rect the live frame is drawn in), so the
-/// menu's backdrop does not move the picture. `clear` is where such a menu's windows go, when a touch
-/// control is over the picture.
+/// menu's backdrop does not move the picture. Only the menu's windows need to fit between the touch controls.
 fn game_area(
     ui: &mut Ui,
     games: &[GameImage],
     labels: Option<&[String; 2]>,
     ground: Color32,
     hd: Hd<'_>,
-    inset: Option<Rect>,
-    clear: Option<Rect>,
+    touch: Option<&crate::touch::Touch>,
 ) {
     let full = ui.available_rect_before_wrap();
     ui.painter().rect_filled(full, 0.0, ground);
-    let rect = inset.unwrap_or(full);
+    let rect = touch.and_then(crate::touch::Touch::picture_area).unwrap_or(full);
     let overlay = match hd {
-        Some(Layer { list, art, menu: true, .. }) if !list.over_game() => {
+        Some(Layer { list, art, menu: true }) if !list.over_game() => {
             let picture = games.first().map_or(rect, |game| picture_of(ui, rect, game));
+            let clear = touch.and_then(crate::touch::Touch::clear_area);
             hd::paint_clear(ui, picture, clear, list, art);
             ui.allocate_rect(rect, Sense::hover());
             return;

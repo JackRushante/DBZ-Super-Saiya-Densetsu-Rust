@@ -1167,9 +1167,7 @@ impl Touch {
         self.visible().then_some(self.geo.picture)
     }
 
-    /// The part of the picture's area no control is over, for a screen whose choices all have to be seen (the Data
-    /// packs): between the controls of the two sides and over Start and Select in landscape, over every control in
-    /// portrait. `None` while no control is on screen.
+    /// Where the menu windows fit between the controls. A player can also move Start and Select above the picture.
     #[must_use]
     pub fn clear_area(&self) -> Option<Rect> {
         const MARGIN: f32 = 4.0;
@@ -1179,8 +1177,8 @@ impl Touch {
         let screen = self.geo.screen;
         let mut area = self.geo.picture;
         let portrait = self.orient() == Orient::Portrait;
-        for item in &self.geo.items {
-            let at = item.shape.bounds();
+        let buttons = self.geo.items.iter().map(|item| item.shape.bounds());
+        for at in buttons.chain(self.geo.stick_zone) {
             if !area.intersects(at.expand(MARGIN)) {
                 continue;
             }
@@ -1189,6 +1187,8 @@ impl Touch {
                 area.min.x = area.min.x.max(at.max.x + MARGIN);
             } else if !portrait && across > 2.0 / 3.0 {
                 area.max.x = area.max.x.min(at.min.x - MARGIN);
+            } else if at.center().y < area.center().y {
+                area.min.y = area.min.y.max(at.max.y + MARGIN);
             } else {
                 area.max.y = area.max.y.min(at.min.y - MARGIN);
             }
@@ -1283,6 +1283,17 @@ mod tests {
         let mut hidden = touch();
         hidden.hidden = true;
         assert_eq!(hidden.clear_area(), None, "nothing to keep clear of");
+    }
+
+    #[test]
+    fn a_menu_fits_between_the_stick_and_controls_moved_to_the_top() {
+        let mut t = touch();
+        t.settings.stick = true;
+        t.drag_to(Group::StartSelect, pos2(466.0, 28.0));
+        let area = t.clear_area().unwrap();
+        assert!(area.is_positive());
+        assert!(!area.intersects(t.geometry().stick_zone.unwrap()));
+        assert!(!area.intersects(t.geometry().group_bounds(Group::StartSelect).unwrap()));
     }
 
     #[test]
