@@ -63,7 +63,7 @@ use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 use ssd_oracle::{FrameLog, LineRegs};
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// `ArtPixel::picture` of a pixel with no picture art.
 pub(crate) const NO_PICTURE: u32 = u32::MAX;
@@ -771,6 +771,18 @@ type PartPlace = (u64, (i32, i32));
 /// A close-up's texture: the variant and the plane it was made for, and the texture (`None` when it cannot be made).
 type CloseUp = ((usize, u64), Option<Arc<crate::mode7art::PlaneArt>>);
 
+/// A layer of the pack or the replacement for it on the current map. Large tiles
+/// double the dimensions. A change of picture scale drops the whole cache.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Background {
+    entry: u32,
+    replacement: Option<usize>,
+    large: bool,
+}
+
+type BackgroundImage = Arc<OnceLock<Option<Arc<BgImage>>>>;
+const BACKGROUNDS_KEPT: usize = 4;
+
 /// The art of a pack, loaded as the frames need it, at the scale of the picture.
 pub(crate) struct ArtState {
     pack: Arc<Pack>,
@@ -789,8 +801,9 @@ pub(crate) struct ArtState {
     pose_images: FxHashMap<(usize, u32), Option<Arc<Image>>>,
     /// The conditions the pose variants are drawn under: those of the frame (see [`Conditions::of_work_ram`]).
     pub(crate) conditions: Conditions,
-    /// The art of the background layers, by the index of the entry.
-    bg_images: FxHashMap<u32, Option<Arc<BgImage>>>,
+    /// The last four background layers, including any being read ahead.
+    bg_images: VecDeque<(Background, BackgroundImage)>,
+    writing_vram: bool,
     /// The field maps' art: the source of the layer shown, and the tiles of art read at the
     /// picture's scale, by layer and tile.
     field_sources: FxHashMap<u32, Option<Arc<Image>>>,
@@ -883,7 +896,8 @@ impl ArtState {
             variant_bytes: 0,
             pose_images: FxHashMap::default(),
             conditions: Conditions::default(),
-            bg_images: FxHashMap::default(),
+            bg_images: VecDeque::new(),
+            writing_vram: false,
             field_sources: FxHashMap::default(),
             field_tiles: field::FieldTiles::default(),
             field_map_id: 0,
@@ -949,6 +963,7 @@ impl ArtState {
         self.variant_bytes = 0;
         self.pose_images.clear();
         self.bg_images.clear();
+        self.writing_vram = false;
         self.field_sources.clear();
         self.field_tiles.clear();
         self.props.clear();
@@ -994,6 +1009,15 @@ impl ArtState {
         if !self.lookup.bg_classes.is_empty() {
             self.stats.bg_unbound = self.lookup.bg_classes.unbound(&self.pack.bg, log, &slots);
         }
+        // Attacks finish writing the new layers several frames before showing them.
+        // Check for them once, on the first frame with stable video memory.
+        let writing = !log.vram_writes.is_empty();
+        if self.writing_vram && !writing && slots.is_empty() && !self.tally_on {
+            for slot in self.lookup.bg_classes.prepared(&self.pack.bg, log) {
+                self.read_ahead(&slot);
+            }
+        }
+        self.writing_vram = writing;
         self.plane = None;
         if let Some((at, plane)) = self.find_plane(log) {
             slots.insert(0, Slot::plane(at));
@@ -1141,50 +1165,94 @@ impl ArtState {
         Some(Arc::new(PlaneArt::new(side, &rgba, palette)))
     }
 
-    /// The art of background entry `at` at the picture's scale, with its source.
-    fn bg_image(&mut self, at: u32) -> Option<Arc<BgImage>> {
-        // A data pack's picture for the map the party is on is held apart from the installed one
-        let own = self.pack.bg.layer.get(at as usize).and_then(|entry| {
-            self.pack
-                .battle
-                .iter()
-                .position(|art| art.replaces == entry.id && art.maps.contains(&self.conditions.map))
-        });
-        let key = at | own.map_or(0, |own| (own as u32 + 1) << 16);
-        if let Some(loaded) = self.bg_images.get(&key) {
-            return loaded.clone();
+    fn background(&self, slot: &Slot) -> Background {
+        let id = &self.pack.bg.layer[slot.entry as usize].id;
+        let replacement = self
+            .pack
+            .battle
+            .iter()
+            .position(|art| &art.replaces == id && art.maps.contains(&self.conditions.map));
+        Background { entry: slot.entry, replacement, large: slot.large }
+    }
+
+    /// Keep the same four-layer budget. Evict one old picture rather than all of
+    /// them: loading the near layer must not evict the far layer being read.
+    fn keep_background(&mut self, key: Background, image: BackgroundImage) {
+        if self.bg_images.len() == BACKGROUNDS_KEPT {
+            let oldest =
+                self.bg_images.iter().position(|(_, image)| image.get().is_some()).unwrap_or(0);
+            self.bg_images.remove(oldest);
         }
-        let loaded = match own.map(|own| self.pack.battle[own].file.as_deref()) {
-            // A hidden layer: a picture with nothing in it, so that the layer under it shows
-            Some(None) => Some(self.empty_bg(at)),
-            Some(Some(file)) => self.load_bg(at, Some(file)).or_else(|| self.load_bg(at, None)),
-            None => self.load_bg(at, None),
-        };
-        if self.bg_images.len() >= 4 {
-            self.bg_images.clear();
+        self.bg_images.push_back((key, image));
+    }
+
+    fn read_ahead(&mut self, slot: &Slot) {
+        let key = self.background(slot);
+        if self.bg_images.iter().any(|(held, _)| *held == key)
+            || self.bg_images.iter().filter(|(_, image)| image.get().is_none()).count()
+                >= bgart::MAX_SLOTS
+        {
+            return;
         }
-        self.bg_images.insert(key, loaded.clone());
+        let image = BackgroundImage::default();
+        let reading = Arc::clone(&image);
+        let pack = Arc::clone(&self.pack);
+        let scale = self.scale;
+        if std::thread::Builder::new()
+            .name("hd-bg".into())
+            .spawn(move || {
+                reading.get_or_init(|| Self::load_background(&pack, key, scale));
+            })
+            .is_ok()
+        {
+            self.keep_background(key, image);
+        }
+    }
+
+    fn bg_image(&mut self, slot: &Slot) -> Option<Arc<BgImage>> {
+        let key = self.background(slot);
+        let image = self
+            .bg_images
+            .iter()
+            .position(|(held, _)| *held == key)
+            .and_then(|at| self.bg_images.remove(at))
+            .map(|(_, image)| image)
+            .unwrap_or_default();
+        let loaded =
+            image.get_or_init(|| Self::load_background(&self.pack, key, self.scale)).clone();
+        self.keep_background(key, image);
         loaded
     }
 
-    /// A transparent picture of the size of entry `at`.
-    fn empty_bg(&self, at: u32) -> Arc<BgImage> {
-        let entry = &self.pack.bg.layer[at as usize];
-        let large = self.lookup.bg_slots.iter().any(|slot| slot.entry == at && slot.large);
-        let (width, height) = entry.art_size(large);
-        let (width, height) = (width * self.scale, height * self.scale);
+    fn load_background(pack: &Pack, key: Background, scale: usize) -> Option<Arc<BgImage>> {
+        let entry = &pack.bg.layer[key.entry as usize];
+        let (width, height) = entry.art_size(key.large);
+        let load = |own| Self::load_bg(pack, entry, width, height, scale, own);
+        match key.replacement.map(|own| pack.battle[own].file.as_deref()) {
+            Some(None) => Some(Self::empty_bg(width * scale, height * scale)),
+            Some(Some(file)) => load(Some(file)).or_else(|| load(None)),
+            None => load(None),
+        }
+    }
+
+    /// A hidden layer has a transparent picture so the layer under it shows.
+    fn empty_bg(width: usize, height: usize) -> Arc<BgImage> {
         let art = Image::new(width, height, vec![0; width * height * 4]);
         Arc::new(BgImage { art: BgArt::Whole(art), base: None, source: None })
     }
 
-    /// Reads the art of entry `at`, or in its place the picture `own` of a data pack (same size; the source and the
+    /// Reads the art of the entry, or in its place the picture `own` of a data pack (same size; the source and the
     /// palette stay the entry's, so a fade of the game's colours dims it alike).
-    fn load_bg(&self, at: u32, own: Option<&str>) -> Option<Arc<BgImage>> {
-        let entry = &self.pack.bg.layer[at as usize];
-        let large = self.lookup.bg_slots.iter().any(|slot| slot.entry == at && slot.large);
-        let (width, height) = entry.art_size(large);
+    fn load_bg(
+        pack: &Pack,
+        entry: &bgart::Entry,
+        width: usize,
+        height: usize,
+        scale: usize,
+        own: Option<&str>,
+    ) -> Option<Arc<BgImage>> {
         let read = |relative: &str| -> Option<(usize, usize, Vec<u8>)> {
-            let bytes = std::fs::read(self.pack.dir.join(relative)).ok()?;
+            let bytes = std::fs::read(pack.dir.join(relative)).ok()?;
             let (w, h, rgba) = crate::png::read_rgba(&bytes).ok()?;
             Some((w as usize, h as usize, rgba))
         };
@@ -1205,8 +1273,7 @@ impl ArtState {
             }
             Some(Arc::new(Image::new(sw, sh, source)))
         };
-        let art =
-            resample::resize(&Image::new(aw, ah, art), width * self.scale, height * self.scale);
+        let art = resample::resize(&Image::new(aw, ah, art), width * scale, height * scale);
         let base = bgart::parse_palette(&entry.palette).map(Arc::new);
         Some(Arc::new(BgImage { art: BgArt::Whole(art), base, source }))
     }
@@ -1995,7 +2062,7 @@ impl ArtState {
                 } else if slot.field {
                     self.field_image(slot, j)
                 } else {
-                    self.bg_image(slot.entry)
+                    self.bg_image(slot)
                 }
             })
             .collect();

@@ -1524,6 +1524,33 @@ fn background_frame(h_scroll: u16) -> FrameLog {
 }
 
 #[test]
+fn a_battle_background_is_read_before_the_game_shows_its_layer() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut log = background_frame(0);
+    let mut art = ArtState::new(background_pack(dir.path(), &log.vram, true));
+    art.begin(256, 224, 2);
+    for entry in &mut log.entries {
+        entry.regs.main_bg[3] = false;
+    }
+    log.vram_writes.push(ssd_oracle::VramWrite { entry: 2, address: 0x0400, value: 1 });
+    art.begin_bg(&log);
+    assert!(art.bg_images.is_empty(), "the game is still writing the layer");
+    log.vram_writes.clear();
+    art.begin_bg(&log);
+    assert!(art.bg_slots().is_empty(), "the layer is not shown yet");
+    assert_eq!(art.bg_images.len(), 1, "the picture is already being read");
+
+    for entry in &mut log.entries {
+        entry.regs.main_bg[3] = true;
+    }
+    art.begin_bg(&log);
+    assert_eq!(art.bg_slots().len(), 1);
+    let slot = art.bg_slots()[0];
+    assert!(art.bg_image(&slot).is_some());
+    assert_eq!(art.bg_images.len(), 1);
+}
+
+#[test]
 fn a_data_packs_battle_background_takes_the_layers_place_on_its_maps_only() {
     let dir = tempfile::tempdir().unwrap();
     let log = background_frame(0);

@@ -469,6 +469,16 @@ impl Classes {
 
     /// The layers of `index` a frame shows: by its first lines that show a layer of each class.
     pub(crate) fn find(&self, index: &Index, log: &ssd_oracle::FrameLog) -> Vec<Slot> {
+        self.layers(index, log, false)
+    }
+
+    /// During a battle the game sets up the layers before it lifts forced blanking or
+    /// enables them on the main screen. These matches are for reading ahead only.
+    pub(crate) fn prepared(&self, index: &Index, log: &ssd_oracle::FrameLog) -> Vec<Slot> {
+        self.layers(index, log, true)
+    }
+
+    fn layers(&self, index: &Index, log: &ssd_oracle::FrameLog, include_hidden: bool) -> Vec<Slot> {
         let mut slots = Vec::new();
         // A frame that loads VRAM while it is displayed is not a picture of one layer
         if !log.vram_writes.is_empty() {
@@ -478,9 +488,8 @@ impl Classes {
             let bg = usize::from(class.bg);
             let shown = log.entries.iter().find(|entry| {
                 let regs = &entry.regs;
-                !regs.forced_blanking
+                (include_hidden || (!regs.forced_blanking && regs.main_bg[bg]))
                     && regs.bg_mode == class.mode
-                    && regs.main_bg[bg]
                     && regs.bg_map_base[bg] == class.map_base
                     && regs.bg_char_base[bg] == class.char_base
                     && regs.bg_screen_size[bg] == class.size
