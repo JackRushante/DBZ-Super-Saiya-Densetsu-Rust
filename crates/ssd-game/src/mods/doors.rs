@@ -242,6 +242,13 @@ fn decide(
     }
     for record in records.iter().filter(|r| r.map == map && inside(r.rect, leader)) {
         let Some(conditions) = &record.conditions else { continue };
+        // Fly over ordinary doors as over the original's entrances (03:967E). A pack can
+        // still give a door its own flight rule, including a scene for a failed condition.
+        if test_holds(bus, Test::Flying)
+            && !conditions.iter().any(|&(test, _)| test == Test::Flying)
+        {
+            continue;
+        }
         let holds = conditions.iter().all(|&(test, negated)| test_holds(bus, test) != negated);
         if !holds {
             if let Some(scene) = record.locked_scene {
@@ -576,6 +583,21 @@ mod tests {
         assert!(step(&mut memory, &records));
         assert_eq!(pending(&memory), (64, 500, 600));
         assert_eq!(memory.read(FACING), 1, "no facing given: the party keeps its own");
+    }
+
+    #[test]
+    fn the_party_flies_over_a_door_unless_it_checks_for_flight() {
+        let clinic = way_in(65, [624, 400, 16, 32], (123, 256, 328), None);
+        let mut sky = way_in(65, [700, 400, 16, 32], (66, 160, 220), None);
+        sky.conditions.push(Condition { test: Test::Flying, negated: false });
+        let (mut memory, records) = load(&[clinic, sky]);
+        memory.write(d::GATE_FLAG_01BC, 1);
+        stand(&mut memory, 65, 624, 424, 3);
+        assert!(!step(&mut memory, &records), "fly past the clinic");
+        assert_eq!(read_return(&memory), None);
+        stand(&mut memory, 65, 700, 424, 3);
+        assert!(step(&mut memory, &records), "a door for a flying party");
+        assert_eq!(pending(&memory), (66, 160, 220));
     }
 
     #[test]
