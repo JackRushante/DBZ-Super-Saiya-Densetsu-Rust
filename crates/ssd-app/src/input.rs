@@ -59,6 +59,18 @@ fn idx(b: PadButton) -> usize {
     ALL.iter().position(|&x| x == b).expect("listed")
 }
 
+/// Until SDL opens a newly connected Android gamepad, its joystick driver sends East and Select
+/// as keyboard Escape. The raw Android key code still tells those presses from the Quit shortcut.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn pad_escape(sc: Scancode, raw: u16) -> bool {
+    // android/keycodes.h. SDL treats a gamepad's Back as Select too.
+    const AKEYCODE_BACK: u16 = 4;
+    const AKEYCODE_BUTTON_B: u16 = 97;
+    const AKEYCODE_BUTTON_SELECT: u16 = 109;
+    sc == Scancode::Escape
+        && matches!(raw, AKEYCODE_BACK | AKEYCODE_BUTTON_B | AKEYCODE_BUTTON_SELECT)
+}
+
 impl InputState {
     pub fn key(&mut self, bindings: &Bindings, sc: Scancode, pressed: bool) {
         if let Some(b) = bindings.key_button(sc) {
@@ -125,6 +137,15 @@ impl InputState {
 mod tests {
     use super::*;
     use sdl3::keyboard::Scancode;
+
+    #[test]
+    fn only_a_pads_escape_is_ignored_while_it_connects() {
+        for raw in [4, 97, 109] {
+            assert!(pad_escape(Scancode::Escape, raw));
+        }
+        assert!(!pad_escape(Scancode::Escape, 111), "a keyboard's Escape still quits");
+        assert!(!pad_escape(Scancode::AcBack, 4), "Android Back still opens the touch menu");
+    }
 
     #[test]
     fn the_left_stick_is_the_d_pad_past_a_dead_zone() {

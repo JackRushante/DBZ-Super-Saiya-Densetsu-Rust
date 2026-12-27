@@ -799,12 +799,6 @@ impl Hd {
             && !self.driver.busy()
     }
 
-    /// Whether the Data packs screen is what the HD shows.
-    #[must_use]
-    pub fn on_data_packs(&self) -> bool {
-        self.driver.screen() == Some(ssd_menus::view::Screen::Mods)
-    }
-
     /// Whether the Data packs can open over the game of `wram` now: on the title (see [`Hd::title_offers`]) and on the
     /// free field, not in a battle or under a menu or a message of the game.
     #[must_use]
@@ -1038,6 +1032,35 @@ impl Hd {
         }
     }
 
+    /// The field hidden by the original's windows when Android backgrounds the game. Keep the
+    /// original window's rectangle (all zero for a PPU frame) and the pixels before any filters.
+    #[cfg(any(target_os = "android", test))]
+    pub fn field_bytes(&self) -> Option<Vec<u8>> {
+        let view = self.art.field.as_ref()?.view()?;
+        let mut bytes = bytemuck::bytes_of(&view.logical.unwrap_or_default()).to_vec();
+        bytes.extend(ssd_hd::png::encode_rgba_compressed(view.width, view.height, view.rgba));
+        Some(bytes)
+    }
+
+    /// Puts back the backdrop kept by [`Hd::field_bytes`] if the rectangle and the picture are intact.
+    #[cfg(any(target_os = "android", test))]
+    pub fn restore_field(&mut self, bytes: &[u8]) -> anyhow::Result<()> {
+        let (rect, png) =
+            bytes.split_at_checked(size_of::<[u32; 4]>()).context("missing field rectangle")?;
+        let rect: [u32; 4] = bytemuck::pod_read_unaligned(rect);
+        let (width, height, rgba) = ssd_hd::png::read_rgba(png).map_err(anyhow::Error::msg)?;
+        let logical = (rect != [0; 4]).then_some(rect);
+        if let Some([x, y, w, h]) = logical {
+            anyhow::ensure!(
+                w > 0 && h > 0 && w <= width && h <= height && x <= width - w && y <= height - h,
+                "invalid field rectangle"
+            );
+        }
+        let source = FieldSource::Pixels { width, height, rgba, logical };
+        self.art.keep_field(ssd_hd::world::next_serial(), source);
+        Ok(())
+    }
+
     /// The textures of the pictures and of the backdrop, for painting.
     #[must_use]
     pub fn art(&mut self) -> &mut Art {
@@ -1074,15 +1097,44 @@ impl Hd {
 }
 
 /// The frame the menu opens over: the Enhanced picture it was drawn as (kept by reference, not copied), or the
-/// PPU's frame as RGBA pixels. `generation` names it (serials of [`ssd_hd::world::next_serial`]).
+/// pixels of the PPU or a restored backdrop. `generation` names it (serials of [`ssd_hd::world::next_serial`]).
 struct FieldImage {
     generation: u64,
     source: FieldSource,
 }
 
 enum FieldSource {
-    Pixels { width: u32, height: u32, rgba: Vec<u8> },
+    Pixels { width: u32, height: u32, rgba: Vec<u8>, logical: Option<[u32; 4]> },
     Picture(SharedHd),
+}
+
+impl FieldImage {
+    fn view(&self) -> Option<GameView<'_>> {
+        let (width, height, rgba, logical) = match &self.source {
+            FieldSource::Pixels { width, height, rgba, logical } => {
+                (*width, *height, rgba.as_slice(), *logical)
+            }
+            FieldSource::Picture(shared) => {
+                let picture = &shared.picture.picture;
+                let logical = picture.logical;
+                (
+                    picture.width,
+                    picture.height,
+                    picture.rgba.as_slice(),
+                    Some([logical.x, logical.y, logical.width, logical.height]),
+                )
+            }
+        };
+        (width > 0 && height > 0).then_some(GameView {
+            rgba,
+            width,
+            height,
+            pixel_aspect: 1.0,
+            smooth: false,
+            logical,
+            serial: None,
+        })
+    }
 }
 
 /// The art the menus draw the cards from: the HD pack's (its folder `pack`), and without one (no pack, "HD art"
@@ -1174,8 +1226,12 @@ impl Art {
         for color in frame.pixels {
             rgba.extend_from_slice(&[color.r, color.g, color.b, 255]);
         }
-        let source =
-            FieldSource::Pixels { width: frame.size.width, height: frame.size.height, rgba };
+        let source = FieldSource::Pixels {
+            width: frame.size.width,
+            height: frame.size.height,
+            rgba,
+            logical: None,
+        };
         self.keep_field(ssd_hd::world::next_serial(), source);
     }
 
@@ -1196,37 +1252,12 @@ impl Art {
     /// before any field was copied. It is painted over the game picture, in the same rect.
     fn backdrop(&mut self, ctx: &egui::Context) -> Option<egui::TextureId> {
         let field = self.field.as_ref()?;
-        let (width, height, rgba, logical) = match &field.source {
-            FieldSource::Pixels { width, height, rgba } => (*width, *height, rgba.as_slice(), None),
-            FieldSource::Picture(shared) => {
-                let picture = &shared.picture.picture;
-                let logical = picture.logical;
-                (
-                    picture.width,
-                    picture.height,
-                    picture.rgba.as_slice(),
-                    Some([logical.x, logical.y, logical.width, logical.height]),
-                )
-            }
-        };
-        if width == 0 || height == 0 {
-            return None;
-        }
         let stale = self.backdrop.as_ref().is_none_or(|(generation, shape, _)| {
             *generation != field.generation || *shape != self.shape
         });
         if stale {
-            let view = GameView {
-                rgba,
-                width,
-                height,
-                pixel_aspect: 1.0,
-                smooth: false,
-                logical,
-                serial: None,
-            };
             let mut shaped = Vec::new();
-            let view = filter::shape(view, self.shape, &mut shaped);
+            let view = filter::shape(field.view()?, self.shape, &mut shaped);
             let image = egui::ColorImage::from_rgba_unmultiplied(
                 [view.width as usize, view.height as usize],
                 view.rgba,
@@ -1241,14 +1272,12 @@ impl Art {
     /// Enhanced picture tells where it has the original's window (in the middle, but at an edge of the map nearer to that
     /// side), and the 4:3 view is cut to it.
     fn patch(&self, [left, top, right, bottom]: [f32; 4]) -> egui::Rect {
-        let (start, across) = match self.field.as_ref().map(|field| &field.source) {
-            Some(FieldSource::Picture(shared)) if !self.shape.crop => {
-                let picture = &shared.picture.picture;
-                let width = picture.width.max(1) as f32;
-                (picture.logical.x as f32 / width, picture.logical.width as f32 / width)
+        let (start, across) = match self.field.as_ref().and_then(FieldImage::view) {
+            Some(GameView { width, logical: Some([x, _, w, _]), .. }) if !self.shape.crop => {
+                (x as f32 / width as f32, w as f32 / width as f32)
             }
-            Some(FieldSource::Pixels { width, height, .. }) => {
-                let across = part_of_original(*width, *height);
+            Some(GameView { width, height, logical: None, .. }) => {
+                let across = part_of_original(width, height);
                 ((1.0 - across) / 2.0, across)
             }
             _ => (0.0, 1.0),
@@ -1592,7 +1621,8 @@ pub fn paint(ui: &egui::Ui, picture: egui::Rect, list: &DrawList, art: &mut Art)
 }
 
 /// [`paint`] with the logical layout kept inside `clear`, the part of the screen no touch control is over: the backdrop
-/// still covers the whole picture, so the picture does not change size when such a menu opens.
+/// still covers the whole picture, so the picture does not change size when such a menu opens. So does every ground or
+/// veil that covers the picture when the layout is not made smaller.
 pub fn paint_clear(
     ui: &egui::Ui,
     picture: egui::Rect,
@@ -1600,8 +1630,13 @@ pub fn paint_clear(
     list: &DrawList,
     art: &mut Art,
 ) {
-    let within = clear.map_or(picture, |clear| picture.intersect(clear));
-    paint_fit(ui, picture, &Fit::new(within), list, art);
+    // A custom layout can leave no room at all. Keep the menu usable even then.
+    let within = clear
+        .map(|area| picture.intersect(area))
+        .filter(egui::Rect::is_positive)
+        .unwrap_or(picture);
+    let unshrunk = (within != picture).then(|| Fit::new(picture));
+    paint_ops(ui, picture, &Fit::new(within), unshrunk, list, art);
 }
 
 /// The lines of the original's picture as the Enhanced view shows it.
@@ -1614,6 +1649,18 @@ fn part_of_original(width: u32, height: u32) -> f32 {
 
 /// [`paint`] with the fit of the list's own logical space.
 pub fn paint_fit(ui: &egui::Ui, picture: egui::Rect, fit: &Fit, list: &DrawList, art: &mut Art) {
+    paint_ops(ui, picture, fit, None, list, art);
+}
+
+/// [`paint_fit`]; `unshrunk` is the fit the list would have had, when `fit` is a smaller one (see [`paint_clear`]).
+fn paint_ops(
+    ui: &egui::Ui,
+    picture: egui::Rect,
+    fit: &Fit,
+    unshrunk: Option<Fit>,
+    list: &DrawList,
+    art: &mut Art,
+) {
     let fit = *fit;
     let painter = ui.painter_at(picture);
     for op in list.ops() {
@@ -1633,7 +1680,10 @@ pub fn paint_fit(ui: &egui::Ui, picture: egui::Rect, fit: &Fit, list: &DrawList,
                 }
             }
             Op::Fill { rect, color } => {
-                painter.rect_filled(fit.rect(*rect), 0.0, colour(*color));
+                // (a point or two of tolerance: the wide picture is a hair wider than the logical space)
+                let covers = |full: Fit| full.rect(*rect).expand(2.0).contains_rect(picture);
+                let area = if unshrunk.is_some_and(covers) { picture } else { fit.rect(*rect) };
+                painter.rect_filled(area, 0.0, colour(*color));
             }
             Op::Disc { rect, color } => {
                 let area = fit.rect(*rect);
@@ -1855,7 +1905,7 @@ mod tests {
             [(256, 16.0 / 256.0, 80.0 / 256.0), (372, 74.0 / 372.0, 138.0 / 372.0)]
         {
             let rgba = vec![0; width as usize * 239 * 4];
-            art.keep_field(1, FieldSource::Pixels { width, height: 239, rgba });
+            art.keep_field(1, FieldSource::Pixels { width, height: 239, rgba, logical: None });
             let patch = art.patch([16.0, 0.0, 80.0, 239.0]);
             assert!(near(patch.min.x, left) && near(patch.max.x, right), "{width}: {patch:?}");
             assert!(near(patch.min.y, 0.0) && near(patch.max.y, 1.0));
@@ -1918,6 +1968,26 @@ mod tests {
     }
 
     #[test]
+    fn a_backgrounded_menu_keeps_the_field_and_its_off_centre_window() {
+        let mut hd = Hd::for_test();
+        hd.note_field_picture(&a_wide_picture_with_the_window_at(1));
+        let bytes = hd.field_bytes().unwrap();
+        let mut resumed = Hd::for_test();
+        resumed.restore_field(&bytes).unwrap();
+        for crop in [false, true] {
+            let shape = Shape { crop, filters: Filters { scanlines: 2, crt: 1 } };
+            hd.art.set_shape(shape);
+            resumed.art.set_shape(shape);
+            let patch = [16.0, 0.0, 80.0, 239.0];
+            assert_eq!(resumed.art.patch(patch), hd.art.patch(patch));
+            assert_eq!(painted_backdrop(&mut resumed.art), painted_backdrop(&mut hd.art));
+        }
+        let mut damaged = bytes;
+        damaged[..size_of::<u32>()].fill(0xff);
+        assert!(resumed.restore_field(&damaged).is_err(), "the window is outside the picture");
+    }
+
+    #[test]
     fn the_backdrop_of_a_menu_is_the_picture_the_window_shows_in_every_shape() {
         let picture = a_wide_picture();
         for crop in [false, true] {
@@ -1956,7 +2026,10 @@ mod tests {
         let clear = at(170.0, 0.0, 600.0, 380.0);
         let mut list = DrawList::new();
         list.push(Op::Backdrop);
-        list.fill(Rect::new(0.0, 0.0, layout::WIDTH, layout::HEIGHT), palette::ORANGE);
+        // The layout: all of the logical space but its rim (a fill of the whole space is a ground, and covers).
+        let rim = 10.0;
+        let inside = Rect::new(rim, rim, layout::WIDTH - 2.0 * rim, layout::HEIGHT - 2.0 * rim);
+        list.fill(inside, palette::ORANGE);
         let mut art = Art::empty();
         art.note_field_shared(&a_wide_picture());
         let ctx = egui::Context::default();
@@ -1976,6 +2049,36 @@ mod tests {
         assert_eq!(bounds.first(), Some(&picture), "the backdrop covers the whole picture");
         let layout = bounds.last().expect("the layout");
         assert!(clear.contains_rect(*layout), "{layout:?} is out of {clear:?}");
+    }
+
+    #[test]
+    fn a_veil_over_a_menu_kept_clear_of_the_touch_controls_still_covers_the_picture() {
+        let at = |x: f32, y: f32, w: f32, h: f32| {
+            egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h))
+        };
+        let picture = at(85.0, 0.0, 754.0, 424.0);
+        let clear = at(170.0, 0.0, 600.0, 380.0);
+        let window = Rect::new(340.0, 220.0, 600.0, 270.0);
+        let mut list = DrawList::new();
+        list.fill(layout::COVER, palette::BLACK);
+        list.fill(Rect::new(0.0, 0.0, layout::WIDTH, layout::HEIGHT), palette::ORANGE);
+        list.fill(window, palette::BLACK);
+        let mut art = Art::empty();
+        let ctx = egui::Context::default();
+        let raw = egui::RawInput {
+            screen_rect: Some(at(0.0, 0.0, 924.0, 424.0)),
+            ..egui::RawInput::default()
+        };
+        let mut output =
+            ctx.run_ui(raw, |ui| paint_clear(ui, picture, Some(clear), &list, &mut art));
+        output.textures_delta.clear();
+        let bounds: Vec<egui::Rect> = output
+            .shapes
+            .iter()
+            .map(|clipped| clipped.shape.visual_bounding_rect())
+            .filter(egui::Rect::is_positive)
+            .collect();
+        assert_eq!(bounds, [picture, picture, Fit::new(clear).rect(window)]);
     }
 
     #[test]

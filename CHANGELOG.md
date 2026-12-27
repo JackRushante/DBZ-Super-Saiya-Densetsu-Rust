@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.10 (2026-12-27)
+
+Six fixes for Android, most of them for the touch controls and for what happens when Android stops the game. All six
+are the work of Filip Michalski, who wrote them and tried them on an AYN Thor (pull requests #81 to #86): thank you.
+On Windows only the version changes. The packs and your saves stay as they are.
+
+### Fixes (Android)
+
+- **Hiding the touch controls gives the whole screen to the game.** With a gamepad connected and the phone upright, the
+  dark band of the controls stayed over most of the picture, and with Hide controls the picture stayed small. The three
+  dots now bring the controls back with a gamepad connected too (#81).
+- **The Remastered menus stay clear of the touch buttons.** On a 16:9 screen the D-pad covered Talk and Look and the
+  face buttons covered the choices in Options. Now every menu fits between the controls, as the Data packs screen did.
+  On those screens the text is smaller while the controls show; on a wider phone little changes (#82).
+- **A very quick tap on a touch button is no longer lost** (#83).
+- **A menu left open when Android closes the game in the background comes back with the map behind it**, not with a
+  black screen (#84).
+- **Pressing a button while a gamepad is still connecting no longer quits the game** (#85).
+- **Leaving the game right after it starts no longer turns the data packs off at the next launch**, which also lost the
+  place where you had stopped (#86).
+
 ## 0.7.9 (2026-12-27)
 
 A cheat that players asked for, a new rule for the enemies of Free Progression, and seven fixes for the Remastered, with

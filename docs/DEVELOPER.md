@@ -689,6 +689,9 @@ the `WindowInsetsController` on Android 11+). When the window loses
 the focus (home button, another app, screen off, the notification shade) the game stops running, the wgpu surface is dropped, the
 battery save is flushed and the whole machine state is written to `states/background.ssdstate` (in a chapter,
 `saves/chapters/<id>/background.ssdstate`). Recordings, replays and runs that do not persist skip this state.
+When a Remastered menu covers the field, the last clear picture is kept beside the state in `background.field`
+(the original window's rectangle and a compressed PNG). It is written after the state, loaded only with it and
+discarded with it.
 Turning the screen off can pause the activity before the focus changes. The app sets `SDL_ANDROID_BLOCK_ON_PAUSE=0` so it
 receives the background events in time to save. It then closes the playback device and keeps polling events without
 running the game. On return the playback device reopens and the surface is made again on the window's new native surface
