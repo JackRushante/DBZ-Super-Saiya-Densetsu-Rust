@@ -104,8 +104,14 @@ impl Audio {
         open_with(|| Self::stream(sdl))
     }
 
-    /// A playback device appeared: a muted output opens it. One that plays is left as it is (SDL moves it to the
-    /// system's default device by itself).
+    /// With blocking on pause disabled, SDL leaves the device running. Release it until the game returns.
+    #[cfg(target_os = "android")]
+    pub fn suspend(&mut self) {
+        self.stream = None;
+    }
+
+    /// A playback device appeared or the game resumed: a muted output opens it. SDL moves an active
+    /// stream to the system's default device by itself.
     pub fn reopen(&mut self, sdl: &sdl3::Sdl) {
         self.reopen_with(|| Self::stream(sdl));
     }
@@ -127,7 +133,8 @@ impl Audio {
             channels: Some(2),
             format: Some(sdl3::audio::AudioFormat::f32_sys()),
         };
-        let device = audio.open_playback_device(&spec).map_err(|e| e.to_string())?;
+        // The stream opens its own device. Opening one here too keeps the hardware active after suspend.
+        let device = audio.default_playback_device();
         let stream = device.open_device_stream(Some(&spec)).map_err(|e| e.to_string())?;
         // What the device really is: its rate and how many sample frames it takes at a time.
         let mut real = sdl3::sys::audio::SDL_AudioSpec::default();
@@ -250,6 +257,55 @@ impl AudioSink for Audio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The sound as the game opens it, on SDL's dummy driver, which takes the samples at the device's rate and plays
+    /// nothing (no real card is touched): a second of samples is consumed, closing the stream closes the device, and
+    /// it opens again.
+    #[test]
+    #[ignore = "starts SDL, which only one thread of a process may do: run it alone"]
+    fn the_sound_plays_and_closing_it_lets_the_device_go() {
+        use std::thread::sleep;
+        use std::time::Duration;
+        assert!(sdl3::hint::set("SDL_AUDIO_DRIVER", "dummy"));
+        let sdl = sdl3::init().unwrap();
+        let subsystem = sdl.audio().unwrap();
+        assert_eq!(subsystem.current_audio_driver(), "dummy");
+        // What the default device is set to now: its own default while it is closed.
+        let format = || {
+            let mut spec = sdl3::sys::audio::SDL_AudioSpec::default();
+            let mut frames = 0;
+            // SAFETY: SDL fills the two out values.
+            assert!(unsafe {
+                sdl3::sys::audio::SDL_GetAudioDeviceFormat(
+                    sdl3::sys::audio::SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
+                    &raw mut spec,
+                    &raw mut frames,
+                )
+            });
+            (spec.format.0, spec.channels, spec.freq)
+        };
+        let closed = format();
+        let mut audio = Audio::open(&sdl);
+        for turn in ["opened", "opened again"] {
+            let stream = audio.stream.as_ref().expect("a stream");
+            let open = format();
+            stream.put_data_f32(&vec![0.0; FREQUENCY as usize * 2]).unwrap();
+            let queued = || ms_of(usize::try_from(stream.queued_bytes().unwrap()).unwrap());
+            let start = queued();
+            sleep(Duration::from_millis(500));
+            let half = queued();
+            sleep(Duration::from_millis(1000));
+            let end = queued();
+            println!(
+                "{turn}: {open:?} (closed {closed:?}); queued {start:.0} ms, after 0.5 s {half:.0}, after 1.5 s {end:.0}"
+            );
+            assert!(start > 900.0 && (250.0..800.0).contains(&half), "taken at the device's rate");
+            assert!(end < 1.0, "all of it was taken");
+            audio.stream = None;
+            assert_eq!(format(), closed, "no stream, no open device");
+            audio.reopen(&sdl);
+        }
+    }
 
     #[test]
     fn open_failure_falls_back_to_muted() {

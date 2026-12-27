@@ -391,7 +391,7 @@ frame, in Enhanced mode, so the bag of a replay is the save's; the units keep st
 
 In Enhanced mode the Menu list's Options entry opens the Options screen (original style, over the field; the original's Menu
 list stays open unseen underneath, as for the Cheats). A category list on the left (Difficulty, Gameplay, Video, Audio,
-Controls, Accessibility, Game, each labelled "Saved with the game" or "This PC"; on Android Game is "This device", see "Android (M9)"), the rows of the chosen category on the right, and a
+Controls, Accessibility, Game, each labelled "Saved with the game" or "This PC"; on Android the latter read "This device", see "Android (M9)"), the rows of the chosen category on the right, and a
 help strip with the game's version (the newest one of `CHANGELOG.md`) and the key hints. Up and Down choose a row, Left and Right (or X) change it, L and R change the page, Y is Reset
 this page, Select is Reset all (a Yes/No question, the cursor on No), Z goes back. The rows so far: Gameplay has the text
 speed (the original Menu's Text entry: the same byte, `$01D0`, five speeds) and the random-encounter rate (the Cheats
@@ -424,7 +424,7 @@ Difficulty presets: Easy is enemy power x1/2, EXP x2, money x2; Normal is the or
 
 The rows are a table per category (`crates/ssd-menus/src/options/<category>.rs`); a task adds rows to its own file. Where a
 value lives: Difficulty and Gameplay are saved with the game, per save slot, in `saves/ssd.options` (keyed by the slot's
-checksum word like `ssd.cheats`; a Save writes the slot it chose); Video, Audio, Controls and Accessibility are per PC in
+checksum word like `ssd.cheats`; a Save writes the slot it chose). Video, Audio, Controls and Accessibility are per device in
 `saves/ssd.settings`. Both are text files, a first line `ssd-options 1` or `ssd-settings 1` and then `key=value` lines of
 whole numbers (`s<slot>.sum=` and `s<slot>.<key>=` in the slot file): a missing key is the default, an unknown key is kept, a
 damaged line is skipped, and a file that is not an options file is kept aside as `.bad`. The rule: only a windowed run
@@ -432,7 +432,8 @@ reads and writes the two files. A headless run (`--headless-frames`), a UI snaps
 replay (`--replay`) read neither and write neither; their settings stay in memory for that run.
 `menu show options` in a UI script checks the screen.
 
-The Video page (this PC, keys `video.display`, `video.scale`, `video.vsync`, `video.latency`, `video.look`, `video.hd_art`,
+Android leaves fullscreen to `GameActivity`. The Video page starts at Scale there and ignores a saved `video.display`.
+The desktop Video page (keys `video.display`, `video.scale`, `video.vsync`, `video.latency`, `video.look`, `video.hd_art`,
 `video.aspect`, `video.scanlines`, `video.crt`): Display (window or fullscreen), Scale (2x to 8x), V-Sync, Latency (Smooth, the default: the
 picture of a frame is drawn on its own thread while the next frame runs and shown one frame later, so a frame costs the longer of
 the two and not both; Low draws and shows each frame at once), Look (Crisp, Smooth or Pixel: Pixel has no filter, each pixel of the original
@@ -688,12 +689,14 @@ Lifecycle: the activity follows the sensor (landscape and portrait), keeps the s
 the `WindowInsetsController` on Android 11+). When the window loses
 the focus (home button, another app, screen off, the notification shade) the game stops running, the wgpu surface is dropped, the
 battery save is flushed and the whole machine state is written to `states/background.ssdstate` (in a chapter,
-`saves/chapters/<id>/background.ssdstate`; not in a run that does not persist, a recording or a replay); SDL then blocks the
-event pump until the app is back, which also pauses the audio. When a Remastered menu covers the field,
-the last clear picture is kept beside the state in `background.field` (the original window's rectangle
-and a compressed PNG). It is written after the state, loaded only with it and discarded with it.
-On `FocusGained` the surface is made again on the window's new native surface (retried every frame until the window has one), the
-pacing clock starts over and the state file is deleted, so the game continues exactly where it was. If the system kills the
+`saves/chapters/<id>/background.ssdstate`). Recordings, replays and runs that do not persist skip this state. When a
+Remastered menu covers the field, the last clear picture is kept beside the state in `background.field` (the original
+window's rectangle and a compressed PNG). It is written after the state, loaded only with it and discarded with it.
+Turning the screen off can pause the activity before the focus changes. The app sets `SDL_ANDROID_BLOCK_ON_PAUSE=0` so it
+receives the background events in time to save. It then closes the playback device and keeps polling events without
+running the game. On return the playback device reopens and the surface is made again on the window's new native surface
+(retried every frame until the window has one). The pacing clock starts over and the state file is deleted, so the game
+continues exactly where it was. If the system kills the
 process while it is in the background, the next launch loads that file once and deletes it, so nothing is lost beyond what the
 game itself would lose; the file can never replace a newer battery save, since it only exists between a background and the next
 start of the same game: the main game, or that chapter. A launch opens the main game, so a chapter's state is loaded when the

@@ -5,6 +5,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+/// The menus' Android switch (`offer_setup`) is one for the whole process and changes the rows of the Video page: the
+/// tests that turn it on, and those that read a row it hides, hold this.
+pub static SETUP_LOCK: Mutex<()> = Mutex::new(());
+
 /// A 32 KiB `LoROM` with 2 KiB of battery-backed SRAM that increments SRAM byte 0 once per frame.
 pub fn sram_counter_rom() -> Vec<u8> {
     let mut rom = vec![0xFF_u8; 0x8000];

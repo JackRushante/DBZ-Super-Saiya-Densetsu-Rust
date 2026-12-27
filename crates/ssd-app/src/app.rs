@@ -2196,14 +2196,6 @@ fn windowed_loop(
     let mut touch_previous = Joypad::default();
     let mut actions: Vec<PanelAction> = Vec::new();
     let mut fps = FpsCounter::default();
-    let mut audio = audio::Audio::open(&sdl);
-    audio.set_settings(AudioSettings::from_values(
-        &crate::options::read_settings().unwrap_or_default(),
-    ));
-    machine.set_audio_frequency(audio::Audio::frequency());
-    audio.set_music(music::library());
-    // Kept open although no device may answer: it says when one is plugged in.
-    let _devices = sdl.audio().inspect_err(|e| log::warn!("no sound subsystem: {e}")).ok();
     let mut events = sdl.event_pump()?;
     // Keyboard keeps working without gamepad support. Opened pads are kept alive here; SDL also
     // announces the pads already connected at start-up as `GamepadAdded` events.
@@ -2229,6 +2221,15 @@ fn windowed_loop(
             log::warn!("the language was not saved: {error:#}");
         }
     }
+    // The sound opens after the language page: with the screen off on that page, Android would keep its stream playing.
+    let mut audio = audio::Audio::open(&sdl);
+    audio.set_settings(AudioSettings::from_values(
+        &crate::options::read_settings().unwrap_or_default(),
+    ));
+    machine.set_audio_frequency(audio::Audio::frequency());
+    audio.set_music(music::library());
+    // Kept open although no device may answer: it says when one is plugged in.
+    let _devices = sdl.audio().inspect_err(|e| log::warn!("no sound subsystem: {e}")).ok();
     let mut pacer = Pacer::new(Duration::from_secs_f64(1.0 / machine.target_fps()));
     let mut stats_start = pacer.next;
     let mut stats_frames = 0_u32;
@@ -2237,8 +2238,7 @@ fn windowed_loop(
     let draw_threads: Vec<i32> =
         state.hd.as_mut().and_then(Hd::start_draw_worker).into_iter().collect();
     let mut perf = crate::perf_hint::Session::new(pacer.frame_time, &draw_threads);
-    // Android: set between the events that send the app to the background and bring it back. While it is set
-    // nothing runs, and the event pump blocks (SDL waits there until the app is in the foreground again).
+    // Android: keep processing events while the game and its audio are suspended.
     #[cfg(target_os = "android")]
     let mut backgrounded = false;
     #[cfg(target_os = "android")]
@@ -2258,9 +2258,7 @@ fn windowed_loop(
             video.handle_event(&mut ui_input, &event);
             match event {
                 Event::Quit { .. } => break 'main,
-                // Android: the app lost the focus (home button, another app, the screen off; the system takes the
-                // window's surface a moment later) or is ending. SDL3 sends this window event first, and the
-                // `App...Background` events where the SDL build has them.
+                // Android: either focus loss (Home) or the activity pause (screen off) can come first.
                 #[cfg(target_os = "android")]
                 Event::Window { win_event: WindowEvent::FocusLost, .. }
                 | Event::AppWillEnterBackground { .. }
@@ -2281,6 +2279,8 @@ fn windowed_loop(
                                 Err(e) => log::warn!("saving the background state failed: {e:#}"),
                             }
                         }
+                        // Closing the device can take a moment. Get the state onto disk first.
+                        audio.suspend();
                     }
                 }
                 #[cfg(target_os = "android")]
@@ -2291,6 +2291,7 @@ fn windowed_loop(
                         backgrounded = false;
                         crate::logger::background(false);
                         video.resume();
+                        audio.reopen(&sdl);
                         // The state file is for a kill only: a later battery save must not lose to it.
                         crate::android_lifecycle::discard();
                         // The clock starts over: the time spent away is not owed to the game.
@@ -2367,7 +2368,13 @@ fn windowed_loop(
                         state.touch.pad_used();
                     }
                 }
-                Event::AudioDeviceAdded { iscapture: false, .. } => audio.reopen(&sdl),
+                Event::AudioDeviceAdded { iscapture: false, .. } => {
+                    #[cfg(target_os = "android")]
+                    if backgrounded {
+                        continue;
+                    }
+                    audio.reopen(&sdl);
+                }
                 Event::GamepadAdded { which, .. } => {
                     if let Some(subsystem) = &gamepad_subsystem {
                         match subsystem.open(which) {
@@ -2403,7 +2410,7 @@ fn windowed_loop(
         }
         #[cfg(target_os = "android")]
         if backgrounded {
-            // Not drawn and not run; the next poll blocks until the app is back.
+            // Focus can be lost without an activity pause, when SDL polls without waiting.
             std::thread::sleep(Duration::from_millis(20));
             continue 'main;
         }

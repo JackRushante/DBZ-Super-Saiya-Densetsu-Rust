@@ -98,3 +98,6 @@ always
 # Options > Difficulty, Enemy levels with a pack whose enemies follow the weakest fighter (Pack: the pack's own offsets)
 Made for your weakest fighter (his BP as a level) plus this; random battles 3 levels lower.
 Pack
+
+# Options on Android: where a page's settings are kept
+This device

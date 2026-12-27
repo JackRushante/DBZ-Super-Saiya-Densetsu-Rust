@@ -111,6 +111,12 @@ pub const ROWS: &[RowDef] = &[
     },
 ];
 
+/// Android's activity owns fullscreen. Reverting SDL's Display row to Window there leaves the
+/// system bars over the controls. Skip the row and any choice saved by an earlier version.
+pub(super) fn rows() -> &'static [RowDef] {
+    if super::setup_offered() { &ROWS[1..] } else { ROWS }
+}
+
 /// A line under the rows, if the page has one.
 pub const NOTE: Option<&str> =
     Some("Changes ask for confirmation and revert after 10 s if you do not keep them.");
@@ -128,7 +134,10 @@ pub fn hd_art_on(values: &Values) -> bool {
 /// The index of the row `key` in `values` (its default when nothing is stored).
 #[must_use]
 pub fn index(values: &Values, key: &str) -> usize {
-    ROWS.iter().find(|row| row.key == key).map_or(0, |row| row.index(values, &Cheats::neutral(), 0))
+    rows()
+        .iter()
+        .find(|row| row.key == key)
+        .map_or(0, |row| row.index(values, &Cheats::neutral(), 0))
 }
 
 /// The three choices a change of which asks for confirmation: display, scale and aspect.
@@ -145,11 +154,12 @@ pub fn picture_size(scale: usize, aspect: usize) -> (u32, u32) {
     (width * scale, HEIGHT * scale)
 }
 
-/// The text of the "Picture size" row, given the values of the page's rows (their indices, in the order of [`ROWS`]).
+/// The text of the "Picture size" row, given the values in the order of the visible rows.
 #[must_use]
 pub fn size_text(shown: &[usize]) -> String {
     let at = |key: &str| {
-        ROWS.iter()
+        rows()
+            .iter()
             .position(|row| row.key == key)
             .and_then(|at| shown.get(at))
             .copied()
@@ -164,9 +174,13 @@ pub fn size_text(shown: &[usize]) -> String {
 pub fn summary(values: &Values) -> String {
     let (display, scale, aspect) = mode(values);
     let (width, height) = picture_size(scale, aspect);
-    let mut text = format!(
-        "{}, {}, {} ({width} x {height})",
-        DISPLAYS[display.min(DISPLAYS.len() - 1)],
+    let mut text = String::new();
+    if !super::setup_offered() {
+        let _ = write!(text, "{}, ", DISPLAYS[display.min(DISPLAYS.len() - 1)]);
+    }
+    let _ = write!(
+        text,
+        "{}, {} ({width} x {height})",
         SCALES[scale.min(SCALES.len() - 1)],
         ASPECTS[aspect.min(ASPECTS.len() - 1)],
     );
@@ -217,6 +231,8 @@ mod tests {
 
     #[test]
     fn the_picture_size_follows_the_scale_and_the_aspect() {
+        let _guard =
+            crate::options::GAME_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         assert_eq!(picture_size(2, 0), (372 * 4, 224 * 4));
         assert_eq!(picture_size(0, 1), (512, 448));
         assert_eq!(size_text(&[0, 4, 0, 1, 0, 1, 1, 0, 0, 0]), "1536 x 1344", "6x, 4:3");
@@ -224,6 +240,8 @@ mod tests {
 
     #[test]
     fn the_summary_names_the_display_the_scale_the_aspect_and_the_filters_that_are_on() {
+        let _guard =
+            crate::options::GAME_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut values = Values::new();
         assert_eq!(summary(&values), "Window, 4x, 16:9 (1488 x 896)");
         values.set("video.display", 1);

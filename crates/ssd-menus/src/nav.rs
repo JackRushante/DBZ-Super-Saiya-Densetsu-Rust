@@ -1544,6 +1544,8 @@ mod tests {
 
     #[test]
     fn the_video_question_starts_on_revert_and_the_cursor_skips_the_read_only_row() {
+        let _guard =
+            crate::options::GAME_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut nav = Nav::default();
         nav.enter(Screen::Options);
         let key = |nav: &mut Nav, key| nav.key(key, false, false, 0);

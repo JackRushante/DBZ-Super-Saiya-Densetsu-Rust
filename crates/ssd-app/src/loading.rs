@@ -82,7 +82,9 @@ pub fn run<T: Send + 'static>(
     let mut screen = None;
     if !worker.is_finished() {
         screen = Screen::open();
-        while !worker.is_finished() {
+        // With the work done, an app still in the background (Android) waits here: the run would take the state kept
+        // from the last kill, and the events that keep it again have been taken by this screen.
+        while !worker.is_finished() || screen.as_ref().is_some_and(|screen| screen.background) {
             let Some(shown) = screen.as_mut() else {
                 std::thread::sleep(Duration::from_millis(30));
                 continue;

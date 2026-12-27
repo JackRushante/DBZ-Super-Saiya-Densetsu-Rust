@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.11 (2026-12-27)
+
+Three more fixes for Android, about what happens when the screen goes off, again the work of Filip Michalski (pull
+requests #87 to #89): thank you. On Windows only the version changes. The packs and your saves stay as they are.
+
+### Fixes (Android)
+
+- **Turning the screen off saves where you are at once.** Until now the game wrote it only when the screen came back
+  on, so if Android closed the game in the meantime your place was lost. The game also lets go of the sound while it is
+  away (#88).
+- **Turning the screen off while the game is starting no longer closes it** (#89).
+- **The Video options no longer offer Window or Fullscreen**, which a phone has no use for: undoing a video change could
+  bring the system bars over the touch buttons. The settings kept on the phone are labelled "This device" on every
+  page (#87).
+
+### For translators
+
+- `docs/ui-rows.txt` has the row "This device".
+
 ## 0.7.10 (2026-12-27)
 
 Six fixes for Android, most of them for the touch controls and for what happens when Android stops the game. All six

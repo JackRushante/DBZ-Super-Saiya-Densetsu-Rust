@@ -156,6 +156,9 @@ mod tests {
 
     #[test]
     fn the_values_of_the_file_become_the_choices() {
+        let _guard = crate::test_support::SETUP_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut values = Values::new();
         for (key, value) in [
             ("video.display", 1),
