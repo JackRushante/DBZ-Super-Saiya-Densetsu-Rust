@@ -49,7 +49,10 @@ const TITLE_MENU_AT: usize = 0x0FFC;
 /// `game_mode` of the title (with the mode's init flag), of the Continue list and of its question.
 const TITLE_MODE: u8 = 0x87;
 const CONTINUE_MODE: u8 = 0x0E;
+/// The load question and the field after closing Status share this mode.
 const LOAD_MODE: u8 = 0x03;
+/// The field after leaving a building.
+const AFTER_BUILDING: u8 = 0x05;
 /// `game_mode` of the map, without the init flag it takes once the screen before it has gone.
 const MAP_MODE: u8 = 0x00;
 const TOWN_MODE: u8 = 0x01;
@@ -322,10 +325,17 @@ impl Skins {
     /// the flight. After a training the room's `game_mode` is the map's instead of the town's, so both are taken.
     fn field_kind(self, probe: &MenuProbe<'_>, wram: &[u8], lifted: bool) -> Option<Kind> {
         let mode = read(wram, d::GAME_MODE);
-        if probe.in_battle() || !matches!(mode, MAP_MODE | TOWN_MODE | FIELD_MODE) {
+        let holds = read(wram, d::FIELD_STATE) == MENU_HOLDS;
+        // The field keeps the mode of Status or a building exit. Recognise these only
+        // while the original is carrying out a command from the field menu.
+        let field = match mode {
+            MAP_MODE | TOWN_MODE | FIELD_MODE => true,
+            LOAD_MODE | AFTER_BUILDING => lifted && holds,
+            _ => false,
+        };
+        if probe.in_battle() || !field {
             return None;
         }
-        let holds = read(wram, d::FIELD_STATE) == MENU_HOLDS;
         let closes = read(wram, d::FIELD_STATE) == SCENE_STARTS;
         if training_runs(wram) || (self.training && (holds || closes)) {
             return Some(Kind::Training);
@@ -365,9 +375,11 @@ impl Skins {
         if self.message && holds {
             return Some(Kind::Closed);
         }
-        // (not on a story's map: its wide picture can be off centre, and the patches would miss the windows)
-        let flies = mode != FIELD_MODE
-            && probe.screen().is_some_and(|screen| FLIGHT_SCREENS.contains(&screen));
+        // A new game at Kame House also has FIELD_MODE. Only leave the original windows
+        // alone on a story pack's opening map, where the patches can miss them.
+        let pack_opening = mode == FIELD_MODE && read(wram, d::MAP_ID) >= FIRST_PACK_MAP;
+        let flies =
+            !pack_opening && probe.screen().is_some_and(|screen| FLIGHT_SCREENS.contains(&screen));
         ((holds && lifted && flies) || (self.flight && lifted && !up)).then_some(Kind::Flight)
     }
 
@@ -1034,9 +1046,19 @@ mod tests {
         assert_eq!(kind_of(Skins::default(), &gravity, false), Some(Kind::Gravity));
         let talk = held_field(FIELD_MODE, 0, 0x81, (NARRATION, 0x9E));
         assert_eq!(kind_of(Skins::default(), &talk, true), Some(Kind::Message));
-        // The take-off stays the original's there
-        let flies = held_field(FIELD_MODE, FLIGHT_SCREENS[0], 0, (NARRATION, 0x9E));
+        // The take-off stays the original's on the pack's map.
+        let mut flies = held_field(FIELD_MODE, FLIGHT_SCREENS[0], 0, (NARRATION, 0x9E));
+        flies[at(d::MAP_ID)] = FIRST_PACK_MAP;
         assert_eq!(kind_of(Skins::default(), &flies, true), None);
+    }
+
+    #[test]
+    fn the_field_after_status_or_leaving_a_building_keeps_the_hd_message() {
+        for mode in [LOAD_MODE, AFTER_BUILDING] {
+            let talk = held_field(mode, 0, 0x81, (NARRATION, 0x9E));
+            assert_eq!(kind_of(Skins::default(), &talk, true), Some(Kind::Message));
+            assert_eq!(kind_of(Skins::default(), &talk, false), None);
+        }
     }
 
     #[test]
@@ -1064,10 +1086,12 @@ mod tests {
 
     #[test]
     fn a_take_off_and_a_landing_cover_the_originals_menu_to_the_end() {
-        for screen in FLIGHT_SCREENS {
-            let moves = held_field(MAP_MODE, screen, 0, (0, 0));
-            assert_eq!(kind_of(Skins::default(), &moves, true), Some(Kind::Flight));
-            assert_eq!(kind_of(Skins::default(), &moves, false), None);
+        for mode in [MAP_MODE, FIELD_MODE, LOAD_MODE, AFTER_BUILDING] {
+            for screen in FLIGHT_SCREENS {
+                let moves = held_field(mode, screen, 0, (0, 0));
+                assert_eq!(kind_of(Skins::default(), &moves, true), Some(Kind::Flight));
+                assert_eq!(kind_of(Skins::default(), &moves, false), None);
+            }
         }
         let last = held_field(MAP_MODE, 0, 0, (0, 0));
         let flight = Skins { flight: true, ..Skins::default() };

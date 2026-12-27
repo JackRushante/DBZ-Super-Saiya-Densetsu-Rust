@@ -152,9 +152,10 @@ layer slot whose position is the world position instead of the scroll registers'
 its 256-pixel window with black beside it) is drawn from the same art when BG2 holds the tiles the map lookup gives at the world
 position the scroll registers and the camera say (`ssd_hd::world`, `shows_map`).
 A town's rooms are maps 48 to 63 of the same table (1 x 1 blocks); the game does not load their header into work RAM while the party is in
-the town, so `FieldState::in_room` reads the size and the grid from the table record and the art is found like any layer. The field is main loop state `$00`
-(after a load, a battle or a scene), `$06` (after a flight) or `$05`: the map the party walks back to after a building
-(`$01`), where it stays until the next battle, so the art is drawn in all three.
+the town, so `FieldState::in_room` reads the size and the grid from the table record and the art is found like any layer.
+On the field the main loop can be in state `$00` (after a load, a battle or a scene), `$06` (including a new game at
+Kame House), `$05` (after leaving a building) or `$03` (after closing Status). The last two also keep the HD windows
+for Talk and Look and hide the original command window during take-off and landing.
 
 ## Keys
 
