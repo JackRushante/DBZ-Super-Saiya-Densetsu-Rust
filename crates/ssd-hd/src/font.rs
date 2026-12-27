@@ -240,6 +240,10 @@ struct Mask {
     ink: (f32, f32, f32, f32),
 }
 
+/// One scale and weight. Allocate slots when the scale is used, then rasterise
+/// just the letters on screen instead of the entire alphabet on the first frame.
+type Masks = OnceLock<Vec<OnceLock<Mask>>>;
+
 /// The HD text font: which tiles are glyphs, and the glyphs' shapes at each scale.
 pub struct Font {
     face: FontRef<'static>,
@@ -255,9 +259,9 @@ pub struct Font {
     /// The glyphs, by their index in a [`TextCell`]: a character and its height in tiles. Index 0 is
     /// the space.
     shapes: Vec<Shape>,
-    masks: [OnceLock<Vec<Mask>>; 8],
+    masks: [Masks; 8],
     /// The masks of the bold glyphs (the same shapes, a wider stroke), by scale.
-    bold_masks: [OnceLock<Vec<Mask>>; 8],
+    bold_masks: [Masks; 8],
     /// The art of the card tiles (glyphs from `CARD_BASE` up), when the pack has it.
     cards: Option<Arc<CardArt>>,
 }
@@ -500,13 +504,13 @@ impl Font {
     /// A bold mask is the same glyph with its stroke widened by half an original pixel across.
     fn mask(&self, scale: usize, glyph: u8, bold: bool) -> &Mask {
         let cache = if bold { &self.bold_masks } else { &self.masks };
-        let masks = cache[scale - 1].get_or_init(|| {
-            self.shapes
-                .iter()
-                .map(|&(character, tall)| self.rasterise(scale, character, tall, bold))
-                .collect()
-        });
-        &masks[usize::from(glyph)]
+        let masks =
+            cache[scale - 1].get_or_init(|| self.shapes.iter().map(|_| OnceLock::new()).collect());
+        let index = usize::from(glyph);
+        masks[index].get_or_init(|| {
+            let (character, tall) = self.shapes[index];
+            self.rasterise(scale, character, tall, bold)
+        })
     }
 
     /// One glyph at `scale`: the outline of a character `tall` tiles high rasterised at about 16
@@ -1087,6 +1091,16 @@ mod tests {
         vram[19] = 0x1819;
         assert_eq!(font.glyph_at(&vram, 16), None, "one word different");
         assert_eq!(font.glyph_at(&vram, 60000), None, "outside VRAM");
+    }
+
+    #[test]
+    fn the_first_letter_only_rasterises_its_own_mask() {
+        let font = font();
+        let h = font.shapes.iter().position(|&s| s == ('H', 1)).unwrap() as u8;
+        let mask = font.mask(2, h, false);
+        assert!(std::ptr::eq(mask, font.mask(2, h, false)));
+        let masks = font.masks[1].get().unwrap();
+        assert_eq!(masks.iter().filter(|slot| slot.get().is_some()).count(), 1);
     }
 
     #[test]
