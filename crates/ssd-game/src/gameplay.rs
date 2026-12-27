@@ -15,6 +15,8 @@ const WRAM_BASE: u32 = 0x7E_0000;
 const BATTLE_MODE: u8 = 4;
 /// The game mode (`$24`) that starts a battle and that the command selection runs in.
 const BATTLE_START_MODE: u8 = 2;
+/// Some attacks and power-ups run on a separate stage before the battle resumes.
+const BATTLE_STAGE_MODE: u8 = 0x0C;
 /// `in_battle` (`$0364`) in a battle.
 const IN_BATTLE: u8 = 0xFF;
 /// The battle state of the attack animation (`$AB`): the damage is known, the figures strike, the HP drops.
@@ -89,12 +91,17 @@ pub fn smart_auto_event(wram: &[u8], values: &Values) -> Option<HostEvent> {
     })
 }
 
+/// The battle modes shared by the controls and the music. Bit 7 marks the first frame of a mode.
+pub(crate) fn is_battle_mode(mode: u8) -> bool {
+    matches!(mode & 0x7F, BATTLE_START_MODE | BATTLE_MODE | BATTLE_STAGE_MODE)
+}
+
 /// Whether a battle is on for the touch layout and the battle Cheats. A palette can overwrite
 /// `in_battle` ($0364) during card selection. The menu context stays set through the turn, but
 /// can outlast the battle on the way back to the map, so both checks need a battle mode.
 #[must_use]
 pub fn in_battle(wram: &[u8]) -> bool {
-    matches!(byte(wram, d::GAME_MODE) & 0x7F, BATTLE_START_MODE | BATTLE_MODE)
+    is_battle_mode(byte(wram, d::GAME_MODE))
         && (byte(wram, d::IN_BATTLE) == IN_BATTLE || byte(wram, d::CONTEXT_61) != 0)
 }
 
@@ -228,10 +235,11 @@ mod tests {
     }
 
     #[test]
-    fn a_battle_is_on_in_its_command_selection_too() {
+    fn a_battle_stays_on_through_command_selection_and_special_attacks() {
         // The command selection of the Nappa fight, from a player's state: in_battle $FF, game mode 2.
         assert!(in_battle(&wram_with(0, 2, 0, 0xFF)));
         assert!(in_battle(&wram_with(0, 4, 0, 0xFF)));
+        assert!(in_battle(&wram_with(0, 0x0C, 0, 0xFF)), "an attack's own stage");
         assert!(in_battle(&wram_with(0, 0x84, 0, 0xFF)), "the just-entered bit does not count");
         assert!(!in_battle(&wram_with(0, 0, 0, 0xFF)), "the map");
         assert!(!in_battle(&wram_with(0, 2, 0, 0)), "in_battle clear");
@@ -255,7 +263,8 @@ mod tests {
         );
         for (message, mode, phase, in_battle) in [
             (0x96, 4, 4, 0xFF), // a message is up
-            (0, 2, 4, 0xFF),    // the other battle mode
+            (0, 2, 4, 0xFF),    // the commands
+            (0, 0x0C, 4, 0xFF), // an attack's own stage runs at normal speed
             (0, 4, 3, 0xFF),    // the damage message
             (0, 4, 5, 0xFF),    // the result message
             (0, 4, 4, 0x00),    // not in a battle: the byte is a map's
