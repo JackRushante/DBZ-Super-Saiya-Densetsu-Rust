@@ -104,8 +104,14 @@ impl Audio {
         open_with(|| Self::stream(sdl))
     }
 
-    /// A playback device appeared: a muted output opens it. One that plays is left as it is (SDL moves it to the
-    /// system's default device by itself).
+    /// With blocking on pause disabled, SDL leaves the device running. Release it until the game returns.
+    #[cfg(target_os = "android")]
+    pub fn suspend(&mut self) {
+        self.stream = None;
+    }
+
+    /// A playback device appeared or the game resumed: a muted output opens it. SDL moves an active
+    /// stream to the system's default device by itself.
     pub fn reopen(&mut self, sdl: &sdl3::Sdl) {
         self.reopen_with(|| Self::stream(sdl));
     }
@@ -127,7 +133,8 @@ impl Audio {
             channels: Some(2),
             format: Some(sdl3::audio::AudioFormat::f32_sys()),
         };
-        let device = audio.open_playback_device(&spec).map_err(|e| e.to_string())?;
+        // The stream opens its own device. Opening one here too keeps the hardware active after suspend.
+        let device = audio.default_playback_device();
         let stream = device.open_device_stream(Some(&spec)).map_err(|e| e.to_string())?;
         // What the device really is: its rate and how many sample frames it takes at a time.
         let mut real = sdl3::sys::audio::SDL_AudioSpec::default();

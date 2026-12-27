@@ -64,6 +64,9 @@ pub extern "C" fn SDL_main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
     }
     // The setup screens are logged too.
     logger::open();
+    // Screen off can pause the activity before the window loses focus. By default SDL blocks inside
+    // the poll that queues the background events, so the game cannot save until the screen is back on.
+    sdl3::hint::set("SDL_ANDROID_BLOCK_ON_PAUSE", "0");
     // One SDL context for the whole life of the activity: the setup screens and the game each open their window
     // from it, and the setup comes back when the game asks for it (Options, or Select + Start in Classic).
     let _sdl = sdl3::init();

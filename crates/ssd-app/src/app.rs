@@ -2238,8 +2238,7 @@ fn windowed_loop(
     let draw_threads: Vec<i32> =
         state.hd.as_mut().and_then(Hd::start_draw_worker).into_iter().collect();
     let mut perf = crate::perf_hint::Session::new(pacer.frame_time, &draw_threads);
-    // Android: set between the events that send the app to the background and bring it back. While it is set
-    // nothing runs, and the event pump blocks (SDL waits there until the app is in the foreground again).
+    // Android: keep processing events while the game and its audio are suspended.
     #[cfg(target_os = "android")]
     let mut backgrounded = false;
     #[cfg(target_os = "android")]
@@ -2251,9 +2250,7 @@ fn windowed_loop(
             video.handle_event(&mut ui_input, &event);
             match event {
                 Event::Quit { .. } => break 'main,
-                // Android: the app lost the focus (home button, another app, the screen off; the system takes the
-                // window's surface a moment later) or is ending. SDL3 sends this window event first, and the
-                // `App...Background` events where the SDL build has them.
+                // Android: either focus loss (Home) or the activity pause (screen off) can come first.
                 #[cfg(target_os = "android")]
                 Event::Window { win_event: WindowEvent::FocusLost, .. }
                 | Event::AppWillEnterBackground { .. }
@@ -2273,6 +2270,8 @@ fn windowed_loop(
                                 Err(e) => log::warn!("saving the background state failed: {e:#}"),
                             }
                         }
+                        // Closing the device can take a moment. Get the state onto disk first.
+                        audio.suspend();
                     }
                 }
                 #[cfg(target_os = "android")]
@@ -2282,6 +2281,7 @@ fn windowed_loop(
                     if backgrounded {
                         backgrounded = false;
                         video.resume();
+                        audio.reopen(&sdl);
                         // The state file is for a kill only: a later battery save must not lose to it.
                         crate::android_lifecycle::discard();
                         // The clock starts over: the time spent away is not owed to the game.
@@ -2358,7 +2358,13 @@ fn windowed_loop(
                         state.touch.pad_used();
                     }
                 }
-                Event::AudioDeviceAdded { iscapture: false, .. } => audio.reopen(&sdl),
+                Event::AudioDeviceAdded { iscapture: false, .. } => {
+                    #[cfg(target_os = "android")]
+                    if backgrounded {
+                        continue;
+                    }
+                    audio.reopen(&sdl);
+                }
                 Event::GamepadAdded { which, .. } => {
                     if let Some(subsystem) = &gamepad_subsystem {
                         match subsystem.open(which) {
@@ -2391,7 +2397,7 @@ fn windowed_loop(
         }
         #[cfg(target_os = "android")]
         if backgrounded {
-            // Not drawn and not run; the next poll blocks until the app is back.
+            // Focus can be lost without an activity pause, when SDL polls without waiting.
             std::thread::sleep(Duration::from_millis(20));
             continue 'main;
         }

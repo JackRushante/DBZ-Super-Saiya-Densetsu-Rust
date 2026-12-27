@@ -688,10 +688,12 @@ Lifecycle: the activity follows the sensor (landscape and portrait), keeps the s
 the `WindowInsetsController` on Android 11+). When the window loses
 the focus (home button, another app, screen off, the notification shade) the game stops running, the wgpu surface is dropped, the
 battery save is flushed and the whole machine state is written to `states/background.ssdstate` (in a chapter,
-`saves/chapters/<id>/background.ssdstate`; not in a run that does not persist, a recording or a replay); SDL then blocks the
-event pump until the app is back, which also pauses the audio. On
-`FocusGained` the surface is made again on the window's new native surface (retried every frame until the window has one), the
-pacing clock starts over and the state file is deleted, so the game continues exactly where it was. If the system kills the
+`saves/chapters/<id>/background.ssdstate`). Recordings, replays and runs that do not persist skip this state.
+Turning the screen off can pause the activity before the focus changes. The app sets `SDL_ANDROID_BLOCK_ON_PAUSE=0` so it
+receives the background events in time to save. It then closes the playback device and keeps polling events without
+running the game. On return the playback device reopens and the surface is made again on the window's new native surface
+(retried every frame until the window has one). The pacing clock starts over and the state file is deleted, so the game
+continues exactly where it was. If the system kills the
 process while it is in the background, the next launch loads that file once and deletes it, so nothing is lost beyond what the
 game itself would lose; the file can never replace a newer battery save, since it only exists between a background and the next
 start of the same game: the main game, or that chapter. A launch opens the main game, so a chapter's state is loaded when the
