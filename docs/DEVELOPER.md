@@ -689,10 +689,8 @@ the `WindowInsetsController` on Android 11+). When the window loses
 the focus (home button, another app, screen off, the notification shade) the game stops running, the wgpu surface is dropped, the
 battery save is flushed and the whole machine state is written to `states/background.ssdstate` (in a chapter,
 `saves/chapters/<id>/background.ssdstate`; not in a run that does not persist, a recording or a replay); SDL then blocks the
-event pump until the app is back, which also pauses the audio. When a Remastered menu covers the field,
-the last clear picture is kept beside the state in `background.field` (the original window's rectangle
-and a compressed PNG). It is written after the state, loaded only with it and discarded with it.
-On `FocusGained` the surface is made again on the window's new native surface (retried every frame until the window has one), the
+event pump until the app is back, which also pauses the audio. On
+`FocusGained` the surface is made again on the window's new native surface (retried every frame until the window has one), the
 pacing clock starts over and the state file is deleted, so the game continues exactly where it was. If the system kills the
 process while it is in the background, the next launch loads that file once and deletes it, so nothing is lost beyond what the
 game itself would lose; the file can never replace a newer battery save, since it only exists between a background and the next
@@ -700,6 +698,10 @@ start of the same game: the main game, or that chapter. A launch opens the main 
 chapter is started again. Tested on the emulator: five home/return cycles and two screen off/on cycles with the same process
 alive and the intro
 continuing, and a kill in the background followed by a launch that resumed.
+
+When a Remastered menu covers the field, the last clear picture is kept beside the state in `background.field`
+(the original window's rectangle and a compressed PNG). It is written after the state, loaded only with it
+and discarded with it.
 
 Touch controls (`crates/ssd-app/src/touch/`): on Android (and with `--touch-ui` on a desktop, for UI snapshots) an overlay of
 buttons is drawn over the game and driven by SDL's finger events; the design is the owner's approved mock-up. They feed the
