@@ -294,10 +294,12 @@ impl Touch {
         }
     }
 
-    /// Whether the controls are on screen (not hidden by a gamepad; a tap brings them back until the pad is used).
+    /// Whether the controls are on screen and need room beside the picture.
     #[must_use]
     pub fn visible(&self) -> bool {
-        self.enabled && !(self.gamepad && self.settings.hide_pad && !self.shown_by_touch)
+        self.enabled
+            && !self.hidden
+            && !(self.gamepad && self.settings.hide_pad && !self.shown_by_touch)
     }
 
     /// A button of a gamepad went down: controls a tap brought back hide again.
@@ -786,6 +788,7 @@ impl Touch {
             }
             Target::Show if !cancelled && self.show_chip().expand(8.0).contains(f.pos) => {
                 self.hidden = false;
+                self.shown_by_touch = true;
                 self.emit(Out::Pause(false));
             }
             _ => {}
@@ -988,7 +991,7 @@ impl Touch {
     /// The SNES buttons the fingers hold, worked out again.
     fn recompute(&mut self) {
         let mut p = [false; 12];
-        if self.mode == Mode::Play && !self.hidden && self.visible() {
+        if self.mode == Mode::Play && self.visible() {
             let g = &self.geo;
             for f in &self.fingers {
                 match f.target {
@@ -1173,7 +1176,7 @@ impl Touch {
     #[must_use]
     pub fn clear_area(&self) -> Option<Rect> {
         const MARGIN: f32 = 4.0;
-        if !self.visible() || self.hidden {
+        if !self.visible() {
             return None;
         }
         let screen = self.geo.screen;
@@ -1482,6 +1485,21 @@ mod tests {
         assert_eq!(t.pressed(), [false; 12]);
         t.settings.hide_pad = false;
         assert!(t.visible());
+    }
+
+    #[test]
+    fn hiding_the_controls_frees_the_picture_and_the_chip_shows_them_even_with_a_pad() {
+        let mut t = touch();
+        t.back_key();
+        t.panel_press(PBtn::HideControls);
+        assert_eq!(t.picture_area(), None);
+        t.set_status("x1", 1, true, false);
+        t.finger_down(1, t.show_chip().center());
+        t.finger_up(1, false);
+        assert_eq!(t.picture_area(), Some(t.geometry().picture));
+        assert_eq!(t.pressed(), [false; 12]);
+        t.pad_used();
+        assert_eq!(t.picture_area(), None);
     }
 
     #[test]
