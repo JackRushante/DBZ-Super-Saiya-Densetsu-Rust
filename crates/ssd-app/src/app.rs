@@ -2263,6 +2263,7 @@ fn windowed_loop(
                     if !backgrounded {
                         backgrounded = true;
                         video.suspend();
+                        crate::logger::background(true);
                         // The battery save as on desktop, then the whole state for a kill in the background.
                         save_sram(machine);
                         state.saves.retry(state.hd.as_ref());
@@ -2281,6 +2282,7 @@ fn windowed_loop(
                 | Event::AppDidEnterForeground { .. } => {
                     if backgrounded {
                         backgrounded = false;
+                        crate::logger::background(false);
                         video.resume();
                         // The state file is for a kill only: a later battery save must not lose to it.
                         crate::android_lifecycle::discard();
