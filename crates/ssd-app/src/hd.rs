@@ -1038,6 +1038,35 @@ impl Hd {
         }
     }
 
+    /// The field hidden by the original's windows when Android backgrounds the game. Keep the
+    /// original window's rectangle (all zero for a PPU frame) and the pixels before any filters.
+    #[cfg(any(target_os = "android", test))]
+    pub fn field_bytes(&self) -> Option<Vec<u8>> {
+        let view = self.art.field.as_ref()?.view()?;
+        let mut bytes = bytemuck::bytes_of(&view.logical.unwrap_or_default()).to_vec();
+        bytes.extend(ssd_hd::png::encode_rgba_compressed(view.width, view.height, view.rgba));
+        Some(bytes)
+    }
+
+    /// Puts back the backdrop kept by [`Hd::field_bytes`] if the rectangle and the picture are intact.
+    #[cfg(any(target_os = "android", test))]
+    pub fn restore_field(&mut self, bytes: &[u8]) -> anyhow::Result<()> {
+        let (rect, png) =
+            bytes.split_at_checked(size_of::<[u32; 4]>()).context("missing field rectangle")?;
+        let rect: [u32; 4] = bytemuck::pod_read_unaligned(rect);
+        let (width, height, rgba) = ssd_hd::png::read_rgba(png).map_err(anyhow::Error::msg)?;
+        let logical = (rect != [0; 4]).then_some(rect);
+        if let Some([x, y, w, h]) = logical {
+            anyhow::ensure!(
+                w > 0 && h > 0 && w <= width && h <= height && x <= width - w && y <= height - h,
+                "invalid field rectangle"
+            );
+        }
+        let source = FieldSource::Pixels { width, height, rgba, logical };
+        self.art.keep_field(ssd_hd::world::next_serial(), source);
+        Ok(())
+    }
+
     /// The textures of the pictures and of the backdrop, for painting.
     #[must_use]
     pub fn art(&mut self) -> &mut Art {
@@ -1074,15 +1103,44 @@ impl Hd {
 }
 
 /// The frame the menu opens over: the Enhanced picture it was drawn as (kept by reference, not copied), or the
-/// PPU's frame as RGBA pixels. `generation` names it (serials of [`ssd_hd::world::next_serial`]).
+/// pixels of the PPU or a restored backdrop. `generation` names it (serials of [`ssd_hd::world::next_serial`]).
 struct FieldImage {
     generation: u64,
     source: FieldSource,
 }
 
 enum FieldSource {
-    Pixels { width: u32, height: u32, rgba: Vec<u8> },
+    Pixels { width: u32, height: u32, rgba: Vec<u8>, logical: Option<[u32; 4]> },
     Picture(SharedHd),
+}
+
+impl FieldImage {
+    fn view(&self) -> Option<GameView<'_>> {
+        let (width, height, rgba, logical) = match &self.source {
+            FieldSource::Pixels { width, height, rgba, logical } => {
+                (*width, *height, rgba.as_slice(), *logical)
+            }
+            FieldSource::Picture(shared) => {
+                let picture = &shared.picture.picture;
+                let logical = picture.logical;
+                (
+                    picture.width,
+                    picture.height,
+                    picture.rgba.as_slice(),
+                    Some([logical.x, logical.y, logical.width, logical.height]),
+                )
+            }
+        };
+        (width > 0 && height > 0).then_some(GameView {
+            rgba,
+            width,
+            height,
+            pixel_aspect: 1.0,
+            smooth: false,
+            logical,
+            serial: None,
+        })
+    }
 }
 
 /// The art the menus draw the cards from: the HD pack's (its folder `pack`), and without one (no pack, "HD art"
@@ -1174,8 +1232,12 @@ impl Art {
         for color in frame.pixels {
             rgba.extend_from_slice(&[color.r, color.g, color.b, 255]);
         }
-        let source =
-            FieldSource::Pixels { width: frame.size.width, height: frame.size.height, rgba };
+        let source = FieldSource::Pixels {
+            width: frame.size.width,
+            height: frame.size.height,
+            rgba,
+            logical: None,
+        };
         self.keep_field(ssd_hd::world::next_serial(), source);
     }
 
@@ -1196,37 +1258,12 @@ impl Art {
     /// before any field was copied. It is painted over the game picture, in the same rect.
     fn backdrop(&mut self, ctx: &egui::Context) -> Option<egui::TextureId> {
         let field = self.field.as_ref()?;
-        let (width, height, rgba, logical) = match &field.source {
-            FieldSource::Pixels { width, height, rgba } => (*width, *height, rgba.as_slice(), None),
-            FieldSource::Picture(shared) => {
-                let picture = &shared.picture.picture;
-                let logical = picture.logical;
-                (
-                    picture.width,
-                    picture.height,
-                    picture.rgba.as_slice(),
-                    Some([logical.x, logical.y, logical.width, logical.height]),
-                )
-            }
-        };
-        if width == 0 || height == 0 {
-            return None;
-        }
         let stale = self.backdrop.as_ref().is_none_or(|(generation, shape, _)| {
             *generation != field.generation || *shape != self.shape
         });
         if stale {
-            let view = GameView {
-                rgba,
-                width,
-                height,
-                pixel_aspect: 1.0,
-                smooth: false,
-                logical,
-                serial: None,
-            };
             let mut shaped = Vec::new();
-            let view = filter::shape(view, self.shape, &mut shaped);
+            let view = filter::shape(field.view()?, self.shape, &mut shaped);
             let image = egui::ColorImage::from_rgba_unmultiplied(
                 [view.width as usize, view.height as usize],
                 view.rgba,
@@ -1241,14 +1278,12 @@ impl Art {
     /// Enhanced picture tells where it has the original's window (in the middle, but at an edge of the map nearer to that
     /// side), and the 4:3 view is cut to it.
     fn patch(&self, [left, top, right, bottom]: [f32; 4]) -> egui::Rect {
-        let (start, across) = match self.field.as_ref().map(|field| &field.source) {
-            Some(FieldSource::Picture(shared)) if !self.shape.crop => {
-                let picture = &shared.picture.picture;
-                let width = picture.width.max(1) as f32;
-                (picture.logical.x as f32 / width, picture.logical.width as f32 / width)
+        let (start, across) = match self.field.as_ref().and_then(FieldImage::view) {
+            Some(GameView { width, logical: Some([x, _, w, _]), .. }) if !self.shape.crop => {
+                (x as f32 / width as f32, w as f32 / width as f32)
             }
-            Some(FieldSource::Pixels { width, height, .. }) => {
-                let across = part_of_original(*width, *height);
+            Some(GameView { width, height, logical: None, .. }) => {
+                let across = part_of_original(width, height);
                 ((1.0 - across) / 2.0, across)
             }
             _ => (0.0, 1.0),
@@ -1855,7 +1890,7 @@ mod tests {
             [(256, 16.0 / 256.0, 80.0 / 256.0), (372, 74.0 / 372.0, 138.0 / 372.0)]
         {
             let rgba = vec![0; width as usize * 239 * 4];
-            art.keep_field(1, FieldSource::Pixels { width, height: 239, rgba });
+            art.keep_field(1, FieldSource::Pixels { width, height: 239, rgba, logical: None });
             let patch = art.patch([16.0, 0.0, 80.0, 239.0]);
             assert!(near(patch.min.x, left) && near(patch.max.x, right), "{width}: {patch:?}");
             assert!(near(patch.min.y, 0.0) && near(patch.max.y, 1.0));
@@ -1915,6 +1950,26 @@ mod tests {
             egui::ImageData::Color(image) => Arc::clone(image),
         };
         (image.size, image.pixels.iter().flat_map(egui::Color32::to_array).collect())
+    }
+
+    #[test]
+    fn a_backgrounded_menu_keeps_the_field_and_its_off_centre_window() {
+        let mut hd = Hd::for_test();
+        hd.note_field_picture(&a_wide_picture_with_the_window_at(1));
+        let bytes = hd.field_bytes().unwrap();
+        let mut resumed = Hd::for_test();
+        resumed.restore_field(&bytes).unwrap();
+        for crop in [false, true] {
+            let shape = Shape { crop, filters: Filters { scanlines: 2, crt: 1 } };
+            hd.art.set_shape(shape);
+            resumed.art.set_shape(shape);
+            let patch = [16.0, 0.0, 80.0, 239.0];
+            assert_eq!(resumed.art.patch(patch), hd.art.patch(patch));
+            assert_eq!(painted_backdrop(&mut resumed.art), painted_backdrop(&mut hd.art));
+        }
+        let mut damaged = bytes;
+        damaged[..size_of::<u32>()].fill(0xff);
+        assert!(resumed.restore_field(&damaged).is_err(), "the window is outside the picture");
     }
 
     #[test]

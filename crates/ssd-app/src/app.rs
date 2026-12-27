@@ -2159,7 +2159,7 @@ fn windowed_loop(
     if paths::persists() && !session.is_active() {
         use crate::android_lifecycle::Kept;
         let kept = read_session(&crate::android_lifecycle::path());
-        let taken = crate::android_lifecycle::take(machine);
+        let taken = crate::android_lifecycle::take(machine, state.hd.as_mut());
         if let Some(hd) = state.hd.as_mut() {
             match taken {
                 Kept::Loaded => {
@@ -2267,8 +2267,7 @@ fn windowed_loop(
                         save_sram(machine);
                         state.saves.retry(state.hd.as_ref());
                         if paths::persists() && !session.is_active() && env.verify.is_none() {
-                            let kept = state.hd.as_ref().and_then(Hd::session_bytes);
-                            match crate::android_lifecycle::save(machine, kept.as_deref()) {
+                            match crate::android_lifecycle::save(machine, state.hd.as_ref()) {
                                 Ok(()) => log::info!("in the background: SRAM and state saved"),
                                 Err(e) => log::warn!("saving the background state failed: {e:#}"),
                             }
