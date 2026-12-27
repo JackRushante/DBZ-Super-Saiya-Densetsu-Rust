@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.8 (2026-12-27)
+
+Two fixes for the Remastered with the HD pack, and a new `hd-pack.zip`. Your saves and the data packs stay as they are.
+
+### Fixes
+
+- **The characters that fly towards the screen are whole.** With the HD pack Raditz, in the opening scene, was cut at the
+  chin, the hands and the tips of the shoulder guards; the other flights had the same fault (#72).
+- **The thin strip that flickered at the top of the picture in those scenes is gone**, with or without the HD pack. The
+  original game shows it too, and Classic still does (#72).
+- **Krillin no longer turns blond every other moment at Kame House** (#73).
+
+### HD pack
+
+- New `hd-pack.zip` with the corrected pictures; it replaces the one of 0.7.5. On Windows put it next to the game without
+  unpacking it; on Android pick it in Options > Game. Use it with 0.7.8.
+
 ## 0.7.7 (2026-12-26)
 
 Five additions that players asked for, all in the Remastered, and three fixes. Your saves, the data packs and the HD pack

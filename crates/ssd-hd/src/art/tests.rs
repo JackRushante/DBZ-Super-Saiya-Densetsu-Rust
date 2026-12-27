@@ -1857,6 +1857,69 @@ fn a_texel_of_the_plane_without_art_is_the_look() {
     assert_eq!(pixel(&renderer.render_hd(&log, options(4)).unwrap(), 36, 40), [255, 0, 0]);
 }
 
+#[test]
+fn the_games_figure_does_not_show_beside_the_art_of_a_plane() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = plane_frame();
+    // The art draws the plane from column 256 on: the game's red is hidden beside it and stays further away
+    let pack = plane_pack_with(dir.path(), &log.vram, |tx, _| if tx == 0 { 0 } else { 255 });
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(pack));
+    let mut log = log;
+    for entry in &mut log.entries {
+        entry.regs.m7_h_scroll = 246;
+    }
+    let picture = renderer.render_hd(&log, options(4)).unwrap();
+    // Plane column 246 is at the left of the picture: the art starts 40 picture pixels in
+    assert_eq!(pixel(&picture, 20, 40), [255, 0, 0], "the game's pixel, five from the art");
+    assert_eq!(pixel(&picture, 36, 40), [0, 0, 0], "the backdrop, one from the art");
+    assert_eq!(pixel(&picture, 60, 40)[2], 77, "the art");
+}
+
+#[test]
+fn the_edge_of_a_plane_is_cut_by_a_window_only_where_the_window_is() {
+    // The game's figure ends at column 80, the art goes on
+    let mut log = plane_frame();
+    for (cell, word) in log.vram[..128 * 128].iter_mut().enumerate() {
+        *word = u16::from(cell % 128 < 10);
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut renderer = Renderer::new();
+    renderer.set_art(Some(plane_pack(dir.path(), &log.vram)));
+    for entry in &mut log.entries {
+        entry.regs.main_bg_window_off = [true; 4];
+    }
+    let picture = renderer.render_hd(&log, options(4)).unwrap();
+    assert_eq!(pixel(&picture, 100 * 4, 40)[2], 77, "the setting alone hides nothing");
+    for entry in &mut log.entries {
+        entry.regs.bg_window_area[0] = [1; 4];
+        (entry.regs.window_left[0], entry.regs.window_right[0]) = (90, 110);
+    }
+    let picture = renderer.render_hd(&log, options(4)).unwrap();
+    assert_eq!(pixel(&picture, 100 * 4, 40), [0, 0, 0], "in the window");
+    assert_eq!(pixel(&picture, 120 * 4, 40)[2], 77, "beside it");
+}
+
+#[test]
+fn a_late_line_of_a_flight_shows_no_row_of_the_figure() {
+    // A plane that is red from row 128 on: a frame that shows its empty part, with its first line drawn too low
+    let mut log = plane_frame();
+    log.vram[..128 * 16].iter_mut().for_each(|word| *word &= 0xFF00);
+    log.entries[0].regs.m7_v_scroll = 128;
+    for entry in log.entries.iter_mut().filter(|entry| entry.scanline > 100) {
+        entry.regs.bg_mode = 1;
+    }
+    let mut renderer = Renderer::new();
+    let picture = renderer.render_hd(&log, options(2)).unwrap();
+    assert_eq!(pixel(&picture, 36, 0), [0, 0, 0], "the first line is where the plane is");
+    // At scale 1 the picture is the original's
+    assert_eq!(pixel(&renderer.render_hd(&log, options(1)).unwrap(), 36, 0), [255, 0, 0]);
+    let mut wide = WideRenderer::new();
+    let options_wide = WideOptions { width: 372, hud: HudPlacement::Window };
+    let view = wide.render_hd(Rom(&[]), 0x07, None, &log, options_wide, options(2)).unwrap();
+    assert_eq!(pixel(&view.picture, 200, 0), [0, 0, 0]);
+}
+
 /// A fighter of one 16 x 16 sprite whose tiles hold the left four columns of colour 2 (so its
 /// pose is not its own mirror image), drawn flipped left to right or not.
 fn lopsided_fighter(flipped: bool) -> (FrameLog, Pose) {

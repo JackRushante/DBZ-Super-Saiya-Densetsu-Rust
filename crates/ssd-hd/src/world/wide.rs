@@ -561,6 +561,8 @@ impl WideRenderer {
         check_frame(log)?;
         let filled = crate::faceslot::filled(log);
         let log = filled.as_ref().unwrap_or(log);
+        let settled = crate::late::settled(log);
+        let log = settled.as_ref().unwrap_or(log);
         let beam = self.art.as_ref().filter(|art| art.has_art() && art.kamehameha_playing());
         let blue = beam.map(|_| crate::kamehameha::blue_beam(log));
         let log = blue.as_ref().unwrap_or(log);
@@ -1552,6 +1554,8 @@ impl WideRun {
         let (game_mode, field, _) = self.advance(wram);
         self.skipped = None;
         let log = log?;
+        let settled = crate::late::settled(log);
+        let log = settled.as_ref().unwrap_or(log);
         let options = WideOptions { width: WIDTH_16_9, hud: HudPlacement::Window };
         let rom = Arc::clone(&self.rom);
         self.renderer().render_view(Rom(&rom), game_mode, field.as_ref(), log, options).ok()
@@ -1638,9 +1642,12 @@ impl WideRun {
     /// the last one noted, or there is no log or the frame is one the renderer refuses.
     pub fn redraw(&mut self, log: Option<&FrameLog>) -> Option<WideFrame> {
         let (game_mode, field, _) = self.skipped.take()?;
+        let log = log?;
+        let settled = crate::late::settled(log);
+        let log = settled.as_ref().unwrap_or(log);
         let options = WideOptions { width: WIDTH_16_9, hud: HudPlacement::Window };
         let rom = Arc::clone(&self.rom);
-        self.renderer().render_view(Rom(&rom), game_mode, field.as_ref(), log?, options).ok()
+        self.renderer().render_view(Rom(&rom), game_mode, field.as_ref(), log, options).ok()
     }
 
     /// [`WideRun::redraw`] as the Enhanced picture ([`WideRun::note_hd`]).

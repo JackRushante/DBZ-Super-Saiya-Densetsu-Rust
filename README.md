@@ -416,7 +416,7 @@ release linked beside them:
 - **`dbz-ssd-recompiled-windows.zip`**: the game. It holds `ssd-recompiled.exe`, `Play Classic.bat`,
   `Play Remastered.bat`, `Set up my ROM.bat`, a quickstart and the licences. It is built without the recompiled
   code (that is made from *your* ROM, [see below](#the-recompiled-build)).
-- **[`hd-pack.zip`](../../releases/download/v0.7.5/hd-pack.zip)** (from v0.7.5; about 490 MB, optional, for the Remastered mode): the HD art, over 10,000
+- **[`hd-pack.zip`](../../releases/download/v0.7.8/hd-pack.zip)** (from v0.7.8; about 490 MB, optional, for the Remastered mode): the HD art, over 10,000
   pictures. Put it **next to
   `ssd-recompiled.exe` without unpacking it**.
 - **`dbz-ssd-recompiled-android.apk`** (optional): the game for Android phones and tablets (64-bit ARM, Android 8 or

@@ -778,9 +778,12 @@ pub(crate) fn record(slots: &[Slot], probe: &Probe<'_>, regs: &ssd_oracle::LineR
         if !slot.shown_by(regs) {
             continue;
         }
-        // Behind a window that hides the layer the pixel is not the layer's
+        // Behind a window that hides the layer the pixel is not the layer's. For a plane the window has to be there: a
+        // battle leaves the setting on, with no window, for the flight after it
         let in_front = winner != Layer::Backdrop && winner != Layer::Obj;
-        if !in_front && regs.main_bg_window_off[bg] {
+        let hides = regs.main_bg_window_off[bg]
+            && (!slot.is_plane() || crate::screen::bg_in_window(regs, bg, probe.window_x));
+        if !in_front && hides {
             continue;
         }
         let Some((x, y)) = slot.locate(regs, probe) else {

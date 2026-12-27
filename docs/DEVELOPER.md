@@ -109,7 +109,10 @@ backgrounds' art does, and the colour math and the brightness of the pixel apply
 the flights show is not a world map: they are the cutscenes' planes, a character flying over a flat backdrop (a small picture on the plane) and three
 landscapes of 256 x 256 pixels (a grassland, a coast and a lake, and a view of mesas under a sky). The title's two planes (`$87`) are in the art too: the
 logo that zooms in (the art of the title logo's picture layer, which is the same drawing at the same place on the plane) and Goku and Gohan on the Flying
-Nimbus, whose close-up is the same plane magnified by the game's matrix.
+Nimbus, whose close-up is the same plane magnified by the game's matrix. Within two game pixels of what the art draws, the game's own pixels are the backdrop
+(`PlaneArt::replaces`): the outline of a redrawn figure is not the original's to the pixel, and the original's would show beside it. In a flight the game
+sometimes sets the plane's matrix and scroll a line or two late, and a row of the figure flickers at the top of the original's picture; the Enhanced picture,
+with or without the art, draws those lines (up to the fourth) with the values of the lines under them (`ssd_hd::late`), and Classic shows them as they are.
 
 HD cards: when the pack holds card art (`xtask hd-import`, `cards\` folder) the Enhanced picture draws the battle cards
 again at a scale of 2 or more (it needs the HD text pass, so not with `--no-hd-font`): the black body in its cream frame,

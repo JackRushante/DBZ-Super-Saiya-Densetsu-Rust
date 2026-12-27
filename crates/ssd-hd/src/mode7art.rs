@@ -181,8 +181,44 @@ pub fn drawn_key(vram: &[u16]) -> u64 {
 #[derive(Debug)]
 pub struct PlaneArt {
     levels: Vec<Level>,
+    /// The game pixels of the plane, row by row, that the art draws or that lie within [`REACH`] of one it draws;
+    /// empty when the art has no pixel for each of them.
+    drawn: Vec<bool>,
     /// The colours the art was made in.
     pub palette: [[u8; 3]; 256],
+}
+
+/// How far (game pixels) the outline of a figure's art may lie inside the outline of the game's figure: the game's own
+/// pixels are not shown this near the art.
+const REACH: usize = 2;
+
+/// The mask [`PlaneArt::drawn`] of the art `rgba`.
+fn drawn_mask(side: usize, rgba: &[u8]) -> Vec<bool> {
+    if side != PLANE * SCALE {
+        return Vec::new();
+    }
+    let mut cells = vec![false; PLANE * PLANE];
+    for (at, pixel) in rgba.as_chunks::<4>().0.iter().enumerate() {
+        if pixel[3] >= 128 {
+            cells[at / side / SCALE * PLANE + at % side / SCALE] = true;
+        }
+    }
+    // Grown along the rows, then down the columns; a plane drawn all over stays as it is
+    for step in [1, PLANE] {
+        let from = cells.clone();
+        for at in (0..from.len()).filter(|&at| from[at]) {
+            for reach in (1..=REACH).map(|pixels| pixels * step) {
+                // (no figure is at the edge of the plane: the wrap of a row is of no account)
+                if let Some(cell) = cells.get_mut(at + reach) {
+                    *cell = true;
+                }
+                if let Some(before) = at.checked_sub(reach) {
+                    cells[before] = true;
+                }
+            }
+        }
+    }
+    cells
 }
 
 /// A level of the texture: colours multiplied by their alpha (0 to 255 each), then the alpha, four
@@ -231,7 +267,15 @@ impl PlaneArt {
             }
             levels.push(Level { side: half, premultiplied: next });
         }
-        Self { levels, palette }
+        Self { levels, drawn: drawn_mask(side, rgba), palette }
+    }
+
+    /// Whether the art draws the plane's game pixel `(x, y)` (wrapped round the plane), or one beside it: the game's own
+    /// figure is not to be seen there, where its outline and the art's differ.
+    #[must_use]
+    pub fn replaces(&self, x: i64, y: i64) -> bool {
+        let wrapped = |v: i64| v.rem_euclid(PLANE as i64) as usize;
+        self.drawn.get(wrapped(y) * PLANE + wrapped(x)).is_some_and(|&drawn| drawn)
     }
 
     /// The number of levels (1 is the art alone).

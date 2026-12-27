@@ -434,8 +434,8 @@ pub(crate) struct PlaneDraw<'a> {
 /// place the line's matrix maps that picture pixel to (the matrix is applied to the finer
 /// position, so a perspective is the original's lines, not a stretch), bilinear, in the colour the
 /// game's palette has now for that place (a fade or a cycle changes the art as it changed the
-/// game's pixel), with the colour math and the brightness of the pixel. Where the plane is
-/// transparent at the finer position the look's pixel stays. Returns the pixels drawn.
+/// game's pixel), with the colour math and the brightness of the pixel. Where the art has nothing
+/// the look's pixel stays, but beside a figure of the art it is the backdrop. Returns the pixels drawn.
 pub(crate) fn draw_plane(
     rgba: &mut [u8],
     scale: usize,
@@ -481,14 +481,16 @@ pub(crate) fn draw_plane(
                             continue;
                         }
                         let target = (sy * frame_width * scale + x * scale + sx) * 4;
-                        if draw.replaces
-                            && let Some(&backdrop) = draw.cgram.first()
-                        {
+                        let [r, g, b, alpha] = draw.art.sample(map_x, map_y, step);
+                        // Where the art draws a figure the game's own is painted over: its outline is not the
+                        // art's, and would show beside it
+                        let over = draw.replaces
+                            || alpha != 255 && draw.art.replaces(map_x >> 8, map_y >> 8);
+                        if over && let Some(&backdrop) = draw.cgram.first() {
                             let color = shade(pix.plan, pixel.brightness, expand(backdrop));
                             blend(&mut block[target..target + 4], color, 255);
                             any = true;
                         }
-                        let [r, g, b, alpha] = draw.art.sample(map_x, map_y, step);
                         if alpha == 0 {
                             continue;
                         }
