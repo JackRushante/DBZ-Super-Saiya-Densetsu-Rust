@@ -23,6 +23,7 @@ use super::resolve::digest;
 use ssd_oracle::FrameLog;
 
 /// One decoded sprite of the object layer.
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Sprite {
     pub idx: u8,
     /// The position of the sprite's top-left pixel in OAM terms: x, and y as OAM says it
@@ -763,6 +764,25 @@ fn box_gap(a: &Pose, b: &Pose) -> i32 {
     dx.max(dy)
 }
 
+/// Groups for which a search for field art found no split. A frame can
+/// repeat the same group under a different background. Compare the sprites
+/// themselves in OAM order, including pieces hidden behind other sprites.
+#[derive(Default)]
+pub(crate) struct Unsplit(Vec<Vec<Sprite>>);
+
+impl Unsplit {
+    fn contains(&self, group: &[&Sprite]) -> bool {
+        self.0.iter().any(|previous| previous.iter().eq(group.iter().copied()))
+    }
+
+    fn keep(&mut self, group: &[&Sprite]) {
+        if self.0.len() >= super::OBJECT_CACHE {
+            self.0.clear();
+        }
+        self.0.push(group.iter().copied().cloned().collect());
+    }
+}
+
 /// What the art index has for exactly the pixels of a field group, for [`split_figures`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Drawn {
@@ -789,6 +809,7 @@ pub(crate) fn split_figures(
     sprites: &[Sprite],
     log: &FrameLog,
     view: &View,
+    unsplit: &mut Unsplit,
     drawn: &mut dyn FnMut(&Pose) -> Drawn,
 ) -> Vec<Pose> {
     let mut out = Vec::with_capacity(found.len());
@@ -796,7 +817,7 @@ pub(crate) fn split_figures(
         let two = if pose.field && !pose.shadow && drawn(&pose) != Drawn::One {
             let members: Vec<&Sprite> =
                 sprites.iter().filter(|s| pose.sprites >> s.idx & 1 != 0).collect();
-            two_figures(&members, log, view, drawn)
+            two_figures(&members, log, view, unsplit, drawn)
         } else {
             None
         };
@@ -814,10 +835,11 @@ fn two_figures(
     members: &[&Sprite],
     log: &FrameLog,
     view: &View,
+    unsplit: &mut Unsplit,
     drawn: &mut dyn FnMut(&Pose) -> Drawn,
 ) -> Option<[Pose; 2]> {
     let count = members.len();
-    if !(2..=MAX_PAIR).contains(&count) {
+    if !(2..=MAX_PAIR).contains(&count) || unsplit.contains(members) {
         return None;
     }
     let mut figure = |group: &[&Sprite]| {
@@ -838,6 +860,7 @@ fn two_figures(
             }
         }
     }
+    unsplit.keep(members);
     None
 }
 
@@ -861,6 +884,7 @@ pub(crate) fn refine_field(
     sprites: &[Sprite],
     log: &FrameLog,
     view: &View,
+    unsplit: &mut Unsplit,
     has_art: &mut dyn FnMut(&Pose) -> bool,
 ) -> Vec<Pose> {
     let of_mask = |mask: u128| -> Vec<&Sprite> {
@@ -899,7 +923,7 @@ pub(crate) fn refine_field(
             continue;
         }
         let members = of_mask(found[a].sprites);
-        if members.len() < 2 || members.len() > MAX_SPLIT {
+        if !(2..=MAX_SPLIT).contains(&members.len()) || unsplit.contains(&members) {
             continue;
         }
         let mut best: Option<(usize, Pose, Vec<&Sprite>)> = None;
@@ -958,6 +982,8 @@ pub(crate) fn refine_field(
                     added.push(left);
                 }
             }
+        } else {
+            unsplit.keep(&members);
         }
     }
     let mut out: Vec<Pose> =
@@ -1406,7 +1432,7 @@ mod tests {
         let found = vec![whole];
         let halo_key = field_pose(&[&sprites[2]], &log, &view, 40).expect("a pose").key;
         let mut has = art_for(&log, &sprites, vec![body_key, halo_key]);
-        let out = refine_field(found, &sprites, &log, &view, &mut has);
+        let out = refine_field(found, &sprites, &log, &view, &mut Unsplit::default(), &mut has);
         // The body is a pose of its own; what is left is the halo, a pose of its own too (it has art)
         assert_eq!(out.len(), 2);
         assert!(out.iter().any(|pose| pose.key == body_key));
@@ -1428,7 +1454,14 @@ mod tests {
         let all: Vec<&Sprite> = sprites.iter().collect();
         let whole = field_pose(&all, &log, &view, 40).expect("a pose");
         let mut has = art_for(&log, &sprites, vec![body_key]);
-        let out = refine_field(vec![whole.clone()], &sprites, &log, &view, &mut has);
+        let out = refine_field(
+            vec![whole.clone()],
+            &sprites,
+            &log,
+            &view,
+            &mut Unsplit::default(),
+            &mut has,
+        );
         // the art of the body would leave the third sprite as bare pixels beside it: the group
         // stays whole (all of it is the original's)
         assert_eq!(out.len(), 1);
@@ -1449,7 +1482,7 @@ mod tests {
             field_pose(&lower, &log, &view, 40).expect("a pose"),
         ];
         let mut has = art_for(&log, &sprites, vec![union]);
-        let out = refine_field(found, &sprites, &log, &view, &mut has);
+        let out = refine_field(found, &sprites, &log, &view, &mut Unsplit::default(), &mut has);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].key, union);
         assert_eq!(out[0].sprites, 1 | 1 << 9);
@@ -1468,8 +1501,34 @@ mod tests {
         );
         let keys = vec![pa.key];
         let mut has = art_for(&log, &sprites, keys);
-        let out = refine_field(vec![pa.clone(), pb.clone()], &sprites, &log, &view, &mut has);
+        let out = refine_field(
+            vec![pa.clone(), pb.clone()],
+            &sprites,
+            &log,
+            &view,
+            &mut Unsplit::default(),
+            &mut has,
+        );
         assert_eq!(out.iter().map(|p| p.key).collect::<Vec<_>>(), vec![pa.key, pb.key]);
+    }
+
+    #[test]
+    fn a_failed_split_is_tried_again_when_a_sprite_changes() {
+        let log = log();
+        let view = View::window();
+        let top = sprite(0, 40, 40, 4, filled(3));
+        let bottom = sprite(1, 40, 48, 4, filled(5));
+        let changed = sprite(1, 40, 48, 4, filled(7));
+        let missing = field_pose(&[&bottom], &log, &view, FIELD_MIN).unwrap().key;
+        let mut drawn = |pose: &Pose| if pose.key == missing { Drawn::No } else { Drawn::One };
+        let group = [&top, &bottom];
+        let mut unsplit = Unsplit::default();
+        assert!(two_figures(&group, &log, &view, &mut unsplit, &mut drawn).is_none());
+        assert!(
+            two_figures(&group, &log, &view, &mut unsplit, &mut |_| panic!("already tried"))
+                .is_none()
+        );
+        assert!(two_figures(&[&top, &changed], &log, &view, &mut unsplit, &mut drawn).is_some());
     }
 
     #[test]
@@ -1489,15 +1548,22 @@ mod tests {
         };
         let (upper, lower, whole) = (pose(&[0, 1]), pose(&[2, 3]), pose(&[0, 1, 2, 3]));
         let split = |of_whole: Drawn, parts: &[u64]| {
-            split_figures(vec![whole.clone()], &sprites, &log, &view, &mut |p| {
-                if p.key == whole.key {
-                    of_whole
-                } else if parts.contains(&p.key) {
-                    Drawn::One
-                } else {
-                    Drawn::No
-                }
-            })
+            split_figures(
+                vec![whole.clone()],
+                &sprites,
+                &log,
+                &view,
+                &mut Unsplit::default(),
+                &mut |p| {
+                    if p.key == whole.key {
+                        of_whole
+                    } else if parts.contains(&p.key) {
+                        Drawn::One
+                    } else {
+                        Drawn::No
+                    }
+                },
+            )
             .iter()
             .map(|p| p.key)
             .collect::<Vec<_>>()

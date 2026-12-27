@@ -818,6 +818,9 @@ pub(crate) struct ArtState {
     unit_sizes: std::sync::OnceLock<FxHashMap<String, u32>>,
     /// For the keys of poses seen that the index has no key for: the object of their shape.
     shapes: FxHashMap<u64, Option<u32>>,
+    /// The two searches depend on different matches in this pack's fixed art index.
+    no_pair: poses::Unsplit,
+    no_subset: poses::Unsplit,
     pub(crate) binder: Option<Binder<'static>>,
     /// Whether [`ArtStats::drawn`] is filled.
     pub(crate) measure: bool,
@@ -897,6 +900,8 @@ impl ArtState {
             behinds: FxHashMap::default(),
             unit_sizes: std::sync::OnceLock::new(),
             shapes: FxHashMap::default(),
+            no_pair: poses::Unsplit::default(),
+            no_subset: poses::Unsplit::default(),
             measure: false,
             numbered: Vec::new(),
             transfer_cache: true,
@@ -948,6 +953,8 @@ impl ArtState {
         self.variants.clear();
         self.variant_bytes = 0;
         self.pose_images.clear();
+        self.no_pair = poses::Unsplit::default();
+        self.no_subset = poses::Unsplit::default();
         self.bg_images.clear();
         self.field_sources.clear();
         self.field_tiles.clear();
@@ -1382,7 +1389,8 @@ impl ArtState {
             });
         // Outside a battle, a field group with no art is read again (see `poses::refine_field`)
         if !battle {
-            found = poses::split_figures(found, &sprites, log, view, &mut |pose| {
+            let mut no_pair = std::mem::take(&mut self.no_pair);
+            found = poses::split_figures(found, &sprites, log, view, &mut no_pair, &mut |pose| {
                 let candidates = self.candidates(pose);
                 let together = |&(at, _): &(u32, bool)| {
                     self.pack.art.objects()[at as usize].id.starts_with(TOGETHER)
@@ -1395,9 +1403,12 @@ impl ArtState {
                     poses::Drawn::One
                 }
             });
-            found = poses::refine_field(found, &sprites, log, view, &mut |pose| {
+            self.no_pair = no_pair;
+            let mut no_subset = std::mem::take(&mut self.no_subset);
+            found = poses::refine_field(found, &sprites, log, view, &mut no_subset, &mut |pose| {
                 !self.candidates(pose).is_empty() || self.shaped(pose).is_some()
             });
+            self.no_subset = no_subset;
             found = poses::join_band(found, &sprites, &overscan, log, view, &mut |pose| {
                 !self.candidates(pose).is_empty() || self.shaped(pose).is_some()
             });
