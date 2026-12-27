@@ -803,7 +803,6 @@ pub(crate) struct ArtState {
     pub(crate) conditions: Conditions,
     /// The last four background layers, including any being read ahead.
     bg_images: VecDeque<(Background, BackgroundImage)>,
-    writing_vram: bool,
     /// The field maps' art: the source of the layer shown, and the tiles of art read at the
     /// picture's scale, by layer and tile.
     field_sources: FxHashMap<u32, Option<Arc<Image>>>,
@@ -897,7 +896,6 @@ impl ArtState {
             pose_images: FxHashMap::default(),
             conditions: Conditions::default(),
             bg_images: VecDeque::new(),
-            writing_vram: false,
             field_sources: FxHashMap::default(),
             field_tiles: field::FieldTiles::default(),
             field_map_id: 0,
@@ -963,7 +961,6 @@ impl ArtState {
         self.variant_bytes = 0;
         self.pose_images.clear();
         self.bg_images.clear();
-        self.writing_vram = false;
         self.field_sources.clear();
         self.field_tiles.clear();
         self.props.clear();
@@ -1009,15 +1006,18 @@ impl ArtState {
         if !self.lookup.bg_classes.is_empty() {
             self.stats.bg_unbound = self.lookup.bg_classes.unbound(&self.pack.bg, log, &slots);
         }
-        // Attacks finish writing the new layers several frames before showing them.
-        // Check for them once, on the first frame with stable video memory.
-        let writing = !log.vram_writes.is_empty();
-        if self.writing_vram && !writing && slots.is_empty() && !self.tally_on {
+        // A battle sets up its layers with the screen blank or the backgrounds off.
+        // Changes during vertical blank leave no writes in the log of the visible lines.
+        if slots.is_empty()
+            && !self.tally_on
+            && log.entries.first().is_some_and(|entry| {
+                entry.regs.forced_blanking || !entry.regs.main_bg.contains(&true)
+            })
+        {
             for slot in self.lookup.bg_classes.prepared(&self.pack.bg, log) {
                 self.read_ahead(&slot);
             }
         }
-        self.writing_vram = writing;
         self.plane = None;
         if let Some((at, plane)) = self.find_plane(log) {
             slots.insert(0, Slot::plane(at));
@@ -1186,11 +1186,21 @@ impl ArtState {
         self.bg_images.push_back((key, image));
     }
 
+    fn take_background(&mut self, key: Background) -> Option<BackgroundImage> {
+        let at = self.bg_images.iter().position(|(held, _)| *held == key)?;
+        self.bg_images.remove(at).map(|(_, image)| image)
+    }
+
     fn read_ahead(&mut self, slot: &Slot) {
         let key = self.background(slot);
-        if self.bg_images.iter().any(|(held, _)| *held == key)
-            || self.bg_images.iter().filter(|(_, image)| image.get().is_none()).count()
-                >= bgart::MAX_SLOTS
+        // A layer we already have is about to be drawn again. Keep it ahead of
+        // older pictures when making room for the other layer of the same view.
+        if let Some(image) = self.take_background(key) {
+            self.keep_background(key, image);
+            return;
+        }
+        if self.bg_images.iter().filter(|(_, image)| image.get().is_none()).count()
+            >= bgart::MAX_SLOTS
         {
             return;
         }
@@ -1211,13 +1221,7 @@ impl ArtState {
 
     fn bg_image(&mut self, slot: &Slot) -> Option<Arc<BgImage>> {
         let key = self.background(slot);
-        let image = self
-            .bg_images
-            .iter()
-            .position(|(held, _)| *held == key)
-            .and_then(|at| self.bg_images.remove(at))
-            .map(|(_, image)| image)
-            .unwrap_or_default();
+        let image = self.take_background(key).unwrap_or_default();
         let loaded =
             image.get_or_init(|| Self::load_background(&self.pack, key, self.scale)).clone();
         self.keep_background(key, image);

@@ -1551,6 +1551,33 @@ fn a_battle_background_is_read_before_the_game_shows_its_layer() {
 }
 
 #[test]
+fn a_layer_prepared_in_vertical_blank_keeps_its_picture_when_the_other_layer_arrives() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut log = background_frame(0);
+    let mut art = ArtState::new(background_pack(dir.path(), &log.vram, true));
+    art.begin(256, 224, 2);
+    art.begin_bg(&log);
+    let slot = art.bg_slots()[0];
+    let key = art.background(&slot);
+    let first = art.bg_image(&slot).unwrap();
+    for entry in 1..super::BACKGROUNDS_KEPT {
+        art.keep_background(
+            super::Background { entry: entry as u32, ..key },
+            Arc::new(None.into()),
+        );
+    }
+
+    // Back from the dash, the game has set up the sea with all the layers off.
+    // The change took place between frames, with no writes to the displayed lines.
+    for entry in &mut log.entries {
+        entry.regs.main_bg[3] = false;
+    }
+    art.begin_bg(&log);
+    art.keep_background(super::Background { large: true, ..key }, Arc::new(None.into()));
+    assert!(Arc::ptr_eq(&first, &art.bg_image(&slot).unwrap()));
+}
+
+#[test]
 fn a_data_packs_battle_background_takes_the_layers_place_on_its_maps_only() {
     let dir = tempfile::tempdir().unwrap();
     let log = background_frame(0);
