@@ -2175,9 +2175,6 @@ fn windowed_loop(
     state.hd = layer;
     state.scaled = enhanced.as_ref().map(|enhanced| enhanced.options);
     (state.video, state.video_saved) = (start.shown, start.saved);
-    if let Some(hd) = &mut state.hd {
-        hd.set_aspect(state.video.aspect);
-    }
     state.auto_scale = (cfg!(target_os = "android") && !start.scale_chosen && enhanced.is_some())
         .then(AutoScale::default);
     let settings_file = crate::options::read_settings().unwrap_or_default();

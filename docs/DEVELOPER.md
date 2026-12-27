@@ -226,10 +226,10 @@ Enhanced mode is shown at 16:9: every frame is drawn 372 pixels wide, the origin
 stops at a map's edge the picture moves toward it, and the frame still fills the width). The field shows its map beyond
 the window, a Mode 7 flight its plane, and the battles, the title, the cutscenes and the interiors have black at the
 sides. The HD menus are drawn over that frame. The view is read from the PPU's render log of each frame (`ssd-hd::world`),
-and it never changes what the game does. With 16:9 Fill (`video.aspect=2`), the app fits the picture to a
+and it never changes what the game does. In both 16:9 views the map stays wide as it fades into a battle
+or room while BG2 still holds the field. With 16:9 Fill (`video.aspect=2`), the app fits the picture to a
 16:9 rectangle. For fixed pictures and one-block maps it samples just the original window of the texture.
-The map stays wide as it fades into a battle or room while BG2 still holds the field. A pack's full-width
-still also keeps its sides. The battle menus follow the wider positions and keep their usual row heights.
+A pack's full-width still keeps its sides. The battle menus follow the wider positions and keep their usual row heights.
 On Android a bordered backdrop has a `bordered` prefix before the rectangle in `background.field`,
 so a menu restored after a restart keeps the same width.
 

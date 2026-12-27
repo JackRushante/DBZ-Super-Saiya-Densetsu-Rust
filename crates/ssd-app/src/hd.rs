@@ -413,6 +413,7 @@ impl Hd {
             chapter_session: crate::packs::catalog().playing.is_some(),
             level_cap: None,
         };
+        hd.set_aspect(video::aspect(&hd.driver.options().pc));
         hd.set_language(language);
         hd.apply_card_numbers();
         // A chapter's save with a party put back on its start: the slots' entries follow (a run that persists has
@@ -739,9 +740,9 @@ impl Hd {
         self.driver.pc_options_mut()
     }
 
-    /// In Fill the field keeps its extra scenery until the battle or room appears.
+    /// Both wide views keep the map in place until the battle or room actually appears.
     pub fn set_aspect(&mut self, aspect: video::Aspect) {
-        self.wide.set_wide_field_fades(aspect == video::Aspect::Fill);
+        self.wide.set_wide_field_fades(aspect != video::Aspect::Original);
     }
 
     /// Whether a choice of the HD runs its presses now (see [`Driver::busy`]).
