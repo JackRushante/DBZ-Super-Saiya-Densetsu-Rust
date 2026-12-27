@@ -14,9 +14,13 @@ use std::fmt::Write as _;
 const CALL: u32 = 0x7F_FE00;
 const BACK: u32 = CALL + 4;
 const BOOT_FRAMES: u64 = 400;
-/// Where the wrapped string is written.
+/// Where the wrapped string is written, and a dialogue laid out again.
 const SCRATCH: u32 = 0x7F_F700;
+const TEXT_SCRATCH: u32 = 0x7F_F500;
 const POINTER: u32 = 0x7E_0000;
+const GAME_MODE: u32 = 0x7E_0024;
+/// A battle: its strings are wrapped for packs' names only (out of one, a dialogue is laid out inside its box).
+const BATTLE: u8 = 0x02;
 const MESSAGE_TABLE: u32 = 0x7E_0733;
 const MESSAGE_STRING: u32 = 0x7E_0723;
 const COUNTERS: u32 = 0x7E_071D;
@@ -113,6 +117,7 @@ impl Rig {
     /// with the unit `first` in the first name slot and `second` in the second, and a number of two digits. Returns the
     /// pointer it leaves in `$00..$02`.
     fn pointer(&mut self, table: u8, string: u16, first: u8, second: u8) -> u32 {
+        self.write(GAME_MODE, &[BATTLE]);
         self.write(MESSAGE_TABLE, &[table]);
         self.write(MESSAGE_STRING, &string.to_le_bytes());
         self.write(COUNTERS, &[0]);
@@ -250,13 +255,13 @@ fn a_battle_message_with_a_pack_name_wraps_at_a_word() {
     assert_eq!((string[0], string.contains(&0x42)), (0xFB, false), "{string:02X?}");
     assert_eq!(rows(&string, goku, goku), [goku, "attacks".len(), goku + 1]);
 
-    // Of the dialogues, one alone has a second sentence in the middle of a line: it gets the page end it lacks.
-    for dialogue in 0..366_u16 {
-        let copied = rig.pointer(2, dialogue, GOKU, GOKU) == SCRATCH;
-        assert_eq!(copied, dialogue == 0x117, "dialogue {dialogue:03X}");
-    }
-    assert_eq!(rig.pointer(2, 0x117, GOKU, GOKU), SCRATCH);
-    assert_eq!(pages(&rig.string(SCRATCH)), [2, 2]);
+    // The dialogues that leave their box are read from the copy of their own (`dialogue_boxes_real_rom` measures them);
+    // the one with a second sentence in the middle of a line also gets the page end it lacks.
+    let laid: Vec<u16> =
+        (0..366).filter(|&dialogue| rig.pointer(2, dialogue, GOKU, GOKU) == TEXT_SCRATCH).collect();
+    assert_eq!(laid.len(), 19, "{laid:03X?}");
+    assert_eq!(rig.pointer(2, 0x117, GOKU, GOKU), TEXT_SCRATCH);
+    assert_eq!(pages(&rig.string(TEXT_SCRATCH)), [2, 2]);
 
     // A string of another table is left alone, whatever the slots hold.
     let narration = rig.pointer(3, 5, 105, GOKU);

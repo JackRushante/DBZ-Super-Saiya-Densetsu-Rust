@@ -151,6 +151,13 @@ const FIGHTER_ENTRY_B801: u32 = 0x05_B801;
 const FIGHTER_ENTRY_B7FC: u32 = 0x05_B7FC;
 const ROLL_ENTRY: u32 = 0x02_D289;
 const ITEM_ENTRY: u32 = 0x01_C639;
+/// The Kaio and Guru objects: a quarter and a half more BP (`01:DF03`). The original takes them in battles only.
+pub const FIELD_CARD_OBJECTS: [u8; 2] = [5, 6];
+/// `01:8BD5`: the Item screen's Use reads the attribute byte of the entry (X, its offset in the list), whose bit 0 is
+/// its "can't use here".
+const CARD_USE: u32 = 0x01_8BD5;
+/// The context of the menu (`$61`): 0 on the map, else a battle.
+const CONTEXT: u32 = 0x7E_0061;
 /// The story event that gives zeni (`01:D7F9`, a target of the event table at `01:D456`): it adds the word `$0D53` to the zeni.
 const MONEY_ENTRY: u32 = 0x01_D7F9;
 /// The amount the money event adds (`$0D53`, a word); set by the script that makes the event, read only by the event.
@@ -251,6 +258,11 @@ pub fn hook_entries() -> Vec<HookEntry> {
                 wish_mark_third_wrapper,
                 ReturnKind::Rtl,
             )
+        },
+        // The cheat "Cards on map". A patch never falls back to the original for timing.
+        HookEntry {
+            mode: HookMode::Patch,
+            ..entry("cheat_field_cards", CARD_USE, card_use_wrapper, ReturnKind::Rtl)
         },
         // A branch target inside `03:F300`: returning here is the routine's own `rtl` for a level below the deadline.
         // A story fix must act on every call: a patch never falls back to the original for timing.
@@ -874,13 +886,34 @@ fn vetoed(ctx: &mut Ctx<'_>) -> bool {
     !kept(next_random(ctx), rate)
 }
 
+/// Whether `object` is a card the cheat "Cards on map" gives, and this is the map.
+fn field_card(ctx: &Ctx<'_>, object: u8) -> bool {
+    FIELD_CARD_OBJECTS.contains(&object)
+        && ctx.peek8(CONTEXT) == 0
+        && crate::mods::field_cards_on(ctx)
+}
+
+/// [`CARD_USE`]: with the cheat on, the map takes the Use of a Kaio or Guru card: its "can't use" bit is cleared and
+/// the original goes on as for any object used on a fighter. The effect is the original's own (the same numbers and
+/// refusals), and the card stays in the bag ([`item_wrapper`]), as the cartridge's glitch left it.
+fn card_use_wrapper(ctx: &mut Ctx<'_>) {
+    ctx.mark_gated();
+    let entry = u32::from(ctx.x());
+    if field_card(ctx, ctx.peek8(ITEM_LIST + entry)) {
+        let attribute = ctx.peek8(ITEM_LIST + entry + 1);
+        ctx.write8(ITEM_LIST + entry + 1, attribute & !0x01);
+    }
+    ctx.resume_at(CARD_USE);
+}
+
 /// `01:C639`, the entry of a used object is compacted out of the list and the count goes down (`rtl`). With the
-/// endless items on, an object used by one of the effect tails stays: the entry the effect cleared is put back,
+/// endless items on (or for a card used on the map), an object used by one of the effect tails stays: the entry the effect cleared is put back,
 /// the original runs (its registers and flags as ever) and the count is restored. Drop, the shop and the story's
 /// removals are not effect tails and go on as the original.
 fn item_wrapper(ctx: &mut Ctx<'_>) {
     ctx.mark_gated();
-    if switch(ctx, ENDLESS) == 0 || !effect_tail(ctx) {
+    let keeps = switch(ctx, ENDLESS) != 0 || field_card(ctx, ctx.peek8(d::MENU_ITEM_ID));
+    if !keeps || !effect_tail(ctx) {
         ctx.resume_at(ITEM_ENTRY);
         return;
     }
@@ -970,8 +1003,8 @@ mod tests {
         keys.dedup();
         assert_eq!(keys.len(), entries.len(), "one wrapper per routine");
         for entry in &entries {
-            let story = entry.name.starts_with("story_");
-            assert_eq!(entry.mode, if story { HookMode::Patch } else { HookMode::Rust });
+            let patch = entry.name.starts_with("story_") || entry.name == "cheat_field_cards";
+            assert_eq!(entry.mode, if patch { HookMode::Patch } else { HookMode::Rust });
             assert_eq!(entry.cycles, Some(0));
             assert!(matches!(entry.action, HookAction::Routine { .. }));
             assert!(

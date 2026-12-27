@@ -882,6 +882,18 @@ pub(super) fn arriving_goku(ctx: &Ctx<'_>, fighters: &[Fighter]) -> Option<Fight
     })
 }
 
+/// The BP of [`arriving_goku`] at the level `level` it gives him: the roster's (with the high part of its BP snapshot) and
+/// the gains of the rows up to that level, as the load raises him.
+#[must_use]
+pub(super) fn arriving_goku_bp(ctx: &Ctx<'_>, level: u16) -> u64 {
+    let high = snapshot_high(SUPER_SAIYAN_ID).filter(|_| block_live_ctx(ctx));
+    let high = high.map_or(0, |offset| ctx.peek16(BLOCK + offset as u32));
+    let own = super::state::wide(peek24(ctx, ROSTER_GOKU + BP), high);
+    let current = effective_level(ctx, ROSTER_GOKU);
+    let gains = (current + 1..=level).map(|at| row_at(ctx, SUPER_SAIYAN_ID, at).bp_gain);
+    own + gains.sum::<u64>()
+}
+
 /// Which call of `03:C64A` this is, from the address it returns to and the scene: a gift the story gives at a level (the reference
 /// of [`scaled_gain`]), or Goku's raise after the medical pod.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -400,6 +400,10 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
     ssd_menus::options::difficulty::offer_enemy_levels(
         chapter::id().is_none() && loaded.image.as_ref().is_some_and(scales_enemies),
     );
+    // A pack of the weakest base has the player choose a number there (the boss offset of the pack is its own).
+    ssd_menus::options::difficulty::offer_weakest(
+        loaded.image.as_ref().and_then(ssd_mod::Image::weakest_offsets).map(|(_, boss)| boss),
+    );
     session.set_packs(loaded.image);
     music::configure(loaded.music);
     lang::configure(cli.lang);

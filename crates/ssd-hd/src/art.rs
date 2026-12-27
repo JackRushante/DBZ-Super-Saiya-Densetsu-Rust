@@ -111,6 +111,9 @@ pub(crate) fn real(at: u32) -> usize {
     (at & !(MIRROR | STAND_IN | FLIP)) as usize
 }
 
+/// The start of the ids of the field's pictures of two characters standing together.
+const TOGETHER: &str = "field-party-groups-";
+
 /// The start of the ids of the field's pictures made apart, each for one pose the figures' sets lack.
 const APART: &str = "field-fg-";
 
@@ -1379,6 +1382,19 @@ impl ArtState {
             });
         // Outside a battle, a field group with no art is read again (see `poses::refine_field`)
         if !battle {
+            found = poses::split_figures(found, &sprites, log, view, &mut |pose| {
+                let candidates = self.candidates(pose);
+                let together = |&(at, _): &(u32, bool)| {
+                    self.pack.art.objects()[at as usize].id.starts_with(TOGETHER)
+                };
+                if candidates.is_empty() {
+                    poses::Drawn::No
+                } else if candidates.iter().all(together) {
+                    poses::Drawn::Together
+                } else {
+                    poses::Drawn::One
+                }
+            });
             found = poses::refine_field(found, &sprites, log, view, &mut |pose| {
                 !self.candidates(pose).is_empty() || self.shaped(pose).is_some()
             });

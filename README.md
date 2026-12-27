@@ -416,7 +416,7 @@ release linked beside them:
 - **`dbz-ssd-recompiled-windows.zip`**: the game. It holds `ssd-recompiled.exe`, `Play Classic.bat`,
   `Play Remastered.bat`, `Set up my ROM.bat`, a quickstart and the licences. It is built without the recompiled
   code (that is made from *your* ROM, [see below](#the-recompiled-build)).
-- **[`hd-pack.zip`](../../releases/download/v0.7.8/hd-pack.zip)** (from v0.7.8; about 490 MB, optional, for the Remastered mode): the HD art, over 10,000
+- **[`hd-pack.zip`](../../releases/download/v0.7.9/hd-pack.zip)** (from v0.7.9; about 490 MB, optional, for the Remastered mode): the HD art, over 10,000
   pictures. Put it **next to
   `ssd-recompiled.exe` without unpacking it**.
 - **`dbz-ssd-recompiled-android.apk`** (optional): the game for Android phones and tablets (64-bit ARM, Android 8 or
@@ -424,7 +424,7 @@ release linked beside them:
 - **[`story-trunks.ssdpack`](../../releases/download/v0.7.0/story-trunks.ssdpack)** (from v0.7.0; optional, for
   Remastered): the [story chapters](#story-chapters) The Boy from the Future, The Androids and Perfect Cell.
 - Four mods (optional, see [Mods](#mods)):
-  [`free-progression.ssdpack`](../../releases/download/v0.7.0/free-progression.ssdpack) (v0.7.0),
+  [`free-progression.ssdpack`](../../releases/download/v0.7.9/free-progression.ssdpack) (v0.7.9),
   [`party-boosts.ssdpack`](../../releases/download/v0.3.16/party-boosts.ssdpack) (v0.3.16),
   [`ssj-kaioken.ssdpack`](../../releases/download/v0.3.9/ssj-kaioken.ssdpack) and
   [`ssj-goku-hd.ssdpack`](../../releases/download/v0.3.9/ssj-goku-hd.ssdpack) (v0.3.9).
@@ -486,9 +486,9 @@ Besides the [story chapters](#story-chapters), there are four mods ([Download](#
   both costs 10% of his maximum HP. With his Super Saiyan poses redrawn with the Kaioken's aura, on the new Super Saiyan
   art.
 - **Free progression** (**under test**): the story moves on events, never on levels or battle power, and every enemy
-  follows your party's level: random battles are made for 3 levels below it and story and boss battles for 3 levels above
-  it (the `random_offset` and `boss_offset` lines of the `pack.toml` inside the `.ssdpack`, which is a zip, from -10 to 10;
-  a pack with a `difficulty` of `easy`, `normal` or `hard` instead still works). The balance of the scaled bosses has not been
+  is made for your weakest fighter (their BP read as a level): story and boss battles 3 levels above it, random battles at
+  it. Options > Difficulty > Enemy levels changes the number (+1, +3, +5, +10; random battles are then 3 levels lower) or
+  gives the game's own enemies back. The balance of the scaled bosses has not been
   played end to end yet: save often. It also raises the level cap to 999 (the party's EXP, BP, HP and KI go on past the
   game's table on the same curves, and the Super Saiyan Goku follows his level). It is for the main story: the story
   chapters have no level cap by themselves and keep their own level rules.

@@ -210,3 +210,30 @@ fn the_words_of_the_battle_choices_have_their_rows() {
         assert!(rows.contains(&text), "{text:?} has no row");
     }
 }
+
+#[test]
+fn the_words_of_the_weakest_fighters_row_have_their_rows() {
+    let rows = rows();
+    // A boss offset no number stands for: the page that also has the pack's own choice.
+    let row = difficulty::rows_of_the_weakest(0).last().expect("the Enemy levels row");
+    let ssd_menus::options::Kind::Choice(choices) = row.kind else { panic!("a choice") };
+    assert!(rows.contains(&row.help), "{:?} has no row", row.help);
+    assert!(rows.contains(&choices[0]), "{:?} has no row", choices[0]);
+    difficulty::offer_enemy_levels(true);
+    difficulty::offer_weakest(Some(0));
+    let category = Category::Difficulty;
+    let view = OptionsView {
+        category,
+        row: category.rows().len() - 1,
+        values: category.rows().iter().map(RowDef::default_index).collect(),
+        confirm: None,
+        restart: None,
+        video: None,
+        controls: None,
+    };
+    let shown = options_screen(&view);
+    difficulty::offer_weakest(None);
+    difficulty::offer_enemy_levels(false);
+    // A help the page breaks in two lines would need a row for each.
+    assert!(shown.texts().any(|(_, _, text)| text == row.help), "{:?} is broken", row.help);
+}

@@ -267,6 +267,19 @@ The help texts say what each does; the groups:
 | 27 to 31 | story objects with effects in battle |
 | 33 to 39 | the seven Dragon Balls: no effect |
 
+### The BP objects on the map (objects 5 and 6)
+
+Their attribute has no map bit, so the map's Use answers "can't use" (`01:8BD5` tests bit 0 of the list entry's attribute byte).
+The effect itself (`01:DF03`) does not look at the context: run from the map it refuses a fighter whose flags have bit 5, else
+sets it (and bit 2 for Guru) and adds a quarter or a half to the BP in his record, up to 9,999,999 (run from the map by
+writing the card's id over a healing object's Use: the entry removed is the healing object's, so the card stays). The record
+is what the next BP snapshot (`01:FE4B`) takes and the victory puts back (`01:FE7E`), so the rise stays; the flag goes when a
+battle's flags are cleared (`05:97C9`, `AND #$C0`), and until then the fighter is refused again, in battle too.
+
+Players report a glitch that does this: Down and A on the same frame on a healing object with the card below it. It was not
+reproduced with scripted presses: step 1 of the list (`01:8AB4`) takes the A before the direction, so the Use kept the healing
+object's id.
+
 ### Launch (object 9)
 
 Seen in a battle on the `secret-zarbon-vegeta-joins` battle (a party of six records), 24 uses of the object from the HD Items
@@ -286,9 +299,11 @@ screen at different start frames, the records and the effect's variables compare
   the hand. Read, not played: the card step of a fighter's turn (`01:9EEF`) tests bit 4 of the flags together with a short list of
   unit ids and, for either, sets bit 3 and bit 7 of `+18` (`01:9F31`, `01:9F26`), which is the reading of "the member's attacks
   hit everyone", the favourite-card behaviour.
-- **The alternative effect** (object 27, `01:ECAA`). Writes no record: it opens a message window (set `$24`), then calls a routine
-  with `Y` = 7 and sets `$071C` = `$80`; the diff shows `$0733` going from 1 to 7 (not understood) and nothing in the
-  party records. It is the "attack everyone this turn" of the object's help text.
+- **The alternative effect** (object 27, `01:ECAA`): the card failing. Writes no record: it opens a message window (set `$24`),
+  waits, starts message number 7 (two strings of the system table, hence `$0733` going to 7) and waits for a press. Object 27's
+  rows of the name and help tables are broken, so the Enhanced screen of a use keeps the card's name and help and shows
+  the message's words, read from the ROM (`ssd_catalogue::launch_failed_line`). It is the only object that becomes another:
+  the roll above tests for object 9 alone.
 
 ## The Item screen (`$0D5F` = 2)
 

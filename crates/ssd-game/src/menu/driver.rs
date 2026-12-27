@@ -1543,7 +1543,10 @@ impl State {
                     && difficulty::original_enemies(&self.options.game),
                 battle_zeni: difficulty::battle_zeni(&self.options.game),
                 quick_win: difficulty::quick_win(&self.options.game),
+                enemy_number: difficulty::weakest_offered()
+                    .map_or(0, |_| difficulty::enemy_number(&self.options.game)),
                 always_drop: self.cheats.always_drop(),
+                field_cards: self.cheats.field_cards(),
             };
             events.extend(crate::mods::battle_choices_event(wram, choices));
         }
@@ -1881,7 +1884,11 @@ impl State {
             }));
         }
         if self.nav.screen() == Screen::Use {
-            return Some(screens::use_screen(&probe.use_view()));
+            let mut view = probe.use_view();
+            if let Some(object) = view.object.as_mut() {
+                object.field |= self.field_card(object.object);
+            }
+            return Some(screens::use_screen(&view));
         }
         let Context { flying, town } = context(probe);
         let mut view: MenuView = probe.view_as(
@@ -1993,7 +2000,11 @@ impl State {
 
     /// Whether a stack of `object` can be used at the Item screen now: the map's rule, or over a battle the battle's.
     fn usable(&self, object: u8, label: Option<&ObjectLabel>) -> bool {
-        if self.battle_items { usable_in_battle(label) } else { usable_here(object, label) }
+        if self.battle_items {
+            usable_in_battle(label)
+        } else {
+            usable_here(object, label) || self.field_card(object)
+        }
     }
 
     /// Whether a stack can be dropped at the Item screen now: never over a battle, where the HD offers no drop.
@@ -2080,8 +2091,13 @@ impl State {
             },
             help: label.help.clone(),
             battle: label.battle,
-            field: label.field,
+            field: label.field || self.field_card(stack.object),
         })
+    }
+
+    /// Whether `object` is a card the cheat "Cards on map" lets the map use.
+    fn field_card(&self, object: u8) -> bool {
+        self.cheats.field_cards() && crate::cheats::FIELD_CARD_OBJECTS.contains(&object)
     }
 
     /// Starts a plan that leaves the curtain at `arrival`.
@@ -4509,6 +4525,17 @@ mod tests {
             HostEvent::Wram { address: 0x7F_FBDA, bytes } => Some(bytes[4]),
             _ => None,
         })
+    }
+
+    #[test]
+    fn the_kaio_and_guru_cards_are_offered_on_the_map_only_with_their_cheat() {
+        let mut driver = Driver::new(Labels::default());
+        let offered = |driver: &Driver| [5, 6, 7].map(|object| driver.state.usable(object, None));
+        assert_eq!(offered(&driver), [false, false, false]);
+        driver.state.cheats.set_field_cards(true);
+        assert_eq!(offered(&driver), [true, true, false]);
+        driver.state.battle_items = true;
+        assert_eq!(offered(&driver), [false, false, false], "a battle keeps its own rule");
     }
 
     #[test]

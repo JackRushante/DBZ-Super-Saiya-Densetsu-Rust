@@ -880,3 +880,124 @@ fn the_originals_enemies_are_chosen_for_the_next_battle_and_kept_until_the_one_a
     assert_eq!(award(&mut machine, &party, unit, NAPPA), reward);
     assert_eq!(battle(&mut machine, NAPPA), scaled);
 }
+
+// ---- The weakest base (`base = "weakest"`) ----
+
+/// The released pack of Free progression: the base is the weakest fighter, +3 for the story and +0 for the random battles.
+fn free_progression() -> Pack {
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/free-progression");
+    Pack::from_dir(&dir).unwrap()
+}
+
+/// Puts `party`, `(character, level, BP)`, in the party records, with the mod state block live and the high part of each BP.
+fn stage_powers(machine: &mut Machine, party: &[(u8, u8, u64)]) {
+    stage_party(machine, &party.iter().map(|&(who, level, _)| (who, level)).collect::<Vec<_>>());
+    machine.write_wram(BLOCK, &[0; SCRATCH_END]).unwrap();
+    machine.write_wram(MARKER_AT, &MARKER).unwrap();
+    for (slot, &(_, _, bp)) in (0..).zip(party) {
+        machine.write_wram(party_record(slot) + BP, &(bp as u32).to_le_bytes()[..3]).unwrap();
+        machine.write_wram(BLOCK + 2 * slot, &((bp >> 24) as u16).to_le_bytes()).unwrap();
+    }
+}
+
+/// The Enemy levels row says `number` (0: the pack's own) or Original.
+fn choose_number(machine: &mut Machine, enemy_number: u8, original_enemies: bool) {
+    let choices =
+        crate::mods::BattleChoices { original_enemies, enemy_number, ..Default::default() };
+    if let Some(HostEvent::Wram { address, bytes }) =
+        crate::mods::battle_choices_event(machine.wram(), choices)
+    {
+        machine.write_wram(address, &bytes).unwrap();
+    }
+}
+
+#[test]
+#[ignore = "needs SSD_ROM_PATH"]
+fn the_enemies_of_the_weakest_base_are_made_for_the_weakest_fighters_bp() {
+    let (map, group) = namek_map();
+    // Four fighters of level 10, the fourth with half the BP of the other three: 15 * cbrt(1/2) - 5 is level 7. The second
+    // party is the same in BP past 24 bits.
+    let narrow = [(0_u8, 10_u8, 2_000_u64), (1, 10, 2_000), (2, 10, 2_000), (3, 10, 1_000)];
+    let wide = narrow.map(|(who, level, bp)| (who, level, bp << 16));
+    // Each build draws the game's small random figure of the BP: every case is two fresh machines that make the same calls.
+    let both = |packs: &[Pack], party: &[(u8, u8, u64)], number: u8, original: bool| {
+        let mut machine = boot(packs, true, None);
+        stage_powers(&mut machine, party);
+        choose_number(&mut machine, number, original);
+        let (picked, random) = random_battle(&mut machine, map, 1, 0);
+        assert_eq!(picked, group);
+        let story = battle(&mut machine, NAPPA);
+        [random, story].map(|records| records.into_iter().filter(|r| r.flags != 0).collect())
+    };
+    for party in [narrow, wide] {
+        let [plain_random, plain_story]: [Vec<Record>; 2] = both(&[], &party, 0, false);
+        // The row's number, the story battles' level (the base of 7 and the offset) and the random battles'.
+        for (number, story, random) in [(0_u8, 10_u8, 7_u8), (10, 17, 14), (1, 8, 5)] {
+            let offsets = Scaling::Offsets { random: random as i8 - 7, story: story as i8 - 7 };
+            let [met_random, met_story]: [Vec<Record>; 2] =
+                both(&[free_progression()], &party, number, false);
+            for (kind, met, plain, level) in [
+                (Kind::Random, met_random, &plain_random, random),
+                (Kind::Story, met_story, &plain_story, story),
+            ] {
+                let want: Vec<Record> =
+                    plain.iter().map(|then| expected_at(then, 42, offsets, kind)).collect();
+                assert_eq!(met, want, "{kind:?}, the row at {number}");
+                assert_eq!(met[0].level, level, "{kind:?}, the row at {number}");
+            }
+        }
+        let original: [Vec<Record>; 2] = both(&[free_progression()], &party, 0, true);
+        assert_eq!(original, [plain_random, plain_story], "Original: the game's own");
+    }
+}
+
+#[test]
+#[ignore = "needs SSD_ROM_PATH"]
+fn a_battle_keeps_the_base_and_the_number_it_began_with() {
+    let rom = rom();
+    let party = [(0_u8, 30_u8, 9_000_u64), (1, 30, 9_000), (2, 30, 9_000), (3, 30, 4_500)];
+    let mut machine = boot(&[free_progression()], true, None);
+    stage_powers(&mut machine, &party);
+    choose_number(&mut machine, 5, false);
+    let scaled = battle(&mut machine, NAPPA);
+    let unit = scaled.iter().find(|r| r.flags != 0).unwrap().unit;
+    let (level, reward) = unit_row(&rom, unit);
+    // The BP of the party rises and the row changes in the middle of the battle.
+    machine.write_wram(party_record(3) + BP, &90_000_u32.to_le_bytes()[..3]).unwrap();
+    choose_number(&mut machine, 10, false);
+    // 35 * cbrt(1/2) - 5 is level 23; +5 is the story's 28.
+    let kept = scale_exp(
+        reward,
+        target(6 * 23, Scaling::Offsets { random: 2, story: 5 }, Kind::Story).ratio(level),
+    );
+    machine.write_wram(BATTLE_EXP, &[0, 0, 0]).unwrap();
+    let slot = scaled.iter().position(|r| r.flags != 0).unwrap();
+    machine.write_wram(SLOT_UNITS + slot as u32, &[unit]).unwrap();
+    machine.write_wram(ENEMY_OFFSET, &(0x20 * slot as u16).to_le_bytes()).unwrap();
+    run_stub(&mut machine, &[0x1D_8C33]);
+    assert_eq!(triple(&machine, BATTLE_EXP), kept, "the EXP of the battle as it began");
+    change_form(&mut machine, slot as u8, unit);
+    assert_eq!(records(&machine), scaled, "a pack boss's next form is made as the battle was");
+    assert_ne!(
+        battle(&mut machine, NAPPA),
+        scaled,
+        "the next battle takes the party and the row anew"
+    );
+}
+
+#[test]
+#[ignore = "needs SSD_ROM_PATH"]
+fn without_the_base_the_numbers_are_those_of_the_party_level_whatever_its_bp() {
+    let party = [(0_u8, 10_u8, 2_000_u64), (1, 10, 2_000), (2, 10, 2_000), (3, 10, 200)];
+    let mut original = boot(&[], true, None);
+    stage_powers(&mut original, &party);
+    let plain = battle(&mut original, NAPPA);
+    let mut machine = boot(&[pack_offsets(-3, 3)], true, None);
+    stage_powers(&mut machine, &party);
+    choose_number(&mut machine, 10, false);
+    let scaling = Scaling::Offsets { random: -3, story: 3 };
+    for (slot, (now, then)) in battle(&mut machine, NAPPA).iter().zip(&plain).enumerate() {
+        assert_eq!(*now, expected_at(then, 60, scaling, Kind::Story), "{slot}");
+    }
+}

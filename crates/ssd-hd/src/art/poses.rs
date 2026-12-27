@@ -763,6 +763,92 @@ fn box_gap(a: &Pose, b: &Pose) -> i32 {
     dx.max(dy)
 }
 
+/// What the art index has for exactly the pixels of a field group, for [`split_figures`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Drawn {
+    /// No picture.
+    No,
+    /// A picture of one figure or thing.
+    One,
+    /// A picture of two characters standing together.
+    Together,
+}
+
+/// The most sprites of a group that is looked at as two figures (two characters of the field are
+/// five or six each).
+const MAX_PAIR: usize = 16;
+
+/// The field groups of `found` that are two figures close enough to be read as one, each read on
+/// its own: a character walking up to another of its palette makes one group with it, which the
+/// index has a picture of at some distances and not at others, so the two changed their drawing,
+/// or lost it, with every step. When each of the two has a picture of its own and they are not one
+/// over the other, they are drawn as they are when apart. A group with a picture of one figure is
+/// left as it is. `drawn` says what the index has for a pose's pixels.
+pub(crate) fn split_figures(
+    found: Vec<Pose>,
+    sprites: &[Sprite],
+    log: &FrameLog,
+    view: &View,
+    drawn: &mut dyn FnMut(&Pose) -> Drawn,
+) -> Vec<Pose> {
+    let mut out = Vec::with_capacity(found.len());
+    for pose in found {
+        let two = if pose.field && !pose.shadow && drawn(&pose) != Drawn::One {
+            let members: Vec<&Sprite> =
+                sprites.iter().filter(|s| pose.sprites >> s.idx & 1 != 0).collect();
+            two_figures(&members, log, view, drawn)
+        } else {
+            None
+        };
+        match two {
+            Some(figures) => out.extend(figures),
+            None => out.push(pose),
+        }
+    }
+    out
+}
+
+/// `members` (in OAM order) as two figures with a picture each: a game object's sprites follow one
+/// another, so one of the two is a stretch of the list and the other is the rest of it.
+fn two_figures(
+    members: &[&Sprite],
+    log: &FrameLog,
+    view: &View,
+    drawn: &mut dyn FnMut(&Pose) -> Drawn,
+) -> Option<[Pose; 2]> {
+    let count = members.len();
+    if !(2..=MAX_PAIR).contains(&count) {
+        return None;
+    }
+    let mut figure = |group: &[&Sprite]| {
+        field_pose(group, log, view, FIELD_MIN).filter(|pose| drawn(pose) == Drawn::One)
+    };
+    for from in 0..count {
+        for to in from + 1..=count {
+            if to - from == count {
+                continue;
+            }
+            let Some(one) = figure(&members[from..to]) else { continue };
+            let rest: Vec<&Sprite> =
+                members[..from].iter().chain(&members[to..]).copied().collect();
+            if let Some(other) = figure(&rest)
+                && apart(&one, &other)
+            {
+                return Some([one, other]);
+            }
+        }
+    }
+    None
+}
+
+/// Whether the boxes of two figures are beside or above one another: what they share is a strip of
+/// a few pixels at most, not the box of one laid into the other's.
+fn apart(a: &Pose, b: &Pose) -> bool {
+    let x = (a.org.0 + a.w as i32).min(b.org.0 + b.w as i32) - a.org.0.max(b.org.0);
+    let y = (a.org.1 + a.h as i32).min(b.org.1 + b.h as i32) - a.org.1.max(b.org.1);
+    x.min(y) <= MERGE_GAP
+}
+
 /// The field groups of `found` the art index has nothing for, read again: the game cuts its
 /// sprites into groups by runs of one palette in OAM order, and the order rotates, so a figure can
 /// come out as two groups (two runs apart), or as one group with something that is not part of it
@@ -1384,6 +1470,46 @@ mod tests {
         let mut has = art_for(&log, &sprites, keys);
         let out = refine_field(vec![pa.clone(), pb.clone()], &sprites, &log, &view, &mut has);
         assert_eq!(out.iter().map(|p| p.key).collect::<Vec<_>>(), vec![pa.key, pb.key]);
+    }
+
+    #[test]
+    fn two_figures_that_touch_are_each_drawn_by_their_own_art() {
+        let log = log();
+        let view = View::window();
+        // One figure over another, a pixel between them: one group for the game's sprites
+        let sprites = vec![
+            sprite(0, 40, 40, 4, filled(3)),
+            sprite(1, 40, 48, 4, filled(5)),
+            sprite(2, 40, 57, 4, filled(7)),
+            sprite(3, 40, 65, 4, filled(9)),
+        ];
+        let pose = |set: &[usize]| {
+            let group: Vec<&Sprite> = set.iter().map(|&n| &sprites[n]).collect();
+            field_pose(&group, &log, &view, 40).expect("a pose")
+        };
+        let (upper, lower, whole) = (pose(&[0, 1]), pose(&[2, 3]), pose(&[0, 1, 2, 3]));
+        let split = |of_whole: Drawn, parts: &[u64]| {
+            split_figures(vec![whole.clone()], &sprites, &log, &view, &mut |p| {
+                if p.key == whole.key {
+                    of_whole
+                } else if parts.contains(&p.key) {
+                    Drawn::One
+                } else {
+                    Drawn::No
+                }
+            })
+            .iter()
+            .map(|p| p.key)
+            .collect::<Vec<_>>()
+        };
+        let both = [upper.key, lower.key];
+        // A picture of the two together, and none at all, give way to the two figures' own
+        assert_eq!(split(Drawn::Together, &both), both);
+        assert_eq!(split(Drawn::No, &both), both);
+        // A picture of the whole as one figure is kept, and so is the group when one of the two
+        // has none
+        assert_eq!(split(Drawn::One, &both), [whole.key]);
+        assert_eq!(split(Drawn::Together, &[upper.key]), [whole.key]);
     }
 
     #[test]

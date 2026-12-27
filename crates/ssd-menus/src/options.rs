@@ -147,7 +147,8 @@ impl Category {
     #[must_use]
     pub fn rows(self) -> &'static [RowDef] {
         match self {
-            Self::Difficulty if difficulty::enemy_levels_offered() => difficulty::ROWS_WITH_ENEMIES,
+            Self::Difficulty if difficulty::enemy_levels_offered() => difficulty::weakest_offered()
+                .map_or(difficulty::ROWS_WITH_ENEMIES, difficulty::rows_of_the_weakest),
             Self::Difficulty => difficulty::ROWS,
             Self::Gameplay => gameplay::ROWS,
             Self::Video => video::ROWS,
@@ -253,6 +254,9 @@ pub enum Opens {
 pub enum Source {
     /// A small stored number (the index of the choice), under the row's key, in the category's file.
     Stored { default: u8 },
+    /// The Enemy levels row of a pack of the weakest base ([`difficulty::enemy_number`]): `numbers` are what its choices
+    /// but the last store, `default` the pack's own.
+    EnemyNumber { numbers: &'static [u8], default: u8 },
     /// The language of the text: the choices are the languages offered ([`offered_languages`]), the value stored
     /// is the language's code (`Language::store`), English by default.
     Language,
@@ -367,6 +371,14 @@ impl RowDef {
                 .and_then(|value| usize::try_from(value).ok())
                 .unwrap_or(usize::from(default)),
             Source::Language => language_choice(values, &offered_languages()),
+            // Stored: 1 is the last choice (Original), a number below 0 the number chosen; anything else the pack's own.
+            Source::EnemyNumber { numbers, default } => match values.get(self.key) {
+                Some(1) => numbers.len(),
+                stored => numbers
+                    .iter()
+                    .position(|&number| number != 0 && stored == Some(-i64::from(number)))
+                    .unwrap_or(usize::from(default)),
+            },
             Source::TextSpeed => usize::from(TEXT_SPEED_LAST - text_speed.min(TEXT_SPEED_LAST)),
             Source::Encounters => {
                 if cheats.random_battles_off() {
@@ -395,6 +407,7 @@ impl RowDef {
             Source::Stored { default } | Source::Key { default } => {
                 usize::from(default).min(self.count().saturating_sub(1))
             }
+            Source::EnemyNumber { default, .. } => usize::from(default),
             Source::TextSpeed => usize::from(TEXT_SPEED_LAST - TEXT_SPEED_DEFAULT),
             Source::Encounters => ENCOUNTERS_NEUTRAL,
             Source::Preset => difficulty::NORMAL,
@@ -415,6 +428,15 @@ impl RowDef {
             Source::Language => {
                 let offered = offered_languages();
                 offered.get(index).map(|locale| locale.language).unwrap_or_default().store(values);
+                Effect::Stored
+            }
+            Source::EnemyNumber { numbers, default } => {
+                match numbers.get(index) {
+                    None => values.set(self.key, 1),
+                    // The pack's own stores nothing.
+                    Some(_) if index == usize::from(default) => values.remove(self.key),
+                    Some(&number) => values.set(self.key, -i64::from(number)),
+                }
                 Effect::Stored
             }
             Source::TextSpeed => Effect::TextSpeed(
@@ -461,7 +483,10 @@ impl RowDef {
         match self.source {
             Source::Opens(_) | Source::Info | Source::View(_) | Source::None => Effect::None,
             // A stored row forgets its number: the file only holds what differs from the defaults.
-            Source::Stored { .. } | Source::Key { .. } | Source::Language => {
+            Source::Stored { .. }
+            | Source::Key { .. }
+            | Source::Language
+            | Source::EnemyNumber { .. } => {
                 values.remove(self.key);
                 Effect::Stored
             }

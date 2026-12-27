@@ -27,10 +27,14 @@
 //! no page end between its two sentences, and the second runs over the window's border and round the screen. A Remastered
 //! run reads a copy with the page end ([`paged`]).
 //!
+//! **Dialogue inside its box.** A Remastered run lays out again every string whose lines leave their window
+//! ([`super::boxes`]); in a battle that window is the business of the HD text pass.
+//!
 //! **Who leaves the party.** The original has one message for the guests of Namek who leave (table 3, string `$67`), and
 //! "and Emi" is part of its text, although its scenes fill two name slots: Nail, Tsumuri or Maima leaves "and Emi" too. A
 //! Remastered run reads a copy that names the slots in use, one or two ([`farewell`]).
 
+use super::boxes::{self, Cells};
 use super::objects::{
     ATTACK_NAME_TABLE, NAME_TABLE, UNIT_NAME_TABLE, guest_name_address, slot_name_address,
 };
@@ -45,6 +49,21 @@ const HEIGHT: usize = 3;
 /// writes, below the party that `scene_ext` keeps at `$7F:F800` during a story battle, while messages are read.
 /// Rewritten whenever the engine asks for the string.
 const SCRATCH: u32 = 0x7F_F700;
+/// Where a dialogue laid out again is written ([`MAX_TEXT`] bytes, to `$7F:F6FF`): upper work RAM the original never
+/// writes, apart from the battle's [`SCRATCH`].
+const TEXT_SCRATCH: u32 = 0x7F_F500;
+/// What [`TEXT_SCRATCH`] holds, for what reads the message from outside the game (`ssd_catalogue::engine::on_screen`,
+/// which keys a translation by the original's pages): [`RELAID_MARKER`], `message_table`, `message_string` (a word), the
+/// number of pages, and for each page of the copy the page of the original it comes from. `$7F:F480..F4FF`.
+const RELAID: u32 = 0x7F_F480;
+const RELAID_MARKER: u8 = 0xA5;
+/// The pages a record holds.
+const RELAID_PAGES: usize = 0x80 - 5;
+/// The longest dialogue read and written; the original's longest is well under half of it.
+const MAX_TEXT: usize = 0x200;
+/// `game_mode` of a battle and of its menus, without bit 7.
+const GAME_MODE: u32 = 0x7E_0024;
+const BATTLE_MODES: [u8; 2] = [0x02, 0x04];
 /// The longest string the wrap reads. The original's longest battle string is a fraction of it.
 const MAX_STRING: usize = 128;
 /// `message_name_slots`: three words (the index, then the type), for `FB`, `FA` and `F9`.
@@ -236,7 +255,7 @@ fn paged(string: &[u8]) -> Option<Vec<u8>> {
         out.push(string[at]);
         at += 1;
     }
-    (out.len() > string.len() && out.len() <= MAX_STRING).then_some(out)
+    (out.len() > string.len() && out.len() <= MAX_TEXT).then_some(out)
 }
 
 /// The farewell `string` (`{name:1} and Emi`, then `leave the group.`) with the names of the slots in use (`present`, the
@@ -364,9 +383,14 @@ fn slots_of(ctx: &Ctx<'_>) -> Slots {
 /// bytes that follow it. The engine reads those: when the text speed writes several characters a frame, it stops the
 /// run after an `FF` or an `FE`, not after an `FD` (`01:CD27`).
 pub(super) fn read_string(byte_at: impl Fn(u32) -> u8) -> Vec<u8> {
+    read_within(byte_at, MAX_STRING)
+}
+
+/// [`read_string`] for a string of at most `max` bytes.
+fn read_within(byte_at: impl Fn(u32) -> u8, max: usize) -> Vec<u8> {
     let mut string = Vec::new();
     // Two bytes are left for what follows an `FD`.
-    for k in 0..MAX_STRING as u32 - 2 {
+    for k in 0..max as u32 - 2 {
         let byte = byte_at(k);
         string.push(byte);
         if byte == CLOSE {
@@ -392,25 +416,95 @@ pub(super) fn write_wrapped(ctx: &mut Ctx<'_>, string: Vec<u8>) -> u32 {
 }
 
 /// The string pointer the engine has just stored (`$00..$02`), sent to the copy when the message needs one: a pack's name
-/// to wrap, or, in a Remastered run, the apostrophes of message 149.
-/// A dialogue is sent to its copy with the missing page end ([`paged`]), and the narration of the guests who leave to the
-/// one with their names ([`farewell`]). The strings of the other tables are left alone.
+/// to wrap, or, in a Remastered run, the apostrophes of message 149 and a dialogue that leaves its box ([`boxed`]).
 pub(super) fn redirect(ctx: &mut Ctx<'_>, pointer: u32) -> Option<u32> {
-    let copy = match ctx.peek8(TABLE) {
-        BATTLE_TABLE => battle_copy(ctx, pointer)?,
-        DIALOGUE_TABLE if crate::cheats::remastered(ctx) => {
-            paged(&read_string(|k| ctx.peek8(pointer + k)))?
-        }
-        NARRATION_TABLE if ctx.peek16(STRING) == FAREWELL && crate::cheats::remastered(ctx) => {
-            let present = [0, 2].map(|k| names_someone(ctx, NAME_SLOTS + k));
-            farewell(&read_string(|k| ctx.peek8(pointer + k)), present)?
-        }
-        _ => return None,
+    let table = ctx.peek8(TABLE);
+    let battle = BATTLE_MODES.contains(&(ctx.peek8(GAME_MODE) & 0x7F));
+    let (copy, at) = if table == BATTLE_TABLE && (battle || slots_of(ctx).pack.contains(&true)) {
+        (battle_copy(ctx, pointer)?, SCRATCH)
+    } else if crate::cheats::remastered(ctx) {
+        let (copy, origins) = boxed(ctx, table, pointer)?;
+        record(ctx, table, &origins);
+        (copy, TEXT_SCRATCH)
+    } else {
+        return None;
     };
     for (k, byte) in (0..).zip(copy) {
-        ctx.write8(SCRATCH + k, byte);
+        ctx.write8(at + k, byte);
     }
-    Some(SCRATCH)
+    Some(at)
+}
+
+/// Writes the record of the copy at [`TEXT_SCRATCH`] ([`RELAID`]).
+fn record(ctx: &mut Ctx<'_>, table: u8, origins: &[u8]) {
+    let origins = &origins[..origins.len().min(RELAID_PAGES)];
+    let [low, high] = ctx.peek16(STRING).to_le_bytes();
+    let head = [RELAID_MARKER, table, low, high, origins.len() as u8];
+    for (k, &byte) in (0..).zip(head.iter().chain(origins)) {
+        ctx.write8(RELAID + k, byte);
+    }
+}
+
+/// Forgets the copy recorded ([`RELAID`]): the engine is reading a string anew, maybe not from the copy.
+pub(super) fn forget(ctx: &mut Ctx<'_>) {
+    if ctx.peek8(RELAID) == RELAID_MARKER {
+        ctx.write8(RELAID, 0);
+    }
+}
+
+/// The page of `string` each page of `copy` comes from, `copy` having page ends of its own where [`paged`] added them.
+fn origins(string: &[u8], copy: &[u8]) -> Vec<u8> {
+    let (mut out, mut page, mut at, mut k) = (vec![0], 0, 0, 0);
+    while k < copy.len() {
+        if copy[k..].starts_with(&[PAGE, END]) {
+            if string.get(at..at + 2) == Some(&[PAGE, END]) {
+                (page, at) = (page + 1, at + 2);
+            }
+            out.push(page);
+            k += 2;
+        } else {
+            (at, k) = (at + usize::from(string.get(at) == copy.get(k)), k + 1);
+        }
+    }
+    out
+}
+
+/// The copy of a string out of a battle that a Remastered run reads: with the missing page end of a dialogue
+/// ([`paged`]), the names of the guests who leave ([`farewell`]) and the face written as a black tile
+/// ([`boxes::mistyped_portrait`]), and laid out inside its box ([`boxes::fit`]). With it, the page of the original each of
+/// its pages comes from.
+fn boxed(ctx: &Ctx<'_>, table: u8, pointer: u32) -> Option<(Vec<u8>, Vec<u8>)> {
+    let window = boxes::box_of(table)?;
+    let string = read_within(|k| ctx.peek8(pointer + k), MAX_TEXT);
+    let mended = match table {
+        BATTLE_TABLE => {
+            let (unquoted, dropped) = unquote(&string);
+            boxes::mistyped_portrait(&unquoted).or_else(|| dropped.then_some(unquoted))
+        }
+        DIALOGUE_TABLE => paged(&string),
+        NARRATION_TABLE if ctx.peek16(STRING) == FAREWELL => {
+            let present = [0, 2].map(|k| names_someone(ctx, NAME_SLOTS + k));
+            farewell(&string, present)
+        }
+        _ => None,
+    };
+    let slots = slots_of(ctx);
+    let cells = Cells { names: slots.names, numbers: slots.numbers };
+    let read = mended.as_ref().unwrap_or(&string);
+    // Only the dialogue's mending adds page ends: the others keep the original's pages
+    let of_read = |copy: &[u8]| origins(if table == DIALOGUE_TABLE { &string } else { copy }, copy);
+    let fitted = boxes::fit(read, window, &cells).filter(|(copy, _)| copy.len() <= MAX_TEXT);
+    match fitted {
+        Some((copy, pages)) => {
+            let of_read = of_read(read);
+            let pages = pages.iter().filter_map(|&page| of_read.get(usize::from(page)).copied());
+            Some((copy, pages.collect()))
+        }
+        None => mended.map(|copy| {
+            let pages = of_read(&copy);
+            (copy, pages)
+        }),
+    }
 }
 
 /// The copy a battle string needs, if any.

@@ -166,7 +166,8 @@ The feature is for the Enhanced mode only; the Classic game is not changed. The 
 The enemies follow the party's level. Each enemy of a battle is set to the strength it would have if it had been made for the
 party's level, and pays the EXP of that strength:
 
-- the party's level is the mean of its three highest fighters, and an enemy's own level is the level of its record;
+- the party's level is the mean of its three highest fighters (with the offsets, `base = "weakest"` takes the weakest
+  fighter's BP instead, below), and an enemy's own level is the level of its record;
 - its HP and KI are multiplied by `q`, its BP by `q^3`, the EXP it pays by `q^2`, and its level becomes the party's with the
   difficulty, where `q = difficulty * (party level + 5) / (enemy level + 5)`; or, with the offsets below, the level the battle's
   kind asks for in place of the difficulty's, where `q = (party level + offset + 5) / (enemy level + 5)`;
@@ -191,7 +192,17 @@ or
 | `random_offset` | -10 to 10 | The levels from the party's that a **random battle** is made for: the enemy is made for level `P + random_offset`, `P` being the party's level. |
 | `boss_offset` | -10 to 10 | The same for every **other battle**: the story's fights, the bosses and the scripted fights. |
 
-The target level is clamped to 1 to 200 (the enemy record's level is that level, and `q` is taken from it, so a party of level 3
+A third way is the offsets with one more key:
+
+| Parameter | Values | Meaning |
+|---|---|---|
+| `base` | `weakest` | The offsets are added to the weakest fighter's BP read as a level, `u - 5` with `u = round(cbrt((P + 5)^3 * b / B))`: `P` the party's level, `B` the mean BP of the three fighters that make it, `b` the lowest BP of the party's fighters. When all have the same BP it is `P`. Without the key the numbers are the ones above. |
+
+For example, three fighters of level 10 with the same BP and a fourth with half of it: `15 * cbrt(1/2) = 11.9`, so the base
+is 7. A game before 0.7.9 does not know the key: a pack that uses it says `needs_game = "0.7.9"`, and such a game then asks
+for an update (`free-progression.md`, "The weakest base").
+
+The target level is clamped to 1 to 999 (the enemy record's level is that level, and `q` is taken from it, so a party of level 3
 with `-10` meets enemies made for level 1). A few party levels, at the offsets of the example pack (`-3` and `+3`):
 
 | Party level `P` | A random battle is made for | A story or boss battle is made for |
@@ -219,18 +230,21 @@ name = "enemy_scaling"
 difficulty = "normal"
 ```
 
-and the offsets are, in the pack `free-progression` since its 0.3.0:
+and the offsets are, in the pack `free-progression` (the weakest base since its 0.6.0):
 
 ```toml
 [[feature]]
 name = "enemy_scaling"
-random_offset = -3
+base = "weakest"
+random_offset = 0
 boss_offset = 3
 ```
 
 **The player's choice.** In the main story, with a pack of the set that has the feature, the Options' Difficulty page has
 a row **Enemy levels**: **Follow the party** (the default) or **Original**. With Original the enemies and the bosses keep
 the game's own level, HP, KI, BP, EXP and HP floors, and everything else of the pack stays on (the level cap included).
+For a pack with `base = "weakest"` the row offers **+1**, **+3**, **+5**, **+10** and **Original**: the number is the
+offset of the story and boss battles, random battles are 3 levels lower, and the default is the pack's own offsets.
 The choice is saved with the game, per save slot, and a change applies from the next battle. A chapter does not offer the
 row and keeps the pack's own rule (`free-progression.md`, "Turning the scaling off").
 

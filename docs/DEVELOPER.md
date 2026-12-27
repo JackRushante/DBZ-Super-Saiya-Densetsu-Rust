@@ -40,7 +40,8 @@ view is drawn from the group of the index that holds it, and a group that runs u
 object in the margins (one the original never draws, which the wide view adds beside its window) takes the same art,
 recolouring, mirroring and soft shadow as one inside the original window, and one across the window's edge is one group
 (its parts keep the order of the original's loop whatever side of the edge they lie on), so nothing changes when it
-crosses. A ground shadow (an effect of one dark flat colour in the shape of an
+crosses. Two characters of one palette standing close make one group; when the index has a picture of each and none of the two
+as one figure (a picture of two party members together does not count), each is drawn by its own. A ground shadow (an effect of one dark flat colour in the shape of an
 ellipse, below the rest of its group: never a dark part of a character such as hair; or the command screen's BG1 layer of
 one dark flat ellipse) is drawn again as a smooth ellipse of the original's box and centre, with a feathered anti-aliased
 edge, under the fighters and whatever the art index holds for it. It darkens the HD picture by multiplying it with the light
@@ -321,7 +322,10 @@ turns everything off, Z goes back. The rows: damage dealt x1/2 to x10, defence x
 object its enemies can leave, once each; a group that can leave nothing leaves nothing; kept in `saves/ssd.options` as
 `cheats.always_drop`, since the cheats' file and block keep their layouts, and read by the drop hooks from the mod state block,
 `mods::battle_choices_event`), Z cards
-(Off, Attack, Defence, Both; for the whole party or one character), maximum zeni, zeni gained x1 to x10 (from selling and
+(Off, Attack, Defence, Both; for the whole party or one character), Cards on map (Off or On: the Kaio and Guru objects can be
+used from the Item screen of the map, as a glitch of the cartridge allowed: the chosen fighter's BP rises by a quarter or a half
+for good, the whole party's with Guru under the "Party boosts" pack; the object stays in the bag; a fighter takes one until a
+battle ends; `menus.md`, "The BP objects on the map"; kept as Always drop is, under `cheats.field_cards`), maximum zeni, zeni gained x1 to x10 (from selling and
 from the story's events: the wrapper of the sale `03:A790` adds the rest of the price first, the money event's scales its
 amount; the pair `GAIN` lies after the money's in the block, and a zero reads x1), endless items, the item spawner (A opens
 its page: the 40 objects by page with the units the bag holds and each one's help; Left and Right choose how many, up to 99,
@@ -392,7 +396,7 @@ help strip with the game's version (the newest one of `CHANGELOG.md`) and the ke
 this page, Select is Reset all (a Yes/No question, the cursor on No), Z goes back. The rows so far: Gameplay has the text
 speed (the original Menu's Text entry: the same byte, `$01D0`, five speeds) and the random-encounter rate (the Cheats
 screen's rows Random battles and How often); Video is applied at once, no restart (see below);
-Difficulty has the preset (Easy, Normal, Hard), the three values it sets, a button that opens the Cheats screen and, in the main story with a data pack that has `enemy_scaling`, Enemy levels (Follow the party or Original; `docs/mods/free-progression.md`).
+Difficulty has the preset (Easy, Normal, Hard), the three values it sets, a button that opens the Cheats screen and, in the main story with a data pack that has `enemy_scaling`, Enemy levels (Follow the party or Original, and for a pack whose enemies follow the weakest fighter, as Free progression 0.6.0, +1, +3, +5, +10 or Original; `docs/mods/free-progression.md`).
 Under the Cheats button are two rules of the random battles, off by default and no cheats (no badge; `docs/re/data/battle.md`, "The rules a player adds"):
 Zeni from battles (`difficulty.battle_zeni`: a won one pays 1 to 3 zeni by its enemies, told in the victory's message; a data pack with
 `battle_money` keeps its own pay), and Quick win (`difficulty.quick_win`: one whose enemies have together less than half the party's BP is won

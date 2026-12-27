@@ -16,7 +16,7 @@
 //! the names of a parameter are in [`NAMED`], and a parameter that has names takes only them.
 //!
 //! A feature has one **set** of parameters, or more than one when it grew a second way to be set while its first one stays
-//! valid (`enemy_scaling`: `difficulty`, or `random_offset` with `boss_offset`). A manifest gives every parameter of exactly one
+//! valid (`enemy_scaling`: `difficulty`, or `random_offset` with `boss_offset`, alone or with `base`). A manifest gives every parameter of exactly one
 //! set; the keys of two sets together are refused. A set may begin its slot with fixed bytes (its `prefix`) that tell the game
 //! which set the slot is: the first set has none, so a pack written for it compiles to the same bytes as before.
 
@@ -89,6 +89,20 @@ pub const CHAPTER_LEVELS_SET: u8 = 0x81;
 /// The first byte of the slot of `enemy_scaling` when it is set by offsets (`random_offset`, `boss_offset`); the values 0 to 2
 /// are the difficulties of the first set, which has no prefix.
 pub const SCALING_OFFSETS: u8 = 3;
+
+/// The first byte of the slot of `enemy_scaling` when the offsets are from the party's weakest fighter (`base = "weakest"`):
+/// then the base (1) and the two offsets.
+pub const SCALING_WEAKEST: u8 = 4;
+
+/// The offsets (random battles, every other battle) of an `enemy_scaling` slot whose base is the party's weakest fighter, or
+/// `None` for a slot with any other base.
+#[must_use]
+pub fn weakest_offsets(slot: &[u8]) -> Option<(i8, i8)> {
+    match *slot {
+        [SCALING_WEAKEST, _, random, boss, ..] => Some((random as i8, boss as i8)),
+        _ => None,
+    }
+}
 
 /// One parameter of a feature: its key in the manifest and the values it may take (a byte each).
 struct Parameter {
@@ -264,6 +278,16 @@ const KNOWN: &[Known] = &[
                     Parameter { name: "boss_offset", min: -10, max: 10, width: 1 },
                 ],
             },
+            // The third: the same offsets, from the party's weakest fighter in place of the mean of the three highest. A
+            // pack without `base` compiles as before.
+            ParameterSet {
+                prefix: &[SCALING_WEAKEST],
+                parameters: &[
+                    Parameter { name: "base", min: 1, max: 1, width: 1 },
+                    Parameter { name: "random_offset", min: -10, max: 10, width: 1 },
+                    Parameter { name: "boss_offset", min: -10, max: 10, width: 1 },
+                ],
+            },
         ],
     },
 ];
@@ -287,6 +311,7 @@ const NAMED: &[Names] = &[
         parameter: "difficulty",
         names: &[("easy", 0), ("normal", 1), ("hard", 2)],
     },
+    Names { feature: "enemy_scaling", parameter: "base", names: &[("weakest", 1)] },
     Names { feature: "super_saiyan_card", parameter: "goku", names: UNLOCK_NAMES },
     Names { feature: "super_saiyan_card", parameter: "vegeta", names: UNLOCK_NAMES },
 ];
@@ -899,7 +924,9 @@ mod tests {
         let text = compile(&[mixed]).unwrap_err().to_string();
         assert!(
             text.starts_with("the feature `enemy_scaling`: its parameters are mixed")
-                && text.ends_with("difficulty or random_offset, boss_offset"),
+                && text.ends_with(
+                    "difficulty or random_offset, boss_offset or base, random_offset, boss_offset"
+                ),
             "{text}"
         );
         let mut half = entry("enemy_scaling", &[("random_offset", 1)]);
@@ -922,6 +949,32 @@ mod tests {
         );
         let both = compile(&[free_progression(3), offsets(-3, 3)]).unwrap();
         assert_eq!((both[0].id, both[1].id), (FREE_PROGRESSION, ENEMY_SCALING));
+    }
+
+    #[test]
+    fn the_base_weakest_is_a_third_way_to_set_the_offsets_and_without_it_the_bytes_are_the_old_ones()
+     {
+        let mut weakest = offsets(3, 3);
+        weakest.params.insert("base".into(), ParamValue::from("weakest"));
+        let slots = compile(&[weakest.clone()]).unwrap();
+        assert_eq!(slots[0].bytes, [SCALING_WEAKEST, 1, 3, 3]);
+        assert_eq!(weakest_offsets(&slots[0].bytes), Some((3, 3)));
+        weakest.params.insert("random_offset".into(), ParamValue::from(-10));
+        assert_eq!(weakest_offsets(&compile(&[weakest.clone()]).unwrap()[0].bytes), Some((-10, 3)));
+        // Without the key: the bytes of before, which are no weakest base.
+        let old = compile(&[offsets(-3, 3)]).unwrap();
+        assert_eq!(old[0].bytes, [SCALING_OFFSETS, 0xFD, 3]);
+        assert_eq!(weakest_offsets(&old[0].bytes), None);
+        assert_eq!(weakest_offsets(&[1]), None, "a difficulty");
+        // The key takes one name, and needs both offsets.
+        weakest.params.insert("base".into(), ParamValue::from("mean"));
+        let text = compile(&[weakest.clone()]).unwrap_err().to_string();
+        assert!(text.contains("`base` is `mean`, it must be one of weakest"), "{text}");
+        let text = compile(&[named("enemy_scaling", "base", "weakest")]).unwrap_err().to_string();
+        assert!(text.contains("`random_offset` is missing"), "{text}");
+        let mut mixed = named("enemy_scaling", "base", "weakest");
+        mixed.params.insert("difficulty".into(), ParamValue::from("normal"));
+        assert!(compile(&[mixed]).unwrap_err().to_string().contains("mixed"));
     }
 
     /// The manifest of the released pack 0.2.0 of Free progression, as it was published (its two features).

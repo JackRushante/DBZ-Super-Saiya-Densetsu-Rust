@@ -4,6 +4,11 @@
 //! the party's levels, and the difficulty moves that level up or down. A pack may instead give two offsets in levels from the
 //! party's, one for the random battles and one for every other battle ([`Scaling::Offsets`]).
 //!
+//! **The weakest base** (`base = "weakest"` with the offsets). The offsets are then added to the weakest fighter's BP read
+//! as a level ([`weakest_base`]), and the player may choose the story battles' offset on the Difficulty page
+//! ([`with_number`]). That base and number are taken when a battle's records are built and kept for its EXP, its HP floors
+//! and a pack boss's next forms ([`hold_weakest`]): a boost or a fighter who joins in the middle of it changes nothing.
+//!
 //! **The model** (all integer arithmetic, so that a replay plays the same on every machine). With `u = level + 5`:
 //! - the party's level `P` is the mean of the levels of its three highest fighters ([`party_sixths`]), kept in sixths;
 //! - the difficulty is a factor on the party's `u`: 7/8, 1 or 9/8;
@@ -27,15 +32,15 @@
 //! `super::state` keeps it: the low 24 bits in the record and the high 16 in the enemy's part of the mod state block, which the
 //! hook makes live when it must (the block is left alone while every BP fits 24 bits).
 
-use super::choices::{self, ORIGINAL_ENEMIES, ORIGINAL_HELD};
+use super::choices::{self, ORIGINAL_ENEMIES, ORIGINAL_HELD, SAME_BATTLE};
 use super::redirect::overlay;
 use super::state::{
-    BATTLE_KIND, BLOCK, ENEMY_HIGH, ENEMY_SLOTS, KIND_MARKER, MARKER, MARKER_AT, PARTY_SLOTS,
-    SCRATCH_END, enemy_record, party_record, split,
+    BATTLE_KIND, BLOCK, ENEMY_BASE, ENEMY_HIGH, ENEMY_SLOTS, KIND_MARKER, MARKER, MARKER_AT,
+    PARTY_SLOTS, SCRATCH_END, enemy_record, party_record, split,
 };
 use ssd_menus::levels::RECORD_LEVEL_MAX;
 use ssd_mod::Family;
-use ssd_mod::feature::{ENEMY_SCALING, SCALING_OFFSETS};
+use ssd_mod::feature::{ENEMY_SCALING, SCALING_OFFSETS, SCALING_WEAKEST};
 use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind, RoutineFn};
 
 /// `01:F7F1`: the `RTL` of `01:F719`, which the loop over the five enemy slots reaches when it is done.
@@ -108,6 +113,16 @@ const MAX_EXP: u64 = 0xFF_FFFF;
 /// The characters whose level is not the party's progress: 8 to 10 (Nail, Tsumuri and Maima, whose stats are their unit's),
 /// 11 (Dende, who stops at level 3) and 12 (which the level-up check leaves out as well, `03:8429`).
 const WITHOUT_LEVELS: [u8; 5] = [8, 9, 10, 11, 12];
+/// How many levels below the story battles' offset the random battles are, when the player chooses the number.
+const RANDOM_BELOW: i8 = 3;
+/// `$7F:FBAA`: what a battle keeps under `base = "weakest"`, written when its records are built: the marker (the power-on
+/// fill of work RAM is random), the player's number, and the base in sixths of a level plus 30 (it may be below level 0),
+/// or [`NO_BASE`] without a fighter.
+const HELD_MARKER_AT: u32 = BLOCK + ENEMY_BASE as u32;
+const HELD_MARKER: [u8; 2] = *b"SW";
+const HELD_NUMBER_AT: u32 = HELD_MARKER_AT + 2;
+const HELD_BASE_AT: u32 = HELD_NUMBER_AT + 1;
+const NO_BASE: u16 = 0xFFFF;
 /// The unit of the temporary party record the story gives the borrowed Vegeta (`01:EAD5`), which earns no EXP either.
 const TEMPORARY_UNIT: u8 = 0x4A;
 
@@ -190,21 +205,75 @@ pub(super) struct Fighter {
 /// exact: a party whose mean is the enemy's level gives a ratio of exactly 1.
 #[must_use]
 pub(super) fn party_sixths(fighters: &[Fighter]) -> Option<u32> {
-    let present = |f: &&Fighter| f.flags & 0xC0 != 0 && f.level != 0;
-    let mut levels: Vec<u16> = fighters
-        .iter()
-        .filter(present)
-        .filter(|f| f.cast || !WITHOUT_LEVELS.contains(&f.character))
-        .filter(|f| f.unit != TEMPORARY_UNIT)
-        .map(|f| f.level)
-        .collect();
-    if levels.is_empty() {
-        levels = fighters.iter().filter(present).map(|f| f.level).collect();
-    }
+    let mut levels: Vec<u16> = counted(fighters).into_iter().map(|at| fighters[at].level).collect();
     levels.sort_unstable_by(|a, b| b.cmp(a));
     levels.truncate(3);
     let count = u32::try_from(levels.len()).ok().filter(|&count| count != 0)?;
     Some(levels.iter().map(|&level| u32::from(level)).sum::<u32>() * (6 / count))
+}
+
+/// The places in `fighters` of those the party's level is read from (see [`party_sixths`]).
+fn counted(fighters: &[Fighter]) -> Vec<usize> {
+    let present = |at: &usize| fighters[*at].flags & 0xC0 != 0 && fighters[*at].level != 0;
+    let grows = |at: &usize| {
+        let f = &fighters[*at];
+        (f.cast || !WITHOUT_LEVELS.contains(&f.character)) && f.unit != TEMPORARY_UNIT
+    };
+    let grown: Vec<usize> = (0..fighters.len()).filter(present).filter(grows).collect();
+    if grown.is_empty() { (0..fighters.len()).filter(present).collect() } else { grown }
+}
+
+/// The base of `base = "weakest"`, in sixths of a level, from the party records and their BP: the BP of the weakest fighter
+/// read as a level. With `P` the party's level ([`party_sixths`]), `B` the mean BP of the three fighters that give it (among
+/// equal levels, the strongest) and `b` the lowest BP of all the fighters it is read from, BP going with the cube of
+/// `level + 5`, the base is `u - 5` with `u = round(cbrt((P + 5)^3 * b / B))`, halves up: below level 0 for a fighter with
+/// next to no BP (the offset and the clamp follow). When `b` is `B` (all have the same BP, one fighter alone, or no BP at
+/// all) the base is `P` itself. `None` when no record is in the party.
+#[must_use]
+pub(super) fn weakest_base(party: &[(Fighter, u64)]) -> Option<i64> {
+    let fighters: Vec<Fighter> = party.iter().map(|&(fighter, _)| fighter).collect();
+    let sixths = party_sixths(&fighters)?;
+    let mut counted: Vec<(u16, u64)> =
+        counted(&fighters).into_iter().map(|at| (party[at].0.level, party[at].1)).collect();
+    counted.sort_unstable_by(|a, b| b.cmp(a));
+    let weakest = u128::from(counted.iter().map(|&(_, bp)| bp).min()?);
+    counted.truncate(3);
+    let count = counted.len() as u128;
+    let sum: u128 = counted.iter().map(|&(_, bp)| u128::from(bp)).sum();
+    if weakest * count >= sum {
+        return Some(i64::from(sixths));
+    }
+    // `u` rounded is the largest with `(2u - 1)^3 <= 8 (P + 5)^3 b / B`; `P + 5` is `(sixths + 30) / 6`, and 8/216 = 1/27.
+    let cube = (u128::from(sixths) + 6 * SHIFT).pow(3) * weakest * count / (27 * sum);
+    let u = cube_root(cube).div_ceil(2);
+    Some(6 * (u as i64 - SHIFT as i64))
+}
+
+/// The whole cube root of `value`, rounded down (`value` below 2^126).
+fn cube_root(value: u128) -> u128 {
+    let (mut low, mut high) = (0_u128, 1_u128 << 42);
+    while low < high {
+        let mid = (low + high).div_ceil(2);
+        if mid * mid * mid <= value {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    low
+}
+
+/// The pack's offsets with the player's `number` (Options > Difficulty, "Enemy levels"): the story and boss battles take
+/// it, the random battles [`RANDOM_BELOW`] levels less. 0, or a number the row does not offer, leaves the pack's own.
+#[must_use]
+pub(super) fn with_number(pack: Scaling, number: u8) -> Scaling {
+    match number {
+        1 | 3 | 5 | 10 => {
+            let story = number as i8;
+            Scaling::Offsets { random: story - RANDOM_BELOW, story }
+        }
+        _ => pack,
+    }
 }
 
 /// The level the enemies of one kind of battle are made for, resolved once from the party and the scaling: the party's `u`
@@ -219,15 +288,22 @@ pub(super) struct Target {
 /// With a difficulty it is the party's `u` times the factor. With offsets it is the party's level plus the kind's offset, kept
 /// between level 1 and [`MAX_LEVEL`] (a level below 1 does not exist, and the BP of a level 0 or less is no number), in sixths so
 /// that the identity holds: a party whose mean is `L` and an offset of 0 give `q = 1` exactly.
+#[cfg(test)]
 #[must_use]
 pub(super) fn target(party_sixths: u32, scaling: Scaling, kind: Kind) -> Target {
+    target_at(i64::from(party_sixths), scaling, kind)
+}
+
+/// [`target`] from a base in sixths of a level that may be below level 0 ([`weakest_base`]).
+#[must_use]
+pub(super) fn target_at(base: i64, scaling: Scaling, kind: Kind) -> Target {
     let effective = match scaling {
         Scaling::Difficulty(difficulty) => {
-            (u128::from(party_sixths) + 6 * SHIFT) * difficulty.eighths()
+            u128::try_from(base + 6 * SHIFT as i64).unwrap_or(0) * difficulty.eighths()
         }
         Scaling::Offsets { random, story } => {
             let offset = i64::from(if kind == Kind::Random { random } else { story });
-            let sixths = (i64::from(party_sixths) + 6 * offset).clamp(6, 6 * i64::from(MAX_LEVEL));
+            let sixths = (base + 6 * offset).clamp(6, 6 * i64::from(MAX_LEVEL));
             (sixths as u128 + 6 * SHIFT) * 8
         }
     };
@@ -371,12 +447,20 @@ fn hold_choice(ctx: &mut Ctx<'_>) {
 /// Runs `build`, a build of records inside the battle in progress (an enemy's next form), with the choice the battle
 /// began with, whatever the row says by now.
 pub(super) fn with_the_battles_choice(ctx: &mut Ctx<'_>, build: impl FnOnce(&mut Ctx<'_>)) {
+    // Under the weakest base the build keeps the battle's base and number too ([`hold_weakest`]).
+    let weakest = weakest(ctx);
+    if weakest {
+        choices::make_live(ctx);
+    }
     let flags = choices::flags(ctx);
-    let during = if flags & ORIGINAL_HELD != 0 {
+    let mut during = if flags & ORIGINAL_HELD != 0 {
         flags | ORIGINAL_ENEMIES
     } else {
         flags & !ORIGINAL_ENEMIES
     };
+    if weakest {
+        during |= SAME_BATTLE;
+    }
     if during != flags {
         choices::set_flags(ctx, during);
     }
@@ -386,10 +470,60 @@ pub(super) fn with_the_battles_choice(ctx: &mut Ctx<'_>, build: impl FnOnce(&mut
     }
 }
 
-/// The scaling and the party's level (in sixths) of this fight, or `None` when the scaling does not act: the feature is not in
+/// Whether the image's feature takes the weakest fighter for its base (a gravity trial makes its own all the same).
+fn weakest(ctx: &Ctx<'_>) -> bool {
+    trial_of(ctx).is_none()
+        && overlay(ctx, Family::Feature, ENEMY_SCALING)
+            .is_some_and(|slot| ctx.peek8(slot) == SCALING_WEAKEST)
+}
+
+/// The party records with their BP, as the battle reads it (the wide BP's high part included).
+fn fighters_with_bp(ctx: &Ctx<'_>) -> Vec<(Fighter, u64)> {
+    (0..)
+        .zip(fighters(ctx))
+        .map(|(slot, fighter)| {
+            let bp = if slot < PARTY_SLOTS {
+                super::levels::wide_bp(ctx, party_record(slot))
+            } else {
+                super::levels::arriving_goku_bp(ctx, fighter.level)
+            };
+            (fighter, bp)
+        })
+        .collect()
+}
+
+/// A battle's records are being built: under the weakest base, the base and the player's number are taken now, and the
+/// battle keeps them (a build inside it, for a pack boss's next form, leaves them as they are).
+fn hold_weakest(ctx: &mut Ctx<'_>) {
+    if !weakest(ctx) || choices::on(ctx, SAME_BATTLE) {
+        return;
+    }
+    let base = weakest_base(&fighters_with_bp(ctx))
+        .map_or(NO_BASE, |sixths| (sixths + 6 * SHIFT as i64) as u16);
+    let number = choices::number(ctx);
+    for (at, byte) in (HELD_MARKER_AT..).zip(HELD_MARKER) {
+        ctx.write8(at, byte);
+    }
+    ctx.write8(HELD_NUMBER_AT, number);
+    ctx.write16(HELD_BASE_AT, base);
+}
+
+/// The player's number and the base of the battle under way: those its records were built with, or, with no build behind
+/// (an award called on its own), the party's and the row's as they are.
+fn held(ctx: &Ctx<'_>) -> (u8, Option<i64>) {
+    if (HELD_MARKER_AT..).zip(HELD_MARKER).all(|(at, byte)| ctx.peek8(at) == byte) {
+        let base = ctx.peek16(HELD_BASE_AT);
+        let base = (base != NO_BASE).then(|| i64::from(base) - 6 * SHIFT as i64);
+        (ctx.peek8(HELD_NUMBER_AT), base)
+    } else {
+        (choices::number(ctx), weakest_base(&fighters_with_bp(ctx)))
+    }
+}
+
+/// The scaling of this fight and the level its offsets are added to (in sixths), or `None` when the scaling does not act: the feature is not in
 /// the image, the player chose the original's enemies for this battle (a gravity trial makes its own all the same),
 /// the fight is a scripted loss, or no fighter is in the party.
-fn active(ctx: &Ctx<'_>) -> Option<(Scaling, u32)> {
+fn active(ctx: &Ctx<'_>) -> Option<(Scaling, i64)> {
     let scaling = scaling_of(ctx)?;
     if choices::on(ctx, ORIGINAL_HELD) && trial_of(ctx).is_none() {
         return None;
@@ -397,7 +531,11 @@ fn active(ctx: &Ctx<'_>) -> Option<(Scaling, u32)> {
     if crate::cheats::SCRIPTED_LOSS.contains(&ctx.peek8(GROUP_INDEX)) {
         return None;
     }
-    Some((scaling, party_sixths(&fighters(ctx))?))
+    if weakest(ctx) {
+        let (number, base) = held(ctx);
+        return base.map(|base| (with_number(scaling, number), base));
+    }
+    Some((scaling, i64::from(party_sixths(&fighters(ctx))?)))
 }
 
 /// The scaling the pack's slot gives, or `None` without the feature in the image. A slot of the difficulty is one byte (the
@@ -409,7 +547,10 @@ fn scaling_of(ctx: &Ctx<'_>) -> Option<Scaling> {
     }
     let slot = overlay(ctx, Family::Feature, ENEMY_SCALING)?;
     let mode = ctx.peek8(slot);
-    if mode == SCALING_OFFSETS {
+    if mode == SCALING_WEAKEST {
+        // The slot holds the base before the two offsets.
+        Scaling::from_bytes(SCALING_OFFSETS, ctx.peek8(slot + 2), ctx.peek8(slot + 3))
+    } else if mode == SCALING_OFFSETS {
         Scaling::from_bytes(mode, ctx.peek8(slot + 1), ctx.peek8(slot + 2))
     } else {
         Scaling::from_bytes(mode, 0, 0)
@@ -514,13 +655,14 @@ fn stats_wrapper(ctx: &mut Ctx<'_>) {
     super::unit_form::battle_start(&mut super::scene_ext::Cpu(&mut *ctx));
     let kind = take_kind(ctx);
     hold_choice(ctx);
+    hold_weakest(ctx);
     // A battle begins with nobody charging a move.
     super::moves::new_battle(&mut super::scene_ext::Cpu(&mut *ctx));
     // The builder has just written every enemy record anew, so a high part is this build's or none at all.
     let mut highs = [0_u16; ENEMY_SLOTS as usize];
     if let Some((scaling, party)) = active(ctx) {
         let trial = trial_of(ctx);
-        let aim = target(party, scaling, kind);
+        let aim = target_at(party, scaling, kind);
         let first = u32::from(ctx.peek8(ENEMY_COUNT) & 1 == 0);
         let mut shown = Vec::new();
         for slot in first..ENEMY_SLOTS {
@@ -557,8 +699,8 @@ fn stats_wrapper(ctx: &mut Ctx<'_>) {
             ));
         }
         log::info!(
-            "enemy scaling ({scaling:?}, {kind:?} battle, party level {:.1}): {}",
-            f64::from(party) / 6.0,
+            "enemy scaling ({scaling:?}, {kind:?} battle, base level {:.1}): {}",
+            party as f64 / 6.0,
             shown.join("; ")
         );
     }
@@ -602,7 +744,7 @@ fn exp_wrapper(ctx: &mut Ctx<'_>) {
             let level = ctx.peek8(at + ROW_LEVEL);
             if level != 0 {
                 let reward = peek24(ctx, at + ROW_EXP);
-                let ratio = target(party, scaling, stored_kind(ctx)).ratio(level);
+                let ratio = target_at(party, scaling, stored_kind(ctx)).ratio(level);
                 let mut paid = scale_exp(reward, ratio);
                 if let Some(trial) = trial_of(ctx) {
                     paid = super::gravity::percent(u64::from(paid), trial.exp, MAX_EXP) as u32;
@@ -624,7 +766,7 @@ fn scaled_floor(ctx: &Ctx<'_>, unit: u8, floor: u16) -> Option<u16> {
     if level == 0 {
         return None;
     }
-    let ratio = target(party, scaling, stored_kind(ctx)).ratio(level);
+    let ratio = target_at(party, scaling, stored_kind(ctx)).ratio(level);
     Some(scale_hp(floor, ratio))
 }
 
@@ -825,6 +967,70 @@ mod tests {
             "5.33 levels"
         );
         assert_eq!(party_sixths(&[]), None, "no party, no level");
+    }
+
+    /// The base of a party of `(level, BP)` fighters, in sixths of a level.
+    fn base(party: &[(u8, u64)]) -> Option<i64> {
+        let party: Vec<(Fighter, u64)> =
+            party.iter().zip(0..).map(|(&(level, bp), who)| (fighter(who, level), bp)).collect();
+        weakest_base(&party)
+    }
+
+    #[test]
+    fn the_weakest_base_is_the_weakest_fighters_bp_read_as_a_level() {
+        // The same BP: the party's level, sixths and all.
+        assert_eq!(base(&[(10, 900), (10, 900), (11, 900)]), Some(62));
+        // A fighter with half, and a quarter, of the BP of the strongest three, at level 10.
+        let with = |bp| base(&[(10, 2000), (10, 2000), (10, 2000), (10, bp)]);
+        assert_eq!(with(2000), Some(60));
+        assert_eq!(with(1000), Some(6 * 7), "15 * cbrt(1/2) = 11.9, rounded 12, less 5");
+        assert_eq!(with(500), Some(6 * 4), "15 * cbrt(1/4) = 9.4");
+        assert_eq!(with(200), Some(6 * 2), "15 * cbrt(1/10) = 6.96");
+        assert_eq!(
+            with(0),
+            Some(6 * -5),
+            "no BP at all: below level 1, the offset and the clamp follow"
+        );
+        assert_eq!(base(&[(23, 4000)]), Some(6 * 23), "one fighter alone: his own level");
+        assert_eq!(base(&[(10, 0), (10, 0)]), Some(60), "no BP to compare: the party's level");
+        let top = (1 << 40) - 1;
+        assert_eq!(base(&[(99, top), (99, top), (99, top), (99, top / 8)]), Some(6 * 47));
+        assert_eq!(base(&[]), None);
+    }
+
+    #[test]
+    fn the_three_of_the_base_are_those_of_the_level_and_the_weakest_is_any_fighter_of_them() {
+        // Among fighters of one level the three strongest make the mean.
+        // 15 * cbrt(1/8) is 7.5: halves go up.
+        assert_eq!(base(&[(10, 500), (10, 4000), (10, 4000), (10, 4000)]), Some(6 * 3));
+        // The level decides who is among the three, not the BP: the fourth's 8000 is left out of the mean.
+        assert_eq!(base(&[(30, 1000), (30, 1000), (30, 1000), (5, 8000)]), Some(180));
+        // Guests, records outside the party and records without a level are no part of it.
+        let mut borrowed = fighter(7, 2);
+        borrowed.unit = TEMPORARY_UNIT;
+        let mut absent = fighter(2, 1);
+        absent.flags = 0;
+        let mut down = fighter(1, 10);
+        down.flags = 0x80;
+        let party =
+            [(fighter(0, 10), 1000), (fighter(11, 3), 1), (borrowed, 1), (absent, 1), (down, 1000)];
+        assert_eq!(weakest_base(&party), Some(60));
+        assert_eq!(weakest_base(&[(fighter(8, 25), 700)]), Some(150), "guests alone");
+    }
+
+    #[test]
+    fn the_players_number_is_the_story_offset_and_the_random_battles_are_three_below() {
+        let pack = Scaling::Offsets { random: 0, story: 3 };
+        assert_eq!(with_number(pack, 0), pack);
+        for (number, random) in [(1_u8, -2_i8), (3, 0), (5, 2), (10, 7)] {
+            let story = number as i8;
+            assert_eq!(with_number(pack, number), Scaling::Offsets { random, story });
+        }
+        // A number no row offers (random fill, a damaged state) is the pack's own.
+        assert_eq!(with_number(pack, 0xFF), pack);
+        // A base below level 1: the offset is added first, then the level is held to 1.
+        assert_eq!(target_at(6 * -5, pack, Kind::Story).level(), 1);
+        assert_eq!(target_at(6 * -2, with_number(pack, 10), Kind::Story).level(), 8);
     }
 
     #[test]

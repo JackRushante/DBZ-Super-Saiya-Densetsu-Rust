@@ -53,6 +53,8 @@ const LOAD_MODE: u8 = 0x03;
 /// `game_mode` of the map, without the init flag it takes once the screen before it has gone.
 const MAP_MODE: u8 = 0x00;
 const TOWN_MODE: u8 = 0x01;
+/// `game_mode` of a chapter's map reached by the story (a new game, the next chapter), until it is left or loaded again.
+const FIELD_MODE: u8 = 0x06;
 /// The step of the field and of the menu while "Load game?" waits.
 const LOAD_FIELD_STATE: u8 = 0x0E;
 const LOAD_STEP: u8 = 2;
@@ -291,9 +293,9 @@ impl Skins {
             let ended = (self.message || self.training).then_some(Kind::Closed);
             return if self.flight { Some(Kind::Flight) } else { ended };
         }
-        // The map of a data pack has the map's mode, with its shops on it: there a message that starts can still have the
-        // string of the shop's last one
-        let says = shop_message(wram) && (mode == TOWN_MODE || message_written(wram));
+        // A message that starts can still have the string of the shop's last one: a training room entered after a shop
+        // would come up as the shop, and stay so while the field is held
+        let says = shop_message(wram) && message_written(wram);
         if matches!(mode, MAP_MODE | TOWN_MODE) && (self.shop || shop_runs(wram) || says) {
             return Some(Kind::Shop);
         }
@@ -319,7 +321,8 @@ impl Skins {
     /// The screens of the map with its field held: the training room, the gravity machine, the messages of Talk and Look and
     /// the flight. After a training the room's `game_mode` is the map's instead of the town's, so both are taken.
     fn field_kind(self, probe: &MenuProbe<'_>, wram: &[u8], lifted: bool) -> Option<Kind> {
-        if probe.in_battle() || !matches!(read(wram, d::GAME_MODE), MAP_MODE | TOWN_MODE) {
+        let mode = read(wram, d::GAME_MODE);
+        if probe.in_battle() || !matches!(mode, MAP_MODE | TOWN_MODE | FIELD_MODE) {
             return None;
         }
         let holds = read(wram, d::FIELD_STATE) == MENU_HOLDS;
@@ -362,7 +365,9 @@ impl Skins {
         if self.message && holds {
             return Some(Kind::Closed);
         }
-        let flies = probe.screen().is_some_and(|screen| FLIGHT_SCREENS.contains(&screen));
+        // (not on a story's map: its wide picture can be off centre, and the patches would miss the windows)
+        let flies = mode != FIELD_MODE
+            && probe.screen().is_some_and(|screen| FLIGHT_SCREENS.contains(&screen));
         ((holds && lifted && flies) || (self.flight && lifted && !up)).then_some(Kind::Flight)
     }
 
@@ -895,6 +900,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_room_entered_after_a_shop_does_not_come_up_as_the_shop() {
+        // The first message of a room starts with the string of the last one, here the shop's "Anything else?"
+        let mut starts = held_field(TOWN_MODE, 13, 0x80, (SHOP_TABLE, ASK_MORE));
+        starts[at(d::MESSAGE_WORD)] = 0;
+        let mut skins = Skins::default();
+        let kind = kind_of(skins, &starts, true);
+        assert_ne!(kind, Some(Kind::Shop));
+        step(&mut skins, kind.unwrap_or(Kind::Held), &starts, Joypad::default());
+        let mut picks = held_field(TOWN_MODE, 13, 0, (NARRATION, WHICH_WARRIOR));
+        picks[at(d::SHOP_MODE)] = SHOP_RUNS;
+        picks[at(d::SHOP_STEP)] = TRAIN_WHO_TAKES;
+        assert_eq!(kind_of(skins, &picks, true), Some(Kind::Training));
+        // A shop's own message is the shop's from its first letter
+        let says = held_field(TOWN_MODE, 13, 0x81, (SHOP_TABLE, ASK_TRADE));
+        assert_eq!(kind_of(Skins::default(), &says, true), Some(Kind::Shop));
+    }
+
     fn training(step: u8, string: u16, cursor: [u8; 2], message: &str) -> TrainingView {
         let mut wram = held_field(TOWN_MODE, 13, 0, (NARRATION, string));
         wram[at(d::SHOP_MODE)] = SHOP_RUNS;
@@ -1002,6 +1025,18 @@ mod tests {
             step(&mut skins, Kind::Blank, &closed, Joypad::default());
         }
         assert_eq!(kind_of(skins, &closed, false), None);
+    }
+
+    #[test]
+    fn a_map_reached_by_the_story_has_the_hd_screens_too() {
+        let mut gravity = held_field(FIELD_MODE, 0, 0x91, (NARRATION, GRAVITY));
+        gravity[at(d::FIELD_STATE)] = SCENE_STARTS;
+        assert_eq!(kind_of(Skins::default(), &gravity, false), Some(Kind::Gravity));
+        let talk = held_field(FIELD_MODE, 0, 0x81, (NARRATION, 0x9E));
+        assert_eq!(kind_of(Skins::default(), &talk, true), Some(Kind::Message));
+        // The take-off stays the original's there
+        let flies = held_field(FIELD_MODE, FLIGHT_SCREENS[0], 0, (NARRATION, 0x9E));
+        assert_eq!(kind_of(Skins::default(), &flies, true), None);
     }
 
     #[test]

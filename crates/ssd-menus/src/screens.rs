@@ -619,7 +619,10 @@ pub fn cheats_screen(view: &CheatsView) -> DrawList {
         &mut list,
         view,
         left,
-        &[&[Row::Damage, Row::Defence, Row::Exp, Row::AlwaysDrop], &[Row::ZCards, Row::ZFor]],
+        &[
+            &[Row::Damage, Row::Defence, Row::Exp, Row::AlwaysDrop],
+            &[Row::ZCards, Row::ZFor, Row::FieldCards],
+        ],
     );
     cheats_panel(
         &mut list,
@@ -3186,7 +3189,7 @@ mod tests {
             .iter()
             .filter(|op| matches!(op, Op::Fill { rect, color } if *color == palette::ORANGE && rect.x < 960.0))
             .count();
-        assert_eq!(highlights, 14, "one highlight in each row of choices, the For cycler has none");
+        assert_eq!(highlights, 15, "one highlight in each row of choices, the For cycler has none");
     }
 
     #[test]

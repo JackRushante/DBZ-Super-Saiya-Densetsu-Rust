@@ -68,10 +68,34 @@ fn word(wram: &[u8], address: u32) -> Option<u16> {
     Some(u16::from(byte(wram, address)?) | u16::from(byte(wram, address + 1)?) << 8)
 }
 
+/// Where a Remastered run lays a dialogue out again (`ssd_game::mods`, module `wrap`): the engine reads the copy at
+/// [`COPY_AT`] in place of the ROM's string, and the record at [`RELAID_AT`] says whose copy it is (a marker, the table,
+/// the string's index, the number of pages) and which page of the original each of its pages comes from.
+const COPY_AT: u32 = 0x7F_F500;
+const COPY_LEN: usize = 0x200;
+const RELAID_AT: u32 = 0x7F_F480;
+const RELAID_MARKER: u8 = 0xA5;
+
+/// The original's page of each page of the copy the engine reads for string `string` of `table`, and the copy's bytes;
+/// `None` when it reads the ROM's.
+fn relaid(wram: &[u8], table: u8, string: u16) -> Option<(&[u8], &[u8])> {
+    let range = |address: u32, len: usize| {
+        let at = (address - 0x7E_0000) as usize;
+        wram.get(at..at + len)
+    };
+    let head = range(RELAID_AT, 5)?;
+    let [low, high] = string.to_le_bytes();
+    if head[..4] != [RELAID_MARKER, table, low, high] {
+        return None;
+    }
+    Some((range(RELAID_AT + 5, usize::from(head[4]))?, range(COPY_AT, COPY_LEN)?))
+}
+
 /// What the engine is writing, from the work RAM `wram` at the end of a frame and the ROM image `rom`; `None` when
 /// no message is up, the engine is between two strings (state 0, 4: its bytes still name the last string), or the
 /// string cannot be read. `hint` is the page shown before, for a string longer than the 256 bytes its offset
-/// counts.
+/// counts. The page and its key are the original's, which a translation is keyed by; the lines are those the engine
+/// writes, of the copy when the string is laid out again.
 #[must_use]
 pub fn on_screen(rom: &[u8], wram: &[u8], hint: Option<usize>) -> Option<OnScreen> {
     let rom = RomView::new(rom).ok()?;
@@ -101,10 +125,22 @@ pub fn on_screen(rom: &[u8], wram: &[u8], hint: Option<usize>) -> Option<OnScree
             _ => SLOT_CELLS,
         }
     };
-    let pages = pages(rom, start, if table == 1 { 2 } else { 1 }, &slot_cells)?;
+    let copy = relaid(wram, table, string);
+    let read = |at: usize| match copy {
+        Some((_, copy)) => copy.get(at).copied(),
+        None => rom.u8(start + at as u32).ok(),
+    };
+    let pages = pages(&read, if table == 1 { 2 } else { 1 }, &slot_cells)?;
     let offset = usize::from(byte(wram, d::COUNTER_071D)?);
     // In state 2 the offset is already past the page's `FE FF`
     let at = if state == 2 { offset.wrapping_sub(2) & 0xFF } else { offset };
+    // The hint is a page of the original: in a copy, the first page that comes from it
+    let hint = match copy {
+        Some((origins, _)) => {
+            hint.and_then(|page| origins.iter().position(|&of| usize::from(of) == page))
+        }
+        None => hint,
+    };
     let page = page_of(&pages, at, hint)?;
     let (line, cell) = (byte(wram, d::MESSAGE_LINE)?, byte(wram, d::COUNTER_071F)?);
     let lines = pages[page].lines.clone();
@@ -114,13 +150,18 @@ pub fn on_screen(rom: &[u8], wram: &[u8], hint: Option<usize>) -> Option<OnScree
         let total: usize = lines.iter().sum();
         // While a name is written (state 5) the cell does not move: the slot's code is still the next byte, and
         // its name counts as written
-        let naming = match rom.u8(start + offset as u32) {
-            Ok(code @ (0xF6..=0xFB | 0xE0..=0xE7)) if state == 5 => slot_cells(code),
+        let naming = match read(offset) {
+            Some(code @ (0xF6..=0xFB | 0xE0..=0xE7)) if state == 5 => slot_cells(code),
             _ => 0,
         };
         let written: usize =
             lines.iter().take(usize::from(line)).sum::<usize>() + usize::from(cell) + naming;
         if total == 0 { 1.0 } else { (written as f32 / total as f32).min(1.0) }
+    };
+    let portrait = pages[page].portrait;
+    let page = match copy {
+        Some((origins, _)) => usize::from(*origins.get(page)?),
+        None => page,
     };
     Some(OnScreen {
         table,
@@ -131,7 +172,7 @@ pub fn on_screen(rom: &[u8], wram: &[u8], hint: Option<usize>) -> Option<OnScree
         line,
         cell,
         base: word(wram, d::MESSAGE_TEXT_BASE)?,
-        portrait: pages[page].portrait,
+        portrait,
         lines,
         progress,
         names,
@@ -190,7 +231,8 @@ pub fn page_rows(rom: &[u8], wram: &[u8], shown: &OnScreen) -> Option<Vec<String
     let view = RomView::new(rom).ok()?;
     let start = string_address(view, shown.table, shown.string)?;
     let operands = if shown.table == 1 { 2 } else { 1 };
-    let mut at = pages(view, start, operands, &|_| SLOT_CELLS)?.get(shown.page)?.start;
+    let read = |at: usize| view.u8(start + at as u32).ok();
+    let mut at = pages(&read, operands, &|_| SLOT_CELLS)?.get(shown.page)?.start;
     let (mut rows, mut row) = (Vec::new(), String::new());
     while at < MAX_STRING {
         let code = view.u8(start + at as u32).ok()?;
@@ -257,7 +299,8 @@ pub fn page_text(rom: &[u8], wram: &[u8], translation: Option<&Translation>) -> 
     }
     let start = string_address(view, table, string)?;
     let operands = if table == 1 { 2 } else { 1 };
-    let mut at = pages(view, start, operands, &|_| SLOT_CELLS)?.get(page)?.start;
+    let read = |at: usize| view.u8(start + at as u32).ok();
+    let mut at = pages(&read, operands, &|_| SLOT_CELLS)?.get(page)?.start;
     let mut out = String::new();
     while at < MAX_STRING {
         let code = view.u8(start + at as u32).ok()?;
@@ -278,6 +321,17 @@ pub fn page_text(rom: &[u8], wram: &[u8], translation: Option<&Translation>) -> 
         }
     }
     Some(out.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// The first page of string `string` of `table` as one sentence, whatever is on screen: for a string without name or
+/// number slots.
+#[must_use]
+pub fn string_text(rom: &[u8], table: u8, string: u16) -> Option<String> {
+    let mut wram = vec![0; 0x2_0000];
+    wram[(d::MESSAGE_TABLE - 0x7E_0000) as usize] = table;
+    let at = (d::MESSAGE_STRING - 0x7E_0000) as usize;
+    wram[at..at + 2].copy_from_slice(&string.to_le_bytes());
+    page_text(rom, &wram, None)
 }
 
 /// A table of bank `$02` names: its pointers, their size in bytes, and the translation key of an index.
@@ -416,23 +470,23 @@ struct Page {
     portrait: bool,
 }
 
-/// The pages of the string at `start`, as `01:CFB4` reads it (`portrait_operands` is 2 in table 1); `slot_cells`
-/// gives the cells of a name, number or phrase code. `None` when the string leaves the ROM or has no end.
+/// The pages of the string whose byte at an offset `read` gives, as `01:CFB4` reads it (`portrait_operands` is 2 in table
+/// 1); `slot_cells` gives the cells of a name, number or phrase code. `None` when the string runs out of bytes or has no
+/// end.
 fn pages(
-    rom: RomView<'_>,
-    start: u32,
+    read: &dyn Fn(usize) -> Option<u8>,
     portrait_operands: usize,
     slot_cells: &dyn Fn(u8) -> usize,
 ) -> Option<Vec<Page>> {
     let mut pages = vec![Page { start: 0, lines: vec![0], portrait: false }];
     let mut at = 0;
     while at < MAX_STRING {
-        let code = rom.u8(start + at as u32).ok()?;
+        let code = read(at)?;
         at += 1;
         let page = pages.last_mut()?;
         let line = page.lines.last_mut()?;
         match code {
-            0xFF if rom.u8(start + at as u32).ok()? == 0xFF => return Some(pages),
+            0xFF if read(at)? == 0xFF => return Some(pages),
             0xFF => page.lines.push(0),
             // `FE FF`: the next page starts after the `FF`
             0xFE => {

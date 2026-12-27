@@ -349,6 +349,7 @@ impl Hd {
         }
         ssd_catalogue::apply_cast(&mut labels, &cast, |_| None);
         own_faces(&mut labels, &faces);
+        labels.launch_failed = ssd_catalogue::launch_failed_line(rom);
         let driver = Driver::with_bag(labels.clone(), ruleset.bag(), sidecar);
         let driver =
             if ruleset.cheats() { driver.with_cheats(read_cheats_sidecar()?) } else { driver };

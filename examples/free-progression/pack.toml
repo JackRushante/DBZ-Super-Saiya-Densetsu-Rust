@@ -1,12 +1,14 @@
-# Free Progression: the story moves on what the party has done, not on its level, and the enemies follow the party's level (not canon; Enhanced mode only, off unless the
+# Free Progression: the story moves on what the party has done, not on its level, and the enemies follow its weakest fighter (not canon; Enhanced mode only, off unless the
 # pack is enabled). The note docs/re/data/free-progression.md lists every place the story reads a level; docs/mods/features.md
 # says what each one becomes.
 [pack]
 id = "free.progression"
 name = "Free Progression"
-version = "0.5.0"
+version = "0.6.0"
 game = "A8CF4F2A"
-description = "The story moves on events only: the forced fight with Raditz comes after the cave, random battles never stop on a level, the recruits wait for the Saiyans, Goku turns Super Saiyan in the last fight whatever his level, and he lands at the Ginyu squad's last fight. Every enemy follows the party's level: random battles 3 levels below it, story and boss battles 3 levels above it. The level cap is 999: the party's growth goes on past the game's table on its own curves, and Goku's Super Saiyan form follows his level. It is for the main story; the chapters have their own rules."
+# An older game does not know the key `base`: with this it says to update.
+needs_game = "0.7.9"
+description = "The story moves on events only: the forced fight with Raditz comes after the cave, random battles never stop on a level, the recruits wait for the Saiyans, Goku turns Super Saiyan in the last fight whatever his level, and he lands at the Ginyu squad's last fight. Every enemy is made for the weakest fighter, his BP read as a level: story and boss battles 3 levels above it, random battles at it (Options > Difficulty, Enemy levels changes the number). The level cap is 999: the party's growth goes on past the game's table on its own curves, and Goku's Super Saiyan form follows his level. It is for the main story; the chapters have their own rules."
 
 [[feature]]
 name = "free_progression"
@@ -14,9 +16,11 @@ ginyu_arrival = 3
 # The level cap: every character grows to level 999 on the game's own curves (docs/mods/free-progression.md, "The level cap").
 level_cap = 999
 
-# The enemies: random battles are made for the party's level - 3 and every other battle (the story, the bosses) for its level + 3.
+# The enemies are made for the weakest fighter (his BP read as a level, docs/mods/free-progression.md, "The weakest base"):
+# story and boss battles 3 levels above it, random battles at it.
 # examples/enemy-scaling is the same feature alone, with a difficulty (enable one of the two packs, not both).
 [[feature]]
 name = "enemy_scaling"
-random_offset = -3
+base = "weakest"
+random_offset = 0
 boss_offset = 3

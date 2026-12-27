@@ -22,6 +22,7 @@
 
 mod androids;
 mod battle_money;
+mod boxes;
 mod bp_copies;
 mod bp_damage;
 mod bp_kaioken;
@@ -30,6 +31,7 @@ mod cast;
 mod cell;
 pub mod chapter;
 mod choices;
+pub(crate) use choices::field_cards_on;
 pub use choices::{BattleChoices, battle_choices_event};
 mod contact;
 mod doors;

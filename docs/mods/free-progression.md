@@ -5,7 +5,8 @@ bosses. The feature `enemy_scaling` (a [named feature](features.md) of a data pa
 each enemy of a battle is set to the strength it would have if it had been made for the party's level, and it pays the EXP of
 that strength. A `difficulty` moves that level up or down. It is part of the "Free progression" mod; the other part, the story
 that no longer waits for levels, is another page. Instead of a difficulty a pack may give **two offsets in levels**, one for
-the random battles and one for the story and boss battles ([the offsets](#the-offsets)); the released pack does.
+the random battles and one for the story and boss battles ([the offsets](#the-offsets)); the released pack does, and takes
+them from its weakest fighter ([the weakest base](#the-weakest-base)).
 
 The feature is for the Enhanced mode only and is off unless a pack enables it (`examples/enemy-scaling` is a pack that does).
 Classic is not changed. This page is the design with its numbers; `features.md` has the parameter.
@@ -94,6 +95,44 @@ the builder of the enemy records (`01:F7F1`) takes the mark: a battle whose buil
 boss battle. The mark is taken at once, so a builder run again for the same battle (the form changes of Frieza, `00:961A` and
 `05:9852`) or for the next battle finds none, and the kind is kept for the EXP award of the defeated enemies of the same battle
 (`1D:8C66`). The mark and the kind are kept in six bytes of the mod state block (`state.md`, `$7F:FB50`), with their own marker.
+
+## The weakest base
+
+With offsets a pack may add `base = "weakest"` (the released pack does since 0.6.0): the offsets are then added to the
+**weakest fighter's BP read as a level**, not to the party's level. Two fighters of the same level can have very different
+BP, so levels alone would not tell them apart.
+
+- `P` is the party's level and the fighters are those it is read from ([below](#the-partys-level));
+- `B` is the mean BP of the three fighters whose levels make `P` (among equal levels, the strongest);
+- `b` is the lowest BP of all those fighters, the fourth and later ones included;
+- BP goes with the cube of `level + 5`, so `u = round(cbrt((P + 5)^3 * b / B))`, halves up, and the base is `u - 5`;
+- when `b` is `B` (all have the same BP, one fighter alone, or `B` is 0) the base is `P`;
+- the battle is made for the base plus its offset, held between level 1 and 999; the rest of the rule is unchanged.
+
+The BP is read as the battle reads it, the [wide BP](#the-wide-bp) included, with integer arithmetic only (a 128-bit
+product and a whole cube root).
+
+**A worked example.** Three fighters of level 10 with the same BP, and a fourth of level 10 with half of it. `P` is 10,
+`b / B` is 1/2, `u = 15 * cbrt(1/2) = 11.9`, rounded 12, so the base is **7**: with the released pack's offsets a story
+battle is made for level 10 and a random battle for level 7. With only three fighters the weak one is part of the mean too:
+BP of 2, 2 and 1 give `b / B = 0.6`, a base of 8.
+
+| The weakest fighter's BP, of the mean of the three strongest (all level 10) | Base | Random battle (+0) | Story or boss (+3) |
+|---:|---:|---:|---:|
+| 100 % | 10 | 10 | 13 |
+| 50 % | 7 | 7 | 10 |
+| 25 % | 4 | 4 | 7 |
+| 10 % | 2 | 2 | 5 |
+
+**The player's number.** Options > Difficulty, "Enemy levels" offers +1, +3, +5, +10 and Original for such a pack. The
+number is the offset of the story and boss battles, and random battles are made 3 levels lower. The default is the pack's
+own offsets, shown as its boss offset; a pack whose boss offset is none of these has a first choice "Pack".
+
+**When it is taken.** The base and the number are read when a battle's enemy records are built, and the battle keeps them for
+its EXP, its HP floors and a pack boss's next forms (`tables.md`): a boost (Kaioken, a Super Saiyan) or a fighter who joins
+in the middle of it changes nothing until the next build. The story's own changes of form (`05:9852`, `00:961A`) build the
+next form as a new battle, from the party as it then is. In the last fight, whose enemy is built before Goku joins, he counts
+with the level and the BP he arrives with. A gravity trial keeps the party's level.
 
 ## The party's level
 
@@ -214,13 +253,15 @@ level instead ([the level cap](#the-level-cap), "Bosses at high levels").
 The scaling is what the pack intends and what a run starts with. A player who wants the game's own enemies with the rest of
 the pack sets **Options > Difficulty > Enemy levels** to **Original** (the other choice is **Follow the party**):
 
+- For a pack with the [weakest base](#the-weakest-base) the row offers numbers in place of "Follow the party".
 - The row is there only in the main story, when a pack of the set has `enemy_scaling`. A chapter keeps its own rule: its
   fights are made for the party's level.
 - With Original the records, the EXP award and the HP floors are the original's (a pack unit's are its own row's). The
   story turns of `free_progression`, the level cap and the other features of the set stay on. A gravity trial still makes its
   enemies for the party.
 - It is saved with the game, per save slot (`difficulty.enemy_levels` in `ssd.options`, absent for the default, so an older
-  save follows the party), and is not a cheat: no badge.
+  save follows the party; 1 is Original, and a chosen number `N` is stored as `-N`, which a game before 0.7.9 reads as
+  "Follow the party"), and is not a cheat: no badge.
 - **A change applies from the next battle.** A battle takes the choice when its enemy records are built and keeps it to
   its end, an enemy's change of form included.
 - The host writes the choice into the mod state block (`$7F:FBDA`, `state.md`) as an event of the frame, only when it

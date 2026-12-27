@@ -92,6 +92,9 @@ blinks off. Without the pack's card art the cards stay as the original draws the
 from the symbol's own tiles: the block's lower half is 14 tiles after the upper one (`$F4` over `$102`), but for `$F0`, whose lower
 half is `$12D`.
 
+The arrow stays on a chosen card while a list of the original's is open above the hand (the attacks of a 必 card, the enemies of
+an attack). The tooltip stands where those lists are, so it is not drawn while there are words above the hand.
+
 The classes of the party's fighters, read through `party_unit_ids` from `unit_stats` byte 0 (what 06:E8EE copies into record `+1B`): Goku,
 Krillin, Tien, Yamcha and Chiaotzu 1; Gohan and Piccolo 2; Vegeta, Nail, Tsumuri, Maima and Dende 3 (`xtask catalogue --kind enemies`,
 units 0, 1, 9 to 13, 80, 34 to 36 and 97). The favoured fighters of a card are therefore decided by its symbol alone: 1 favours

@@ -30,8 +30,8 @@ pub use encounters::{Encounter, Slot};
 pub use enemies::Enemy;
 pub use game::Game;
 pub use menus::{
-    apply_cast, labels as menu_labels, plain as menu_text, translated as translated_labels,
-    with_pack_commands, with_pack_objects,
+    apply_cast, labels as menu_labels, launch_failed_line, plain as menu_text,
+    translated as translated_labels, with_pack_commands, with_pack_objects,
 };
 pub use names::{Attack, Item};
 pub use rom::{MIN_ROM_SIZE, RomView};

@@ -1138,7 +1138,7 @@ fn the_last_enemy_is_made_for_the_party_that_goku_joins() {
     let rom = rom();
     let mut pack = Rig::new(&rom, true);
     // The enemy of the last fight is built before Goku joins, from the roster: party Gohan, Krillin and Piccolo at 60, roster
-    // Goku at 30. The offsets of the pack's scaling give the story's enemies P + 3: P is the mean of 66 (Goku), 60 and 60.
+    // Goku at 30, who arrives at 66. The pack's story enemies are 3 above the weakest fighter's BP read as a level.
     let level_of_enemy = |pack: &mut Rig, goku_in_roster: bool| -> u8 {
         pack.reset();
         pack.at_level(&rom, 0, 1, 60);
@@ -1167,11 +1167,31 @@ fn the_last_enemy_is_made_for_the_party_that_goku_joins() {
             .expect("an enemy of the last fight");
         pack.bytes(ENEMIES + 0x20 * slot + 2, 1)[0]
     };
+    // The level a party of mean level `level` and the BP `bps` (its three strongest make the mean: Goku, when he is there,
+    // is the highest) is made for: the base of the weakest, and the pack's boss offset.
+    let made_for = |level: f64, bps: &[u64]| -> u8 {
+        let mean = bps[..3].iter().sum::<u64>() as f64 / 3.0;
+        let weakest = *bps.iter().min().expect("a party") as f64;
+        ((level + 5.0) * (weakest / mean).cbrt()).round() as u8 - 5 + 3
+    };
+    let mut bps: Vec<u64> = [1, 3, 2].iter().map(|&id| curve(&rom, id, 60).0).collect();
+    bps.sort_unstable_by(|a, b| b.cmp(a));
+    let want_without = made_for(60.0, &bps);
+    // Goku's BP as the load raises him: the same roster record in a party slot, at the last fight's load.
+    pack.reset();
+    pack.at_level(&rom, 0, 1, 60);
+    pack.at_level(&rom, 1, 3, 60);
+    pack.at_level(&rom, 2, 2, 60);
+    pack.at_level(&rom, 3, 0, 30);
+    pack.call(0x03_C845, 0);
+    assert_eq!(pack.level_of(3, 0), 66, "Goku arrives at 11/10 of the others' 60");
+    bps.insert(0, pack.bp_of(3));
+    let want_with = made_for(62.0, &bps);
     let with_goku = level_of_enemy(&mut pack, true);
     let without = level_of_enemy(&mut pack, false);
     println!("last fight's enemy: {with_goku} with Goku in the roster, {without} without");
-    assert_eq!(without, 63, "the party's 60 and 3 above");
-    assert_eq!(with_goku, 65, "Goku arrives at 66: the mean of 66, 60 and 60 is 62");
+    assert_eq!(without, want_without, "three fighters at 60");
+    assert_eq!(with_goku, want_with, "Goku counts in the party the enemy is made for");
 }
 
 // ---- Porunga's level wish and Guru's boost from the Item screen, with the level cap ----

@@ -10,6 +10,10 @@ use super::{SCREEN_BATTLE_EFFECT, SCREEN_ITEMS, STATE_OPEN};
 use crate::data as d;
 use ssd_menus::screens::{Foe, UsePhase, UseView};
 
+/// The Launch card, and the object the original turns it into when it fails (one use in four, `01:8C63`). The second
+/// has no name and no help of its own (its rows of the tables are broken), so the HD goes on showing the card.
+const LAUNCH: u8 = 9;
+const LAUNCH_FAILED: u8 = 27;
 /// The Dragon Radar's object.
 const RADAR: u8 = 23;
 /// The two Scouters. Using one puts it on (it leaves the bag), and it reads an enemy as the next battles open
@@ -45,6 +49,11 @@ pub fn mirrored(object: u8) -> bool {
     object != PORUNGA && object != RADAR
 }
 
+/// The object the HD names while the original uses `object`.
+fn shown_as(object: u8) -> u8 {
+    if object == LAUNCH_FAILED { LAUNCH } else { object }
+}
+
 impl MenuProbe<'_> {
     /// What the original does with the object in use, when its screen is one of a use. `shown` says the HD's screen of
     /// the use is up already: only then do the original's scene (`field_state` 5) and the frames between two of its
@@ -52,12 +61,14 @@ impl MenuProbe<'_> {
     #[must_use]
     pub fn item_use(&self, shown: bool) -> Option<UsePhase> {
         let object = self.byte(d::MENU_ITEM_ID)?;
-        let label = self.object_label(object)?;
+        let label = self.object_label(shown_as(object))?;
         if !mirrored(object) {
             return None;
         }
         let used = || {
-            UsePhase::Message(if SCOUTERS.contains(&object) {
+            UsePhase::Message(if object == LAUNCH_FAILED {
+                self.labels.launch_failed.clone()
+            } else if SCOUTERS.contains(&object) {
                 SCOUTER_ON.to_owned()
             } else {
                 format!("{} used.", label.name)
@@ -121,7 +132,7 @@ impl MenuProbe<'_> {
     /// The screen of the use: the object, the party and what the original does.
     #[must_use]
     pub fn use_view(&self) -> UseView {
-        let object = self.byte(d::MENU_ITEM_ID).and_then(|object| {
+        let object = self.byte(d::MENU_ITEM_ID).map(shown_as).and_then(|object| {
             let label = self.object_label(object)?;
             Some(ssd_menus::view::Selected {
                 object,
@@ -266,6 +277,28 @@ mod tests {
             Some(UsePhase::Working),
             "chosen"
         );
+    }
+
+    #[test]
+    fn a_failed_launch_stays_the_launch_card_and_says_the_originals_line() {
+        let mut ram = using(2);
+        set(&mut ram, d::MENU_ITEM_ID, LAUNCH_FAILED);
+        set(&mut ram, d::EFFECT_PENDING, 0x80);
+        let mut labels = labels();
+        labels.objects[usize::from(LAUNCH)] = ObjectLabel {
+            name: "Launch".into(),
+            help: vec!["Her help.".into()],
+            ..ObjectLabel::default()
+        };
+        labels.objects[usize::from(LAUNCH_FAILED)] =
+            ObjectLabel { name: "broken".into(), ..ObjectLabel::default() };
+        labels.launch_failed = "It failed.".into();
+        let probe = MenuProbe::new(&ram, &labels);
+        let wanted = Some(UsePhase::Message("It failed.".to_owned()));
+        assert_eq!(probe.item_use(false), wanted);
+        let shown = probe.use_view().object.expect("the card");
+        assert_eq!((shown.object, shown.name.as_str()), (LAUNCH, "Launch"));
+        assert_eq!(shown.help, ["Her help."]);
     }
 
     #[test]

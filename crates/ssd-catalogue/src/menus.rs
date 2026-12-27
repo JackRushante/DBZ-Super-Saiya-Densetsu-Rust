@@ -55,7 +55,23 @@ pub fn labels(catalogue: &Catalogue) -> Labels {
         set_unit(&mut units, usize::from(unit.id), plain(unit.name.trimmed()));
     }
     let (status, growth) = (status(catalogue), growth(catalogue));
-    Labels { characters, objects, status, growth, units, unit_faces: Vec::new() }
+    let (unit_faces, launch_failed) = (Vec::new(), String::new());
+    Labels { characters, objects, status, growth, units, unit_faces, launch_failed }
+}
+
+/// The strings of the system table that message 7 shows, one after the other: the failed Launch card's (`01:ECAA`).
+const LAUNCH_FAILED: (u8, [u16; 2]) = (7, [1, 2]);
+
+/// What the original says when its Launch card fails, read from the ROM, as one line. The catalogue's labels leave it
+/// empty: it is a string of the message engine, not of the catalogue's tables.
+#[must_use]
+pub fn launch_failed_line(rom: &[u8]) -> String {
+    let (table, strings) = LAUNCH_FAILED;
+    strings
+        .iter()
+        .filter_map(|&string| crate::engine::string_text(rom, table, string))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Puts `name` at the unit id `at`; the ids between that have no name stay empty.
@@ -261,6 +277,14 @@ pub fn translated(labels: &Labels, table: &Translation) -> Labels {
             object.help = help.lines().map(str::to_owned).collect();
         }
     }
+    let (strings_of, strings) = LAUNCH_FAILED;
+    let failed: Vec<String> = strings
+        .iter()
+        .filter_map(|&string| words(translation::string_key(strings_of, u32::from(string))))
+        .collect();
+    if failed.len() == strings.len() {
+        out.launch_failed = failed.join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
+    }
     for (index, name) in out.units.iter_mut().enumerate() {
         if let Some(translated) = words(format!("unit:0x{index:02X}")) {
             *name = translated.replace('\n', "");
@@ -400,6 +424,7 @@ mod tests {
             growth: Vec::new(),
             units: Vec::new(),
             unit_faces: Vec::new(),
+            launch_failed: String::new(),
         };
         let table = Translation::parse(
             "key\tzh\nstring:0\t甲\nobject:0\t石頭\nhelp:0\t第一行\\n第二行{FC}\n",
@@ -415,6 +440,18 @@ mod tests {
     }
 
     #[test]
+    fn the_failed_launch_cards_line_is_translated_whole_or_not_at_all() {
+        let labels = Labels { launch_failed: "First. Second.".into(), ..Labels::default() };
+        let line =
+            |file: &str| translated(&labels, &Translation::parse(file).unwrap()).launch_failed;
+        let both = "key\tzh\nstr7:0x01\t\u{7532}\\n\u{4e59}{auto}\nstr7:0x02\t\u{4e19}\n";
+        assert_eq!(line(both), "\u{7532} \u{4e59} \u{4e19}");
+        // One of the two alone would lose the other: the game's own words stay
+        assert_eq!(line("key\tzh\nstr7:0x01\t\u{7532}\n"), "First. Second.");
+        assert_eq!(line("key\tzh\nobject:9\t\u{7532}\n"), "First. Second.");
+    }
+
+    #[test]
     fn a_character_without_an_object_of_its_name_has_no_face() {
         let labels = Labels {
             status: StatusLabels::default(),
@@ -423,6 +460,7 @@ mod tests {
             growth: Vec::new(),
             units: Vec::new(),
             unit_faces: Vec::new(),
+            launch_failed: String::new(),
         };
         assert_eq!(labels.characters[0].face, None);
     }

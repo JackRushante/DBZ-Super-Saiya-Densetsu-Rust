@@ -84,6 +84,7 @@ pub(super) fn message_wrapper(ctx: &mut Ctx<'_>) {
 pub(super) fn string_wrapper(ctx: &mut Ctx<'_>) {
     let table = ctx.peek8(d::MESSAGE_TABLE);
     let string = ctx.peek16(d::MESSAGE_STRING);
+    wrap::forget(ctx);
     // A fighter who gathers power says his move's words in the battle's window (`moves`).
     if let Some(address) = super::moves::line(&super::scene_ext::Cpu(&mut *ctx), table, string) {
         store_pointer(ctx, address);

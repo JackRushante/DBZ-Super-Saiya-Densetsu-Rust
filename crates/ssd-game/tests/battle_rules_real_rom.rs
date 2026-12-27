@@ -323,6 +323,8 @@ const QUICK: BattleChoices = BattleChoices {
     battle_zeni: false,
     quick_win: true,
     always_drop: false,
+    field_cards: false,
+    enemy_number: 0,
 };
 
 /// The image of the example pack `free-progression`.

@@ -376,4 +376,67 @@ mod tests {
         let (drawn, _) = Reflow::default().apply(&shown, Some(&fits), true, 0, 224, &character);
         assert_eq!(drawn.as_ref(), shown.as_slice());
     }
+
+    /// Every page a battle shows fits the window, as written or wrapped by this pass.
+    #[test]
+    #[ignore = "needs the game's ROM (SSD_ROM_PATH)"]
+    fn every_battle_page_of_the_game_fits_or_is_wrapped_into_the_window() {
+        let rom = std::fs::read(std::env::var("SSD_ROM_PATH").expect("SSD_ROM_PATH")).unwrap();
+        // A `LoROM` address of the image
+        let at = |address: usize| (address >> 16 & 0x7F) * 0x8000 + (address & 0x7FFF);
+        let word =
+            |address: usize| usize::from(rom[at(address)]) | usize::from(rom[at(address) + 1]) << 8;
+        // The battle's table is the second of the string tables
+        let table = usize::from(rom[at(0x07_8F19) + 2]) << 16 | word(0x07_8F19);
+        let (mut affected, mut lost) = (0, Vec::new());
+        for string in 0..338 {
+            let mut next = at(table & 0xFF_0000 | word(table + 2 * string));
+            let (mut rows, mut row, mut portrait) = (Vec::new(), String::new(), false);
+            loop {
+                let code = rom[next];
+                next += 1;
+                let end = code == 0xFD || (code == 0xFF && rom[next] == 0xFF);
+                if end || code == 0xFE || code == 0xFF {
+                    rows.push(std::mem::take(&mut row));
+                }
+                if end || code == 0xFE {
+                    // The longest name of the game's units and a number of five digits
+                    let first = -i32::from(portrait);
+                    let starts: Vec<i32> =
+                        (0..rows.len()).map(|n| if n == 0 { first } else { 0 }).collect();
+                    let page = BattlePage { rows: std::mem::take(&mut rows), column: 8, row: 24 };
+                    let written = places(&page.rows, |line, _| starts[line]);
+                    if written.iter().any(|&(column, line, _)| outside(column, line)) {
+                        affected += 1;
+                        if page.wrapped(&starts).is_none() {
+                            lost.push((string, page.rows));
+                        }
+                    }
+                    if end {
+                        break;
+                    }
+                    (portrait, next) = (false, next + 1);
+                    continue;
+                }
+                match code {
+                    0xFF => {}
+                    // The portrait and its two operands
+                    0xF4 => (portrait, next) = (true, next + 2),
+                    0xF9..=0xFB => row.push_str("Chiaotzu"),
+                    0xF6..=0xF8 => row.push_str("99999"),
+                    0xE0..=0xE7 => row.push_str("phrase"),
+                    code => row.push(ssd_catalogue::decode_tile(code).unwrap_or(' ')),
+                }
+            }
+        }
+        println!(
+            "{affected} battle pages leave the window as written, {} of them cannot be wrapped",
+            lost.len()
+        );
+        assert!(affected > 0);
+        // Two pages of story scenes, outside a battle, where the game lays its own text out
+        // (`ssd_game::mods`, module `boxes`)
+        let lost: Vec<usize> = lost.iter().map(|&(string, _)| string).collect();
+        assert_eq!(lost, [119, 243], "pages no width fits");
+    }
 }

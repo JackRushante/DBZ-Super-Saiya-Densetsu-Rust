@@ -111,6 +111,17 @@ pub struct PackCommands {
 }
 
 impl Image {
+    /// The offsets (random battles, every other battle) of the image's `enemy_scaling` when its base is the party's weakest
+    /// fighter (`base = "weakest"`): the player's Enemy levels row offers a number then.
+    #[must_use]
+    pub fn weakest_offsets(&self) -> Option<(i8, i8)> {
+        let slot = self.placements.iter().find(|placement| {
+            placement.family == Family::Feature && placement.id == crate::feature::ENEMY_SCALING
+        })?;
+        let at = file_offset(slot.address);
+        crate::feature::weakest_offsets(self.bytes.get(at..at + slot.len as usize)?)
+    }
+
     /// The attacks and command lists of the packs in this image.
     #[must_use]
     pub fn commands(&self) -> PackCommands {

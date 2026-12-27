@@ -167,3 +167,16 @@ The columns, the keys and the tokens are in `xtask/src/text_dump.rs`. Keys: `hel
 to `str7:0xNN`, `phrase:N`, `ending:N`, `string:N`, `unit:0xNN`, `attack:N`, `object:N`, `block:0xNN`, with `/p2`... for
 the pages after the first; a string at the address of an earlier one says `{same:KEY}`. The files are derived from the ROM:
 never commit them.
+
+### Dialogue longer than its window (Enhanced, `ssd-game/src/mods/boxes.rs`)
+
+The original's own strings pass their windows in places (the letters wrap round the 32-cell tile map): 23 pages of the
+battle table, 19 of the dialogue, one of the narration and four of the dragon's box, whose lines are 11 cells wide. A
+Remastered run reads a copy laid out inside the window, at `$7F:F500`; the battle's window in a battle stays with the HD
+text pass (`ssd-hd`, `reflow.rs`). The line breaks move, a page too long gets a second page with the same face, and
+"Disappeared!" is hyphenated. Classic reads the ROM's string.
+
+A translation is keyed by the original's pages, and the engine's offset (`$071D`) counts in the copy. So the hook records
+which page of the original each page of the copy comes from (`$7F:F480`), and `ssd_catalogue::engine::on_screen` reads the
+copy: the key is the original page's, the lines painted over are the copy's. A page that was cut in two shows its whole
+translation on both.

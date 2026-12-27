@@ -21,6 +21,8 @@ pub const PRESET_KEY: &str = "difficulty.preset";
 /// The key the cheat "Always drop" is kept under in the slot file: beside the money and for the same reason, the layout
 /// of the saved cheats stays the one an older version reads.
 pub const ALWAYS_DROP_KEY: &str = "cheats.always_drop";
+/// The key the cheat "Cards on map" is kept under, as "Always drop" is.
+pub const FIELD_CARDS_KEY: &str = "cheats.field_cards";
 
 /// What a preset sets: the step of the enemy power, of the EXP, and of the money, in their lists.
 /// Easy: power x1/2, EXP x2, money x2. Normal: all x1. Hard: power x2, EXP x1, money x1/2.
@@ -54,6 +56,11 @@ pub fn store(cheats: &Cheats, values: &mut Values) {
     } else {
         values.remove(ALWAYS_DROP_KEY);
     }
+    if cheats.field_cards() {
+        values.set(FIELD_CARDS_KEY, 1);
+    } else {
+        values.remove(FIELD_CARDS_KEY);
+    }
     match preset_of(cheats) {
         Some(NORMAL) => values.remove(PRESET_KEY),
         // Custom is written as the number after the last preset.
@@ -69,6 +76,7 @@ pub fn restore(values: &Values, cheats: &mut Cheats) {
         .unwrap_or(MONEY_NEUTRAL);
     cheats.set_money_index(index);
     cheats.set_always_drop(values.get(ALWAYS_DROP_KEY) == Some(1));
+    cheats.set_field_cards(values.get(FIELD_CARDS_KEY) == Some(1));
 }
 
 /// The key of the Enemy levels row (stored: 0 follows the party, 1 is the original's).
@@ -76,6 +84,34 @@ pub const ENEMY_LEVELS_KEY: &str = "difficulty.enemy_levels";
 
 static ENEMY_LEVELS_OFFERED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+
+/// The numbers of the Enemy levels row for a pack whose base is the weakest fighter: the levels added to it for the story
+/// and boss battles.
+const NUMBERS: [u8; 4] = [1, 3, 5, 10];
+
+/// The boss offset of the run's pack when its `enemy_scaling` takes the weakest fighter for its base, else [`NOT_WEAKEST`].
+static WEAKEST_BOSS: std::sync::atomic::AtomicI16 = std::sync::atomic::AtomicI16::new(NOT_WEAKEST);
+const NOT_WEAKEST: i16 = i16::MIN;
+
+/// Gives the Enemy levels row its numbers (`Some`: the pack's boss offset, the row's default) or takes them back.
+pub fn offer_weakest(boss_offset: Option<i8>) {
+    let held = boss_offset.map_or(NOT_WEAKEST, i16::from);
+    WEAKEST_BOSS.store(held, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The boss offset [`offer_weakest`] was given.
+#[must_use]
+pub fn weakest_offered() -> Option<i8> {
+    i8::try_from(WEAKEST_BOSS.load(std::sync::atomic::Ordering::Relaxed)).ok()
+}
+
+/// The number the slot's `values` choose for a pack of the weakest base (stored as its negative, which an older game reads
+/// as "Follow the party"), or 0 for the pack's own.
+#[must_use]
+pub fn enemy_number(values: &Values) -> u8 {
+    let stored = values.get(ENEMY_LEVELS_KEY).and_then(|value| u8::try_from(-value).ok());
+    stored.filter(|number| NUMBERS.contains(number)).unwrap_or(0)
+}
 
 /// Shows (or hides) the Enemy levels row: the app turns it on for a run of the main story whose data packs make the
 /// enemies follow the party (`enemy_scaling`). A chapter keeps its own rules, and a run without the feature has
@@ -221,6 +257,40 @@ macro_rules! rows {
 /// The rows of the page.
 pub const ROWS: &[RowDef] = rows!();
 
+/// The Enemy levels row of a pack of the weakest base: `choices` and then "Original", `numbers` what each but the last
+/// stores (0: nothing, the pack's own), `default` the pack's own.
+macro_rules! weakest_rows {
+    ($choices:expr, $numbers:expr, $default:expr) => {
+        rows!(RowDef {
+            key: ENEMY_LEVELS_KEY,
+            label: "Enemy levels",
+            group: super::PACKS_GROUP,
+            help: "Made for your weakest fighter (his BP as a level) plus this; random battles 3 levels lower.",
+            kind: Kind::Choice($choices),
+            source: Source::EnemyNumber { numbers: $numbers, default: $default },
+        })
+    };
+}
+
+const NUMBER_CHOICES: &[&str] = &["+1", "+3", "+5", "+10", "Original"];
+/// The pages of a pack whose boss offset is one of [`NUMBERS`], in their order.
+const ROWS_OF_NUMBERS: [&[RowDef]; 4] = [
+    weakest_rows!(NUMBER_CHOICES, &NUMBERS, 0),
+    weakest_rows!(NUMBER_CHOICES, &NUMBERS, 1),
+    weakest_rows!(NUMBER_CHOICES, &NUMBERS, 2),
+    weakest_rows!(NUMBER_CHOICES, &NUMBERS, 3),
+];
+/// The page of a pack whose boss offset is none of them: its own is the first choice.
+const ROWS_OF_THE_PACK: &[RowDef] =
+    weakest_rows!(&["Pack", "+1", "+3", "+5", "+10", "Original"], &[0, 1, 3, 5, 10], 0);
+
+/// The rows of a pack of the weakest base with the boss offset `boss_offset`.
+#[must_use]
+pub fn rows_of_the_weakest(boss_offset: i8) -> &'static [RowDef] {
+    let at = NUMBERS.iter().position(|&number| i16::from(number) == i16::from(boss_offset));
+    at.map_or(ROWS_OF_THE_PACK, |at| ROWS_OF_NUMBERS[at])
+}
+
 /// The rows of a run whose packs make the enemies follow the party ([`offer_enemy_levels`]).
 pub const ROWS_WITH_ENEMIES: &[RowDef] = rows!(RowDef {
     key: ENEMY_LEVELS_KEY,
@@ -319,6 +389,50 @@ mod tests {
         assert!(cheats.is_neutral(), "not a cheat: no badge");
         assert_eq!(row.reset(&mut values, &mut cheats), Effect::Stored);
         assert!(values.is_empty());
+    }
+
+    #[test]
+    fn a_pack_of_the_weakest_base_offers_a_number_and_its_own_is_the_default() {
+        let row = &rows_of_the_weakest(3)[ROWS.len()];
+        let Kind::Choice(choices) = row.kind else { panic!("a choice") };
+        assert_eq!(choices, ["+1", "+3", "+5", "+10", "Original"]);
+        let (mut values, mut cheats) = (Values::new(), Cheats::neutral());
+        assert_eq!(row.index(&values, &cheats, 0), 1, "an old save has no value: the pack's +3");
+        assert_eq!((original_enemies(&values), enemy_number(&values)), (false, 0));
+        // The pack's own choice stores nothing.
+        for (index, number) in [(0, 1), (1, 0), (2, 5), (3, 10)] {
+            assert_eq!(row.set(&mut values, &mut cheats, index), Effect::Stored);
+            assert_eq!(row.index(&values, &cheats, 0), index);
+            assert_eq!((original_enemies(&values), enemy_number(&values)), (false, number));
+            // An older game reads a number below 0 as no value: its row and its battles follow the party.
+            assert!(values.get(ENEMY_LEVELS_KEY) < Some(0));
+        }
+        assert_eq!(row.set(&mut values, &mut cheats, 4), Effect::Stored);
+        assert_eq!(values.get(ENEMY_LEVELS_KEY), Some(1), "Original is kept as before");
+        assert_eq!((original_enemies(&values), enemy_number(&values)), (true, 0));
+        assert_eq!(row.index(&values, &cheats, 0), 4);
+        assert!(cheats.is_neutral(), "not a cheat: no badge");
+        assert_eq!(row.reset(&mut values, &mut cheats), Effect::Stored);
+        assert!(values.is_empty());
+        // What the row of a pack without the base stored for "Follow the party" is the pack's own.
+        values.set(ENEMY_LEVELS_KEY, 0);
+        assert_eq!(row.index(&values, &cheats, 0), 1);
+        assert_eq!(rows_of_the_weakest(10)[ROWS.len()].default_index(), 3);
+    }
+
+    #[test]
+    fn a_boss_offset_no_choice_stands_for_is_the_packs_own_first_choice() {
+        for boss in [-3, 0, 2] {
+            let row = &rows_of_the_weakest(boss)[ROWS.len()];
+            let Kind::Choice(choices) = row.kind else { panic!("a choice") };
+            assert_eq!(choices, ["Pack", "+1", "+3", "+5", "+10", "Original"], "{boss}");
+            let (mut values, mut cheats) = (Values::new(), Cheats::neutral());
+            assert_eq!(row.index(&values, &cheats, 0), 0);
+            row.set(&mut values, &mut cheats, 2);
+            assert_eq!(enemy_number(&values), 3);
+            row.set(&mut values, &mut cheats, 0);
+            assert!(values.is_empty(), "the pack's own stores nothing");
+        }
     }
 
     #[test]

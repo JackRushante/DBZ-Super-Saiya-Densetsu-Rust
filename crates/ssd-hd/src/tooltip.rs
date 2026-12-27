@@ -89,6 +89,8 @@ const CARD_WIDTH: i32 = 32;
 /// that covers the cards after it; its top edge is 7 pixels above the cursor's tile row. The
 /// tooltip never reaches into it: it ends this many pixels above the cursor's tile row.
 const ABOVE_CURSOR: i32 = 9;
+/// How far above the cursor's row the words of a list over the hand are looked for: below the party's panel.
+const LIST_REACH: i32 = 80;
 /// The kanji tile is this many pixels under the cursor tile.
 const BELOW: i32 = 24;
 /// Pixels of the frame (cream edge, orange band, dark red line) and of padding inside it.
@@ -169,9 +171,21 @@ pub(crate) fn draw(font: &Font, rgba: &mut [u8], width: usize, scale: usize, cel
         }
         *seen
     };
-    if let Some(seen) = shown {
+    if let Some(seen) = shown
+        && !under_a_list(&seen, cells)
+    {
         paint(font, cards, rgba, width, scale, &seen);
     }
+}
+
+/// A list of the original's is open above the hand (the attacks of a KI card, the enemies of an attack), where the
+/// tooltip stands: the arrow stays on the chosen card, so the list's words tell.
+fn under_a_list(seen: &Seen, cells: &[TextCell]) -> bool {
+    let left = seen.hand_right - HAND_CARDS * CARD_WIDTH;
+    let above = seen.cursor_y - LIST_REACH..seen.cursor_y;
+    cells.iter().any(|cell| {
+        cell.glyph < CARD_BASE && cell.mask != 0 && cell.x >= left && above.contains(&cell.y)
+    })
 }
 
 /// A canvas over the picture: coordinates in pixels of the 1x frame (the window's), the colours
@@ -376,6 +390,30 @@ mod tests {
         assert!(!message, "the tooltip stays out of the message window");
         let command = (0..80 * 2).any(|x| (0..224 * 2).any(|y| tinted(x, y)));
         assert!(!command, "the tooltip stays off the command window");
+    }
+
+    #[test]
+    fn a_list_that_opens_above_the_hand_takes_the_tooltip_away() {
+        let (font, cursor, kanji) = font();
+        // The first card was chosen: its arrow stays on it, and a list opens above the hand
+        let card = [cell(80, 198, CARD_BASE + 2), cell(88, 198, kanji), cell(88, 174, cursor)];
+        // A line of the list of the attacks, and the head of the list of the enemies
+        for (x, y) in [(128, 98), (192, 143)] {
+            let mut rgba = picture();
+            draw(&font, &mut rgba, WIDTH, 2, &card);
+            assert!(drawn(&rgba));
+            let mut cells = card.to_vec();
+            cells.push(cell(x, y, 1));
+            let mut rgba = picture();
+            draw(&font, &mut rgba, WIDTH, 2, &cells);
+            assert!(!drawn(&rgba), "a text at {x}, {y}");
+        }
+        // The words of the command window, of the party's panel and of the favourite card's message are elsewhere
+        let mut cells = card.to_vec();
+        cells.extend([cell(24, 158, 1), cell(128, 72, 1), cell(128, 176, 1)]);
+        let mut rgba = picture();
+        draw(&font, &mut rgba, WIDTH, 2, &cells);
+        assert!(drawn(&rgba));
     }
 
     #[test]

@@ -215,3 +215,18 @@ fn each_character_has_the_class_the_battle_copies_from_its_unit_row() {
         "the cards favour Kami (1): Goku, Krillin, Tien, Yamcha, Chiaotzu; Ma (2): Gohan, Piccolo"
     );
 }
+
+#[test]
+#[ignore = "needs the ROM"]
+fn the_failed_launch_card_has_its_two_lines_of_the_original() {
+    let line = ssd_catalogue::launch_failed_line(&rom());
+    assert!(
+        line.len() > 20 && !line.contains('<') && !line.contains("  "),
+        "{} letters",
+        line.len()
+    );
+    // Shown under PRINT_LINE=1 only: ROM text stays out of the repository.
+    if std::env::var_os("PRINT_LINE").is_some() {
+        println!("{line}");
+    }
+}

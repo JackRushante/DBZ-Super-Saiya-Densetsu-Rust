@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.7.9 (2026-12-27)
+
+A cheat that players asked for, a new rule for the enemies of Free Progression, and seven fixes for the Remastered, with
+a new `hd-pack.zip` and a new `free-progression.ssdpack`. Your saves stay as they are.
+
+### New
+
+- **Cheat "Cards on map"** (Cheats > Cards, off by default): with it on, the Kaio and Guru cards can be used from the
+  Items screen outside battle. The fighter you choose keeps the BP (25 percent more with Kaio, 50 with Guru) and you
+  keep the card, as an old glitch of the cartridge allowed. As there, a fighter who took a card takes the next one after
+  a battle has ended. With the Party Boosts pack, Guru raises the whole party (#76).
+- **Free Progression 0.6.0: the enemies are made for your weakest fighter.** Until now they followed the mean level of
+  your three strongest fighters, so the weaker ones fell behind and the strong ones never stood out. Now they follow the
+  BP of the weakest: two fighters of the same level can be far apart in BP, and it is the BP that counts. Story and boss
+  battles are made 3 levels above him, random battles 3 levels lower than those, and Options > Difficulty > Enemy levels
+  lets you choose +1, +3, +5 or +10, or Original for the game's own enemies. The pack needs the game 0.7.9; the story
+  chapters keep their own rule (#52).
+
+### Fixes
+
+- **Long lines of dialogue stay inside their box.** In the Remastered some lines ran off and ended at the far left of
+  the screen, as the original game shows them; Classic is unchanged (#74).
+- **A Launch card that fails shows its name and the game's own message**, not scrambled text (#77).
+- **In battle the card's name box no longer covers the list of attacks**, nor the list of enemies (#75).
+- **The training rooms show their fighters the first time too**, when you enter one after a shop (#78).
+- **The gravity machine no longer shows the old window** after the story has moved to a new chapter (#74).
+- **Characters standing close to each other keep their look.** With the HD pack Bulma, at the healing house, changed
+  drawing as you walked up to her, and at times fell back to the old sprite (#79).
+- **The Saibamen at Mr. Popo's house are no longer drawn as yellow rabbits.** Until they have a right HD drawing they
+  show the original sprites, all four alike (#80).
+
+### For translators
+
+- `docs/ui-rows.txt` has the rows of the new cheat and of the Enemy levels choices.
+
 ## 0.7.8 (2026-12-27)
 
 Two fixes for the Remastered with the HD pack, and a new `hd-pack.zip`. Your saves and the data packs stay as they are.

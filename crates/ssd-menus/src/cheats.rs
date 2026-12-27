@@ -298,6 +298,10 @@ pub struct Cheats {
     /// it from the mod state block (`ssd_game::mods::battle_choices_event`), not from the cheat block, which is full.
     #[serde(skip)]
     always_drop: bool,
+    /// The Kaio and Guru cards can be used on the map. Kept and told to the game as `always_drop` is
+    /// (`cheats.field_cards`).
+    #[serde(skip)]
+    field_cards: bool,
 }
 
 /// [`Cheats`] as version 3 saved them: without the chapters' unlock.
@@ -334,6 +338,7 @@ impl From<CheatsV3> for Cheats {
             endless: old.endless,
             money: MONEY_NEUTRAL as u8,
             always_drop: false,
+            field_cards: false,
             gain: old.gain,
             spawned: old.spawned,
             chapters: false,
@@ -374,6 +379,7 @@ impl From<CheatsV2> for Cheats {
             endless: old.endless,
             money: MONEY_NEUTRAL as u8,
             always_drop: false,
+            field_cards: false,
             gain: old.gain,
             spawned: false,
             chapters: false,
@@ -420,6 +426,7 @@ impl From<CheatsV1> for Cheats {
             endless: old.endless,
             money: MONEY_NEUTRAL as u8,
             always_drop: false,
+            field_cards: false,
             gain: 0,
             spawned: false,
             chapters: false,
@@ -462,6 +469,7 @@ impl Cheats {
             endless: false,
             money: MONEY_NEUTRAL as u8,
             always_drop: false,
+            field_cards: false,
             gain: 0,
             spawned: false,
             chapters: false,
@@ -578,6 +586,16 @@ impl Cheats {
         self.always_drop = on;
     }
 
+    /// Whether the Kaio and Guru cards can be used on the map.
+    #[must_use]
+    pub fn field_cards(&self) -> bool {
+        self.field_cards
+    }
+
+    pub fn set_field_cards(&mut self, on: bool) {
+        self.field_cards = on;
+    }
+
     /// The index of the step of [`MONEY_STEPS`] the money is on.
     #[must_use]
     pub fn money_index(&self) -> usize {
@@ -653,6 +671,7 @@ impl Cheats {
             self.endless,
             self.chapters,
             self.always_drop,
+            self.field_cards,
         ];
         multipliers
             + usize::from(self.encounters_on())
@@ -686,6 +705,9 @@ impl Cheats {
                 }
             };
             lines.push(("Z cards", value));
+        }
+        if self.field_cards {
+            lines.push(("Cards on map", "on".to_owned()));
         }
         if self.zeni {
             lines.push(("Zeni", "max".to_owned()));
@@ -876,6 +898,7 @@ pub enum Row {
     AlwaysDrop,
     ZCards,
     ZFor,
+    FieldCards,
     MaxZeni,
     ZeniGained,
     EndlessItems,
@@ -890,13 +913,14 @@ pub enum Row {
 
 impl Row {
     /// Every row, in the order the cursor moves through them.
-    pub const ALL: [Row; 16] = [
+    pub const ALL: [Row; 17] = [
         Row::Damage,
         Row::Defence,
         Row::Exp,
         Row::AlwaysDrop,
         Row::ZCards,
         Row::ZFor,
+        Row::FieldCards,
         Row::MaxZeni,
         Row::ZeniGained,
         Row::EndlessItems,
@@ -919,6 +943,7 @@ impl Row {
             Self::AlwaysDrop => "Always drop",
             Self::ZCards => "Z cards",
             Self::ZFor => "For",
+            Self::FieldCards => "Cards on map",
             Self::MaxZeni => "Max zeni",
             Self::ZeniGained => "Zeni gained",
             Self::EndlessItems => "Endless items",
@@ -937,7 +962,7 @@ impl Row {
     pub const fn group(self) -> &'static str {
         match self {
             Self::Damage | Self::Defence | Self::Exp | Self::AlwaysDrop => "Battle",
-            Self::ZCards | Self::ZFor => "Cards",
+            Self::ZCards | Self::ZFor | Self::FieldCards => "Cards",
             Self::MaxZeni | Self::ZeniGained | Self::EndlessItems | Self::ItemSpawner => {
                 "Resources"
             }
@@ -957,6 +982,7 @@ impl Row {
             Self::AlwaysDrop => "Beaten enemies always leave the items they can leave.",
             Self::ZCards => "Every card you draw carries a Z.",
             Self::ZFor => "Who gets the Z cards.",
+            Self::FieldCards => "Use Kaio and Guru on the map. The BP stays.",
             Self::MaxZeni => "Keep zeni at the most you can carry.",
             Self::ZeniGained => "Zeni from selling and from the story, multiplied.",
             Self::EndlessItems => "Using an item does not use it up.",
@@ -987,7 +1013,8 @@ impl Row {
             | Self::EndlessItems
             | Self::RandomBattles
             | Self::UnlockChapters
-            | Self::AlwaysDrop => 2,
+            | Self::AlwaysDrop
+            | Self::FieldCards => 2,
             Self::ResetAll => 0,
         }
     }
@@ -1013,9 +1040,11 @@ impl Row {
             Self::ZCards => ["Off", "Atk", "Def", "Both"][index.min(3)].to_owned(),
             Self::ZFor if index == 0 => "Whole party".to_owned(),
             Self::ZFor => names.get(index - 1).map_or("?", String::as_str).to_owned(),
-            Self::MaxZeni | Self::EndlessItems | Self::UnlockChapters | Self::AlwaysDrop => {
-                ["Off", "On"][index.min(1)].to_owned()
-            }
+            Self::MaxZeni
+            | Self::EndlessItems
+            | Self::UnlockChapters
+            | Self::AlwaysDrop
+            | Self::FieldCards => ["Off", "On"][index.min(1)].to_owned(),
             Self::RandomBattles => ["On", "Off"][index.min(1)].to_owned(),
             Self::ZeniGained => multiplier_text(GAIN_STEPS[index.min(GAIN_STEPS.len() - 1)]),
             Self::ItemSpawner => "Open".to_owned(),
@@ -1037,6 +1066,7 @@ impl Row {
             Self::EndlessItems => usize::from(cheats.endless()),
             Self::UnlockChapters => usize::from(cheats.chapters()),
             Self::AlwaysDrop => usize::from(cheats.always_drop()),
+            Self::FieldCards => usize::from(cheats.field_cards()),
             Self::RandomBattles => usize::from(cheats.random_battles_off()),
             Self::ZeniGained => cheats.gain_index(),
             Self::ItemSpawner | Self::ResetAll => 0,
@@ -1054,6 +1084,7 @@ impl Row {
             Self::EndlessItems => cheats.set_endless(index == 1),
             Self::UnlockChapters => cheats.set_chapters(index == 1),
             Self::AlwaysDrop => cheats.set_always_drop(index == 1),
+            Self::FieldCards => cheats.set_field_cards(index == 1),
             Self::RandomBattles => cheats.set_random_battles_off(index == 1),
             Self::ZeniGained => cheats.set_gain_index(index),
             Self::ItemSpawner | Self::ResetAll => {}
@@ -1712,5 +1743,18 @@ mod tests {
         assert!(sidecar.marked(2, 0x77), "the cheat marks the save");
         let back = CheatSidecar::from_bytes(&sidecar.to_bytes()).unwrap();
         assert!(back.entry_for(2, 0x77).is_some_and(|saved| saved.cheats.chapters()));
+    }
+
+    #[test]
+    fn the_cards_on_the_map_are_a_cheat_of_the_cards_off_by_default() {
+        let mut cheats = Cheats::neutral();
+        assert_eq!((Row::FieldCards.group(), Row::FieldCards.choices()), ("Cards", 2));
+        assert!(!cheats.field_cards() && cheats.is_neutral());
+        Row::FieldCards.step(&mut cheats, 1);
+        assert!(cheats.field_cards() && Row::FieldCards.index(&cheats) == 1);
+        assert_eq!(cheats.on_count(), 1, "it marks the save");
+        assert_eq!(cheats.lines(&[]), [("Cards on map", "on".to_owned())]);
+        Row::FieldCards.step(&mut cheats, 1);
+        assert!(cheats.is_neutral());
     }
 }
