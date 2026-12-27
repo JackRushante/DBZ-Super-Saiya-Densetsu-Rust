@@ -835,7 +835,8 @@ skipped, and a line that is not an action is a usage error (exit 2) that names i
 - `frames N`: runs N frames, even while paused; a breakpoint ends them early and pauses the game
 - `hold up,a N`: runs N frames with those buttons held, then one with none; a replay still playing stops there
 - `write 7E0734=01`: puts bytes in work RAM, to stage a moment of the game
-- `load FILE`: loads a save state
+- `load FILE` loads a save state. In Remastered, keep the matching `.hd` and `.field` beside it to reproduce a saved
+  menu and the map behind it. A state on its own still loads.
 - `view 16:9` or `view 4:3`: the Aspect of the Video page
 - `window N` or `window N up,a`: runs N frames on the window's own path, with Latency Smooth, where a picture is shown one
   frame late; `window key a` gives the HD menu a key whose presses the next `window` frames run

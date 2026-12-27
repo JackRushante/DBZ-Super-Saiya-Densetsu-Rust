@@ -187,6 +187,17 @@ fn read_session(state: &std::path::Path) -> Option<Vec<u8>> {
     std::fs::read(saves::session_path(state)).ok()
 }
 
+/// A state replaces the menu and the scene it covered, even if it has no HD files.
+fn restore_menu(hd: &mut Hd, machine: &mut Machine, session: Option<&[u8]>, field: Option<&[u8]>) {
+    hd.reset();
+    hd.load_field(field);
+    if let Some(session) = session
+        && let Err(e) = hd.restore_session(session, machine)
+    {
+        log::warn!("the bag and the cheats of the state were not restored: {e:#}");
+    }
+}
+
 /// Loads the slot file; on any error the machine is left untouched.
 fn load_state(machine: &mut Machine, slot: u8) -> anyhow::Result<()> {
     let path = hotkeys::state_path(slot);
@@ -785,28 +796,28 @@ fn apply_controls(
                     }
                     // The stop banner described the position the load has just left.
                     state.panel.debug.clear_banner();
-                    // The HD menu and the bag described the game that was there: the state's own come back with it.
                     if let Some(hd) = state.hd.as_mut() {
-                        hd.reset();
-                        let session = if let Some(kept) = kept {
-                            hd.load_field(kept.field.as_deref());
-                            kept.session.clone()
+                        if let Some(kept) = kept {
+                            restore_menu(
+                                hd,
+                                machine,
+                                kept.session.as_deref(),
+                                kept.field.as_deref(),
+                            );
                         } else {
                             let path = hotkeys::state_path(slot);
-                            hd.load_field(saves::read_field(&path).as_deref());
-                            read_session(&path)
-                        };
-                        match &session {
-                            Some(session) => {
-                                if let Err(e) = hd.restore_session(session, machine) {
-                                    log::warn!(
-                                        "the bag and the cheats of the state were not restored: {e:#}"
-                                    );
-                                }
+                            let session = read_session(&path);
+                            if session.is_none() {
+                                log::warn!(
+                                    "the state of slot {slot} has no bag and cheats beside it (slot{slot}.hd): they are those of the save it was made on, or start anew"
+                                );
                             }
-                            None => log::warn!(
-                                "the state of slot {slot} has no bag and cheats beside it (slot{slot}.hd): they are those of the save it was made on, or start anew"
-                            ),
+                            restore_menu(
+                                hd,
+                                machine,
+                                session.as_deref(),
+                                saves::read_field(&path).as_deref(),
+                            );
                         }
                     }
                     log::info!("state loaded from slot {slot}");
@@ -3060,6 +3071,15 @@ fn run_script_line(
             let bytes = std::fs::read(path).with_context(|| format!("reading {path}"))?;
             session.stop_playback();
             machine.load_state(&bytes).with_context(|| format!("loading {path}"))?;
+            if let Some(hd) = state.hd.as_mut() {
+                let path = Path::new(path);
+                restore_menu(
+                    hd,
+                    machine,
+                    read_session(path).as_deref(),
+                    saves::read_field(path).as_deref(),
+                );
+            }
         }
         Command::View { narrow } => {
             state.video.narrow = *narrow;
@@ -4028,7 +4048,7 @@ mod tests {
         let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let data = tempfile::tempdir().unwrap();
         persisting_in(data.path());
-        let env = Env { rom: &[], switch: None, verify: None };
+        let mut env = Env { rom: &[], switch: None, verify: None };
         let (mut machine, _) = sram_counter_machine();
         machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
         let mut state = window_state(HooksSwitch::Allowed);
@@ -4041,6 +4061,14 @@ mod tests {
         assert!(hd.covers(machine.wram()));
         state.hd = Some(hd);
         apply_controls(PanelAction::SaveState, &mut state, &mut machine, &env);
+
+        // A UI script that reproduces this slot sees the same field as Load state.
+        let command = Command::Load(hotkeys::state_path(1).display().to_string());
+        let line = Line { number: 1, command };
+        state.hd = Some(Hd::for_test());
+        run_script_line(&line, &mut state, &mut machine, &mut Session::default(), &mut env)
+            .unwrap();
+        assert_eq!(state.hd.as_ref().unwrap().field_bytes().as_ref(), Some(&picture));
 
         state.hd = Some(Hd::for_test());
         apply_controls(PanelAction::LoadState, &mut state, &mut machine, &env);
