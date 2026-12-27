@@ -739,9 +739,9 @@ impl Hd {
         self.driver.pc_options_mut()
     }
 
-    /// In Fill the field keeps its extra scenery until the first picture of the battle.
+    /// In Fill the field keeps its extra scenery until the battle or room appears.
     pub fn set_aspect(&mut self, aspect: video::Aspect) {
-        self.wide.set_wide_battle_fade(aspect == video::Aspect::Fill);
+        self.wide.set_wide_field_fades(aspect == video::Aspect::Fill);
     }
 
     /// Whether a choice of the HD runs its presses now (see [`Driver::busy`]).
