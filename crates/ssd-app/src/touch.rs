@@ -931,8 +931,11 @@ impl Touch {
                 self.persist();
             }
             PBtn::OptAuto => {
-                self.settings.auto_battle = !self.settings.auto_battle;
-                self.persist();
+                self.apply_settings(Settings {
+                    auto_battle: !self.settings.auto_battle,
+                    ..self.settings.clone()
+                });
+                self.emit(Out::Persist);
             }
             PBtn::OptReset => {
                 self.settings.reset_layout();
@@ -1068,9 +1071,14 @@ impl Touch {
         self.fingers.iter().any(|f| f.target == Target::Panel(id))
     }
 
-    /// The choices changed elsewhere (the Options screen): the layout is worked out again.
+    /// Apply choices from the touch menu or the game's Options screen.
     pub fn apply_settings(&mut self, settings: Settings) {
         if self.settings != settings {
+            // The battle has already started. Only this switch should override a manual MIN or FULL.
+            if self.in_battle && self.settings.auto_battle != settings.auto_battle {
+                self.minimal = settings.auto_battle;
+                self.cancel_all();
+            }
             self.settings = settings;
             self.relayout();
         }
@@ -1477,6 +1485,23 @@ mod tests {
         assert!(!btns.contains(&Btn::X) && !btns.contains(&Btn::L));
         t.set_status("x1", 1, false, false);
         assert!(!t.minimal);
+    }
+
+    #[test]
+    fn changing_auto_battle_applies_to_the_current_fight() {
+        let mut t = touch();
+        t.set_status("x1", 1, false, true);
+        t.open_menu();
+        t.panel_press(PBtn::Options);
+        t.panel_press(PBtn::OptAuto);
+        t.close_menu();
+        assert!(t.geometry().item(Btn::Full).is_some(), "minimal as soon as it is enabled");
+        t.tap(Btn::Full);
+        t.apply_settings(Settings { haptics: false, ..t.settings.clone() });
+        assert!(!t.minimal, "another setting leaves the manual choice alone");
+        t.tap(Btn::Min);
+        t.apply_settings(Settings::default());
+        assert!(t.geometry().item(Btn::Min).is_some(), "full again when disabled");
     }
 
     #[test]
