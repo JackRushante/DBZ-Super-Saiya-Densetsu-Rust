@@ -587,7 +587,8 @@ impl WideRenderer {
             let in_any_state = field.map(|state| FieldState { game_mode: 0, ..state.clone() });
             // (a frame the game shows dark, in forced blanking or at brightness 0 on every line,
             // has no map to draw: the fade around a battle keeps the map in VRAM)
-            if !dark_frame(log)
+            let dark = dark_frame(log);
+            if !dark
                 && !picture
                 && (scene == Scene::Field
                     || self.mapped
@@ -597,7 +598,7 @@ impl WideRenderer {
                 art.stats.field_map.available = art.field_entry(field).map(|at| at as u32);
             }
             if scene == Scene::Field || self.mapped {
-                art.begin_field(field);
+                art.begin_field(field, dark);
             }
             art.active = true;
         }
