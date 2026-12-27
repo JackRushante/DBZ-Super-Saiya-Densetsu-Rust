@@ -149,6 +149,45 @@ pub struct Video {
     window: Window,
 }
 
+/// SDL's UI thread clears the native window property before releasing its pointer. Keep it
+/// locked through surface configuration: `window_handle` assumes a non-null pointer, and Vulkan
+/// can lose the surface while querying its formats if Android destroys it during startup.
+#[cfg(target_os = "android")]
+struct AndroidWindowLock(sdl3::properties::Properties);
+
+#[cfg(target_os = "android")]
+impl AndroidWindowLock {
+    fn try_lock(window: &Window) -> anyhow::Result<Option<Self>> {
+        let mut properties = window.properties()?;
+        properties.lock()?;
+        let lock = Self(properties);
+        Ok(lock.0.contains("SDL.window.android.window")?.then_some(lock))
+    }
+
+    /// During initial setup there is no frame loop to retry yet. Leave its events queued.
+    fn wait(window: &Window) -> anyhow::Result<Self> {
+        use sdl3::sys::events;
+        loop {
+            if let Some(lock) = Self::try_lock(window)? {
+                return Ok(lock);
+            }
+            // SAFETY: the window is open and this is SDL's video thread.
+            unsafe {
+                events::SDL_PumpEvents();
+                anyhow::ensure!(!events::SDL_HasEvent(events::SDL_EVENT_QUIT.0), "window closed");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(16));
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+impl Drop for AndroidWindowLock {
+    fn drop(&mut self) {
+        self.0.unlock();
+    }
+}
+
 /// The wgpu surface of `window`.
 fn create_surface(
     instance: &wgpu::Instance,
@@ -220,6 +259,8 @@ impl Video {
             log::warn!("setting the minimum window size failed: {e}");
         }
 
+        #[cfg(target_os = "android")]
+        let native_window = AndroidWindowLock::wait(&window)?;
         let (instance, surface, adapter, device, queue) = open_gpu(&window)?;
 
         let capabilities = surface.get_capabilities(&adapter);
@@ -239,6 +280,8 @@ impl Video {
             view_formats: vec![],
         };
         surface.configure(&device, &surface_config);
+        #[cfg(target_os = "android")]
+        drop(native_window);
         let lost = watch(&device);
         let canvas = Canvas::new(device, queue, format);
         // Text events only while a text field has the keyboard (see `present`).
@@ -291,6 +334,10 @@ impl Video {
         if !should_render(width, height) {
             return false;
         }
+        #[cfg(target_os = "android")]
+        let Ok(Some(_native_window)) = AndroidWindowLock::try_lock(&self.window) else {
+            return false;
+        };
         match create_surface(&self.instance, &self.window) {
             Ok(surface) => {
                 self.surface_config.width = width;
@@ -319,12 +366,16 @@ impl Video {
         log::warn!("the graphics device is made again");
         // The old surface goes first: a window takes one.
         self.surface = None;
+        #[cfg(target_os = "android")]
+        let native_window = AndroidWindowLock::wait(&self.window)?;
         let (instance, surface, adapter, device, queue) = open_gpu(&self.window)?;
         let capabilities = surface.get_capabilities(&adapter);
         let format =
             pick_format(&capabilities.formats).context("the surface supports no format")?;
         self.surface_config.format = format;
         surface.configure(&device, &self.surface_config);
+        #[cfg(target_os = "android")]
+        drop(native_window);
         self.lost = watch(&device);
         self.canvas = Canvas::new(device, queue, format);
         self.instance = instance;
