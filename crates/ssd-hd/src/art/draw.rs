@@ -525,10 +525,29 @@ enum Cell {
     Draw { color: [u8; 3], plan: Plan, brightness: u8 },
 }
 
+/// Whether any pixel of the art reaches this cell of the original picture.
+fn has_ink(image: &Image, x: usize, y: usize, scale: usize) -> bool {
+    let (left, top) = (x * scale, y * scale);
+    if left >= image.width || top >= image.height {
+        return false;
+    }
+    let right = (left + scale).min(image.width);
+    (top..(top + scale).min(image.height)).any(|row| {
+        let start = (row * image.width + left) * 4;
+        image.rgba[start..start + (right - left) * 4]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|pixel| pixel[3] != 0)
+    })
+}
+
 /// The pose's pixels in the frame: which of its silhouette the original showed, and which pixels
 /// next to it the art may grow into.
 fn cells(
     pose: &Pose,
+    image: &Image,
+    scale: usize,
     frame: &Frame,
     pixels: &[ArtPixel],
     x_offset: i32,
@@ -579,6 +598,14 @@ fn cells(
             if pose.bg {
                 continue;
             }
+            let Some((here, _)) = record(x, y) else { continue };
+            // Look for a colour only where the art can actually draw a pixel.
+            if !here.beaten_by(pose.priority)
+                || (here.oam != NO_OBJECT && here.oam <= pose.first)
+                || !has_ink(image, x as usize, y as usize, scale)
+            {
+                continue;
+            }
             let mut nearest: Option<(i32, (&ArtPixel, usize))> = None;
             for dy in -GROWTH..=GROWTH {
                 for dx in -GROWTH..=GROWTH {
@@ -590,10 +617,7 @@ fn cells(
                     }
                 }
             }
-            let (Some((_, (near, near_at))), Some((here, _))) = (nearest, record(x, y)) else {
-                continue;
-            };
-            if here.beaten_by(pose.priority) && (here.oam == NO_OBJECT || here.oam > pose.first) {
+            if let Some((_, (near, near_at))) = nearest {
                 let c = frame.pixels[near_at];
                 out[at] = Cell::Draw {
                     color: [c.r, c.g, c.b],
@@ -705,7 +729,7 @@ pub(crate) fn draw_objects(
     let width = frame.width * scale;
     let mut shown = Vec::with_capacity(poses.len());
     for &(pose, ref image, ref luma) in poses {
-        let (grid, visible) = cells(pose, frame, pixels, x_offset, clip);
+        let (grid, visible) = cells(pose, image, scale, frame, pixels, x_offset, clip);
         let x_offset = if pose.bg { 0 } else { x_offset };
         let (x0, y0) = (pose.org.0 + x_offset, pose.org.1 + ROW_OF_CAPTURE);
         let (w, h) = (pose.w, pose.h);
@@ -1196,6 +1220,17 @@ mod tests {
             recolour: None,
             bg: false,
         }
+    }
+
+    #[test]
+    fn one_faint_pixel_in_the_corner_is_enough_to_draw_the_cell() {
+        let mut pixels = vec![0; 3 * 3 * 4];
+        pixels[(3 + 1) * 4 + 3] = 1;
+        let art = Image::new(3, 3, pixels);
+        assert!(has_ink(&art, 0, 0, 2));
+        assert!(!has_ink(&art, 1, 0, 2));
+        assert!(!has_ink(&art, 0, 1, 2));
+        assert!(!has_ink(&art, 2, 0, 2));
     }
 
     #[test]
