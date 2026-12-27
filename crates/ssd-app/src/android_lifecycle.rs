@@ -5,6 +5,7 @@
 //! next start, so it can never replace a newer battery save. A chapter keeps its own in its folder: it is loaded when
 //! that chapter starts again, and never by the main game.
 
+use crate::hd::Hd;
 use ssd_oracle::Machine;
 use std::path::PathBuf;
 
@@ -13,15 +14,28 @@ pub fn path() -> PathBuf {
     crate::chapter::state_dir().join("background.ssdstate")
 }
 
-/// Writes the state of `machine` and the HD menus' part of it, `session` (see [`crate::saves::write_state`]).
-pub fn save(machine: &Machine, session: Option<&[u8]>) -> anyhow::Result<()> {
-    crate::saves::write_state(&path(), &machine.save_state(), session)
+/// Save the game first. Only a menu that covers the field needs the last unobstructed picture,
+/// and running out of space for it must never cost the player the state.
+pub fn save(machine: &Machine, hd: Option<&Hd>) -> anyhow::Result<()> {
+    let path = path();
+    let field = path.with_extension("field");
+    let _ = std::fs::remove_file(&field);
+    let session = hd.and_then(Hd::session_bytes);
+    crate::saves::write_state(&path, &machine.save_state(), session.as_deref())?;
+    if let Some(bytes) = hd.filter(|hd| hd.covers(machine.wram())).and_then(Hd::field_bytes)
+        && let Err(error) = ssd_oracle::write_atomic(&field, &bytes)
+    {
+        log::warn!("saving the menu backdrop failed: {error}");
+    }
+    Ok(())
 }
 
-/// Removes the file, and the HD menus' part beside it.
+/// Removes the state and the HD menus' files beside it.
 pub fn discard() {
-    let _ = std::fs::remove_file(path());
-    let _ = std::fs::remove_file(crate::saves::session_path(&path()));
+    let path = path();
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(crate::saves::session_path(&path));
+    let _ = std::fs::remove_file(path.with_extension("field"));
 }
 
 /// What [`take`] found.
@@ -38,10 +52,17 @@ pub enum Kept {
 
 /// Loads the file into `machine` if there is one (a launch after the system killed the app in the background),
 /// and removes it. A state that does not load leaves the machine as it was.
-pub fn take(machine: &mut Machine) -> Kept {
+pub fn take(machine: &mut Machine, hd: Option<&mut Hd>) -> Kept {
     let path = path();
     let Ok(bytes) = std::fs::read(&path) else { return Kept::None };
     let loaded = machine.load_state(&bytes);
+    if loaded.is_ok()
+        && let Some(hd) = hd
+        && let Ok(bytes) = std::fs::read(path.with_extension("field"))
+        && let Err(error) = hd.restore_field(&bytes)
+    {
+        log::warn!("the menu backdrop was not restored: {error}");
+    }
     discard();
     match loaded {
         Ok(()) => {
@@ -57,7 +78,7 @@ pub fn take(machine: &mut Machine) -> Kept {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kept, path, save, take};
+    use super::{Hd, Kept, path, save, take};
     use crate::paths;
     use crate::test_support::{sram_counter_rom, updated_pack_rom};
     use ssd_oracle::{Joypad, Machine, MemorySaveStore, NullAudio};
@@ -80,22 +101,25 @@ mod tests {
 
         save(&machine(sram_counter_rom(), 30), None).unwrap();
         let mut same = machine(sram_counter_rom(), 1);
-        assert_eq!(take(&mut same), Kept::Loaded);
+        let field = path().with_extension("field");
+        std::fs::write(&field, b"damaged").unwrap();
+        assert_eq!(take(&mut same, Some(&mut Hd::for_test())), Kept::Loaded);
         assert_eq!(same.frame_count(), 30);
         assert!(!path().exists(), "a state is loaded once");
-        assert_eq!(take(&mut same), Kept::None);
+        assert!(!field.exists());
+        assert_eq!(take(&mut same, None), Kept::None);
 
         // The same game with its data packs updated: another image.
         save(&machine(sram_counter_rom(), 30), None).unwrap();
         let mut updated = machine(updated_pack_rom(), 1);
         let sram = updated.sram().unwrap().to_vec();
-        assert_eq!(take(&mut updated), Kept::Refused { other_data: true });
+        assert_eq!(take(&mut updated, None), Kept::Refused { other_data: true });
         assert_eq!(updated.frame_count(), 1, "the machine is left as it was");
         assert_eq!(updated.sram().unwrap(), sram, "with its battery save");
         assert!(!path().exists());
 
         std::fs::write(path(), [0xA5_u8; 64]).unwrap();
-        assert_eq!(take(&mut updated), Kept::Refused { other_data: false });
+        assert_eq!(take(&mut updated, None), Kept::Refused { other_data: false });
         unsafe { std::env::remove_var("SSD_DATA_DIR") };
     }
 }

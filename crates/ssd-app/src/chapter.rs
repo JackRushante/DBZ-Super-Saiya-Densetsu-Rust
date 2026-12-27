@@ -70,7 +70,7 @@ pub fn made_with_other_data(error: &str) -> bool {
 const SAVE: &str = "ssd.sav";
 const MODS: &str = "ssd.mods";
 const BAG: &str = "ssd.bag";
-const BACKGROUND: [&str; 2] = ["background.ssdstate", "background.hd"];
+const BACKGROUND: [&str; 3] = ["background.ssdstate", "background.hd", "background.field"];
 
 /// The session of this run, set by `main` before the machine starts. Android runs the game more than once in a process:
 /// each run sets its own, or none.
@@ -558,7 +558,9 @@ mod tests {
         sidecar.store(0, old_sum, flags.clone());
         std::fs::write(dir.join("ssd.sav"), &old).unwrap();
         std::fs::write(dir.join("ssd.mods"), sidecar.to_bytes()).unwrap();
-        for name in ["background.ssdstate", "background.hd", "states/slot1.ssdstate"] {
+        for name in
+            ["background.ssdstate", "background.hd", "background.field", "states/slot1.ssdstate"]
+        {
             std::fs::write(dir.join(name), b"old").unwrap();
         }
 
@@ -583,6 +585,7 @@ mod tests {
         assert_eq!(sidecar.entry_for(0, checksum(&new)), Some(&flags), "the story goes on");
         assert!(!dir.join("background.ssdstate").exists(), "the older game's state goes");
         assert!(!dir.join("background.hd").exists());
+        assert!(!dir.join("background.field").exists());
         assert!(dir.join("states/slot1.ssdstate").exists(), "the player's own states stay");
 
         // The next run continues it as it is: so does a save whose party can walk.

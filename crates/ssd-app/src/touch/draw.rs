@@ -153,7 +153,9 @@ pub fn paint(p: &Painter, t: &Touch) {
         return;
     }
     let geo = t.geometry();
-    if let Some(band) = geo.band {
+    if t.visible()
+        && let Some(band) = geo.band
+    {
         p.rect_filled(band, 0.0, BAND);
     }
     if t.settings.show_fps

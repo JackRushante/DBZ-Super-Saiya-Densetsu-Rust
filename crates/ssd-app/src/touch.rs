@@ -126,6 +126,8 @@ enum Target {
 #[derive(Debug, Clone, Copy)]
 struct Finger {
     id: i64,
+    /// The host has read the buttons at least once since this finger came down.
+    sampled: bool,
     target: Target,
     pos: Pos2,
     /// The stick's origin (where the thumb came down).
@@ -156,6 +158,8 @@ pub struct Touch {
     geo: Geometry,
     fingers: Vec<Finger>,
     pressed: [bool; 12],
+    /// Buttons tapped and released between two reads of the joypad.
+    taps: [bool; 12],
     out: Vec<Out>,
     /// The GAME page's button tapped once: a second tap does it (the progress since the last save is lost).
     armed: Option<PBtn>,
@@ -248,6 +252,7 @@ impl Touch {
             geo,
             fingers: Vec::new(),
             pressed: [false; 12],
+            taps: [false; 12],
             out: Vec::new(),
             armed: None,
             focus: None,
@@ -289,23 +294,23 @@ impl Touch {
         if self.minimal != minimal {
             self.minimal = minimal;
             self.relayout();
-            self.fingers.clear();
-            self.recompute();
+            self.cancel_all();
         }
     }
 
-    /// Whether the controls are on screen (not hidden by a gamepad; a tap brings them back until the pad is used).
+    /// Whether the controls are on screen and need room beside the picture.
     #[must_use]
     pub fn visible(&self) -> bool {
-        self.enabled && !(self.gamepad && self.settings.hide_pad && !self.shown_by_touch)
+        self.enabled
+            && !self.hidden
+            && !(self.gamepad && self.settings.hide_pad && !self.shown_by_touch)
     }
 
     /// A button of a gamepad went down: controls a tap brought back hide again.
     pub fn pad_used(&mut self) {
         if self.shown_by_touch && self.mode == Mode::Play {
             self.shown_by_touch = false;
-            self.fingers.clear();
-            self.recompute();
+            self.cancel_all();
         }
     }
 
@@ -393,10 +398,14 @@ impl Touch {
         }
     }
 
-    /// The SNES buttons the fingers hold.
+    /// The SNES buttons held this frame, including a short tap once even if SDL delivered both events together.
     #[must_use]
-    pub fn pressed(&self) -> [bool; 12] {
-        self.pressed
+    pub fn pressed(&mut self) -> [bool; 12] {
+        for finger in &mut self.fingers {
+            finger.sampled = true;
+        }
+        let taps = std::mem::take(&mut self.taps);
+        std::array::from_fn(|i| self.pressed[i] || taps[i])
     }
 
     pub fn take_out(&mut self) -> Vec<Out> {
@@ -712,7 +721,7 @@ impl Touch {
         if !self.enabled || self.find(id).is_some() {
             return;
         }
-        let mut finger = Finger { id, target: Target::None, pos, origin: pos };
+        let mut finger = Finger { id, sampled: false, target: Target::None, pos, origin: pos };
         match self.mode {
             Mode::Play => {
                 if self.hidden {
@@ -773,6 +782,7 @@ impl Touch {
     pub fn finger_up(&mut self, id: i64, cancelled: bool) {
         let Some(i) = self.find(id) else { return };
         let f = self.fingers.remove(i);
+        let before = self.pressed;
         match f.target {
             Target::Panel(b) if !cancelled => {
                 let inside = self
@@ -786,17 +796,25 @@ impl Touch {
             }
             Target::Show if !cancelled && self.show_chip().expand(8.0).contains(f.pos) => {
                 self.hidden = false;
+                self.shown_by_touch = true;
                 self.emit(Out::Pause(false));
             }
             _ => {}
         }
         self.recompute();
+        if !cancelled && !f.sampled {
+            // Only the buttons this finger released. Another finger can still be holding a direction.
+            for (i, down) in before.into_iter().enumerate() {
+                self.taps[i] |= down && !self.pressed[i];
+            }
+        }
     }
 
-    /// Lets go of every finger (the app lost the focus).
+    /// Lets go of every finger and discards taps when focus or the active controls change.
     pub fn cancel_all(&mut self) {
         self.fingers.clear();
-        self.recompute();
+        self.pressed = [false; 12];
+        self.taps = [false; 12];
     }
 
     /// The Android back key: the MENU, or back out of one.
@@ -815,9 +833,8 @@ impl Touch {
     fn open_menu(&mut self) {
         self.mode = Mode::Menu;
         self.focus = None;
-        self.fingers.clear();
+        self.cancel_all();
         self.emit(Out::Pause(true));
-        self.recompute();
     }
 
     fn tap(&mut self, btn: Btn) {
@@ -952,9 +969,8 @@ impl Touch {
         self.armed = None;
         self.focus = None;
         self.mode = Mode::Play;
-        self.fingers.clear();
+        self.cancel_all();
         self.emit(Out::Pause(false));
-        self.recompute();
     }
 
     fn set_scale(&mut self, g: Group, percent: u32) {
@@ -988,7 +1004,7 @@ impl Touch {
     /// The SNES buttons the fingers hold, worked out again.
     fn recompute(&mut self) {
         let mut p = [false; 12];
-        if self.mode == Mode::Play && !self.hidden && self.visible() {
+        if self.mode == Mode::Play && self.visible() {
             let g = &self.geo;
             for f in &self.fingers {
                 match f.target {
@@ -1156,8 +1172,7 @@ impl Touch {
             _ => return Err(format!("unknown touch line `{line}`")),
         }
         self.relayout();
-        self.fingers.clear();
-        self.recompute();
+        self.cancel_all();
         Ok(())
     }
 
@@ -1167,20 +1182,18 @@ impl Touch {
         self.visible().then_some(self.geo.picture)
     }
 
-    /// The part of the picture's area no control is over, for a screen whose choices all have to be seen (the Data
-    /// packs): between the controls of the two sides and over Start and Select in landscape, over every control in
-    /// portrait. `None` while no control is on screen.
+    /// Where the menu windows fit between the controls. A player can also move Start and Select above the picture.
     #[must_use]
     pub fn clear_area(&self) -> Option<Rect> {
         const MARGIN: f32 = 4.0;
-        if !self.visible() || self.hidden {
+        if !self.visible() {
             return None;
         }
         let screen = self.geo.screen;
         let mut area = self.geo.picture;
         let portrait = self.orient() == Orient::Portrait;
-        for item in &self.geo.items {
-            let at = item.shape.bounds();
+        let buttons = self.geo.items.iter().map(|item| item.shape.bounds());
+        for at in buttons.chain(self.geo.stick_zone) {
             if !area.intersects(at.expand(MARGIN)) {
                 continue;
             }
@@ -1189,6 +1202,8 @@ impl Touch {
                 area.min.x = area.min.x.max(at.max.x + MARGIN);
             } else if !portrait && across > 2.0 / 3.0 {
                 area.max.x = area.max.x.min(at.min.x - MARGIN);
+            } else if at.center().y < area.center().y {
+                area.min.y = area.min.y.max(at.max.y + MARGIN);
             } else {
                 area.max.y = area.max.y.min(at.min.y - MARGIN);
             }
@@ -1246,6 +1261,27 @@ mod tests {
     }
 
     #[test]
+    fn a_tap_between_two_frames_reaches_the_game_once_unless_cancelled() {
+        let mut t = touch();
+        t.finger_down(1, centre(&t, Btn::Left));
+        assert!(t.pressed()[2]);
+        let a = centre(&t, Btn::A);
+        t.finger_down(2, a);
+        t.finger_up(2, false);
+        let pad = t.pressed();
+        assert!(pad[2] && pad[4]);
+        t.finger_up(1, false);
+        assert_eq!(t.pressed(), [false; 12]);
+        t.finger_down(3, a);
+        t.finger_up(3, true);
+        assert_eq!(t.pressed(), [false; 12]);
+        t.finger_down(4, a);
+        t.finger_up(4, false);
+        t.cancel_all();
+        assert_eq!(t.pressed(), [false; 12]);
+    }
+
+    #[test]
     fn a_finger_slides_between_face_buttons() {
         let mut t = touch();
         t.finger_down(1, centre(&t, Btn::A));
@@ -1283,6 +1319,17 @@ mod tests {
         let mut hidden = touch();
         hidden.hidden = true;
         assert_eq!(hidden.clear_area(), None, "nothing to keep clear of");
+    }
+
+    #[test]
+    fn a_menu_fits_between_the_stick_and_controls_moved_to_the_top() {
+        let mut t = touch();
+        t.settings.stick = true;
+        t.drag_to(Group::StartSelect, pos2(466.0, 28.0));
+        let area = t.clear_area().unwrap();
+        assert!(area.is_positive());
+        assert!(!area.intersects(t.geometry().stick_zone.unwrap()));
+        assert!(!area.intersects(t.geometry().group_bounds(Group::StartSelect).unwrap()));
     }
 
     #[test]
@@ -1482,6 +1529,21 @@ mod tests {
         assert_eq!(t.pressed(), [false; 12]);
         t.settings.hide_pad = false;
         assert!(t.visible());
+    }
+
+    #[test]
+    fn hiding_the_controls_frees_the_picture_and_the_chip_shows_them_even_with_a_pad() {
+        let mut t = touch();
+        t.back_key();
+        t.panel_press(PBtn::HideControls);
+        assert_eq!(t.picture_area(), None);
+        t.set_status("x1", 1, true, false);
+        t.finger_down(1, t.show_chip().center());
+        t.finger_up(1, false);
+        assert_eq!(t.picture_area(), Some(t.geometry().picture));
+        assert_eq!(t.pressed(), [false; 12]);
+        t.pad_used();
+        assert_eq!(t.picture_area(), None);
     }
 
     #[test]

@@ -518,9 +518,19 @@ fn new_session(dir: &Path, now: SystemTime) -> PathBuf {
     path
 }
 
-/// Writes how far this session got: `preparing`, `starting` (the game is loading), `running` (the game is on screen),
-/// `ended`, `panic` (before the game was on screen) or `crash` (after). Nothing without
-/// a session file.
+/// Android can stop a game in the background before the journal has seen the title or enough
+/// frames to mark it running. Suspend the unfinished-start check only while the game is away,
+/// so the next launch keeps the data packs the background state needs.
+#[cfg(target_os = "android")]
+pub fn background(away: bool) {
+    if !RUNNING.load(Ordering::Relaxed) {
+        mark(if away { "background" } else { "starting" });
+    }
+}
+
+/// Writes how far this session got: `preparing`, `starting` (the game is loading), `background` (an early suspension),
+/// `running` (the game is on screen), `ended`, `panic` (before the game was on screen) or `crash` (after).
+/// Nothing without a session file.
 pub fn mark(state: &str) {
     match state {
         "running" => RUNNING.store(true, Ordering::Relaxed),
@@ -598,6 +608,7 @@ mod tests {
             ("panic", true),
             ("crash", true),
             ("preparing", false),
+            ("background", false),
             ("running", false),
             ("ended", false),
         ] {

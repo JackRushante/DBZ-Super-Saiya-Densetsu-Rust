@@ -632,14 +632,13 @@ fn frame_layer<'a>(
     scene: Option<&'a ssd_menus::DrawList>,
     overlay: Option<&'a ssd_menus::DrawList>,
     art: Option<&'a mut hd::Art>,
-    clear_of_touch: bool,
 ) -> Option<ui::Layer<'a>> {
     let (list, menu) = match (scene, overlay) {
         (Some(list), _) => (list, true),
         (None, Some(list)) => (list, false),
         (None, None) => return None,
     };
-    art.map(|art| ui::Layer { list, art, menu, clear_of_touch })
+    art.map(|art| ui::Layer { list, art, menu })
 }
 
 /// What the windowed loop works with besides the machine and the window.
@@ -2159,7 +2158,7 @@ fn windowed_loop(
     if paths::persists() && !session.is_active() {
         use crate::android_lifecycle::Kept;
         let kept = read_session(&crate::android_lifecycle::path());
-        let taken = crate::android_lifecycle::take(machine);
+        let taken = crate::android_lifecycle::take(machine, state.hd.as_mut());
         if let Some(hd) = state.hd.as_mut() {
             match taken {
                 Kept::Loaded => {
@@ -2248,6 +2247,14 @@ fn windowed_loop(
         // The window frame's work for the Performance Hint session: from here to just before the present.
         let frame_started = Instant::now();
         for event in events.poll_iter() {
+            // Wait for this pad's own button events. Its temporary Escape must not quit the game.
+            #[cfg(target_os = "android")]
+            if let Event::KeyDown { scancode: Some(sc), raw, .. }
+            | Event::KeyUp { scancode: Some(sc), raw, .. } = event
+                && crate::input::pad_escape(sc, raw)
+            {
+                continue;
+            }
             video.handle_event(&mut ui_input, &event);
             match event {
                 Event::Quit { .. } => break 'main,
@@ -2260,15 +2267,16 @@ fn windowed_loop(
                 | Event::AppDidEnterBackground { .. }
                 | Event::AppTerminating { .. } => {
                     input.clear();
+                    state.touch.cancel_all();
                     if !backgrounded {
                         backgrounded = true;
                         video.suspend();
+                        crate::logger::background(true);
                         // The battery save as on desktop, then the whole state for a kill in the background.
                         save_sram(machine);
                         state.saves.retry(state.hd.as_ref());
                         if paths::persists() && !session.is_active() && env.verify.is_none() {
-                            let kept = state.hd.as_ref().and_then(Hd::session_bytes);
-                            match crate::android_lifecycle::save(machine, kept.as_deref()) {
+                            match crate::android_lifecycle::save(machine, state.hd.as_ref()) {
                                 Ok(()) => log::info!("in the background: SRAM and state saved"),
                                 Err(e) => log::warn!("saving the background state failed: {e:#}"),
                             }
@@ -2281,6 +2289,7 @@ fn windowed_loop(
                 | Event::AppDidEnterForeground { .. } => {
                     if backgrounded {
                         backgrounded = false;
+                        crate::logger::background(false);
                         video.resume();
                         // The state file is for a kill only: a later battery save must not lose to it.
                         crate::android_lifecycle::discard();
@@ -2383,7 +2392,10 @@ fn windowed_loop(
                     WindowEvent::Resized(..) | WindowEvent::PixelSizeChanged(..) => {
                         video.handle_resize();
                     }
-                    WindowEvent::FocusLost => input.clear(),
+                    WindowEvent::FocusLost => {
+                        input.clear();
+                        state.touch.cancel_all();
+                    }
                     _ => {}
                 },
                 _ => {}
@@ -2688,7 +2700,6 @@ fn windowed_loop(
             .and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
         let history = &state.history;
         let touch_view = state.touch.enabled.then_some(&state.touch);
-        let on_packs = state.hd.as_ref().is_some_and(Hd::on_data_packs);
         let panel = &mut state.panel;
         let mut hd_art = shaped_art(state.hd.as_mut(), state.video.shape());
         let symbols = env.symbols();
@@ -2707,7 +2718,7 @@ fn windowed_loop(
                 touch: touch_view,
             };
             let art = hd_art.as_deref_mut();
-            let layer = frame_layer(scene.as_ref(), overlay.as_ref(), art, on_packs);
+            let layer = frame_layer(scene.as_ref(), overlay.as_ref(), art);
             ui::draw(ui, &view, games, panel, &mut actions, layer);
         })?;
         if video.take_rebuilt()
@@ -2768,8 +2779,7 @@ fn take_screenshot(
     let (width, height, rgba) = match kind {
         screenshot::Kind::Window => video
             .capture(views, |ui, games| {
-                // A screenshot has no touch controls to keep clear of.
-                ui::draw_game(ui, games, frame_layer(scene, overlay, art.as_deref_mut(), false));
+                ui::draw_game(ui, games, frame_layer(scene, overlay, art.as_deref_mut()));
             })
             .map_err(std::io::Error::other)?,
         screenshot::Kind::Frame => original_frame(machine, ppu_stale),
@@ -2948,7 +2958,6 @@ fn write_picture(
     let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
     let overlay =
         state.hd.as_ref().and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
-    let on_packs = state.hd.as_ref().is_some_and(Hd::on_data_packs);
     let mut hd_art = shaped_art(state.hd.as_mut(), state.video.shape());
     let view = View {
         status,
@@ -2963,7 +2972,7 @@ fn write_picture(
     };
     let pixels = offscreen.draw(&views, |ui, games| {
         let art = hd_art.as_deref_mut();
-        let layer = frame_layer(scene.as_ref(), overlay.as_ref(), art, on_packs);
+        let layer = frame_layer(scene.as_ref(), overlay.as_ref(), art);
         ui::draw(ui, &view, games, &mut state.panel, &mut actions, layer);
     })?;
     // Without input the panel asks for nothing: an action here would be a bug in the drawing.
