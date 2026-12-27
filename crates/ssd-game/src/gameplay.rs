@@ -89,13 +89,13 @@ pub fn smart_auto_event(wram: &[u8], values: &Values) -> Option<HostEvent> {
     })
 }
 
-/// Whether a battle is on: `in_battle` is set and the game mode is one of a battle's, 2 (its start and the command
-/// selection) or 4 (the rest). The touch controls' automatic switch to the minimal layout and the Cheats over a battle
-/// read it.
+/// Whether a battle is on for the touch layout and the battle Cheats. A palette can overwrite
+/// `in_battle` ($0364) during card selection. The menu context stays set through the turn, but
+/// can outlast the battle on the way back to the map, so both checks need a battle mode.
 #[must_use]
 pub fn in_battle(wram: &[u8]) -> bool {
-    byte(wram, d::IN_BATTLE) == IN_BATTLE
-        && matches!(byte(wram, d::GAME_MODE) & 0x7F, BATTLE_START_MODE | BATTLE_MODE)
+    matches!(byte(wram, d::GAME_MODE) & 0x7F, BATTLE_START_MODE | BATTLE_MODE)
+        && (byte(wram, d::IN_BATTLE) == IN_BATTLE || byte(wram, d::CONTEXT_61) != 0)
 }
 
 /// Whether the battle is in its attack animation: nothing is asked of the player, no message is up, and the state
@@ -235,6 +235,15 @@ mod tests {
         assert!(in_battle(&wram_with(0, 0x84, 0, 0xFF)), "the just-entered bit does not count");
         assert!(!in_battle(&wram_with(0, 0, 0, 0xFF)), "the map");
         assert!(!in_battle(&wram_with(0, 2, 0, 0)), "in_battle clear");
+    }
+
+    #[test]
+    fn a_palette_over_the_battle_flag_keeps_the_card_selection_in_battle() {
+        let mut wram = wram_with(0, 2, 0, 0x3F);
+        wram[(d::CONTEXT_61 - WRAM_BASE) as usize] = 1;
+        assert!(in_battle(&wram));
+        wram[(d::GAME_MODE - WRAM_BASE) as usize] = 0;
+        assert!(!in_battle(&wram), "the map can still have the battle context during the fade");
     }
 
     #[test]
