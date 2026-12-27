@@ -180,6 +180,8 @@ pub fn drawn_key(vram: &[u16]) -> u64 {
 /// the one before.
 #[derive(Debug)]
 pub struct PlaneArt {
+    /// The side of the full plane. The levels can omit its transparent right and bottom edges.
+    side: usize,
     levels: Vec<Level>,
     /// The game pixels of the plane, row by row, that the art draws or that lie within [`REACH`] of one it draws;
     /// empty when the art has no pixel for each of them.
@@ -193,14 +195,14 @@ pub struct PlaneArt {
 const REACH: usize = 2;
 
 /// The mask [`PlaneArt::drawn`] of the art `rgba`.
-fn drawn_mask(side: usize, rgba: &[u8]) -> Vec<bool> {
+fn drawn_mask(side: usize, stored: usize, rgba: &[u8]) -> Vec<bool> {
     if side != PLANE * SCALE {
         return Vec::new();
     }
     let mut cells = vec![false; PLANE * PLANE];
     for (at, pixel) in rgba.as_chunks::<4>().0.iter().enumerate() {
         if pixel[3] >= 128 {
-            cells[at / side / SCALE * PLANE + at % side / SCALE] = true;
+            cells[at / stored / SCALE * PLANE + at % stored / SCALE] = true;
         }
     }
     // Grown along the rows, then down the columns; a plane drawn all over stays as it is
@@ -238,7 +240,20 @@ impl PlaneArt {
     /// `side` is not a power of two, or `rgba` is not `side * side * 4` bytes.
     #[must_use]
     pub fn new(side: usize, rgba: &[u8], palette: [[u8; 3]; 256]) -> Self {
-        assert!(side.is_power_of_two() && rgba.len() == side * side * 4);
+        Self::from_corner(side, side, rgba, &palette)
+    }
+
+    /// The top left `stored` square of a plane of side `side`. The rest has zero
+    /// alpha, hence zero premultiplied colour at every level. The square is a
+    /// power of two so none of the box filters crosses its edge.
+    pub(crate) fn from_corner(
+        side: usize,
+        stored: usize,
+        rgba: &[u8],
+        palette: &[[u8; 3]; 256],
+    ) -> Self {
+        assert!(side.is_power_of_two() && stored.is_power_of_two() && stored <= side);
+        assert_eq!(rgba.len(), stored * stored * 4);
         let mut base = vec![0_u8; rgba.len()];
         for (to, from) in base.as_chunks_mut::<4>().0.iter_mut().zip(rgba.as_chunks::<4>().0) {
             let alpha = u32::from(from[3]);
@@ -247,7 +262,7 @@ impl PlaneArt {
             }
             to[3] = from[3];
         }
-        let mut levels = vec![Level { side, premultiplied: base }];
+        let mut levels = vec![Level { side: stored, premultiplied: base }];
         while levels.last().is_some_and(|last| last.side > 1) && levels.len() < 6 {
             let last = levels.last().expect("a level");
             let half = last.side / 2;
@@ -267,7 +282,7 @@ impl PlaneArt {
             }
             levels.push(Level { side: half, premultiplied: next });
         }
-        Self { levels, drawn: drawn_mask(side, rgba), palette }
+        Self { side, levels, drawn: drawn_mask(side, stored, rgba), palette: *palette }
     }
 
     /// Whether the art draws the plane's game pixel `(x, y)` (wrapped round the plane), or one beside it: the game's own
@@ -320,7 +335,7 @@ impl PlaneArt {
     /// game pixel): the four channels, 0 to 255 each.
     fn bilinear(&self, level: usize, px: i64, py: i64) -> [i64; 4] {
         let lv = &self.levels[level];
-        let side = lv.side as i64;
+        let side = (self.side >> level) as i64;
         // Texel centres lie half a texel in; the level has `side` texels across the plane, so a
         // position in 1/256 game pixel is `px * side / PLANE` in 1/256 texel
         let tu = (px * side).div_euclid(PLANE as i64) - 128;
@@ -328,7 +343,11 @@ impl PlaneArt {
         let (u0, v0) = (tu.div_euclid(256), tv.div_euclid(256));
         let (fu, fv) = (tu.rem_euclid(256), tv.rem_euclid(256));
         let at = |tx: i64, ty: i64| {
-            let (tx, ty) = (tx.rem_euclid(side) as usize, ty.rem_euclid(side) as usize);
+            // Wrap on the full power-of-two plane, including the omitted pixels.
+            let (tx, ty) = ((tx & (side - 1)) as usize, (ty & (side - 1)) as usize);
+            if tx >= lv.side || ty >= lv.side {
+                return [0; 4];
+            }
             let o = (ty * lv.side + tx) * 4;
             [
                 i64::from(lv.premultiplied[o]),

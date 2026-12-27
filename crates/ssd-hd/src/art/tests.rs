@@ -1846,6 +1846,25 @@ fn a_flight_continues_the_plane_art_past_the_window_in_the_wide_view() {
 }
 
 #[test]
+fn a_plane_with_art_in_one_corner_still_wraps_at_the_full_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = plane_frame();
+    let pack =
+        plane_pack_with(dir.path(), &log.vram, |x, y| if (x, y) == (0, 0) { 255 } else { 0 });
+    let plane = ArtState::new(pack).load_plane_art(0).unwrap();
+    for step in [256, 512, 8192] {
+        let pixel = |x: i64, y: i64| plane.sample(x * 256, y * 256, step);
+        assert_eq!(pixel(16, 16)[3], 255);
+        assert_eq!(pixel(272, 16), [0; 4]);
+        assert_eq!(pixel(16, 272), [0; 4]);
+        assert_eq!(pixel(-16, 16), [0; 4]);
+        assert_eq!(pixel(1024 + 16, 16), pixel(16, 16));
+    }
+    assert!(plane.replaces(256, 64));
+    assert!(!plane.replaces(264, 64));
+}
+
+#[test]
 fn a_texel_of_the_plane_without_art_is_the_look() {
     let dir = tempfile::tempdir().unwrap();
     let log = plane_frame();

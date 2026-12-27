@@ -1103,12 +1103,14 @@ impl ArtState {
         let scaled = resample::resize(&Image::new(w, h, rgba), to_w, to_h);
         let side = PLANE * SCALE;
         let (x0, y0) = (left * SCALE + (box_w - to_w) / 2, top * SCALE + (box_h - to_h) / 2);
-        let mut texture = vec![0_u8; side * side * 4];
+        let stored =
+            (x0 + to_w).max(y0 + to_h).next_power_of_two().max(crate::mode7art::TILE * SCALE);
+        let mut texture = vec![0_u8; stored * stored * 4];
         for (row, line) in scaled.rgba.chunks_exact(to_w * 4).enumerate() {
-            let at = ((y0 + row) * side + x0) * 4;
+            let at = ((y0 + row) * stored + x0) * 4;
             texture[at..at + to_w * 4].copy_from_slice(line);
         }
-        Some(Arc::new(PlaneArt::new(side, &texture, [[0; 3]; 256])))
+        Some(Arc::new(PlaneArt::from_corner(side, stored, &texture, &[[0; 3]; 256])))
     }
 
     fn load_plane_art(&self, at: u32) -> Option<Arc<crate::mode7art::PlaneArt>> {
@@ -1117,28 +1119,42 @@ impl ArtState {
         let palette = entry.colours()?;
         let (side, across) = (PLANE * SCALE, Entry::tiles_across());
         let tile_side = TILE * SCALE;
-        let tiles: Vec<Option<Vec<u8>>> = (0..across * across)
-            .into_par_iter()
-            .map(|n| {
-                let bytes = std::fs::read(
-                    self.pack.dir.join("art/mode7").join(entry.tile_file(n % across, n / across)),
-                )
-                .ok()?;
-                let (w, h, rgba) = crate::png::read_rgba(&bytes).ok()?;
-                (w as usize == tile_side && h as usize == tile_side).then_some(rgba)
-            })
-            .collect();
-        let mut rgba = vec![0_u8; side * side * 4];
-        for (n, tile) in tiles.into_iter().enumerate() {
-            let tile = tile?;
-            let (ox, oy) = ((n % across) * tile_side, (n / across) * tile_side);
-            for y in 0..tile_side {
-                let from = y * tile_side * 4;
-                let to = ((oy + y) * side + ox) * 4;
-                rgba[to..to + tile_side * 4].copy_from_slice(&tile[from..from + tile_side * 4]);
+        // A figure can use one tile and the same transparent file for all
+        // fifteen others. Decode identical files just once.
+        let mut files = FxHashMap::<_, Vec<_>>::default();
+        for y in 0..across {
+            for x in 0..across {
+                let file = self.pack.dir.join("art/mode7").join(entry.tile_file(x, y));
+                files.entry(std::fs::read(file).ok()?).or_default().push((x, y));
             }
         }
-        Some(Arc::new(PlaneArt::new(side, &rgba, palette)))
+        let mut tiles = files
+            .into_par_iter()
+            .map(|(bytes, positions)| {
+                let (w, h, rgba) = crate::png::read_rgba(&bytes).ok()?;
+                (w as usize == tile_side && h as usize == tile_side).then_some((positions, rgba))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        // Keep the smallest power-of-two square that holds every nonzero alpha.
+        tiles.retain(|(_, image)| image.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
+        let extent = tiles
+            .iter()
+            .flat_map(|(positions, _)| positions)
+            .map(|&(x, y)| 1 + x.max(y))
+            .max()
+            .unwrap_or(1)
+            .next_power_of_two();
+        let stored = extent * tile_side;
+        let mut rgba = vec![0_u8; stored * stored * 4];
+        for (positions, tile) in tiles {
+            for (x, y) in positions {
+                for (line, row) in tile.chunks_exact(tile_side * 4).enumerate() {
+                    let to = ((y * tile_side + line) * stored + x * tile_side) * 4;
+                    rgba[to..to + row.len()].copy_from_slice(row);
+                }
+            }
+        }
+        Some(Arc::new(PlaneArt::from_corner(side, stored, &rgba, &palette)))
     }
 
     /// The art of background entry `at` at the picture's scale, with its source.
