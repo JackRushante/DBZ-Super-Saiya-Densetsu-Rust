@@ -1848,10 +1848,22 @@ fn a_flight_continues_the_plane_art_past_the_window_in_the_wide_view() {
 #[test]
 fn a_plane_with_art_in_one_corner_still_wraps_at_the_full_size() {
     let dir = tempfile::tempdir().unwrap();
-    let log = plane_frame();
+    let mut log = plane_frame();
     let pack =
         plane_pack_with(dir.path(), &log.vram, |x, y| if (x, y) == (0, 0) { 255 } else { 0 });
-    let plane = ArtState::new(pack).load_plane_art(0).unwrap();
+    let mut art = ArtState::new(pack);
+    for entry in &mut log.entries {
+        entry.regs.main_bg[0] = false;
+    }
+    art.begin_bg(&log);
+    assert!(art.plane.is_none());
+    assert_eq!(art.plane_arts.len(), 1, "read the plane before BG1 is visible");
+    for entry in &mut log.entries {
+        entry.regs.main_bg[0] = true;
+    }
+    art.begin_bg(&log);
+    assert!(art.plane.is_some());
+    let plane = art.plane_art(0).unwrap();
     for step in [256, 512, 8192] {
         let pixel = |x: i64, y: i64| plane.sample(x * 256, y * 256, step);
         assert_eq!(pixel(16, 16)[3], 255);

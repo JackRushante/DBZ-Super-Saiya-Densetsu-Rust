@@ -34,8 +34,10 @@ mod tally;
 
 pub use resample::Image;
 
-/// The Mode 7 planes kept read: the one shown and the one before it.
+/// The Mode 7 planes kept, including any plane being read ahead.
 const PLANES_KEPT: usize = 2;
+
+type PlaneImage = Arc<OnceLock<Option<Arc<crate::mode7art::PlaneArt>>>>;
 
 /// Drops the oldest of `kept` until one more fits `room`.
 fn make_room<T>(kept: &mut Vec<T>, room: usize) {
@@ -63,7 +65,7 @@ use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 use ssd_oracle::{FrameLog, LineRegs};
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// `ArtPixel::picture` of a pixel with no picture art.
 pub(crate) const NO_PICTURE: u32 = u32::MAX;
@@ -798,9 +800,9 @@ pub(crate) struct ArtState {
     /// The map of the field frame whose layer is bound, and the pictures of the pack's props.
     field_map_id: u8,
     props: props::Props,
-    /// The Mode 7 planes' art, by the index of the entry: the last [`PLANES_KEPT`] shown, the latest last. A plane is
-    /// about 90 MB of pixels.
-    plane_arts: Vec<(u32, Option<Arc<crate::mode7art::PlaneArt>>)>,
+    /// The last [`PLANES_KEPT`] Mode 7 planes read or shown, by entry, latest last.
+    /// A plane with art in every tile takes about 90 MB of pixels.
+    plane_arts: Vec<(u32, PlaneImage)>,
     /// The texture of the last close-up made (see [`ArtState::close_up_art`]).
     close_up: Option<CloseUp>,
     /// The plane the frame shows (see [`ArtState::begin_bg`]): the matrix of each line, by
@@ -1018,7 +1020,7 @@ impl ArtState {
     /// The Mode 7 plane of the pack that the frame shows, if any: the close-up of the attacking unit, or the plane
     /// found by the content of VRAM; with the matrix of each of its lines. A frame that loads VRAM while it is
     /// displayed is not one plane.
-    fn find_plane(&self, log: &FrameLog) -> Option<(u32, PlaneFrame)> {
+    fn find_plane(&mut self, log: &FrameLog) -> Option<(u32, PlaneFrame)> {
         let close_up = self.close_up_variant();
         if (close_up.is_none() && self.pack.mode7.plane.is_empty()) || !log.vram_writes.is_empty() {
             return None;
@@ -1027,6 +1029,18 @@ impl ArtState {
             !regs.forced_blanking && regs.bg_mode == 7 && regs.main_bg[0] && !regs.direct_color
         };
         if !log.entries.iter().any(|entry| shows(&entry.regs)) {
+            // The game can finish loading the plane several frames before it
+            // switches BG1 on. Start reading it without assigning it a slot.
+            if close_up.is_none()
+                && !self.tally_on
+                && log.entries.first().is_some_and(|entry| {
+                    let r = &entry.regs;
+                    r.bg_mode == 7 && !r.direct_color && (r.forced_blanking || !r.main_bg[0])
+                })
+                && let Some(at) = self.pack.mode7.find_vram(&log.vram)
+            {
+                self.prepare_plane(at as u32);
+            }
             return None;
         }
         let at = match close_up {
@@ -1046,18 +1060,39 @@ impl ArtState {
         Some((at, PlaneFrame { lines, vram: log.vram[..words].to_vec() }))
     }
 
+    /// One read at a time, within the same two-plane budget as visible art.
+    fn prepare_plane(&mut self, at: u32) {
+        if self.plane_arts.iter().any(|(entry, art)| *entry == at || art.get().is_none()) {
+            return;
+        }
+        let pack = Arc::clone(&self.pack);
+        let image = PlaneImage::default();
+        let reading = Arc::clone(&image);
+        make_room(&mut self.plane_arts, PLANES_KEPT);
+        if std::thread::Builder::new()
+            .name("hd-plane".into())
+            .spawn(move || {
+                reading.get_or_init(|| Self::load_plane_art(&pack, at, false));
+            })
+            .is_ok()
+        {
+            self.plane_arts.push((at, image));
+        }
+    }
+
     /// The art of the plane of entry `at`, read whole (the art's own size) and kept.
     fn plane_art(&mut self, at: u32) -> Option<Arc<crate::mode7art::PlaneArt>> {
-        if let Some(found) = self.plane_arts.iter().position(|(entry, _)| *entry == at) {
-            let kept = self.plane_arts.remove(found);
-            self.plane_arts.push(kept);
+        let image = if let Some(found) = self.plane_arts.iter().position(|(entry, _)| *entry == at)
+        {
+            self.plane_arts.remove(found).1
         } else {
             // Room first: the plane read is never held beside all the others.
             make_room(&mut self.plane_arts, PLANES_KEPT);
-            let loaded = self.load_plane_art(at);
-            self.plane_arts.push((at, loaded));
-        }
-        self.plane_arts.last().and_then(|(_, art)| art.clone())
+            PlaneImage::default()
+        };
+        let loaded = image.get_or_init(|| Self::load_plane_art(&self.pack, at, true)).clone();
+        self.plane_arts.push((at, image));
+        loaded
     }
 
     /// The texture of the close-up of variant `index` for the plane `vram`: the variant's picture, as large as it fits
@@ -1113,9 +1148,13 @@ impl ArtState {
         Some(Arc::new(PlaneArt::from_corner(side, stored, &texture, &[[0; 3]; 256])))
     }
 
-    fn load_plane_art(&self, at: u32) -> Option<Arc<crate::mode7art::PlaneArt>> {
+    fn load_plane_art(
+        pack: &Pack,
+        at: u32,
+        parallel: bool,
+    ) -> Option<Arc<crate::mode7art::PlaneArt>> {
         use crate::mode7art::{Entry, PLANE, PlaneArt, SCALE, TILE};
-        let entry = &self.pack.mode7.plane[at as usize];
+        let entry = &pack.mode7.plane[at as usize];
         let palette = entry.colours()?;
         let (side, across) = (PLANE * SCALE, Entry::tiles_across());
         let tile_side = TILE * SCALE;
@@ -1124,17 +1163,21 @@ impl ArtState {
         let mut files = FxHashMap::<_, Vec<_>>::default();
         for y in 0..across {
             for x in 0..across {
-                let file = self.pack.dir.join("art/mode7").join(entry.tile_file(x, y));
+                let file = pack.dir.join("art/mode7").join(entry.tile_file(x, y));
                 files.entry(std::fs::read(file).ok()?).or_default().push((x, y));
             }
         }
-        let mut tiles = files
-            .into_par_iter()
-            .map(|(bytes, positions)| {
-                let (w, h, rgba) = crate::png::read_rgba(&bytes).ok()?;
-                (w as usize == tile_side && h as usize == tile_side).then_some((positions, rgba))
-            })
-            .collect::<Option<Vec<_>>>()?;
+        let decode = |(bytes, positions): (Vec<u8>, Vec<_>)| {
+            let (w, h, rgba) = crate::png::read_rgba(&bytes).ok()?;
+            (w as usize == tile_side && h as usize == tile_side).then_some((positions, rgba))
+        };
+        // A background read must not depend on the Rayon pool that might be
+        // waiting for this plane. Keep the parallel decode on a cold miss.
+        let mut tiles = if parallel {
+            files.into_par_iter().map(decode).collect::<Option<Vec<_>>>()?
+        } else {
+            files.into_iter().map(decode).collect::<Option<Vec<_>>>()?
+        };
         // Keep the smallest power-of-two square that holds every nonzero alpha.
         tiles.retain(|(_, image)| image.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
         let extent = tiles
