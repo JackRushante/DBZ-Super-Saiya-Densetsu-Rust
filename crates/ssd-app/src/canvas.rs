@@ -104,10 +104,36 @@ struct GameTexture {
 pub struct Pass {
     /// What egui asks of the system (cursor, clipboard, text input); a window carries it out.
     pub platform: egui::PlatformOutput,
+    /// The serial and filter of a single game picture. Changing the filter reuses the texture ID.
+    picture: Option<(u64, bool)>,
+    textures_changed: bool,
     jobs: Vec<egui::ClippedPrimitive>,
     pixels_per_point: f32,
     /// Textures egui no longer uses: freed once the pass is painted or discarded.
     free: Vec<egui::TextureId>,
+}
+
+/// The game picture and the exact geometry of the interface last sent to the window.
+pub struct Presented {
+    picture: (u64, bool),
+    jobs: Vec<egui::ClippedPrimitive>,
+    pixels_per_point: f32,
+}
+
+impl Pass {
+    /// An unchanged game can still have new menus, touch controls or font textures.
+    /// A callback can change what it paints independently of its geometry.
+    pub fn repeats(&self, last: &Presented) -> bool {
+        use egui::epaint::Primitive::Mesh;
+        !self.textures_changed
+            && self.picture == Some(last.picture)
+            && self.pixels_per_point.to_bits() == last.pixels_per_point.to_bits()
+            && self.jobs.len() == last.jobs.len()
+            && self.jobs.iter().zip(&last.jobs).all(|(a, b)| {
+                a.clip_rect == b.clip_rect
+                    && matches!((&a.primitive, &b.primitive), (Mesh(a), Mesh(b)) if a == b)
+            })
+    }
 }
 
 /// The egui context, the egui-wgpu renderer and the game textures, on one device.
@@ -322,6 +348,7 @@ impl Canvas {
         // Taken out of the output and drained below: epaint asserts in debug builds that a
         // `TexturesDelta` is empty when dropped, and a pass that is not painted must not leave one.
         let mut textures = std::mem::take(&mut output.textures_delta);
+        let textures_changed = !textures.is_empty();
         for (id, deltas) in textures.set.drain() {
             for delta in &deltas {
                 self.renderer.update_texture(&self.device, &self.queue, id, delta);
@@ -329,17 +356,31 @@ impl Canvas {
         }
         let free: Vec<egui::TextureId> = textures.free.drain().collect();
         let jobs = self.egui.tessellate(output.shapes, output.pixels_per_point);
-        Pass { platform, jobs, pixels_per_point: output.pixels_per_point, free }
+        let picture = match views {
+            [game] if cfg!(target_os = "android") => {
+                game.serial.map(|serial| (serial, game.smooth))
+            }
+            _ => None,
+        };
+        Pass {
+            platform,
+            picture,
+            textures_changed,
+            jobs,
+            pixels_per_point: output.pixels_per_point,
+            free,
+        }
     }
 
     /// Paints a pass into `target`, `size` pixels, cleared to black, and submits it. The index of
-    /// the submission says when the GPU has finished with it.
+    /// the submission says when the GPU has finished with it. Keep the meshes of a named
+    /// game picture so that the window can compare its next pass without copying them.
     pub fn paint(
         &mut self,
         pass: Pass,
         target: &wgpu::TextureView,
         size: [u32; 2],
-    ) -> wgpu::SubmissionIndex {
+    ) -> (wgpu::SubmissionIndex, Option<Presented>) {
         let screen = egui_wgpu::ScreenDescriptor {
             size_in_pixels: size,
             pixels_per_point: pass.pixels_per_point,
@@ -376,7 +417,12 @@ impl Canvas {
         let submitted =
             self.queue.submit(extra.into_iter().chain(std::iter::once(encoder.finish())));
         self.release(pass.free);
-        submitted
+        let presented = pass.picture.map(|picture| Presented {
+            picture,
+            jobs: pass.jobs,
+            pixels_per_point: pass.pixels_per_point,
+        });
+        (submitted, presented)
     }
 
     /// Drops a pass that is not painted (the surface is not there this time), freeing its
@@ -397,4 +443,44 @@ impl Canvas {
 /// stage and so the adapter's own limits are the ones it can give.
 fn required_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
     if cfg!(target_os = "android") { adapter.limits() } else { wgpu::Limits::default() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_repeated_picture_with_an_unchanged_interface_can_stay_on_screen() {
+        let job = egui::ClippedPrimitive {
+            clip_rect: egui::Rect::EVERYTHING,
+            primitive: egui::epaint::Primitive::Mesh(egui::Mesh::default()),
+        };
+        let last =
+            Presented { picture: (1, false), jobs: vec![job.clone()], pixels_per_point: 1.0 };
+        let mut pass = Pass {
+            platform: egui::PlatformOutput::default(),
+            picture: Some((1, false)),
+            textures_changed: false,
+            jobs: vec![job],
+            pixels_per_point: 1.0,
+            free: Vec::new(),
+        };
+        assert!(pass.repeats(&last));
+        pass.picture = Some((2, false));
+        assert!(!pass.repeats(&last));
+        pass.picture = Some((1, true));
+        assert!(!pass.repeats(&last));
+        pass.picture = Some((1, false));
+        pass.textures_changed = true;
+        assert!(!pass.repeats(&last));
+        pass.textures_changed = false;
+        pass.jobs[0].clip_rect = egui::Rect::NOTHING;
+        assert!(!pass.repeats(&last));
+        pass.jobs[0].clip_rect = egui::Rect::EVERYTHING;
+        let egui::epaint::Primitive::Mesh(mesh) = &mut pass.jobs[0].primitive else {
+            unreachable!()
+        };
+        mesh.texture_id = egui::TextureId::User(3);
+        assert!(!pass.repeats(&last));
+    }
 }

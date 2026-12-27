@@ -2391,6 +2391,7 @@ fn windowed_loop(
                     input.clear();
                 }
                 Event::Window { win_event, .. } => match win_event {
+                    WindowEvent::Exposed => video.expose(),
                     WindowEvent::Minimized => video.set_minimized(true),
                     WindowEvent::Restored | WindowEvent::Maximized => {
                         video.set_minimized(false);

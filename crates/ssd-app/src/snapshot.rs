@@ -161,7 +161,7 @@ impl Offscreen {
         );
         let pass = self.canvas.run(raw, views, ui);
         let ran = std::time::Instant::now();
-        let submitted = self.canvas.paint(pass, &self.view, [self.width, self.height]);
+        let (submitted, _) = self.canvas.paint(pass, &self.view, [self.width, self.height]);
         let painted = std::time::Instant::now();
         if let Some(previous) = self.last.replace(submitted) {
             self.canvas

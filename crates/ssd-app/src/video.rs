@@ -128,6 +128,7 @@ fn watch(device: &wgpu::Device) -> Lost {
 }
 
 pub struct Video {
+    presented: Option<canvas::Presented>,
     canvas: Canvas,
     lost: Lost,
     /// The device was made again since [`Video::take_rebuilt`]: the textures of the old one are gone.
@@ -291,6 +292,7 @@ impl Video {
             canvas,
             lost,
             rebuilt: false,
+            presented: None,
             surface_config,
             surface: Some(surface),
             instance,
@@ -306,9 +308,15 @@ impl Video {
         })
     }
 
+    /// The window needs a fresh presentation even if the game stands still.
+    pub fn expose(&mut self) {
+        self.presented = None;
+    }
+
     /// Windows keeps reporting the last size while minimised, so track it explicitly
     /// (`WindowEvent::Minimized` / `WindowEvent::Restored`).
     pub fn set_minimized(&mut self, minimized: bool) {
+        self.presented = None;
         self.minimized = minimized;
     }
 
@@ -317,6 +325,7 @@ impl Video {
     #[cfg(target_os = "android")]
     pub fn suspend(&mut self) {
         self.surface = None;
+        self.presented = None;
         self.minimized = true;
     }
 
@@ -324,6 +333,7 @@ impl Video {
     /// (`present` tries again on its own if the window has none yet).
     #[cfg(target_os = "android")]
     pub fn resume(&mut self) {
+        self.presented = None;
         self.minimized = false;
         self.recreate_surface();
     }
@@ -424,6 +434,7 @@ impl Video {
     pub fn handle_resize(&mut self) {
         let configured = (self.surface_config.width, self.surface_config.height);
         if let Some((width, height)) = surface_resize(configured, window_size(&self.window)) {
+            self.presented = None;
             self.surface_config.width = width;
             self.surface_config.height = height;
             if let Some(surface) = &self.surface {
@@ -480,6 +491,7 @@ impl Video {
             return Ok(());
         }
         if self.lost.load(Ordering::Relaxed) {
+            self.presented = None;
             self.rebuild().context("the graphics device was lost and cannot be made again")?;
             // Drawn at the next frame, once the textures of the pictures are made again.
             return Ok(());
@@ -497,9 +509,15 @@ impl Video {
         let Some(surface) = self.surface.as_ref() else { return Ok(()) };
 
         // The last texture was presented, so none is alive: the surface may be configured now.
+        // Android keeps the last buffer on screen. Run input and the UI every frame,
+        // but only submit a buffer if something changed or the window needs it.
         if self.reconfigure.take() {
             surface.configure(self.canvas.device(), &self.surface_config);
+        } else if self.presented.as_ref().is_some_and(|last| pass.repeats(last)) {
+            self.canvas.discard(pass);
+            return Ok(());
         }
+        self.presented = None;
         let surface_texture = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) => texture,
             wgpu::CurrentSurfaceTexture::Suboptimal(texture) => {
@@ -525,8 +543,10 @@ impl Video {
             }
         };
         let view = surface_texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        self.canvas.paint(pass, &view, [self.surface_config.width, self.surface_config.height]);
+        let (_, presented) =
+            self.canvas.paint(pass, &view, [self.surface_config.width, self.surface_config.height]);
         self.canvas.queue().present(surface_texture);
+        self.presented = presented;
         Ok(())
     }
 
@@ -543,6 +563,7 @@ impl Video {
         ui: impl FnMut(&mut egui::Ui, &[GameImage]),
     ) -> anyhow::Result<(u32, u32, Vec<u8>)> {
         let (width, height) = window_size(&self.window);
+        self.presented = None;
         anyhow::ensure!(!self.minimized && should_render(width, height), "the window is not drawn");
         let format = self.surface_config.format;
         let target = self.canvas.device().create_texture(&wgpu::TextureDescriptor {
