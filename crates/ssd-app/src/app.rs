@@ -2701,12 +2701,12 @@ fn windowed_loop(
         let views = shape_views(views, state.video.shape(), &mut shape_buffer);
         // The HD menu on screen, from this frame's state: nothing on the field, nothing in Classic.
         let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
+        let touch_view = (state.touch.enabled && !state.panel.open).then_some(&state.touch);
         let overlay = state
             .hd
             .as_ref()
-            .and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
+            .and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram(), touch_view));
         let history = &state.history;
-        let touch_view = state.touch.enabled.then_some(&state.touch);
         let panel = &mut state.panel;
         let mut hd_art = shaped_art(state.hd.as_mut(), state.video.shape());
         let symbols = env.symbols();
@@ -2963,8 +2963,11 @@ fn write_picture(
     let mut actions = Vec::new();
     state.touch.packs = state.hd.as_ref().is_some_and(|hd| hd.can_open_packs(machine.wram()));
     let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
-    let overlay =
-        state.hd.as_ref().and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
+    let touch_view = (state.touch.enabled && !state.panel.open).then_some(&state.touch);
+    let overlay = state
+        .hd
+        .as_ref()
+        .and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram(), touch_view));
     let mut hd_art = shaped_art(state.hd.as_mut(), state.video.shape());
     let view = View {
         status,
@@ -2975,7 +2978,7 @@ fn write_picture(
         machine,
         symbols: env.symbols(),
         history: &state.history,
-        touch: state.touch.enabled.then_some(&state.touch),
+        touch: touch_view,
     };
     let pixels = offscreen.draw(&views, |ui, games| {
         let art = hd_art.as_deref_mut();

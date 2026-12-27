@@ -258,7 +258,7 @@ fn run_one(
         let overlay = state
             .hd
             .as_ref()
-            .and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
+            .and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram(), None));
         let symbols = env.symbols();
         let history = &state.history;
         let panel = &mut state.panel;

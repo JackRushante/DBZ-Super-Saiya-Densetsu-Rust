@@ -567,7 +567,13 @@ impl Hd {
     /// one shows, the CHEATS badges of the original's Save list (see [`slot_list`]), for the slots saved with a cheat
     /// on, and the hints of the title.
     #[must_use]
-    pub fn overlay(&self, wram: &[u8], vram: &[u16], sram: Option<&[u8]>) -> Option<DrawList> {
+    pub fn overlay(
+        &self,
+        wram: &[u8],
+        vram: &[u16],
+        sram: Option<&[u8]>,
+        touch: Option<&crate::touch::Touch>,
+    ) -> Option<DrawList> {
         let mut list = DrawList::new();
         if self.editor.is_none()
             && self.driver.skinned(wram)
@@ -593,7 +599,14 @@ impl Hd {
         }
         self.scouter.set(scouter);
         if self.title_offers(wram) {
-            list.append(ssd_menus::saveedit::title_strip(sram.is_some_and(holds_a_game)));
+            let fits = |rect| {
+                let Some(touch) = touch.filter(|touch| touch.visible()) else { return true };
+                let layout = touch.geometry();
+                let area = Fit::new(layout.picture).rect(rect);
+                !layout.items.iter().any(|button| button.shape.bounds().intersects(area))
+                    && !layout.stick_zone.is_some_and(|zone| zone.intersects(area))
+            };
+            list.append(ssd_menus::saveedit::title_strip(sram.is_some_and(holds_a_game), fits));
         }
         (!list.ops().is_empty()).then(|| {
             crate::options::access::restyle(&self.driver.options().pc, self.translated(list, None))
@@ -2105,9 +2118,29 @@ mod tests {
         save.as_bytes().to_vec()
     }
 
+    #[test]
+    fn the_title_hints_clear_start_and_select_in_full_screen() {
+        use crate::touch::settings::{Group, Picture, Settings};
+
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(914.0, 412.0));
+        let settings = Settings { picture: Picture::Full, ..Settings::default() };
+        let mut touch = crate::touch::Touch::new(true, settings, screen);
+        let buttons = touch.geometry().group_bounds(Group::StartSelect).unwrap();
+        let mut hd = Hd::for_test();
+        hd.allow_editor(true);
+        let hints = |touch: &crate::touch::Touch| {
+            let list = hd.overlay(&title_wram(), &[], Some(&a_saved_game()), Some(touch)).unwrap();
+            let Op::Window { rect } = list.ops()[0] else { panic!("missing title hints") };
+            Fit::new(screen).rect(rect)
+        };
+        assert!(!hints(&touch).intersects(buttons));
+        touch.hidden = true;
+        assert!(hints(&touch).intersects(buttons), "the hints are back at the bottom");
+    }
+
     /// The words the HD draws over the game.
     fn over_the_game(hd: &Hd, wram: &[u8]) -> Vec<String> {
-        let list = hd.overlay(wram, &[], Some(&a_saved_game()));
+        let list = hd.overlay(wram, &[], Some(&a_saved_game()), None);
         list.map_or_else(Vec::new, |list| {
             list.texts().map(|(_, _, text)| text.to_owned()).collect()
         })
@@ -2123,7 +2156,7 @@ mod tests {
             assert!(shown.iter().any(|t| t == text), "{text}: {shown:?}");
         }
         // Without a save there is nothing to edit; the packs are there all the same.
-        let list = hd.overlay(&wram, &[], None).expect("the hint bar");
+        let list = hd.overlay(&wram, &[], None, None).expect("the hint bar");
         let alone: Vec<&str> = list.texts().map(|(_, _, text)| text).collect();
         assert_eq!(alone, ["Y", "Data packs"]);
         assert!(hd.can_open_packs(&wram));
