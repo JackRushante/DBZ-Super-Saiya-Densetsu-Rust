@@ -2260,6 +2260,7 @@ fn windowed_loop(
                 | Event::AppDidEnterBackground { .. }
                 | Event::AppTerminating { .. } => {
                     input.clear();
+                    state.touch.cancel_all();
                     if !backgrounded {
                         backgrounded = true;
                         video.suspend();
@@ -2383,7 +2384,10 @@ fn windowed_loop(
                     WindowEvent::Resized(..) | WindowEvent::PixelSizeChanged(..) => {
                         video.handle_resize();
                     }
-                    WindowEvent::FocusLost => input.clear(),
+                    WindowEvent::FocusLost => {
+                        input.clear();
+                        state.touch.cancel_all();
+                    }
                     _ => {}
                 },
                 _ => {}

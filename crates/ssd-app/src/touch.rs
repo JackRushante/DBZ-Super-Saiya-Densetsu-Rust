@@ -126,6 +126,8 @@ enum Target {
 #[derive(Debug, Clone, Copy)]
 struct Finger {
     id: i64,
+    /// The host has read the buttons at least once since this finger came down.
+    sampled: bool,
     target: Target,
     pos: Pos2,
     /// The stick's origin (where the thumb came down).
@@ -156,6 +158,8 @@ pub struct Touch {
     geo: Geometry,
     fingers: Vec<Finger>,
     pressed: [bool; 12],
+    /// Buttons tapped and released between two reads of the joypad.
+    taps: [bool; 12],
     out: Vec<Out>,
     /// The GAME page's button tapped once: a second tap does it (the progress since the last save is lost).
     armed: Option<PBtn>,
@@ -248,6 +252,7 @@ impl Touch {
             geo,
             fingers: Vec::new(),
             pressed: [false; 12],
+            taps: [false; 12],
             out: Vec::new(),
             armed: None,
             focus: None,
@@ -289,8 +294,7 @@ impl Touch {
         if self.minimal != minimal {
             self.minimal = minimal;
             self.relayout();
-            self.fingers.clear();
-            self.recompute();
+            self.cancel_all();
         }
     }
 
@@ -304,8 +308,7 @@ impl Touch {
     pub fn pad_used(&mut self) {
         if self.shown_by_touch && self.mode == Mode::Play {
             self.shown_by_touch = false;
-            self.fingers.clear();
-            self.recompute();
+            self.cancel_all();
         }
     }
 
@@ -393,10 +396,14 @@ impl Touch {
         }
     }
 
-    /// The SNES buttons the fingers hold.
+    /// The SNES buttons held this frame, including a short tap once even if SDL delivered both events together.
     #[must_use]
-    pub fn pressed(&self) -> [bool; 12] {
-        self.pressed
+    pub fn pressed(&mut self) -> [bool; 12] {
+        for finger in &mut self.fingers {
+            finger.sampled = true;
+        }
+        let taps = std::mem::take(&mut self.taps);
+        std::array::from_fn(|i| self.pressed[i] || taps[i])
     }
 
     pub fn take_out(&mut self) -> Vec<Out> {
@@ -712,7 +719,7 @@ impl Touch {
         if !self.enabled || self.find(id).is_some() {
             return;
         }
-        let mut finger = Finger { id, target: Target::None, pos, origin: pos };
+        let mut finger = Finger { id, sampled: false, target: Target::None, pos, origin: pos };
         match self.mode {
             Mode::Play => {
                 if self.hidden {
@@ -773,6 +780,7 @@ impl Touch {
     pub fn finger_up(&mut self, id: i64, cancelled: bool) {
         let Some(i) = self.find(id) else { return };
         let f = self.fingers.remove(i);
+        let before = self.pressed;
         match f.target {
             Target::Panel(b) if !cancelled => {
                 let inside = self
@@ -791,12 +799,19 @@ impl Touch {
             _ => {}
         }
         self.recompute();
+        if !cancelled && !f.sampled {
+            // Only the buttons this finger released. Another finger can still be holding a direction.
+            for (i, down) in before.into_iter().enumerate() {
+                self.taps[i] |= down && !self.pressed[i];
+            }
+        }
     }
 
-    /// Lets go of every finger (the app lost the focus).
+    /// Lets go of every finger and discards taps when focus or the active controls change.
     pub fn cancel_all(&mut self) {
         self.fingers.clear();
-        self.recompute();
+        self.pressed = [false; 12];
+        self.taps = [false; 12];
     }
 
     /// The Android back key: the MENU, or back out of one.
@@ -815,9 +830,8 @@ impl Touch {
     fn open_menu(&mut self) {
         self.mode = Mode::Menu;
         self.focus = None;
-        self.fingers.clear();
+        self.cancel_all();
         self.emit(Out::Pause(true));
-        self.recompute();
     }
 
     fn tap(&mut self, btn: Btn) {
@@ -952,9 +966,8 @@ impl Touch {
         self.armed = None;
         self.focus = None;
         self.mode = Mode::Play;
-        self.fingers.clear();
+        self.cancel_all();
         self.emit(Out::Pause(false));
-        self.recompute();
     }
 
     fn set_scale(&mut self, g: Group, percent: u32) {
@@ -1156,8 +1169,7 @@ impl Touch {
             _ => return Err(format!("unknown touch line `{line}`")),
         }
         self.relayout();
-        self.fingers.clear();
-        self.recompute();
+        self.cancel_all();
         Ok(())
     }
 
@@ -1243,6 +1255,27 @@ mod tests {
         assert!(p[2] && p[4], "left and A: {p:?}");
         t.finger_up(2, false);
         assert!(t.pressed()[2] && !t.pressed()[4]);
+    }
+
+    #[test]
+    fn a_tap_between_two_frames_reaches_the_game_once_unless_cancelled() {
+        let mut t = touch();
+        t.finger_down(1, centre(&t, Btn::Left));
+        assert!(t.pressed()[2]);
+        let a = centre(&t, Btn::A);
+        t.finger_down(2, a);
+        t.finger_up(2, false);
+        let pad = t.pressed();
+        assert!(pad[2] && pad[4]);
+        t.finger_up(1, false);
+        assert_eq!(t.pressed(), [false; 12]);
+        t.finger_down(3, a);
+        t.finger_up(3, true);
+        assert_eq!(t.pressed(), [false; 12]);
+        t.finger_down(4, a);
+        t.finger_up(4, false);
+        t.cancel_all();
+        assert_eq!(t.pressed(), [false; 12]);
     }
 
     #[test]
