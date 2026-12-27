@@ -2248,6 +2248,14 @@ fn windowed_loop(
         // The window frame's work for the Performance Hint session: from here to just before the present.
         let frame_started = Instant::now();
         for event in events.poll_iter() {
+            // Wait for this pad's own button events. Its temporary Escape must not quit the game.
+            #[cfg(target_os = "android")]
+            if let Event::KeyDown { scancode: Some(sc), raw, .. }
+            | Event::KeyUp { scancode: Some(sc), raw, .. } = event
+                && crate::input::pad_escape(sc, raw)
+            {
+                continue;
+            }
             video.handle_event(&mut ui_input, &event);
             match event {
                 Event::Quit { .. } => break 'main,
