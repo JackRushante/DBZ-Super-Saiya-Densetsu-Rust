@@ -14,6 +14,8 @@ pub struct GameImage {
     pub height: u32,
     /// Width over height of one pixel (1 when the frame does not say).
     pub pixel_aspect: f64,
+    /// For 16:9 Fill, the part of the texture to draw in the full 16:9 rectangle.
+    pub fill: Option<egui::Rect>,
 }
 
 /// One game view as the canvas uploads it: RGBA pixels of `width` x `height`, and the width over
@@ -27,6 +29,8 @@ pub struct GameView<'a> {
     pub width: u32,
     pub height: u32,
     pub pixel_aspect: f64,
+    /// For 16:9 Fill, the part of the texture to draw in the full 16:9 rectangle.
+    pub fill: Option<egui::Rect>,
     /// Whether the picture is drawn with linear filtering (see above).
     pub smooth: bool,
     /// Where the original window lies in the picture (x, y, width, height in its pixels), when the picture is
@@ -46,6 +50,7 @@ impl<'a> GameView<'a> {
             width: frame.size.width,
             height: frame.size.height,
             pixel_aspect: pixel_aspect(frame),
+            fill: None,
             smooth: false,
             logical: None,
             serial: None,
@@ -69,6 +74,7 @@ impl<'a> GameView<'a> {
             width: picture.width,
             height: picture.height,
             pixel_aspect: pixel_aspect(frame),
+            fill: None,
             smooth,
             logical: Some([
                 picture.logical.x,
@@ -298,7 +304,7 @@ impl Canvas {
             );
             game.serial = view.serial;
         }
-        GameImage { id: game.id, width, height, pixel_aspect: view.pixel_aspect }
+        GameImage { id: game.id, width, height, pixel_aspect: view.pixel_aspect, fill: view.fill }
     }
 
     /// Runs one pass of the interface: the game views (each of `views` as a texture for `ui` to

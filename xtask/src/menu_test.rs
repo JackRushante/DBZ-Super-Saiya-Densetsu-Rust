@@ -3166,7 +3166,13 @@ fn battle_menu(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
 fn battle_texts(h: &Harness) -> Vec<String> {
     let text = ssd_game::menu::skin::SkinText::default();
     h.driver
-        .skin(h.machine.wram(), h.machine.vram(), h.machine.sram(), &text)
+        .skin(
+            h.machine.wram(),
+            h.machine.vram(),
+            h.machine.sram(),
+            &text,
+            ssd_menus::options::video::Aspect::Wide,
+        )
         .map(|list| list.texts().map(|(_, _, text)| text.to_owned()).collect())
         .unwrap_or_default()
 }

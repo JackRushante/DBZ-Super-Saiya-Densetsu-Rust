@@ -262,7 +262,9 @@ Remastered is the *Enhanced* mode, a set of named differences from the original 
 - **16:9 widescreen.** The picture is 372 pixels wide instead of 256. The field shows the map beyond the
   original's window (the map is looked up from the game's own data, so every wall and path stays where it was),
   a Mode 7 flight shows more of its plane, and battles, cutscenes, interiors and the title keep their composition
-  with black at the sides.
+  with black at the sides. To keep the picture the same width throughout, choose **Options > Video > Aspect >
+  16:9 Fill** and select **Keep**. This keeps the extra scenery on wide maps and flights and stretches pictures
+  with black sides horizontally. Characters in those scenes look wider.
 - **Soft shadows.** The game's hard pixel-block ground shadows become soft ellipses of the same size and place.
 - **Card tooltips.** In a battle the card under the cursor says what its kanji means (for instance "Kami / God").
 - **Enhanced menus:** the field command window, the Menu list, the Zeni window, the corner portraits with HP and
@@ -358,7 +360,8 @@ kept for this PC. *Reset this page* (Y) and *Reset all* (Select, with a Yes/No q
   the Menu's Text entry), message auto-run after a short, normal or long wait, battle animation speed (x2 to x4: the
   attack animations run faster with the outcome unchanged; the music skips while they do), random encounters.
 - **Video** (this PC): window or fullscreen, scale 2x to 8x, look (crisp, smooth or pixel: no filter), HD art on or off (off
-  keeps the original sprites, from the next start), V-sync, 16:9 or the original 4:3, scanlines and a CRT filter. A change of display, scale or aspect asks *Keep* or *Revert* and reverts by itself
+  keeps the original sprites, from the next start), V-sync, 16:9, the original 4:3 or 16:9 Fill, scanlines and a CRT filter.
+  A change of display, scale or aspect asks *Keep* or *Revert* and reverts by itself
   after 10 seconds.
 - **Audio** (this PC): one volume (the console mixes music and effects together) and stereo or mono.
 - **Controls** (this PC): every SNES button and shortcut on the keyboard and on a gamepad; a key already in use is

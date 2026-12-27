@@ -118,7 +118,7 @@ fn every_word_of_the_screens_has_its_row() {
     let table = UiText::parse(&text.join("\n"));
     assert_eq!(table.len(), rows.len(), "no row twice");
     let mut lists = training();
-    for behind in [Behind::Field, Behind::Game] {
+    for behind in [Behind::Field, Behind::Game(ssd_menus::options::video::Aspect::Wide)] {
         lists.push(gravity_screen(20, behind));
         for question in [None, Some((["Yes", "No"], 0)), Some((["Eat", "Nothing"], 1))] {
             lists.push(message_screen(&said(question), behind));

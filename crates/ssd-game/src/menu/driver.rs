@@ -369,7 +369,7 @@ impl Driver {
 
     /// The HD screen over the original's own: the shop, the Dragon Radar, Porunga's wishes, the title's menu, the
     /// Continue list or its question, the windows of a battle's menus (`vram` says which are still in the picture).
-    /// `text` holds the words the host reads from the cartridge. `None` anywhere else.
+    /// `text` holds the words from the cartridge and `aspect` describes the picture under the windows.
     #[must_use]
     pub fn skin(
         &self,
@@ -377,6 +377,7 @@ impl Driver {
         vram: &[u16],
         sram: Option<&[u8]>,
         text: &SkinText,
+        aspect: video::Aspect,
     ) -> Option<DrawList> {
         let probe = MenuProbe::new(wram, &self.labels);
         let kind = self.skin_kind(&probe, wram)?;
@@ -388,7 +389,7 @@ impl Driver {
             pack_shops: &state.pack_shops,
             count: state.counter.view(),
             text,
-            narrow: self.narrow(),
+            aspect,
             vram,
             lifted: state.curtain == Curtain::Lifted,
             slots: save::slots(
@@ -400,11 +401,6 @@ impl Driver {
             marks: sram.filter(|_| listing).map_or([false; 3], |sram| state.marked_slots(sram)),
         };
         Some(state.skins.draw(kind, &probe, wram, context))
-    }
-
-    /// Whether the Video page shows the game 4:3.
-    fn narrow(&self) -> bool {
-        video::mode(&self.state.options.pc).2 == 1
     }
 
     /// The run installs the cheats (its wrappers are in the machine): the cheat block's frame events are
@@ -1847,7 +1843,7 @@ impl State {
                 panel: Some(Panel::Menu { cursor: self.nav.cursor() }),
                 // The original keeps its party's panel up under the list
                 top: probe.battle_top(),
-                narrow: video::mode(&self.options.pc).2 == 1,
+                aspect: video::aspect(&self.options.pc),
             }));
         }
         if self.nav.screen() == Screen::Mods {

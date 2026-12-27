@@ -23,7 +23,7 @@ use ssd_menus::bag::Sidecar;
 use ssd_menus::cheats::{CheatSidecar, MARKER, MARKER_BYTES, SUSPENDED};
 use ssd_menus::layout::{self, palette};
 use ssd_menus::mods_state::ModsSidecar;
-use ssd_menus::options::SlotOptions;
+use ssd_menus::options::{SlotOptions, video};
 use ssd_menus::saveedit::Sidecars;
 use ssd_menus::screens::SlotList;
 use ssd_menus::{CardPart, Color, DrawList, Key, Language, Op, Picture, Rect};
@@ -567,11 +567,17 @@ impl Hd {
     /// one shows, the CHEATS badges of the original's Save list (see [`slot_list`]), for the slots saved with a cheat
     /// on, and the hints of the title.
     #[must_use]
-    pub fn overlay(&self, wram: &[u8], vram: &[u16], sram: Option<&[u8]>) -> Option<DrawList> {
+    pub fn overlay(
+        &self,
+        wram: &[u8],
+        vram: &[u16],
+        sram: Option<&[u8]>,
+        aspect: video::Aspect,
+    ) -> Option<DrawList> {
         let mut list = DrawList::new();
         if self.editor.is_none()
             && self.driver.skinned(wram)
-            && let Some(skin) = self.driver.skin(wram, vram, sram, &self.skin_text(wram))
+            && let Some(skin) = self.driver.skin(wram, vram, sram, &self.skin_text(wram), aspect)
         {
             list.append(skin);
         }
@@ -584,12 +590,16 @@ impl Hd {
         let hd_save = self.driver.screen() == Some(ssd_menus::view::Screen::Save);
         if let (Some(which @ SlotList::Save), Some(sram), false) = (slot_list(wram), sram, hd_save)
         {
-            list.append(ssd_menus::screens::slot_badges(which, self.driver.marked_slots(sram)));
+            list.append(ssd_menus::screens::slot_badges(
+                which,
+                self.driver.marked_slots(sram),
+                aspect,
+            ));
         }
         let mut scouter = self.scouter.get();
         for reading in scouter.see(wram, vram) {
             let ssd_game::mods::ScouterReading { column, row, bp } = reading;
-            list.append(ssd_menus::screens::scouter_reading(column, row, bp));
+            list.append(ssd_menus::screens::scouter_reading(column, row, bp, aspect));
         }
         self.scouter.set(scouter);
         if self.title_offers(wram) {
@@ -727,6 +737,11 @@ impl Hd {
     /// The options of this PC the menus hold, to change from outside (the touch controls' layout).
     pub fn pc_options_mut(&mut self) -> &mut ssd_menus::options::Values {
         self.driver.pc_options_mut()
+    }
+
+    /// In Fill the field keeps its extra scenery until the first picture of the battle.
+    pub fn set_aspect(&mut self, aspect: video::Aspect) {
+        self.wide.set_wide_battle_fade(aspect == video::Aspect::Fill);
     }
 
     /// Whether a choice of the HD runs its presses now (see [`Driver::busy`]).
@@ -1037,7 +1052,11 @@ impl Hd {
     #[cfg(any(target_os = "android", test))]
     pub fn field_bytes(&self) -> Option<Vec<u8>> {
         let view = self.art.field.as_ref()?.view()?;
-        let mut bytes = bytemuck::bytes_of(&view.logical.unwrap_or_default()).to_vec();
+        let mut bytes = Vec::new();
+        if self.art.bordered() {
+            bytes.extend_from_slice(BORDERED_FIELD);
+        }
+        bytes.extend_from_slice(bytemuck::bytes_of(&view.logical.unwrap_or_default()));
         bytes.extend(ssd_hd::png::encode_rgba_compressed(view.width, view.height, view.rgba));
         Some(bytes)
     }
@@ -1045,6 +1064,10 @@ impl Hd {
     /// Puts back the backdrop kept by [`Hd::field_bytes`] if the rectangle and the picture are intact.
     #[cfg(any(target_os = "android", test))]
     pub fn restore_field(&mut self, bytes: &[u8]) -> anyhow::Result<()> {
+        let (bordered, bytes) = match bytes.strip_prefix(BORDERED_FIELD) {
+            Some(rest) => (true, rest),
+            None => (false, bytes),
+        };
         let (rect, png) =
             bytes.split_at_checked(size_of::<[u32; 4]>()).context("missing field rectangle")?;
         let rect: [u32; 4] = bytemuck::pod_read_unaligned(rect);
@@ -1057,7 +1080,7 @@ impl Hd {
             );
         }
         let source = FieldSource::Pixels { width, height, rgba, logical };
-        self.art.keep_field(ssd_hd::world::next_serial(), source);
+        self.art.keep_field(ssd_hd::world::next_serial(), source, bordered);
         Ok(())
     }
 
@@ -1096,11 +1119,16 @@ impl Hd {
     }
 }
 
+/// Only one-screen rooms need this prefix. Older backdrops start with the window rectangle.
+#[cfg(any(target_os = "android", test))]
+const BORDERED_FIELD: &[u8] = b"bordered";
+
 /// The frame the menu opens over: the Enhanced picture it was drawn as (kept by reference, not copied), or the
 /// pixels of the PPU or a restored backdrop. `generation` names it (serials of [`ssd_hd::world::next_serial`]).
 struct FieldImage {
     generation: u64,
     source: FieldSource,
+    bordered: bool,
 }
 
 enum FieldSource {
@@ -1131,6 +1159,7 @@ impl FieldImage {
             height,
             pixel_aspect: 1.0,
             smooth: false,
+            fill: None,
             logical,
             serial: None,
         })
@@ -1214,6 +1243,11 @@ impl Art {
         self.backdrop = None;
     }
 
+    /// A one-screen room or a fixed picture has no extra scenery beside the original window.
+    pub fn bordered(&self) -> bool {
+        self.field.as_ref().is_some_and(|field| field.bordered)
+    }
+
     /// The shape the window gives the game's picture from now on: the backdrop is painted in the same rect, so it is
     /// cropped and filtered the same way.
     pub fn set_shape(&mut self, shape: Shape) {
@@ -1232,7 +1266,7 @@ impl Art {
             rgba,
             logical: None,
         };
-        self.keep_field(ssd_hd::world::next_serial(), source);
+        self.keep_field(ssd_hd::world::next_serial(), source, false);
     }
 
     /// Keeps an Enhanced picture as the backdrop: nothing is copied, and a picture that is the backdrop already
@@ -1241,11 +1275,15 @@ impl Art {
         if self.field.as_ref().is_some_and(|field| field.generation == picture.serial) {
             return;
         }
-        self.keep_field(picture.serial, FieldSource::Picture(picture.clone()));
+        self.keep_field(
+            picture.serial,
+            FieldSource::Picture(picture.clone()),
+            picture.picture.bordered,
+        );
     }
 
-    fn keep_field(&mut self, generation: u64, source: FieldSource) {
-        self.field = Some(FieldImage { generation, source });
+    fn keep_field(&mut self, generation: u64, source: FieldSource, bordered: bool) {
+        self.field = Some(FieldImage { generation, source, bordered });
     }
 
     /// The texture of the backdrop, uploaded if the field changed since it was last painted; `None`
@@ -1905,7 +1943,11 @@ mod tests {
             [(256, 16.0 / 256.0, 80.0 / 256.0), (372, 74.0 / 372.0, 138.0 / 372.0)]
         {
             let rgba = vec![0; width as usize * 239 * 4];
-            art.keep_field(1, FieldSource::Pixels { width, height: 239, rgba, logical: None });
+            art.keep_field(
+                1,
+                FieldSource::Pixels { width, height: 239, rgba, logical: None },
+                false,
+            );
             let patch = art.patch([16.0, 0.0, 80.0, 239.0]);
             assert!(near(patch.min.x, left) && near(patch.max.x, right), "{width}: {patch:?}");
             assert!(near(patch.min.y, 0.0) && near(patch.max.y, 1.0));
@@ -1947,6 +1989,7 @@ mod tests {
         SharedHd::new(WideHd {
             picture: ssd_hd::HdFrame { rgba, width, height, scale: 1, logical },
             scene: ssd_hd::world::Scene::Field,
+            bordered: false,
             logical: ssd_hd::world::Rect::default(),
             hud: ssd_hd::world::Rect::default(),
             stats: ssd_hd::world::WideStats::default(),
@@ -1974,6 +2017,7 @@ mod tests {
         let bytes = hd.field_bytes().unwrap();
         let mut resumed = Hd::for_test();
         resumed.restore_field(&bytes).unwrap();
+        assert!(!resumed.art.bordered());
         for crop in [false, true] {
             let shape = Shape { crop, filters: Filters { scanlines: 2, crt: 1 } };
             hd.art.set_shape(shape);
@@ -1985,6 +2029,18 @@ mod tests {
         let mut damaged = bytes;
         damaged[..size_of::<u32>()].fill(0xff);
         assert!(resumed.restore_field(&damaged).is_err(), "the window is outside the picture");
+    }
+
+    #[test]
+    fn fill_still_recognises_a_one_screen_room_after_a_restart() {
+        let mut room = a_wide_picture();
+        Arc::get_mut(&mut room.picture).unwrap().bordered = true;
+        let mut hd = Hd::for_test();
+        hd.note_field_picture(&room);
+        assert!(hd.art.bordered());
+        let mut resumed = Hd::for_test();
+        resumed.restore_field(&hd.field_bytes().unwrap()).unwrap();
+        assert!(resumed.art.bordered());
     }
 
     #[test]
@@ -2006,6 +2062,7 @@ mod tests {
                     height: hd.height,
                     pixel_aspect: 1.0,
                     smooth: false,
+                    fill: None,
                     logical: Some([logical.x, logical.y, logical.width, logical.height]),
                     serial: None,
                 };
@@ -2107,7 +2164,7 @@ mod tests {
 
     /// The words the HD draws over the game.
     fn over_the_game(hd: &Hd, wram: &[u8]) -> Vec<String> {
-        let list = hd.overlay(wram, &[], Some(&a_saved_game()));
+        let list = hd.overlay(wram, &[], Some(&a_saved_game()), video::Aspect::Wide);
         list.map_or_else(Vec::new, |list| {
             list.texts().map(|(_, _, text)| text.to_owned()).collect()
         })
@@ -2123,7 +2180,7 @@ mod tests {
             assert!(shown.iter().any(|t| t == text), "{text}: {shown:?}");
         }
         // Without a save there is nothing to edit; the packs are there all the same.
-        let list = hd.overlay(&wram, &[], None).expect("the hint bar");
+        let list = hd.overlay(&wram, &[], None, video::Aspect::Wide).expect("the hint bar");
         let alone: Vec<&str> = list.texts().map(|(_, _, text)| text).collect();
         assert_eq!(alone, ["Y", "Data packs"]);
         assert!(hd.can_open_packs(&wram));
@@ -2579,7 +2636,7 @@ mod tests {
             screens.push(ssd_menus::screens::note(lines));
         }
         for which in [SlotList::Continue, SlotList::Save] {
-            screens.push(ssd_menus::screens::slot_badges(which, [true; 3]));
+            screens.push(ssd_menus::screens::slot_badges(which, [true; 3], video::Aspect::Wide));
         }
         // Load game of the Options: a slot of a full party, one that cannot be read and an empty one, and the question.
         let saved = ssd_menus::screens::Summary {

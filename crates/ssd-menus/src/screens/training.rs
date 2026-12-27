@@ -5,6 +5,7 @@
 
 use crate::draw::{Align, Color, DrawList, Op, Rect};
 use crate::layout::{CURSOR_HEIGHT, LARGE_TEXT, SMALL_TEXT, fit, palette, text_width};
+use crate::options::video::Aspect;
 use crate::view::{Member, Picture};
 
 use super::parts::{choice_chips, message_window, money};
@@ -22,7 +23,16 @@ pub enum Behind {
     /// The field as it was when the menu opened, over everything of the original's.
     Field,
     /// The game's picture as it is: the screen covers the original's message window alone.
-    Game,
+    Game(Aspect),
+}
+
+impl Behind {
+    fn window(self) -> Rect {
+        match self {
+            Self::Field => WHOLE,
+            Self::Game(aspect) => super::over_picture(WHOLE, aspect),
+        }
+    }
 }
 
 /// A cell of the fighter choice.
@@ -203,15 +213,15 @@ fn key_hints(list: &mut DrawList, middle: f32, hints: &[&str]) {
 fn begin(behind: Behind) -> DrawList {
     match behind {
         Behind::Field => field_screen(),
-        Behind::Game => DrawList::new(),
+        Behind::Game(_) => DrawList::new(),
     }
 }
 
 /// The window of [`message_screen`] with nothing in it, over the original's before its text and after it.
 #[must_use]
-pub fn empty_screen() -> DrawList {
+pub fn empty_screen(aspect: Aspect) -> DrawList {
     let mut list = DrawList::new();
-    list.push(Op::Window { rect: WHOLE });
+    list.push(Op::Window { rect: super::over_picture(WHOLE, aspect) });
     list
 }
 
@@ -219,7 +229,7 @@ pub fn empty_screen() -> DrawList {
 #[must_use]
 pub fn message_screen(message: &Message, behind: Behind) -> DrawList {
     let mut list = begin(behind);
-    said(&mut list, WHOLE, WHOLE.y + 122.0, message);
+    said(&mut list, behind.window(), WHOLE.y + 122.0, message);
     let choose: &[&str] = &["Left/Right  Choose", "A  OK"];
     let hints = if message.question.is_some() { choose } else { &["A  Next"] };
     key_hints(&mut list, WHOLE.bottom() - 30.0, hints);
@@ -231,7 +241,7 @@ pub fn message_screen(message: &Message, behind: Behind) -> DrawList {
 pub fn gravity_screen(gravity: u16, behind: Behind) -> DrawList {
     let mut list = begin(behind);
     let text = "Choose the level of gravity training.";
-    message_window(&mut list, WHOLE, None, text, false);
+    message_window(&mut list, behind.window(), None, text, false);
     let (centre, middle) = (WHOLE.x + WHOLE.w / 2.0, WHOLE.y + 110.0);
     let chip = Rect::new(centre - 150.0, middle - 24.0, 300.0, 48.0);
     list.fill(chip, palette::ORANGE);
@@ -345,7 +355,7 @@ mod tests {
     #[test]
     fn the_whole_word_gravity_is_shown_at_the_highest_number_too() {
         for gravity in [10, 100, 9_999] {
-            let list = gravity_screen(gravity, Behind::Game);
+            let list = gravity_screen(gravity, Behind::Game(Aspect::Wide));
             assert!(!list.ops().contains(&Op::Backdrop));
             assert!(texts(&list).contains(&format!("{gravity}x Gravity")));
         }
@@ -358,5 +368,7 @@ mod tests {
         let (x, y) = (1280.0 / 372.0, 720.0 / 239.0);
         assert!(WHOLE.x <= (58.0 + 16.0) * x && WHOLE.right() >= (58.0 + 240.0) * x);
         assert!(WHOLE.y <= 167.0 * y && WHOLE.bottom() >= 231.0 * y);
+        let filled = Behind::Game(Aspect::Fill).window();
+        assert!(filled.x <= 16.0 * 5.0 && filled.right() >= 240.0 * 5.0);
     }
 }

@@ -3,6 +3,7 @@
 
 use crate::filter::{Filters, Shape};
 use ssd_hd::{HdOptions, Look};
+use ssd_menus::options::video::Aspect;
 use ssd_menus::options::{Values, video};
 
 /// The video choices of a run.
@@ -12,8 +13,7 @@ pub struct VideoSettings {
     /// Pixels of the picture per pixel of the PPU's frame, 2 to 8.
     pub scale: u32,
     pub look: Look,
-    /// The 4:3 picture (the original window) instead of the 16:9 view.
-    pub narrow: bool,
+    pub aspect: Aspect,
     pub vsync: bool,
     /// Latency Smooth (the default): the picture is drawn in the background while the next frame runs and shown one frame
     /// later. Low draws and shows each frame in turn.
@@ -41,7 +41,7 @@ impl VideoSettings {
                 2 => Look::Pixel,
                 _ => Look::Crisp,
             },
-            narrow: video::index(values, "video.aspect") == 1,
+            aspect: video::aspect(values),
             vsync: video::index(values, "video.vsync") == 1,
             smooth: video::index(values, "video.latency") == 1,
             filters: Filters { scanlines: level("video.scanlines"), crt: level("video.crt") },
@@ -65,7 +65,7 @@ impl VideoSettings {
     /// What the final pass does to the picture.
     #[must_use]
     pub const fn shape(&self) -> Shape {
-        Shape { crop: self.narrow, filters: self.filters }
+        Shape { crop: matches!(self.aspect, Aspect::Original), filters: self.filters }
     }
 
     /// The choices the player changed from `old` to `new` take effect here; the others stay as they are (a
@@ -80,8 +80,8 @@ impl VideoSettings {
         if old.look != new.look {
             self.look = new.look;
         }
-        if old.narrow != new.narrow {
-            self.narrow = new.narrow;
+        if old.aspect != new.aspect {
+            self.aspect = new.aspect;
         }
         if old.vsync != new.vsync {
             self.vsync = new.vsync;
@@ -149,7 +149,7 @@ mod tests {
     fn the_defaults_are_what_the_game_did_before_the_page() {
         let defaults = VideoSettings::default();
         assert_eq!(defaults.hd(), HdOptions { scale: 4, look: Look::Crisp });
-        assert!(!defaults.fullscreen && !defaults.narrow && !defaults.vsync);
+        assert!(!defaults.fullscreen && defaults.aspect == Aspect::Wide && !defaults.vsync);
         assert!(defaults.smooth, "the picture is drawn in the background unless Latency is Low");
         assert!(defaults.shape().is_identity(), "no crop and no filter: the picture is untouched");
     }
@@ -170,7 +170,12 @@ mod tests {
             values.set(key, value);
         }
         let settings = VideoSettings::from_values(&values);
-        assert!(settings.fullscreen && settings.narrow && settings.vsync && !settings.smooth);
+        assert!(
+            settings.fullscreen
+                && settings.aspect == Aspect::Original
+                && settings.vsync
+                && !settings.smooth
+        );
         assert_eq!(settings.hd(), HdOptions { scale: 8, look: Look::Smooth });
         assert!(settings.linear());
         values.set("video.look", 2);
@@ -181,6 +186,17 @@ mod tests {
         assert!(!VideoSettings::from_values(&values).linear(), "crisp keeps the nearest pixel");
         assert_eq!(settings.filters, Filters { scanlines: 2, crt: 2 }, "a wild value clamps");
         assert_eq!(settings.shape(), Shape { crop: true, filters: settings.filters });
+    }
+
+    #[test]
+    fn fill_is_remembered_and_reverts_without_cropping_the_map() {
+        let saved = Values::from_text("ssd-settings 1\nvideo.aspect=2\n").unwrap();
+        let mut shown = start(&saved, None, None).shown;
+        assert_eq!(shown.aspect, Aspect::Fill);
+        assert!(shown.shape().is_identity());
+        let before = shown;
+        shown.follow(&before, &VideoSettings::default());
+        assert_eq!(shown.aspect, Aspect::Wide);
     }
 
     #[test]

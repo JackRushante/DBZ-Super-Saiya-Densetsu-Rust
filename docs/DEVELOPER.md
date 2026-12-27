@@ -226,7 +226,12 @@ Enhanced mode is shown at 16:9: every frame is drawn 372 pixels wide, the origin
 stops at a map's edge the picture moves toward it, and the frame still fills the width). The field shows its map beyond
 the window, a Mode 7 flight its plane, and the battles, the title, the cutscenes and the interiors have black at the
 sides. The HD menus are drawn over that frame. The view is read from the PPU's render log of each frame (`ssd-hd::world`),
-and it never changes what the game does.
+and it never changes what the game does. With 16:9 Fill (`video.aspect=2`), the app fits the picture to a
+16:9 rectangle. For fixed pictures and one-block maps it samples just the original window of the texture.
+The map stays wide during the fade into battle while BG2 still holds the field. A pack's full-width
+still also keeps its sides. The battle menus follow the wider positions and keep their usual row heights.
+On Android a bordered backdrop has a `bordered` prefix before the rectangle in `background.field`,
+so a menu restored after a restart keeps the same width.
 
 The Item screen is a bag of 60 slots with up to 99 units in a stack (both options later), two columns with `x NN`
 counts, the tabs All, Allies and Tools, the picture, the price in zeni and the help of the object under the cursor. A use
@@ -442,7 +447,8 @@ art is the same in the three looks, a look changes only what the art does not co
 original sprites and tiles, so the look applies to the whole picture; Off with Pixel is the original picture in square blocks;
 `video.hd_art=0`, a file without the key is On; the art is loaded when the game starts, so the row takes effect at the next
 start, and `--no-hd-art` turns it off for one run whatever the row says), Aspect (16:9 shows the extra
-map at the sides, 4:3 shows only the original window), the size of the picture it gives, and two filters, Scanlines (light,
+map at the sides, 4:3 shows only the original window, 16:9 Fill stretches scenes with black sides),
+the size of the picture it gives, and two filters, Scanlines (light,
 strong) and CRT filter (soft, full). Every row but HD art works while the game runs. The page's ten rows are drawn tight (a row as
 high as its choice boxes, `screens::OPT_ROW_TIGHT`), as is any page whose rows would not fit the window, and its note is left out. A change of display, scale or aspect asks "Apply
 video changes?": Keep writes it to `ssd.settings`, Revert (B) puts the old choice back, and after 10 s without an answer it
@@ -831,7 +837,7 @@ skipped, and a line that is not an action is a usage error (exit 2) that names i
 - `hold up,a N`: runs N frames with those buttons held, then one with none; a replay still playing stops there
 - `write 7E0734=01`: puts bytes in work RAM, to stage a moment of the game
 - `load FILE`: loads a save state
-- `view 16:9` or `view 4:3`: the Aspect of the Video page
+- `view 16:9`, `view 4:3` or `view fill` sets the Aspect of the Video page
 - `window N` or `window N up,a`: runs N frames on the window's own path, with Latency Smooth, where a picture is shown one
   frame late; `window key a` gives the HD menu a key whose presses the next `window` frames run
 - `shot FILE.png`: writes the picture as it is at that line, so that one run gives a film of a moment

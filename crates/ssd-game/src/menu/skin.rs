@@ -14,6 +14,7 @@ use super::{MenuProbe, keeper::Keeper};
 use crate::data as d;
 use crate::mods::{PackShop, open_shop, selected_gravity};
 use ssd_menus::bag::LIST_FULL;
+use ssd_menus::options::video::Aspect;
 use ssd_menus::screens::battle::battle_screen;
 use ssd_menus::screens::shop::{Count, Entry, Message, ShopView, Trade, shop_screen};
 use ssd_menus::screens::title::{LoadView, load_screen, title_menu};
@@ -441,8 +442,8 @@ pub(super) struct Context<'a> {
     /// The slots of the cartridge, and the ones saved with a cheat on.
     pub slots: [SlotState; SLOTS],
     pub marks: [bool; SLOTS],
-    /// The picture is the original's 4:3 one.
-    pub narrow: bool,
+    /// The picture the windows must line up with.
+    pub aspect: Aspect,
     pub vram: &'a [u16],
     /// The curtain is lifted: the picture kept for the menu is the field as it is behind the original's windows.
     pub lifted: bool,
@@ -462,22 +463,23 @@ impl Skins {
             Kind::Battle => battle_screen(&probe.battle_view(
                 Windows::of(wram).and(self.picture).and(Windows::shown(wram, context.vram)),
                 &context.text.message,
-                context.narrow,
+                context.aspect,
             )),
             Kind::Shop => shop_screen(&Self::shop_view(wram, &context)),
             Kind::Loading(slot) => loading_screen(slot),
             Kind::Training => training_screen(&training_view(probe, wram, context.text)),
             Kind::Gravity => {
                 let gravity = selected_gravity(wram).unwrap_or(10 * (u16::from(choice.min(9)) + 1));
-                gravity_screen(gravity, behind(context.lifted))
+                gravity_screen(gravity, behind(context.lifted, context.aspect))
             }
-            Kind::Message => {
-                message_screen(&field_message(wram, context.text), behind(context.lifted))
-            }
+            Kind::Message => message_screen(
+                &field_message(wram, context.text),
+                behind(context.lifted, context.aspect),
+            ),
             Kind::Held | Kind::Closed => field_screen(),
-            Kind::Blank => empty_screen(),
+            Kind::Blank => empty_screen(context.aspect),
             Kind::Flight => flight_screen(on_screen(wram)),
-            Kind::Radar => radar_screen(),
+            Kind::Radar => radar_screen(context.aspect),
             Kind::Using(RADAR) => radar_cover(),
             Kind::Using(_) => wish_screen(&WishView {
                 state: Wishing::List { cursor: None, made: made(probe, wram).0 },
@@ -485,7 +487,7 @@ impl Skins {
                 message: None,
             }),
             Kind::Wishes => wish_screen(&wish_view(probe, wram, context.text)),
-            Kind::Title => title_menu(u8::from(title_cursor(wram) != 0)),
+            Kind::Title => title_menu(u8::from(title_cursor(wram) != 0), context.aspect),
             Kind::Continue => continue_screen(&ContinueView {
                 slots: context.slots,
                 badges: context.marks,
@@ -598,8 +600,8 @@ pub(super) fn shop_entries(
     (trade, entries)
 }
 
-fn behind(lifted: bool) -> Behind {
-    if lifted { Behind::Field } else { Behind::Game }
+fn behind(lifted: bool, aspect: Aspect) -> Behind {
+    if lifted { Behind::Field } else { Behind::Game(aspect) }
 }
 
 /// The training room's machine runs.
@@ -829,7 +831,7 @@ mod tests {
             text: &text,
             slots: std::array::from_fn(|_| SlotState::Empty),
             marks: [false; SLOTS],
-            narrow: false,
+            aspect: Aspect::Wide,
             vram: &vram,
             lifted: true,
         };
@@ -1121,7 +1123,7 @@ mod tests {
             text: &text,
             slots: std::array::from_fn(|_| SlotState::Empty),
             marks: [false; SLOTS],
-            narrow: false,
+            aspect: Aspect::Wide,
             vram: &vram,
             lifted: true,
         };

@@ -40,6 +40,7 @@ use ssd_hd::world::WideFrame;
 use ssd_hd::{HdFrame, HdOptions, png};
 use ssd_menus::Screen;
 use ssd_menus::options::Values;
+use ssd_menus::options::video::Aspect;
 use ssd_oracle::report::ReproHeader;
 use ssd_oracle::{
     AudioSink, CORE_VERSION, Frame, FrameSize, HookAction, HookMode, HookStats, HostEvent, Joypad,
@@ -353,6 +354,11 @@ impl WindowState {
     /// made at the new scale and look from the next frame.
     fn video_changed(&mut self, values: &Values) {
         let new = VideoSettings::from_values(values);
+        if self.video_saved.aspect != new.aspect
+            && let Some(hd) = &mut self.hd
+        {
+            hd.set_aspect(new.aspect);
+        }
         self.video.follow(&self.video_saved, &new);
         // A scale the player chooses ends the watch
         if values.get("video.scale").is_some() {
@@ -621,8 +627,11 @@ fn ensure_cheats(machine: &mut Machine) {
 }
 
 /// The textures of the HD layer, with the `shape` the window gives the game's picture: a menu's backdrop is that picture.
-fn shaped_art(hd: Option<&mut Hd>, shape: filter::Shape) -> Option<&mut hd::Art> {
+fn shaped_art(hd: Option<&mut Hd>, video: VideoSettings) -> Option<&mut hd::Art> {
     let art = hd?.art();
+    let mut shape = video.shape();
+    // The menu keeps an earlier picture, which may have different sides from the live frame.
+    shape.crop |= video.aspect == Aspect::Fill && art.bordered();
     art.set_shape(shape);
     Some(art)
 }
@@ -1486,40 +1495,63 @@ fn fallback_picture(
     }
 }
 
-/// The pictures the window shows: the Enhanced picture of the frame just run (`--hd-scale`, from
-/// the 16:9 view or `picture`), unless a verification shows its two Classic ones; else the 16:9
-/// view of Enhanced mode, else the PPU's own frame.
+/// The pictures the window shows, with the aspect of the overlays drawn over this frame.
+/// A map or flight already occupies the full width in Fill, so its labels keep their positions.
 fn game_views<'a>(
     hd_view: Option<&'a (u64, ssd_hd::world::SharedHd)>,
     view: Option<&'a (u64, WideFrame)>,
     machine: &'a Machine,
     picture: Option<&'a HdFrame>,
     verify: Option<&'a LockstepRun>,
-    smooth: bool,
-) -> Vec<GameView<'a>> {
-    // The 16:9 picture is named by its serial: a picture the window showed last is not uploaded again
-    let shared = current_hd_view(hd_view, machine).filter(|_| verify.is_none());
-    let shown = match shared {
-        Some(shared) => Some((&shared.picture.picture, Some(shared.serial))),
-        None => picture.map(|picture| (picture, None)),
+    video: VideoSettings,
+) -> (Vec<GameView<'a>>, Aspect) {
+    if let Some(run) = verify {
+        return (
+            vec![
+                GameView::classic(&run.machine_a().frame()),
+                GameView::classic(&run.machine_b().frame()),
+            ],
+            Aspect::Original,
+        );
+    }
+    let (mut game, window) = if let Some(shared) = current_hd_view(hd_view, machine) {
+        let picture = &shared.picture.picture;
+        let game = GameView::enhanced(picture, &machine.frame(), video.linear());
+        let window = shared.picture.bordered.then_some((picture.logical.x, picture.logical.width));
+        (game.with_serial(shared.serial), window)
+    } else if let Some(picture) = picture {
+        (GameView::enhanced(picture, &machine.frame(), video.linear()), Some((0, picture.width)))
+    } else {
+        let view = current_view(view, machine);
+        let game = GameView::classic(&game_frame(view, machine));
+        let window = match view {
+            Some(wide) if wide.bordered() => {
+                Some((wide.logical.x as u32, wide.logical.width as u32))
+            }
+            Some(_) => None,
+            None => Some((0, game.width)),
+        };
+        (game, window)
     };
-    match (shown, verify) {
-        (Some((picture, serial)), _) => {
-            let view = GameView::enhanced(picture, &machine.frame(), smooth);
-            vec![match serial {
-                Some(serial) => view.with_serial(serial),
-                None => view,
-            }]
-        }
-        (None, Some(run)) => vec![
-            GameView::classic(&run.machine_a().frame()),
-            GameView::classic(&run.machine_b().frame()),
-        ],
-        (None, None) => {
-            let wide = game_frame(current_view(view, machine), machine);
-            vec![GameView::classic(&wide)]
+    let mut aspect = video.aspect;
+    if aspect == Aspect::Fill {
+        game.fill = Some(fill_uv(game.width, window));
+        if window.is_none() {
+            aspect = Aspect::Wide;
         }
     }
+    (vec![game], aspect)
+}
+
+/// Draw the full texture for maps and flights, or just its original window for a picture with
+/// black sides. Either way the canvas can reuse the renderer's texture.
+fn fill_uv(width: u32, window: Option<(u32, u32)>) -> egui::Rect {
+    let (x, span) = window.unwrap_or((0, width));
+    let width = width.max(1) as f32;
+    egui::Rect::from_min_max(
+        egui::pos2(x as f32 / width, 0.0),
+        egui::pos2((x + span) as f32 / width, 1.0),
+    )
 }
 
 /// The pictures of the window with the last pass of the Video page: the 4:3 crop, the scanlines and the CRT filter
@@ -2143,6 +2175,9 @@ fn windowed_loop(
     state.hd = layer;
     state.scaled = enhanced.as_ref().map(|enhanced| enhanced.options);
     (state.video, state.video_saved) = (start.shown, start.saved);
+    if let Some(hd) = &mut state.hd {
+        hd.set_aspect(state.video.aspect);
+    }
     state.auto_scale = (cfg!(target_os = "android") && !start.scale_chosen && enhanced.is_some())
         .then(AutoScale::default);
     let settings_file = crate::options::read_settings().unwrap_or_default();
@@ -2683,13 +2718,13 @@ fn windowed_loop(
             ]
         });
         let picture = fallback_picture(&state, machine, enhanced.as_mut(), env.verify.is_some());
-        let views = game_views(
+        let (views, aspect) = game_views(
             state.hd_view.as_ref(),
             state.view.as_ref(),
             machine,
             picture.as_ref(),
             env.verify.as_ref(),
-            state.video.linear(),
+            state.video,
         );
         let views = shape_views(views, state.video.shape(), &mut shape_buffer);
         // The HD menu on screen, from this frame's state: nothing on the field, nothing in Classic.
@@ -2697,11 +2732,11 @@ fn windowed_loop(
         let overlay = state
             .hd
             .as_ref()
-            .and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
+            .and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram(), aspect));
         let history = &state.history;
         let touch_view = state.touch.enabled.then_some(&state.touch);
         let panel = &mut state.panel;
-        let mut hd_art = shaped_art(state.hd.as_mut(), state.video.shape());
+        let mut hd_art = shaped_art(state.hd.as_mut(), state.video);
         let symbols = env.symbols();
         let shown: &Machine = machine;
         perf.report_frame(frame_started.elapsed(), pacer.frame_time);
@@ -2941,24 +2976,28 @@ fn write_picture(
         }
         _ => None,
     };
-    let shown_picture = hd_view.map(|view| &view.picture.picture).or(picture.as_ref());
     let registers = machine.cpu_registers();
     // Nothing is paced here, so the header shows the rate the window runs at.
     let status = header_status(machine, &state.history, machine.target_fps() as f32);
     let controls = state.controls;
-    let wide = game_frame(current_view(state.view.as_ref(), machine), machine);
     let mut shape_buffer = Vec::new();
-    let views = match shown_picture {
-        Some(picture) => GameView::enhanced(picture, &machine.frame(), state.video.linear()),
-        None => GameView::classic(&wide),
-    };
-    let views = [filter::shape(views, state.video.shape(), &mut shape_buffer)];
+    let (views, aspect) = game_views(
+        state.hd_view.as_ref(),
+        state.view.as_ref(),
+        machine,
+        picture.as_ref(),
+        None,
+        state.video,
+    );
+    let views = shape_views(views, state.video.shape(), &mut shape_buffer);
     let mut actions = Vec::new();
     state.touch.packs = state.hd.as_ref().is_some_and(|hd| hd.can_open_packs(machine.wram()));
     let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
-    let overlay =
-        state.hd.as_ref().and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
-    let mut hd_art = shaped_art(state.hd.as_mut(), state.video.shape());
+    let overlay = state
+        .hd
+        .as_ref()
+        .and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram(), aspect));
+    let mut hd_art = shaped_art(state.hd.as_mut(), state.video);
     let view = View {
         status,
         controls: &controls,
@@ -3040,11 +3079,12 @@ fn run_script_line(
             session.stop_playback();
             machine.load_state(&bytes).with_context(|| format!("loading {path}"))?;
         }
-        Command::View { narrow } => {
-            state.video.narrow = *narrow;
+        Command::View(aspect) => {
+            state.video.aspect = *aspect;
             // The battle's windows read the row itself.
             if let Some(hd) = state.hd.as_mut() {
-                hd.pc_options_mut().set("video.aspect", u8::from(*narrow).into());
+                hd.pc_options_mut().set("video.aspect", *aspect as i64);
+                hd.set_aspect(*aspect);
             }
         }
         Command::Dump(path) => {
@@ -3248,6 +3288,16 @@ mod tests {
     };
     use crate::ui_script;
     use ssd_oracle::{FrameStats, FsSaveStore, MemorySaveStore};
+
+    #[test]
+    fn fill_removes_only_the_borders_at_any_picture_scale() {
+        let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+        assert_eq!(fill_uv(744, None), whole, "wide map");
+        assert_eq!(fill_uv(256, None), whole, "original frame");
+        let battle =
+            egui::Rect::from_min_max(egui::pos2(58.0 / 372.0, 0.0), egui::pos2(314.0 / 372.0, 1.0));
+        assert_eq!(fill_uv(744, Some((116, 512))), battle);
+    }
 
     #[test]
     fn the_fallback_pictures_conditions_are_those_of_the_work_ram_before_its_frame() {

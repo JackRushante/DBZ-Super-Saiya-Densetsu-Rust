@@ -10,8 +10,31 @@ use std::fmt::Write as _;
 pub const SCALES: &[&str] = &["2x", "3x", "4x", "5x", "6x", "7x", "8x"];
 /// The displays.
 pub const DISPLAYS: &[&str] = &["Window", "Fullscreen"];
-/// The aspects: the 16:9 view with the extra map at the sides, and the original picture shape.
-pub const ASPECTS: &[&str] = &["16:9", "4:3"];
+/// The order is stored in `video.aspect`. Keep the original two indices.
+pub const ASPECTS: &[&str] = &["16:9", "4:3", "16:9 Fill"];
+
+/// How the original picture fits in the view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Aspect {
+    /// Show the extra map where available, with black sides on fixed pictures.
+    #[default]
+    Wide = 0,
+    /// Show the original window at its own proportions.
+    Original = 1,
+    /// Keep the wide map and stretch fixed pictures to the same width.
+    Fill = 2,
+}
+
+/// The Aspect row, shared by the game picture and the battle windows drawn over it.
+#[must_use]
+pub fn aspect(values: &Values) -> Aspect {
+    match index(values, "video.aspect") {
+        1 => Aspect::Original,
+        2 => Aspect::Fill,
+        _ => Aspect::Wide,
+    }
+}
+
 /// The looks of the picture where no HD art covers it: Scale2x (the default), bicubic, and no filter (whole pixels).
 /// A new look goes at the end, so a stored index keeps its meaning.
 pub const LOOKS: &[&str] = &["Crisp", "Smooth", "Pixel"];
@@ -81,7 +104,7 @@ pub const ROWS: &[RowDef] = &[
         key: "video.aspect",
         label: "Aspect",
         group: "Picture",
-        help: "16:9 shows the extra map at the sides. 4:3 is the original picture shape. The change asks for confirmation.",
+        help: "16:9 shows more map. 4:3 keeps the original shape. Fill stretches only scenes with black sides. Confirm to keep.",
         kind: Kind::Choice(ASPECTS),
         source: Source::Stored { default: 0 },
     },
@@ -141,7 +164,7 @@ pub fn mode(values: &Values) -> (usize, usize, usize) {
 #[must_use]
 pub fn picture_size(scale: usize, aspect: usize) -> (u32, u32) {
     let scale = 2 + u32::try_from(scale.min(SCALES.len() - 1)).unwrap_or(0);
-    let width = if aspect == 1 { WIDTH_4_3 } else { WIDTH_16_9 };
+    let width = if aspect == Aspect::Original as usize { WIDTH_4_3 } else { WIDTH_16_9 };
     (width * scale, HEIGHT * scale)
 }
 
@@ -219,6 +242,7 @@ mod tests {
     fn the_picture_size_follows_the_scale_and_the_aspect() {
         assert_eq!(picture_size(2, 0), (372 * 4, 224 * 4));
         assert_eq!(picture_size(0, 1), (512, 448));
+        assert_eq!(picture_size(2, 2), (372 * 4, 224 * 4));
         assert_eq!(size_text(&[0, 4, 0, 1, 0, 1, 1, 0, 0, 0]), "1536 x 1344", "6x, 4:3");
     }
 

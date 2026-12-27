@@ -185,7 +185,7 @@ fn fitted(ui: &Ui, area: Rect, game: &GameImage) {
     ui.painter().image(
         game.id,
         image,
-        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+        game.fill.unwrap_or(Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))),
         Color32::WHITE,
     );
 }
@@ -193,6 +193,9 @@ fn fitted(ui: &Ui, area: Rect, game: &GameImage) {
 /// The rect a game view is drawn in, within `area`: the one [`fitted`] paints, and the one an HD
 /// menu's backdrop and layout are fitted to.
 fn picture_of(ui: &Ui, area: Rect, game: &GameImage) -> Rect {
+    if game.fill.is_some() {
+        return layout::picture_rect(ui.ctx().pixels_per_point(), area, 16, 9, 1.0, false);
+    }
     // The machine's own frame keeps whole scales; an HD picture fills its area.
     let whole = layout::whole_scales(game.height);
     let picture = layout::picture_rect(
@@ -734,6 +737,7 @@ mod tests {
             width: 256,
             height: 224,
             pixel_aspect: 1.0,
+            fill: None,
         }];
         let output = ctx.run_ui(raw, |ui| draw(ui, &view, &games, panel, &mut actions, None));
         assert!(output.shapes.len() > 1, "something was drawn");
@@ -855,6 +859,7 @@ mod tests {
             width: 256,
             height: 224,
             pixel_aspect: 1.0,
+            fill: None,
         }];
         let output = ctx.run_ui(raw, |ui| draw(ui, &view, &games, &mut panel, &mut actions, None));
         assert!(output.shapes.len() > 1, "something was drawn");
