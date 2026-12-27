@@ -349,6 +349,34 @@ impl WindowState {
         }
     }
 
+    /// The file is in landscape order at launch. Afterwards, a turn exchanges
+    /// the two choices, but a resize in the same orientation leaves them alone.
+    fn orient_video(&mut self, before: touch::settings::Orient) {
+        if self.touch.orient() != before
+            && let Some(hd) = &mut self.hd
+        {
+            hd.turn_screen();
+            let values = hd.driver().options().pc.clone();
+            self.video_changed(&values);
+        }
+    }
+
+    /// The file always keeps the landscape choice in the original key, even
+    /// when a change to the touch layout or language writes it in portrait.
+    fn settings_for_file(&self, mut values: Values) -> Values {
+        if self.hd.is_some()
+            && self.touch.enabled
+            && self.touch.orient() == touch::settings::Orient::Portrait
+        {
+            crate::options::video::swap_aspects(&mut values);
+        }
+        values
+    }
+
+    fn write_settings(&self, values: Values) -> anyhow::Result<()> {
+        crate::options::write_settings(&self.settings_for_file(values))
+    }
+
     /// The Video page changed to the PC file's `values`: what the player changed takes effect, and the picture is
     /// made at the new scale and look from the next frame.
     fn video_changed(&mut self, values: &Values) {
@@ -509,7 +537,7 @@ fn hd_frame(
         }
     }
     if let Some(settings) = settings
-        && let Err(error) = crate::options::write_settings(&settings)
+        && let Err(error) = state.write_settings(settings)
     {
         log::warn!("{error:#}");
     }
@@ -552,7 +580,7 @@ fn persist_touch(state: &mut WindowState) {
     if let Some(hd) = state.hd.as_mut() {
         *hd.pc_options_mut() = values.clone();
     }
-    if let Err(error) = crate::options::write_settings(&values) {
+    if let Err(error) = state.write_settings(values) {
         log::warn!("the touch layout was not saved: {error:#}");
     }
 }
@@ -568,7 +596,7 @@ fn persist_scale(state: &mut WindowState, scale: u32) {
     if let Some(hd) = state.hd.as_mut() {
         *hd.pc_options_mut() = values.clone();
     }
-    if let Err(error) = crate::options::write_settings(&values) {
+    if let Err(error) = state.write_settings(values) {
         log::warn!("the lower scale was not saved: {error:#}");
     }
 }
@@ -583,7 +611,7 @@ fn forget_language(state: &mut WindowState) {
     if let Some(hd) = state.hd.as_mut() {
         *hd.pc_options_mut() = values.clone();
     }
-    if let Err(error) = crate::options::write_settings(&values) {
+    if let Err(error) = state.write_settings(values) {
         log::warn!("the language was not forgotten: {error:#}");
     }
 }
@@ -2185,6 +2213,10 @@ fn windowed_loop(
         touch::settings::Settings::from_values(&settings_file),
         video.screen_points(),
     );
+    if touch_on && let Some(hd) = &mut state.hd {
+        crate::options::video::remember_portrait(hd.pc_options_mut());
+        state.orient_video(touch::settings::Orient::Landscape);
+    }
     // Set while the touch MENU, not the player, paused the game: only then does Resume unpause.
     let mut touch_paused = false;
     video.set_fullscreen(state.video.fullscreen);
@@ -2217,7 +2249,7 @@ fn windowed_loop(
         language.store(values);
         let values = values.clone();
         hd.follow_language(&values);
-        if let Err(error) = crate::options::write_settings(&values) {
+        if let Err(error) = state.write_settings(values) {
             log::warn!("the language was not saved: {error:#}");
         }
     }
@@ -2415,7 +2447,9 @@ fn windowed_loop(
             continue 'main;
         }
         if state.touch.enabled {
+            let before = state.touch.orient();
             state.touch.set_screen(video.screen_points());
+            state.orient_video(before);
             let label = match state.controls.speed.multiplier() {
                 2 => "x2",
                 4 => "x4",
@@ -3397,6 +3431,34 @@ mod tests {
 
     fn window_state(hooks_switch: HooksSwitch) -> WindowState {
         WindowState::new(Controls::new(HooksArg::Original, hooks_switch, true, true))
+    }
+
+    #[test]
+    fn turning_the_phone_restores_the_aspect_chosen_for_that_orientation() {
+        use touch::settings::Orient;
+
+        let mut state = window_state(HooksSwitch::Allowed);
+        let mut hd = Hd::for_test();
+        // One choice in an older file, then the player widens only landscape.
+        let pc = hd.pc_options_mut();
+        pc.set("video.aspect", 1);
+        crate::options::video::remember_portrait(pc);
+        pc.set("video.aspect", 0);
+        state.hd = Some(hd);
+        let portrait = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(412.0, 914.0));
+        state.touch = Touch::new(true, touch::settings::Settings::default(), portrait);
+        state.orient_video(Orient::Landscape);
+        assert!(state.video.shape().crop, "the taller picture above the buttons");
+        let mut values = state.hd.as_ref().unwrap().driver().options().pc.clone();
+        state.touch.settings.store(&mut values);
+        let saved = state.settings_for_file(values);
+        assert_eq!(saved.get("video.aspect"), Some(0));
+        assert_eq!(saved.get("video.portrait_aspect"), Some(1));
+        state
+            .touch
+            .set_screen(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(914.0, 412.0)));
+        state.orient_video(Orient::Portrait);
+        assert!(!state.video.shape().crop, "the wider map");
     }
 
     /// A complete log of 224 lines with `lines` set to `regs` and nothing else.

@@ -638,6 +638,14 @@ impl Driver {
         &mut self.state.options.pc
     }
 
+    /// Revert an unconfirmed Video change before moving to another screen orientation.
+    /// Its timeout must not put the previous orientation's aspect back over the new one.
+    pub fn cancel_video_preview(&mut self) {
+        if self.state.video_backup.is_some() {
+            self.state.video_answer(false);
+        }
+    }
+
     /// The machine frames to run for one frame of the screen now (the Gameplay page's battle animation speed in the
     /// attack animation, else 1): see [`gameplay::animation_factor`]. `wram` is the work RAM after the last frame.
     #[must_use]
@@ -4350,6 +4358,16 @@ mod tests {
             "Keep writes"
         );
         assert!(frame.video.is_none(), "nothing more to apply");
+    }
+
+    #[test]
+    fn a_turn_during_a_video_preview_cancels_the_unconfirmed_change() {
+        let (mut driver, menu) = driver_on_video();
+        driver.key(Key::Right, &menu.wram());
+        assert!(driver.nav().options_video_confirm().is_some());
+        driver.cancel_video_preview();
+        assert_eq!(driver.nav().options_video_confirm(), None);
+        assert_eq!(driver.options().pc.get("video.aspect"), None);
     }
 
     #[test]

@@ -729,6 +729,12 @@ impl Hd {
         self.driver.pc_options_mut()
     }
 
+    /// The phone turned. Put the new orientation's choice on the Video page.
+    pub fn turn_screen(&mut self) {
+        self.driver.cancel_video_preview();
+        crate::options::video::swap_aspects(self.pc_options_mut());
+    }
+
     /// Whether a choice of the HD runs its presses now (see [`Driver::busy`]).
     #[must_use]
     pub fn busy(&self) -> bool {

@@ -469,6 +469,10 @@ Restart and Quit. With a gamepad, hold **Select + Start for two seconds** to ope
 chooses, B goes back; Restart is under *Game*); the touch controls hide while a gamepad is connected, and a tap on the
 screen brings them back.
 
+In Remastered, **Options > Video > Aspect** remembers a separate choice for each orientation. Turn the phone before
+choosing the aspect and press **Keep**. For a taller picture above the buttons, try **4:3** in portrait with
+**MENU > Options > Picture** set to **Large**. Choose **16:9** in landscape to see more of the map.
+
 Performance on phones can still be improved a lot: see [Known bugs](#known-bugs).
 
 ### Mods

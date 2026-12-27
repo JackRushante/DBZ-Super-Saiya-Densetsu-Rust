@@ -121,6 +121,26 @@ pub fn start(saved: &Values, scale: Option<u32>, look: Option<Look>) -> Start {
     Start { shown, saved, scale_chosen }
 }
 
+const ASPECT: &str = "video.aspect";
+const PORTRAIT_ASPECT: &str = "video.portrait_aspect";
+
+/// An existing settings file has one choice. Start both orientations with that choice
+/// so that the first change in either one leaves the other as it was.
+pub fn remember_portrait(values: &mut Values) {
+    if values.get(PORTRAIT_ASPECT).is_none() {
+        values.set(PORTRAIT_ASPECT, values.get(ASPECT).unwrap_or_default());
+    }
+}
+
+/// The Video page edits the active aspect. On disk `video.aspect` always belongs to
+/// landscape. Exchange the two on a turn, and on a copy when saving from portrait.
+pub fn swap_aspects(values: &mut Values) {
+    let current = values.get(ASPECT).unwrap_or_default();
+    let other = values.get(PORTRAIT_ASPECT).unwrap_or(current);
+    values.set(ASPECT, other);
+    values.set(PORTRAIT_ASPECT, current);
+}
+
 /// Stores `scale` (2 to 8) in the PC file's `values` as the Video page's choice.
 pub fn store_scale(values: &mut Values, scale: u32) {
     let last = u32::try_from(video::SCALES.len() - 1).unwrap_or(0);
