@@ -632,10 +632,21 @@ impl Driver {
         true
     }
 
-    /// The options of this PC, to change from outside the menus: the touch controls write their layout here, so the
-    /// next time the Options screen saves the file it keeps them.
+    /// The live options of this PC, including any video change still on trial.
     pub fn pc_options_mut(&mut self) -> &mut Values {
         &mut self.state.options.pc
+    }
+
+    /// Apply a choice made outside Options and return the settings to write to the file.
+    /// While Video asks for confirmation, make the same edit to both copies so it survives
+    /// either answer. Only the copy with the last confirmed video mode goes to disk.
+    pub fn update_pc_options(&mut self, update: impl Fn(&mut Values)) -> &Values {
+        update(&mut self.state.options.pc);
+        if let Some(kept) = &mut self.state.video_backup {
+            update(kept);
+            return kept;
+        }
+        &self.state.options.pc
     }
 
     /// The machine frames to run for one frame of the screen now (the Gameplay page's battle animation speed in the
@@ -4350,6 +4361,19 @@ mod tests {
             "Keep writes"
         );
         assert!(frame.video.is_none(), "nothing more to apply");
+    }
+
+    #[test]
+    fn saving_the_touch_layout_does_not_keep_a_video_preview() {
+        let (mut driver, menu) = driver_on_video();
+        driver.key(Key::Right, &menu.wram());
+        let file = driver.update_pc_options(|pc| pc.set(controls::TOUCH_AUTO_BATTLE, 1));
+        assert_eq!(file.get(controls::TOUCH_AUTO_BATTLE), Some(1));
+        assert_eq!(file.get("video.aspect"), None);
+        assert_eq!(driver.options().pc.get("video.aspect"), Some(1), "still on trial");
+        driver.key(Key::Cancel, &menu.wram());
+        assert_eq!(driver.options().pc.get(controls::TOUCH_AUTO_BATTLE), Some(1));
+        assert_eq!(driver.options().pc.get("video.aspect"), None);
     }
 
     #[test]

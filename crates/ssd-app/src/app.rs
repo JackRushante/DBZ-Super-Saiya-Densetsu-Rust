@@ -544,14 +544,7 @@ fn touch_point(video: &video::Video, x: f32, y: f32) -> egui::Pos2 {
 /// Writes the touch controls' choices and layout into the PC settings file (`ssd.settings`), keeping the other keys
 /// and the copy the HD menus hold, so the Options screen does not write the old layout back.
 fn persist_touch(state: &mut WindowState) {
-    let mut values = match state.hd.as_mut() {
-        Some(hd) => hd.pc_options_mut().clone(),
-        None => crate::options::read_settings().unwrap_or_default(),
-    };
-    state.touch.settings.store(&mut values);
-    if let Some(hd) = state.hd.as_mut() {
-        *hd.pc_options_mut() = values.clone();
-    }
+    let values = hd::updated_settings(state.hd.as_mut(), |pc| state.touch.settings.store(pc));
     if let Err(error) = crate::options::write_settings(&values) {
         log::warn!("the touch layout was not saved: {error:#}");
     }
@@ -560,14 +553,8 @@ fn persist_touch(state: &mut WindowState) {
 /// Stores `scale` as the Video page's choice in the PC settings file and the copy the HD menus hold: the step down of
 /// [`crate::auto_scale`], kept for the next sessions and shown on the page.
 fn persist_scale(state: &mut WindowState, scale: u32) {
-    let mut values = match state.hd.as_mut() {
-        Some(hd) => hd.pc_options_mut().clone(),
-        None => crate::options::read_settings().unwrap_or_default(),
-    };
-    crate::options::video::store_scale(&mut values, scale);
-    if let Some(hd) = state.hd.as_mut() {
-        *hd.pc_options_mut() = values.clone();
-    }
+    let values =
+        hd::updated_settings(state.hd.as_mut(), |pc| crate::options::video::store_scale(pc, scale));
     if let Err(error) = crate::options::write_settings(&values) {
         log::warn!("the lower scale was not saved: {error:#}");
     }
@@ -575,14 +562,7 @@ fn persist_scale(state: &mut WindowState, scale: u32) {
 
 /// Forgets the language in the PC settings file and the HD menus' copy of it, so the next start asks for it again.
 fn forget_language(state: &mut WindowState) {
-    let mut values = match state.hd.as_mut() {
-        Some(hd) => hd.pc_options_mut().clone(),
-        None => crate::options::read_settings().unwrap_or_default(),
-    };
-    values.remove(ssd_menus::Language::KEY);
-    if let Some(hd) = state.hd.as_mut() {
-        *hd.pc_options_mut() = values.clone();
-    }
+    let values = hd::updated_settings(state.hd.as_mut(), |pc| pc.remove(ssd_menus::Language::KEY));
     if let Err(error) = crate::options::write_settings(&values) {
         log::warn!("the language was not forgotten: {error:#}");
     }

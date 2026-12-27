@@ -23,7 +23,7 @@ use ssd_menus::bag::Sidecar;
 use ssd_menus::cheats::{CheatSidecar, MARKER, MARKER_BYTES, SUSPENDED};
 use ssd_menus::layout::{self, palette};
 use ssd_menus::mods_state::ModsSidecar;
-use ssd_menus::options::SlotOptions;
+use ssd_menus::options::{SlotOptions, Values};
 use ssd_menus::saveedit::Sidecars;
 use ssd_menus::screens::SlotList;
 use ssd_menus::{CardPart, Color, DrawList, Key, Language, Op, Picture, Rect};
@@ -281,6 +281,16 @@ pub struct Hd {
     level_cap: Option<u16>,
 }
 
+/// Change a setting outside the Options screen. Without the HD menus the file is the only copy.
+pub fn updated_settings(hd: Option<&mut Hd>, update: impl Fn(&mut Values)) -> Values {
+    if let Some(hd) = hd {
+        return hd.driver.update_pc_options(update).clone();
+    }
+    let mut values = crate::options::read_settings().unwrap_or_default();
+    update(&mut values);
+    values
+}
+
 /// The game mode the boot code sets before it calls the title routine, which runs inside the boot code until the player starts
 /// (`docs/re/data/title-chapters.md`, "Boot"): the mode stays `$87` for the whole title, with no party yet (the first record's flags
 /// and the party size at `$01BB` are zero, as the boot code clears them), and the main loop changes it as soon as the title returns.
@@ -459,7 +469,7 @@ impl Hd {
 
     /// The PC file now holds `values` (the Options changed a row): a new choice of the Language row takes effect at
     /// once, and wins over `--lang` from then on.
-    pub fn follow_language(&mut self, values: &ssd_menus::options::Values) {
+    pub fn follow_language(&mut self, values: &Values) {
         let saved = Language::from_values(values);
         if saved != self.language_saved {
             self.language_saved = saved;
@@ -724,8 +734,8 @@ impl Hd {
         &self.driver
     }
 
-    /// The options of this PC the menus hold, to change from outside (the touch controls' layout).
-    pub fn pc_options_mut(&mut self) -> &mut ssd_menus::options::Values {
+    /// The live options the HD menus hold, including a video preview.
+    pub fn pc_options_mut(&mut self) -> &mut Values {
         self.driver.pc_options_mut()
     }
 
