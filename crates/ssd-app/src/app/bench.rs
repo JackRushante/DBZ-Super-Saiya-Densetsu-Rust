@@ -228,7 +228,7 @@ fn run_one(
         let frame_started = Instant::now();
         state.stages = Stages::default();
         let frames = if request.lockstep { speed } else { pacer.frames(speed, Instant::now()) };
-        let ran = window_frames(
+        let (ran, scene) = window_frames(
             &mut state,
             &mut machine,
             &mut session,
@@ -254,7 +254,6 @@ fn run_one(
             None,
             state.video.linear(),
         );
-        let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
         let overlay = state
             .hd
             .as_ref()
