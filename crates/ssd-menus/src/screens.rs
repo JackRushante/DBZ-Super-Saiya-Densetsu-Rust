@@ -2834,6 +2834,8 @@ mod tests {
 
     #[test]
     fn the_video_page_shows_its_groups_and_the_size_in_tight_rows_and_the_question_the_countdown() {
+        let _guard =
+            crate::options::GAME_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut view = options_view(Category::Video, 4, None);
         view.values[1] = 4;
         let text = texts(&options_screen(&view)).join("|");
@@ -2898,6 +2900,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_android_video_page_leaves_the_display_to_the_activity() {
+        let _guard =
+            crate::options::GAME_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        crate::options::offer_setup(true);
+        let mut options = crate::options::Options::default();
+        options.pc.set("video.display", 1);
+        options.pc.set("video.scale", 4);
+        options.pc.set("video.aspect", 1);
+        let mut view = options_view(Category::Video, 0, None);
+        view.values = options.indices(Category::Video, &crate::cheats::Cheats::neutral(), 0);
+        let list = options_screen(&view);
+        let summary = crate::options::video::summary(&options.pc);
+        let display = crate::options::video::index(&options.pc, "video.display");
+        crate::options::offer_setup(false);
+        let text = texts(&list);
+        assert!(!text.contains(&"Display"));
+        assert_eq!(text.iter().filter(|t| **t == "This device").count(), 5);
+        assert!(text.contains(&"1536 x 1344"));
+        assert_eq!(summary, "6x, 4:3 (1536 x 1344)");
+        assert_eq!(display, 0, "ignore a display choice saved by an older version");
     }
 
     #[test]

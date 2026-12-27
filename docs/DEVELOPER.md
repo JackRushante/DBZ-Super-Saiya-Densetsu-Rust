@@ -424,7 +424,7 @@ Difficulty presets: Easy is enemy power x1/2, EXP x2, money x2; Normal is the or
 
 The rows are a table per category (`crates/ssd-menus/src/options/<category>.rs`); a task adds rows to its own file. Where a
 value lives: Difficulty and Gameplay are saved with the game, per save slot, in `saves/ssd.options` (keyed by the slot's
-checksum word like `ssd.cheats`; a Save writes the slot it chose); Video, Audio, Controls and Accessibility are per PC in
+checksum word like `ssd.cheats`; a Save writes the slot it chose). Video, Audio, Controls and Accessibility are per device in
 `saves/ssd.settings`. Both are text files, a first line `ssd-options 1` or `ssd-settings 1` and then `key=value` lines of
 whole numbers (`s<slot>.sum=` and `s<slot>.<key>=` in the slot file): a missing key is the default, an unknown key is kept, a
 damaged line is skipped, and a file that is not an options file is kept aside as `.bad`. The rule: only a windowed run
@@ -432,7 +432,8 @@ reads and writes the two files. A headless run (`--headless-frames`), a UI snaps
 replay (`--replay`) read neither and write neither; their settings stay in memory for that run.
 `menu show options` in a UI script checks the screen.
 
-The Video page (this PC, keys `video.display`, `video.scale`, `video.vsync`, `video.latency`, `video.look`, `video.hd_art`,
+Android leaves fullscreen to `GameActivity`. The Video page starts at Scale there and ignores a saved `video.display`.
+The desktop Video page (keys `video.display`, `video.scale`, `video.vsync`, `video.latency`, `video.look`, `video.hd_art`,
 `video.aspect`, `video.scanlines`, `video.crt`): Display (window or fullscreen), Scale (2x to 8x), V-Sync, Latency (Smooth, the default: the
 picture of a frame is drawn on its own thread while the next frame runs and shown one frame later, so a frame costs the longer of
 the two and not both; Low draws and shows each frame at once), Look (Crisp, Smooth or Pixel: Pixel has no filter, each pixel of the original

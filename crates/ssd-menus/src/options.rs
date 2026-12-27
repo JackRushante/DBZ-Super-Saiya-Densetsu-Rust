@@ -50,8 +50,8 @@ static LANGUAGES: std::sync::Mutex<Vec<Locale>> = std::sync::Mutex::new(Vec::new
 static GAME_INFO: std::sync::Mutex<(String, String)> =
     std::sync::Mutex::new((String::new(), String::new()));
 
-/// Gives the Game page the rows of the setup (the mode and the HD pack): the app turns them on where the platform has
-/// the setup to open (Android). Off by default, and the desktop never turns them on: its Game page restarts the game.
+/// Android offers setup (the mode and the HD pack) and manages its own fullscreen activity.
+/// The desktop offers Restart game and a choice of window or fullscreen instead.
 pub fn offer_setup(on: bool) {
     SETUP.store(on, std::sync::atomic::Ordering::Relaxed);
 }
@@ -136,7 +136,7 @@ impl Category {
     pub fn scope_label(self) -> &'static str {
         if self.per_game() {
             "Saved with the game"
-        } else if matches!(self, Self::Game) && setup_offered() {
+        } else if setup_offered() {
             "This device"
         } else {
             "This PC"
@@ -151,7 +151,7 @@ impl Category {
                 .map_or(difficulty::ROWS_WITH_ENEMIES, difficulty::rows_of_the_weakest),
             Self::Difficulty => difficulty::ROWS,
             Self::Gameplay => gameplay::ROWS,
-            Self::Video => video::ROWS,
+            Self::Video => video::rows(),
             Self::Audio => audio::ROWS,
             Self::Controls => controls::ROWS,
             Self::Accessibility if language_row_shown() => accessibility::ROWS_WITH_LANGUAGE,
@@ -816,6 +816,7 @@ mod tests {
 
     #[test]
     fn the_categories_saved_with_the_game_are_difficulty_and_gameplay() {
+        let _guard = GAME_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let per_game: Vec<_> = Category::ALL.iter().filter(|c| c.per_game()).collect();
         assert_eq!(per_game, [&Category::Difficulty, &Category::Gameplay]);
         assert_eq!(Category::Video.scope_label(), "This PC");
@@ -1056,6 +1057,7 @@ mod tests {
 
     #[test]
     fn the_options_pick_the_map_by_the_category_and_reset_one_category_only() {
+        let _guard = GAME_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut options = Options::default();
         options.values_mut(Category::Gameplay).set("gameplay.a", 1);
         options.values_mut(Category::Video).set("video.scale", 5);
