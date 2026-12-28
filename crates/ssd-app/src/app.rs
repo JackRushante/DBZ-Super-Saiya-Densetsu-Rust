@@ -2786,7 +2786,12 @@ fn take_screenshot(
     let (width, height, rgba) = match kind {
         screenshot::Kind::Window => video
             .capture(views, |ui, games| {
-                ui::draw_game(ui, games, frame_layer(scene, overlay, art.as_deref_mut()));
+                ui::draw_game(
+                    ui,
+                    games,
+                    frame_layer(scene, overlay, art.as_deref_mut()),
+                    hd::on_title(machine.wram()),
+                );
             })
             .map_err(std::io::Error::other)?,
         screenshot::Kind::Frame => original_frame(machine, ppu_stale),

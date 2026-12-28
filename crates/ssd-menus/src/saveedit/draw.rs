@@ -8,8 +8,8 @@ use super::{
 };
 use crate::draw::{Align, Color, DrawList, Op, Rect};
 use crate::layout::{
-    CURSOR_HEIGHT, FRAME, HEIGHT, ITEM_PORTRAIT, LARGE_TEXT, LINE, MARGIN, PORTRAIT_FRAME,
-    SMALL_TEXT, WIDTH, fit, palette, text_width,
+    CAP_OVERHANG, CURSOR_HEIGHT, FRAME, HEIGHT, ITEM_PORTRAIT, LARGE_TEXT, LINE, MARGIN,
+    PORTRAIT_FRAME, SMALL_TEXT, WIDTH, fit, palette, text_width,
 };
 use crate::numbers::{bp_text, grouped};
 use crate::view::Picture;
@@ -62,7 +62,10 @@ pub fn title_strip(edit_saves: bool, fits: impl Fn(Rect) -> bool) -> DrawList {
     let hints: &[(f32, &str, f32, &str)] = if edit_saves { &[editor, packs] } else { &[packs] };
     let width: f32 = hints.iter().map(|hint| hint.0).sum::<f32>() + 26.0;
     let mut list = DrawList::new();
-    let bottom = Rect::new((WIDTH - width) / 2.0, 650.0, width, 46.0);
+    // The title credit ends on line 667 of the 720-line layout. Leave it and the
+    // window's corner caps visible in the space below it.
+    let height = 34.0;
+    let bottom = Rect::new((WIDTH - width) / 2.0, HEIGHT - CAP_OVERHANG - height, width, height);
     let top = Rect { y: 0.0, ..bottom };
     let rect = if !fits(bottom) && fits(top) { top } else { bottom };
     list.push(Op::Window { rect });
@@ -70,7 +73,7 @@ pub fn title_strip(edit_saves: bool, fits: impl Fn(Rect) -> bool) -> DrawList {
     let mut x = rect.x + 24.0;
     for &(step, key, words_at, words) in hints {
         list.text(x, y, key, 20.0, palette::DARK_RED, Align::Left);
-        list.text(x + words_at, y, words, 22.0, palette::BLACK, Align::Left);
+        list.text(x + words_at, y, words, 20.0, palette::BLACK, Align::Left);
         x += step;
     }
     list

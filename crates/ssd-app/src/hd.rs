@@ -602,7 +602,7 @@ impl Hd {
             let fits = |rect| {
                 let Some(touch) = touch.filter(|touch| touch.visible()) else { return true };
                 let layout = touch.geometry();
-                let area = Fit::new(layout.picture).rect(rect);
+                let area = Fit::title(layout.picture).rect(rect);
                 !layout.items.iter().any(|button| button.shape.bounds().intersects(area))
                     && !layout.stick_zone.is_some_and(|zone| zone.intersects(area))
             };
@@ -1602,6 +1602,15 @@ impl Fit {
         Self::sized(picture, layout::WIDTH, layout::HEIGHT)
     }
 
+    /// The title menu covers the original's labels. Its windows fit within the
+    /// original picture, so they follow its height even in the 4:3 view.
+    #[must_use]
+    pub fn title(picture: egui::Rect) -> Self {
+        let scale = picture.height() / layout::HEIGHT;
+        let left = picture.center().x - layout::WIDTH * scale / 2.0;
+        Self { scale, origin: egui::pos2(left, picture.top()) }
+    }
+
     /// The fit of a logical space of `width` x `height` in `picture` (the first-launch screens have their own).
     #[must_use]
     pub fn sized(picture: egui::Rect, width: f32, height: f32) -> Self {
@@ -2119,6 +2128,18 @@ mod tests {
     }
 
     #[test]
+    fn the_title_shortcuts_fit_below_the_last_credit_in_both_aspects() {
+        let list = ssd_menus::saveedit::title_strip(true, |_| true);
+        let Op::Window { rect } = list.ops()[0] else { panic!("missing title hints") };
+        for width in [1280.0, 960.0] {
+            let picture = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 720.0));
+            let bounds = Fit::title(picture).rect(rect.grow(layout::CAP_OVERHANG));
+            assert!(bounds.top() >= 668.0, "the strip must leave the last credit visible");
+            assert!(picture.contains_rect(bounds));
+        }
+    }
+
+    #[test]
     fn the_title_hints_clear_start_and_select_in_full_screen() {
         use crate::touch::settings::{Group, Picture, Settings};
 
@@ -2131,7 +2152,7 @@ mod tests {
         let hints = |touch: &crate::touch::Touch| {
             let list = hd.overlay(&title_wram(), &[], Some(&a_saved_game()), Some(touch)).unwrap();
             let Op::Window { rect } = list.ops()[0] else { panic!("missing title hints") };
-            Fit::new(screen).rect(rect)
+            Fit::title(screen).rect(rect)
         };
         assert!(!hints(&touch).intersects(buttons));
         touch.hidden = true;
