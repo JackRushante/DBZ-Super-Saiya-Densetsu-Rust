@@ -99,6 +99,28 @@ impl Plane {
         (map_x, map_y)
     }
 
+    /// One line of the picture. Moving one whole screen pixel adds the same matrix
+    /// column to every subpixel, even when the division at the origin rounds down.
+    /// The vertical terms, including their truncation, stay fixed along the line.
+    pub(crate) fn positions(
+        &self,
+        scale: usize,
+        line: u16,
+    ) -> impl Fn(i32, usize, usize) -> (i64, i64) {
+        const SIDE: usize = crate::MAX_SCALE as usize;
+        let mut origins = [[(0, 0); SIDE]; SIDE];
+        for (sy, row) in origins[..scale].iter_mut().enumerate() {
+            for (sx, origin) in row[..scale].iter_mut().enumerate() {
+                *origin = self.map_position(scale as i64, (0, sx as i64), (line, sy as i64));
+            }
+        }
+        let (dx, dy) = if self.h_flip { (-self.a, -self.c) } else { (self.a, self.c) };
+        move |x, sx, sy| {
+            let (u, v) = origins[sy][sx];
+            (u + i64::from(x) * dx, v + i64::from(x) * dy)
+        }
+    }
+
     /// The colour index of the plane at the plane pixel `(map_x, map_y)` (outside the plane as the
     /// PPU's out-of-bounds setting says), and whether the pixel is a place of the plane itself (inside
     /// it, or wrapped round it: the art's), not the transparent or the character-0 filler.

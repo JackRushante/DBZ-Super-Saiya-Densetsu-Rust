@@ -451,6 +451,7 @@ pub(crate) fn draw_plane(
         .enumerate()
         .map(|(line, block)| {
             let Some(Some(plane)) = draw.frame.lines.get(line + 1) else { return 0 };
+            let position = plane.positions(scale, (line + 1) as u16);
             let step = plane.footprint(wide, SCALE as i64);
             let mut drawn = 0_u64;
             for x in 0..frame_width {
@@ -468,11 +469,7 @@ pub(crate) fn draw_plane(
                 let mut any = false;
                 for sy in 0..scale {
                     for sx in 0..scale {
-                        let (map_x, map_y) = plane.map_position(
-                            wide,
-                            (window_x, sx as i64),
-                            ((line + 1) as u16, sy as i64),
-                        );
+                        let (map_x, map_y) = position(window_x, sx, sy);
                         let (index, in_plane) =
                             plane.fetch(&draw.frame.vram, map_x >> 8, map_y >> 8);
                         // (a position the plane does not hold, as the PPU's out-of-bounds setting says

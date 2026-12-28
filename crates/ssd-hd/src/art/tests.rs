@@ -1787,6 +1787,25 @@ fn plane_pack_with(
 }
 
 #[test]
+fn the_plane_steps_from_the_same_subpixel_even_past_a_flipped_edge() {
+    let mut regs = regs();
+    regs.m7_a = 0xff07;
+    regs.m7_b = 0x0035;
+    regs.m7_c = 0x0111;
+    regs.m7_d = 0xff2e;
+    for flip in [false, true] {
+        regs.m7_h_flip = flip;
+        regs.m7_v_flip = !flip;
+        let plane = crate::mode7::Plane::of(&regs);
+        let position = plane.positions(3, 73);
+        for (x, sx, sy) in [(-58, 2, 1), (255, 0, 0), (313, 1, 2)] {
+            let direct = plane.map_position(3, (x, sx as i64), (73, sy as i64));
+            assert_eq!(position(x, sx, sy), direct);
+        }
+    }
+}
+
+#[test]
 fn the_mode_7_plane_is_drawn_from_its_art_through_the_matrix_of_each_line() {
     let dir = tempfile::tempdir().unwrap();
     let mut log = plane_frame();
