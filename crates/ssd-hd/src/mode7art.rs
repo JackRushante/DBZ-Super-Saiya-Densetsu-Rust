@@ -186,6 +186,8 @@ pub struct PlaneArt {
     /// The game pixels of the plane, row by row, that the art draws or that lie within [`REACH`] of one it draws;
     /// empty when the art has no pixel for each of them.
     drawn: Vec<bool>,
+    /// Blocks where a sample can reach any nonzero alpha, including soft edges.
+    coverage: [u64; BLOCKS],
     /// The colours the art was made in.
     pub palette: [[u8; 3]; 256],
 }
@@ -194,15 +196,28 @@ pub struct PlaneArt {
 /// pixels are not shown this near the art.
 const REACH: usize = 2;
 
-/// The mask [`PlaneArt::drawn`] of the art `rgba`.
-fn drawn_mask(side: usize, stored: usize, rgba: &[u8]) -> Vec<bool> {
+const LEVELS: usize = 6;
+/// One word per row of blocks, each block 64 art pixels across. Even the
+/// coarsest level (32 art pixels per texel) only reaches neighbouring blocks.
+const BLOCKS: usize = u64::BITS as usize;
+const _: () = assert!(PLANE * SCALE / BLOCKS >= 1 << LEVELS);
+
+/// The outline mask and the blocks where the art can contribute to a sample.
+fn masks(side: usize, stored: usize, rgba: &[u8]) -> (Vec<bool>, [u64; BLOCKS]) {
     if side != PLANE * SCALE {
-        return Vec::new();
+        return (Vec::new(), [u64::MAX; BLOCKS]);
     }
+    let mut coverage = [0_u64; BLOCKS];
     let mut cells = vec![false; PLANE * PLANE];
     for (at, pixel) in rgba.as_chunks::<4>().0.iter().enumerate() {
+        if pixel[3] == 0 {
+            continue;
+        }
+        let (x, y) = (at % stored / SCALE, at / stored / SCALE);
+        let block = PLANE / BLOCKS;
+        coverage[y / block] |= 1 << (x / block);
         if pixel[3] >= 128 {
-            cells[at / stored / SCALE * PLANE + at % stored / SCALE] = true;
+            cells[y * PLANE + x] = true;
         }
     }
     // Grown along the rows, then down the columns; a plane drawn all over stays as it is
@@ -220,7 +235,12 @@ fn drawn_mask(side: usize, stored: usize, rgba: &[u8]) -> Vec<bool> {
             }
         }
     }
-    cells
+    // Include all eight neighbours, wrapping at both edges of the plane.
+    let rows = coverage.map(|row| row | row.rotate_left(1) | row.rotate_right(1));
+    for (i, row) in coverage.iter_mut().enumerate() {
+        *row = rows[(i + BLOCKS - 1) % BLOCKS] | rows[i] | rows[(i + 1) % BLOCKS];
+    }
+    (cells, coverage)
 }
 
 /// A level of the texture: colours multiplied by their alpha (0 to 255 each), then the alpha, four
@@ -263,7 +283,7 @@ impl PlaneArt {
             to[3] = from[3];
         }
         let mut levels = vec![Level { side: stored, premultiplied: base }];
-        while levels.last().is_some_and(|last| last.side > 1) && levels.len() < 6 {
+        while levels.last().is_some_and(|last| last.side > 1) && levels.len() < LEVELS {
             let last = levels.last().expect("a level");
             let half = last.side / 2;
             let mut next = vec![0_u8; half * half * 4];
@@ -282,7 +302,8 @@ impl PlaneArt {
             }
             levels.push(Level { side: half, premultiplied: next });
         }
-        Self { side, levels, drawn: drawn_mask(side, stored, rgba), palette: *palette }
+        let (drawn, coverage) = masks(side, stored, rgba);
+        Self { side, levels, drawn, coverage, palette: *palette }
     }
 
     /// Whether the art draws the plane's game pixel `(x, y)` (wrapped round the plane), or one beside it: the game's own
@@ -304,7 +325,12 @@ impl PlaneArt {
     /// art's own size; 512 two, and so on). Bilinear in the level the footprint says, blended with
     /// the next smaller one; the colour is not mixed with the colour of a transparent texel.
     #[must_use]
+    #[inline]
     pub fn sample(&self, x: i64, y: i64, step: i64) -> [u8; 4] {
+        let block = |v: i64| v.div_euclid(256 * (PLANE / BLOCKS) as i64) as usize % BLOCKS;
+        if self.coverage[block(y)] & (1 << block(x)) == 0 {
+            return [0; 4];
+        }
         // The level (in 1/256) the footprint is at: log2 of the step, in steps of 1/256
         let step = step.max(256);
         let whole = (63 - i64::from((step as u64).leading_zeros())) - 8;
@@ -333,6 +359,7 @@ impl PlaneArt {
 
     /// Bilinear sample of the premultiplied level `level` at the plane position `(x, y)` (1/256
     /// game pixel): the four channels, 0 to 255 each.
+    #[inline]
     fn bilinear(&self, level: usize, px: i64, py: i64) -> [i64; 4] {
         let lv = &self.levels[level];
         let side = (self.side >> level) as i64;
@@ -466,6 +493,20 @@ mod tests {
         assert_eq!(art.sample(3 * quarter, quarter, 256), [0, 90, 0, 255]);
         // halfway between them: half the alpha, the colour of the art alone
         assert_eq!(art.sample(2 * quarter, quarter, 256), [0, 90, 0, 128]);
+    }
+
+    #[test]
+    fn the_block_mask_keeps_soft_edges_across_the_wrap_at_every_level() {
+        // A faint corner is below the outline threshold but still contributes
+        // to the colour, even across both edges of the plane.
+        let art = PlaneArt::from_corner(PLANE * SCALE, 64, &[64; 64 * 64 * 4], &[[0; 3]; 256]);
+        assert!(!art.replaces(0, 0));
+        assert_eq!(art.coverage[BLOCKS / 2], 0);
+        for level in 0..LEVELS {
+            let step = 256 << level;
+            assert_eq!(art.sample(0, 0, step)[3], 16);
+            assert!(art.sample(-1, -1, step)[3] > 0);
+        }
     }
 
     #[test]

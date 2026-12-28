@@ -80,6 +80,7 @@ impl Plane {
 
     /// The place of the plane the screen position (as in [`Plane::sample`]) shows, in 1/256 of a
     /// plane pixel, before it is wrapped or clipped to the plane.
+    #[inline]
     pub(crate) fn map_position(&self, scale: i64, x: (i32, i64), y: (u16, i64)) -> (i64, i64) {
         let x_pixel = if self.h_flip { 255 - i64::from(x.0) } else { i64::from(x.0) };
         let y_pixel =
