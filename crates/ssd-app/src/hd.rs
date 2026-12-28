@@ -287,6 +287,8 @@ pub struct Hd {
 const TITLE_MODE: u8 = 0x87;
 const TITLE_PARTY_FLAGS: usize = 0x0B00;
 const TITLE_PARTY_COUNT: usize = 0x01BB;
+/// The flag the Start handler at `00:A9A5` tests is zero during the demo and nonzero on the title itself.
+const TITLE_SHOWN: usize = 0x007C;
 
 /// Whether the title screen is what the game runs: the title's mode and no party.
 #[must_use]
@@ -768,7 +770,7 @@ impl Hd {
             return;
         }
         // Select on the title opens the save editor, and Y the Data packs.
-        if self.title_offers(wram) {
+        if self.accepts_title_keys(wram) {
             match key {
                 Key::ResetAll => {
                     self.editor_wanted = true;
@@ -784,9 +786,13 @@ impl Hd {
         self.driver.key(key, wram);
     }
 
-    /// Whether the title is on screen with the keys the HD adds to it: not in a chapter session, where the main game's
-    /// saves are not the run's.
+    /// Show the shortcuts on the title itself. They also work during the demo, where the strip would cover the story.
     fn title_offers(&self, wram: &[u8]) -> bool {
+        self.accepts_title_keys(wram) && wram.get(TITLE_SHOWN).is_some_and(|&shown| shown != 0)
+    }
+
+    /// A chapter has its own saves, so its title must ignore the main game's shortcuts.
+    fn accepts_title_keys(&self, wram: &[u8]) -> bool {
         on_title(wram) && !self.chapter_session && self.free_for_the_host()
     }
 
@@ -799,12 +805,12 @@ impl Hd {
             && !self.driver.busy()
     }
 
-    /// Whether the Data packs can open over the game of `wram` now: on the title (see [`Hd::title_offers`]) and on the
-    /// free field, not in a battle or under a menu or a message of the game.
+    /// The Data packs can open on the title (see [`Hd::accepts_title_keys`]) or on the free field
+    /// outside a battle, menu or message of the game.
     #[must_use]
     pub fn can_open_packs(&self, wram: &[u8]) -> bool {
         if on_title(wram) {
-            return self.title_offers(wram);
+            return self.accepts_title_keys(wram);
         }
         let field = wram.get((d::FIELD_STATE - 0x7E_0000) as usize) == Some(&0);
         field && !ssd_game::gameplay::in_battle(wram) && self.free_for_the_host()
@@ -2095,6 +2101,7 @@ mod tests {
     fn title_wram() -> Vec<u8> {
         let mut wram = vec![0_u8; 0x20000];
         wram[(d::GAME_MODE - 0x7E_0000) as usize] = TITLE_MODE;
+        wram[TITLE_SHOWN] = 1;
         wram
     }
 
@@ -2133,6 +2140,17 @@ mod tests {
         assert!(over_the_game(&hd, &wram).is_empty(), "no hint over the screen");
         hd.key(Key::Cancel, &wram);
         assert_eq!(hd.driver().curtain(), Curtain::Down);
+    }
+
+    #[test]
+    fn the_title_shortcuts_stay_available_without_covering_the_scrolling_intro() {
+        let mut hd = Hd::for_test();
+        hd.allow_editor(true);
+        let mut wram = title_wram();
+        wram[TITLE_SHOWN] = 0;
+        assert!(over_the_game(&hd, &wram).is_empty(), "no hint over the story");
+        hd.key(Key::ResetPage, &wram);
+        assert_eq!(hd.driver().screen(), Some(ssd_menus::view::Screen::Mods));
     }
 
     #[test]
