@@ -1186,6 +1186,10 @@ fn fresh_chunks(shared: &Shared<'_>, hidden: u128, extras: &[Extra]) -> Vec<Chun
         .collect()
 }
 
+// Android can run the workers on cores of very different speeds. Give the
+// faster cores another segment to pick up while the slower ones finish.
+const SEGMENTS_PER_WORKER: usize = if cfg!(target_os = "android") { 2 } else { 1 };
+
 /// The entries a segment starts at, the first being 0: lines that rebuild the sprite line buffer,
 /// spread so the lines drawn are shared out evenly. One segment when the entries are not in line
 /// order or too few to be worth sharing.
@@ -1200,10 +1204,11 @@ fn segment_starts(log: &FrameLog, only_rows: Option<(usize, usize)>, height: usi
             && only_rows.is_none_or(|(first, past)| (first..past).contains(&(line - 1)))
     };
     let total = entries.iter().filter(|entry| drawn(entry)).count();
-    let parts = rayon::current_num_threads().clamp(1, 6).min(total / 24);
-    if !ordered || parts < 2 {
+    let workers = rayon::current_num_threads().clamp(1, 6).min(total / 24);
+    if !ordered || workers < 2 {
         return vec![0];
     }
+    let parts = workers * SEGMENTS_PER_WORKER;
     let mut cuts = vec![0];
     let mut seen = 0;
     for (index, entry) in entries.iter().enumerate() {
@@ -3422,7 +3427,8 @@ mod tests {
         log.entries = (1..=224_u16).map(|line| entry(line, 0, true)).collect();
         let cuts = segment_starts(&log, None, 224);
         let threads = rayon::current_num_threads().clamp(1, 6);
-        assert_eq!(cuts.len(), threads, "{cuts:?}");
+        let segments = if threads == 1 { 1 } else { threads * SEGMENTS_PER_WORKER };
+        assert_eq!(cuts.len(), segments, "{cuts:?}");
         assert_eq!(cuts[0], 0);
         assert!(cuts.windows(2).all(|pair| pair[0] < pair[1]));
         // Lines that do not rebuild the buffer, or a second entry of a line, are no place to cut
