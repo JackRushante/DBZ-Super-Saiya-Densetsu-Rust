@@ -1340,7 +1340,7 @@ pub struct WideRun {
 type Started = (u8, Option<FieldState>, Conditions);
 
 /// What a picture of [`WideRun::note_hd_shared`] was drawn from: the frame's start, the text page handed to the
-/// renderer, the HD options and the render log. Equal inputs draw the same picture.
+/// renderer, the HD options and the render log. The object line left by the preceding frame is not in the log.
 struct Inputs {
     started: Started,
     text: Option<OnScreen>,
@@ -1615,6 +1615,16 @@ impl WideRun {
         hd: HdOptions,
     ) -> Option<SharedHd> {
         let drawn = self.shared.as_ref()?;
+        // Before the first rebuild the PPU can show objects from the preceding frame.
+        // Even the same log twice can then draw a different first line.
+        if log
+            .entries
+            .iter()
+            .take_while(|entry| entry.from_pixel != 0 || !entry.sprites.rebuilt)
+            .any(|entry| !entry.regs.forced_blanking && (entry.regs.main_obj || entry.regs.sub_obj))
+        {
+            return None;
+        }
         let text = self.text.as_ref().and_then(|text| text.started.as_ref());
         drawn
             .inputs
@@ -3310,6 +3320,27 @@ mod tests {
         let view = run.note(&wram, Some(&log)).unwrap();
         assert_eq!((view.frame.width, view.scene), (WIDTH_16_9, Scene::Bordered));
     }
+
+    #[test]
+    fn a_repeated_log_can_show_an_object_from_the_last_line() {
+        let rom = rom();
+        let wram = vec![0_u8; 0x20000];
+        let hd = HdOptions { scale: 1, look: crate::Look::Crisp };
+        let mut log = field_log(&rom, &state(2, CAMERA, &[]), &[(10, 222, 5, false)]);
+        opaque_objects(&mut log);
+        log.cgram_start[0] = 0;
+        log.cgram_start[0x80 + 1] = 0x7FFF;
+        log.entries[0].regs.main_bg = [false; 4];
+        log.entries[0].sprites.rebuilt = false;
+
+        let mut run = WideRun::new(&rom);
+        let first = run.note_hd_shared(&wram, Some(&log), hd).unwrap();
+        let second = run.note_hd_shared(&wram, Some(&log), hd).unwrap();
+        let at = (first.picture.logical.x as usize + 10) * 4;
+        assert_eq!(first.picture.picture.rgba[at..at + 3], [0; 3]);
+        assert_eq!(second.picture.picture.rgba[at..at + 3], [255; 3]);
+    }
+
     #[test]
     fn the_worker_draws_in_the_background_and_gives_each_picture_back_once_in_order() {
         let rom = rom();
