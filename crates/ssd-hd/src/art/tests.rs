@@ -1553,6 +1553,40 @@ fn a_battle_background_is_read_before_the_game_shows_its_layer() {
 }
 
 #[test]
+fn a_dash_reads_the_matching_colours_before_the_backdrop_changes() {
+    use crate::bgart::{Classes, UNKNOWN_COLOUR, palette_key, palette_text};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut log = background_frame(0);
+    let mut index = background_pack(dir.path(), &log.vram, true).bg.clone();
+    for colour in [0x001F, 0x03E0] {
+        let mut next = log.cgram_start.clone();
+        next[0] = 1;
+        next[0x61] = colour;
+        let key = palette_key(&log.vram, &next, 3, 0, 0x0400, 0, false, 2, [0, 4], true);
+        let mut palette = [UNKNOWN_COLOUR; 256];
+        palette[0] = next[0];
+        palette[0x61] = colour;
+        let mut variant = index.layer[0].clone();
+        variant.palette_key = format!("{key:016x}");
+        variant.palette = palette_text(&palette);
+        index.layer.push(variant);
+    }
+    let classes = Classes::new(&index);
+    for entry in &mut log.entries {
+        entry.regs.main_bg[3] = false;
+    }
+    let prepared = classes.prepared(&index, &log);
+    assert_eq!(prepared.iter().map(|s| s.entry).collect::<Vec<_>>(), [0, 1]);
+    for entry in &mut log.entries {
+        entry.regs.main_bg[3] = true;
+    }
+    assert_eq!(classes.find(&index, &log)[0].entry, 0);
+    log.cgram_start[0] = 1;
+    assert_eq!(classes.find(&index, &log)[0].entry, 1);
+}
+
+#[test]
 fn a_layer_prepared_in_vertical_blank_keeps_its_picture_when_the_other_layer_arrives() {
     let dir = tempfile::tempdir().unwrap();
     let mut log = background_frame(0);

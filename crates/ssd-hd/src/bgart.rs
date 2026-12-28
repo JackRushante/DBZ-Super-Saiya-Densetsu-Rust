@@ -45,6 +45,39 @@ pub struct Index {
     pub layer: Vec<Entry>,
 }
 
+impl Index {
+    /// A second picture worth reading when the layer's complete palette is not set yet.
+    fn prepared_variant(&self, at: u32, cgram: &[u16]) -> Option<u32> {
+        let layer = &self.layer[at as usize];
+        if !layer.palette_key.is_empty() {
+            return None;
+        }
+        let matches = |entry: &Entry| {
+            parse_palette(&entry.palette).map_or(0, |colours| {
+                // The backdrop changes last. Count the layer's own colours.
+                colours
+                    .iter()
+                    .zip(cgram)
+                    .skip(1)
+                    .filter(|&(a, b)| *a != UNKNOWN_COLOUR && a == b)
+                    .count()
+            })
+        };
+        let (entry, score) = self
+            .layer
+            .iter()
+            .enumerate()
+            .filter(|(_, other)| {
+                !other.palette_key.is_empty()
+                    && other.class() == layer.class()
+                    && other.key_value() == layer.key_value()
+            })
+            .map(|(entry, other)| (entry, matches(other)))
+            .max_by_key(|&(_, score)| score)?;
+        (score > matches(layer)).then_some(entry as u32)
+    }
+}
+
 /// The art of one layer's content.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Entry {
@@ -475,7 +508,16 @@ impl Classes {
     /// During a battle the game sets up the layers before it lifts forced blanking or
     /// enables them on the main screen. These matches are for reading ahead only.
     pub(crate) fn prepared(&self, index: &Index, log: &ssd_oracle::FrameLog) -> Vec<Slot> {
-        self.layers(index, log, true)
+        let mut slots = self.layers(index, log, true);
+        // A dash can change its palette as the layer comes on. Some colours
+        // are already set. With a spare read, prepare the variant that shares
+        // the most of them too. Only `find` chooses what to draw.
+        if let [slot] = slots[..]
+            && let Some(entry) = index.prepared_variant(slot.entry, &log.cgram_start)
+        {
+            slots.push(Slot { entry, ..slot });
+        }
+        slots
     }
 
     fn layers(&self, index: &Index, log: &ssd_oracle::FrameLog, hidden: bool) -> Vec<Slot> {
