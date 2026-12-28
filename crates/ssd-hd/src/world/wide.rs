@@ -2005,6 +2005,15 @@ impl Chunk {
         // The layers: each BG scrolled so the chunk shows the window where it sits. A BG with
         // the mosaic on is drawn flat from the line the filter reads, and its blocks are laid
         // on the window's pixels here, as the PPU lays them on the screen's.
+        // The right chunk contributes only after the end of the left one.
+        // Mosaic still needs the start of a block that straddles the seam.
+        let (left, right) = if scene == Scene::Bordered {
+            (lo.max(offset as usize), hi.min(offset as usize + WIDTH))
+        } else {
+            (lo, hi)
+        };
+        let first = left - self.x0 as usize;
+        let past = right - self.x0 as usize;
         let mosaic = if regs.mosaic_size > 0 { regs.mosaic_bg } else { [false; 4] };
         let mut shifted = *regs;
         let world_shift = (self.x0 - offset) as u16;
@@ -2021,7 +2030,7 @@ impl Chunk {
             }
             only
         };
-        self.renderer.render_bg_layers(vram, &only(mosaic.map(|on| !on)), entry.scanline, 0);
+        self.renderer.render_bg_layers(vram, &only(mosaic.map(|on| !on)), entry.scanline, first);
         if mosaic.contains(&true) {
             let line = entry.scanline.wrapping_sub(u16::from(regs.mosaic_v_offset));
             self.renderer.render_bg_layers(vram, &only(mosaic), line, 0);
@@ -2059,12 +2068,12 @@ impl Chunk {
             self.fill_map(world, vram, regs, entry.scanline, offset, mosaic[1], whole_line);
 
         let mut line = [Color::BLACK; WIDTH];
-        self.renderer.render_scanline(regs, &mut line, 0);
+        self.renderer.render_scanline(regs, &mut line[..past], first);
         let mut black = line;
         if outside.iter().any(|&flag| flag) {
             // What shows outside the map is black, with the objects over it
             let backdrop = std::mem::replace(&mut self.renderer.cgram[0], 0);
-            self.renderer.render_scanline(regs, &mut black, 0);
+            self.renderer.render_scanline(regs, &mut black[..past], first);
             self.renderer.cgram[0] = backdrop;
         }
         for (x, out) in row.iter_mut().enumerate().take(hi).skip(lo) {
@@ -3161,6 +3170,18 @@ mod tests {
         assert_eq!(classify(Rom(&rom), 0x06, None, &log), Scene::Flight);
         assert_eq!(classify(Rom(&rom), 0x87, None, &log), Scene::Bordered);
         assert_eq!(classify(Rom(&rom), 0x0C, None, &log), Scene::Bordered, "the last fight");
+    }
+
+    #[test]
+    fn a_mosaic_block_can_start_in_the_other_chunk() {
+        let mut log = plane(1);
+        log.entries[0].regs.mosaic_bg[0] = true;
+        log.entries[0].regs.mosaic_size = 6;
+        let classic = Renderer::new().render(&log).unwrap();
+        let options = WideOptions { width: WIDTH_16_9, hud: HudPlacement::Window };
+        let view = WideRenderer::new().render_view(Rom(&rom()), 0x07, None, &log, options).unwrap();
+        // The block at window x = 196 spans wide columns 254 to 260.
+        assert_eq!(row_slice(&view.frame, 0, 254, 7), row_slice(&classic, 0, 196, 7));
     }
 
     #[test]

@@ -259,9 +259,9 @@ impl Plan {
 impl Renderer {
     /// Draws the pixels of the line from `from` on into `row`.
     pub(crate) fn render_scanline(&mut self, regs: &LineRegs, row: &mut [Color], from: usize) {
-        self.resolve_screen(regs, false);
+        self.resolve_screen(regs, false, from..row.len());
         if regs.sub_screen_layers && color_math_for_any_layer(regs) {
-            self.resolve_screen(regs, true);
+            self.resolve_screen(regs, true, from..row.len());
         }
 
         for (x, out) in row.iter_mut().enumerate().skip(from) {
@@ -379,7 +379,7 @@ impl Renderer {
     }
 
     /// Resolves the main or the sub screen of the line from the line buffers.
-    fn resolve_screen(&mut self, regs: &LineRegs, sub: bool) {
+    fn resolve_screen(&mut self, regs: &LineRegs, sub: bool, span: std::ops::Range<usize>) {
         let (bg_on, bg_off_in_window, obj_on, obj_off_in_window, backdrop) = if sub {
             (
                 regs.sub_bg,
@@ -401,10 +401,11 @@ impl Renderer {
         let mode_01 = mode < 2;
         let origin = self.origin;
         let screen = if sub { &mut self.sub } else { &mut self.main };
-        screen.resolvers.fill(Resolver::NONE);
+        let resolvers = &mut screen.resolvers[span.clone()];
+        resolvers.fill(Resolver::NONE);
 
         if obj_on {
-            for (x, resolver) in screen.resolvers.iter_mut().enumerate() {
+            for (x, resolver) in span.clone().zip(resolvers.iter_mut()) {
                 if obj_off_in_window && obj_in_window(regs, origin + x as i32) {
                     continue;
                 }
@@ -416,7 +417,7 @@ impl Renderer {
         }
 
         if bg_on[0] {
-            for (x, resolver) in screen.resolvers.iter_mut().enumerate() {
+            for (x, resolver) in span.clone().zip(resolvers.iter_mut()) {
                 if bg_off_in_window[0] && bg_in_window(regs, 0, origin + x as i32) {
                     continue;
                 }
@@ -431,7 +432,7 @@ impl Renderer {
         // priority)
         let bg2_shown = mode < 2 || (mode == 7 && regs.extbg);
         if bg2_shown && bg_on[1] {
-            for (x, resolver) in screen.resolvers.iter_mut().enumerate() {
+            for (x, resolver) in span.clone().zip(resolvers.iter_mut()) {
                 if bg_off_in_window[1] && bg_in_window(regs, 1, origin + x as i32) {
                     continue;
                 }
@@ -460,7 +461,7 @@ impl Renderer {
 
         if mode < 2 && bg_on[2] {
             let high = mode == 1 && regs.mode_1_bg3_priority;
-            for (x, resolver) in screen.resolvers.iter_mut().enumerate() {
+            for (x, resolver) in span.clone().zip(resolvers.iter_mut()) {
                 if bg_off_in_window[2] && bg_in_window(regs, 2, origin + x as i32) {
                     continue;
                 }
@@ -472,7 +473,7 @@ impl Renderer {
         }
 
         if mode == 0 && bg_on[3] {
-            for (x, resolver) in screen.resolvers.iter_mut().enumerate() {
+            for (x, resolver) in span.clone().zip(resolvers.iter_mut()) {
                 if bg_off_in_window[3] && bg_in_window(regs, 3, origin + x as i32) {
                     continue;
                 }
@@ -483,7 +484,7 @@ impl Renderer {
             }
         }
 
-        for (resolver, rendered) in screen.resolvers.iter().zip(screen.rendered.iter_mut()) {
+        for (resolver, rendered) in resolvers.iter().zip(&mut screen.rendered[span]) {
             *rendered = if resolver.priority == u8::MAX {
                 Rendered { color: backdrop, ..Rendered::BACKDROP }
             } else {
