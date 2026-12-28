@@ -1325,6 +1325,8 @@ impl State {
                 Screen::Mods => self.nav.resume(Screen::Options),
                 // The original's Cards screen takes only A, which closes the menu: back is a close and a reopening.
                 Screen::Cards => {
+                    // Show the list now. The original overwrites the hand's tiles as it closes.
+                    self.nav.resume(Screen::Menu);
                     self.start(cards::back_steps(flying, town), Arrival::Show(Screen::Menu));
                 }
             },
