@@ -1382,12 +1382,12 @@ fn may_keep_picture(state: &WindowState, machine: &Machine) -> bool {
 fn draw_shown(state: &mut WindowState, machine: &Machine) -> Option<ssd_menus::DrawList> {
     let drawn = Instant::now();
     let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
-    // A settled menu that replaces the game paints its own backdrop. Keep the hidden texture
+    // A menu that replaces the game paints its own backdrop, even during its presses. Keep the hidden texture
     // for sizing while run_frames follows the map. The first uncovered frame still draws now.
     if state.covered
         && may_keep_picture(state, machine)
         && scene.as_ref().is_some_and(|list| !list.over_game())
-        && state.hd.as_ref().is_some_and(|hd| hd.driver().curtain() == Curtain::Up && !hd.busy())
+        && state.hd.as_ref().is_some_and(|hd| hd.driver().curtain() == Curtain::Up)
         && let Some((frame, _)) = state.hd_view.as_mut()
     {
         *frame = machine.frame_count();
@@ -1460,6 +1460,13 @@ fn window_frames(
     // original's command window (`Until::Taken`), return to 1x paced frames so waiting or retrying
     // never bursts or starves audio.
     let burst = if state.hd.as_ref().is_some_and(hd::Hd::bursts) { HD_BURST } else { 1 };
+    // A return from Cards can take more than a hundred hidden frames. At normal speed
+    // leave time for the window and sound between batches of the menu's presses.
+    let budget = (burst > 1
+        && state.real_time
+        && state.covered
+        && state.hd.as_ref().is_some_and(|hd| hd.driver().curtain() == Curtain::Up))
+    .then(|| Duration::from_secs_f64(1.0 / machine.target_fps()));
     let mut frames_run = 0_u32;
     // The picture on show is that of the frame the machine is at (nothing moved it since): only then are the frames
     // that follow drawn from where it left off
@@ -1470,6 +1477,15 @@ fn window_frames(
         if round > 0 && !state.hd.as_ref().is_some_and(hd::Hd::bursts) {
             break;
         }
+        // Always run the first round. Estimate the next one from the rounds just run.
+        if round > 0
+            && budget.is_some_and(|period| {
+                let spent = state.stages.frames();
+                spent + spent / round >= period
+            })
+        {
+            break;
+        }
         // (the title's music, on the way to a save, would be heard in pieces)
         let sink: &mut dyn AudioSink =
             if state.hd.as_ref().is_some_and(Hd::loading) { &mut NullAudio } else { &mut *audio };
@@ -1478,7 +1494,9 @@ fn window_frames(
         state.continuous = false;
         rounds += 1;
     }
-    state.continuous = started && rounds == 1;
+    // A covered picture still serves for sizing after several rounds. The first
+    // uncovered picture is drawn immediately, never a frame late.
+    state.continuous = started && (rounds == 1 || state.covered);
     let scene = draw_shown(state, machine);
     // The track of the moment's theme, if the game asks for one.
     audio.set_theme(ssd_game::mods::music::playing(machine.wram()));
@@ -4597,7 +4615,20 @@ mod tests {
             }
             let (_, view) = state.hd_view.as_ref().expect("a picture is on show");
             let picture = ssd_rom::crc32(&view.picture.picture.rgba);
-            (undrawn, windows, picture, machine.wram().to_vec())
+            let opened = (undrawn, windows, picture, machine.wram().to_vec());
+
+            // Start the Menu choice with this refresh's time already spent.
+            let hidden = view.serial;
+            for key in [ssd_menus::Key::Up, ssd_menus::Key::Confirm] {
+                state.hd.as_mut().unwrap().key(key, machine.wram());
+            }
+            state.real_time = true;
+            state.stages.emulate = Duration::from_secs(1);
+            let before = machine.frame_count();
+            step(&mut state, &mut machine, &mut session);
+            assert_eq!(machine.frame_count(), before + 1, "make progress and yield to the window");
+            assert_eq!(current_hd_view(state.hd_view.as_ref(), &machine).unwrap().serial, hidden);
+            opened
         };
         let (undrawn, windows, picture, wram) = run(true);
         assert_eq!(undrawn, 0, "the reference draws every frame");

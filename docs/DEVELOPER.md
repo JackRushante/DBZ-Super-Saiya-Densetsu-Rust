@@ -206,6 +206,8 @@ maps the notes name (the first island and its cave, King Kai's planet, Piccolo's
 place. B goes back to the Menu list with nothing saved, and Start closes the menu. `menu-test field menu-save` and `menu-test diff
 menu-save menu-save-over` play it.
 Once a menu replaces the game picture, the window reuses the hidden HD texture for the picture's size.
+At normal speed, the hidden presses run in batches sized to one refresh so the window can poll for input
+and send sound to the device while the original closes and reopens its menus.
 The machine and the map keep running. Menus drawn over live action still get the live picture, and the first
 frame after closing the menu draws immediately even with Latency Smooth.
 While an HD menu is up the keys belong to it: the arrows move its cursor, X confirms, Z goes back and Q or W changes
