@@ -284,14 +284,11 @@ impl Table {
     /// `pairs`: reference colour, current colour, weight.
     fn new(pairs: &[Anchor]) -> Self {
         let step = 255.0 / (NODES - 1) as f32;
+        let levels: [f32; NODES] = std::array::from_fn(|b| b as f32 * step);
         let mut nodes = Vec::with_capacity(NODES * NODES * NODES);
-        for r in 0..NODES {
-            for g in 0..NODES {
-                for b in 0..NODES {
-                    let art = [r as f32 * step, g as f32 * step, b as f32 * step];
-                    let [x, y, z] = shepard(art, pairs);
-                    nodes.push([x, y, z, 0.0]);
-                }
+        for r in levels {
+            for g in levels {
+                nodes.extend(shepard_row(r, g, &levels, pairs));
             }
         }
         let steps = Box::new(std::array::from_fn(|level| {
@@ -322,22 +319,33 @@ impl Table {
     }
 }
 
-/// The colour `art` becomes: itself plus the offsets of the pairs, each scaled by the art's
-/// brightness against its reference's, blended by inverse squared distance to the references.
-fn shepard(art: [f32; 3], pairs: &[Anchor]) -> [f32; 3] {
-    let la = luma(art) + SOFT;
-    let (mut sum, mut total) = ([0.0_f32; 3], 0.0_f32);
+/// One row of the grid. For each anchor the blue levels share the red and green
+/// distances, colour offsets and reference brightness. Accumulate in the same order
+/// for every node, with the blue levels side by side for the compiler to vectorise.
+fn shepard_row(red: f32, green: f32, blue: &[f32; NODES], pairs: &[Anchor]) -> [[f32; 4]; NODES] {
+    let light = blue.map(|b| luma([red, green, b]) + SOFT);
+    let mut sums = [[0.0; NODES]; 3];
+    let mut total = [0.0; NODES];
     for anchor in pairs {
         let reference = anchor.reference.map(f32::from);
-        let d2: f32 = (0..3).map(|c| (art[c] - reference[c]) * (art[c] - reference[c])).sum();
-        let weight = 1.0 / (d2 + EPSILON);
-        let scale = (la / (luma(reference) + SOFT)).clamp(0.25, 4.0);
-        for c in 0..3 {
-            sum[c] += weight * (art[c] + (anchor.current[c] - reference[c]) * scale);
+        let brightness = luma(reference) + SOFT;
+        let dr = red - reference[0];
+        let dg = green - reference[1];
+        let distance = dr * dr + dg * dg;
+        for (i, &b) in blue.iter().enumerate() {
+            let db = b - reference[2];
+            let weight = 1.0 / (distance + db * db + EPSILON);
+            let scale = (light[i] / brightness).clamp(0.25, 4.0);
+            for (c, value) in [red, green, b].into_iter().enumerate() {
+                sums[c][i] += weight * (value + (anchor.current[c] - reference[c]) * scale);
+            }
+            total[i] += weight;
         }
-        total += weight;
     }
-    sum.map(|v| (v / total).clamp(0.0, 255.0))
+    std::array::from_fn(|i| {
+        let [x, y, z] = sums.each_ref().map(|sum| (sum[i] / total[i]).clamp(0.0, 255.0));
+        [x, y, z, 0.0]
+    })
 }
 
 #[cfg(test)]
@@ -464,6 +472,24 @@ mod tests {
         }
     }
 
+    /// The colour `art` becomes: itself plus the offsets of the pairs, each scaled by the art's
+    /// brightness against its reference's, blended by inverse squared distance to the references.
+    fn shepard(art: [f32; 3], pairs: &[Anchor]) -> [f32; 3] {
+        let la = luma(art) + SOFT;
+        let (mut sum, mut total) = ([0.0_f32; 3], 0.0_f32);
+        for anchor in pairs {
+            let reference = anchor.reference.map(f32::from);
+            let d2: f32 = (0..3).map(|c| (art[c] - reference[c]) * (art[c] - reference[c])).sum();
+            let weight = 1.0 / (d2 + EPSILON);
+            let scale = (la / (luma(reference) + SOFT)).clamp(0.25, 4.0);
+            for c in 0..3 {
+                sum[c] += weight * (art[c] + (anchor.current[c] - reference[c]) * scale);
+            }
+            total += weight;
+        }
+        sum.map(|v| (v / total).clamp(0.0, 255.0))
+    }
+
     /// The first version of the table's lookup, the eight corners one by one.
     fn apply_reference(nodes: &[[f32; 3]], art: [u8; 3]) -> [u8; 3] {
         let at = art.map(|v| f32::from(v) * (NODES - 1) as f32 / 255.0);
@@ -504,6 +530,11 @@ mod tests {
                 .collect();
             let table = Table::new(&anchors);
             let nodes: Vec<[f32; 3]> = table.nodes.iter().map(|n| [n[0], n[1], n[2]]).collect();
+            let step = 255.0 / (NODES - 1) as f32;
+            for (i, &node) in nodes.iter().enumerate() {
+                let levels = [i / (NODES * NODES), i / NODES % NODES, i % NODES];
+                assert_eq!(node, shepard(levels.map(|n| n as f32 * step), &anchors));
+            }
             // Every level of each channel, with the others random, and random colours
             for level in 0..=255_u8 {
                 for channel in 0..3 {
