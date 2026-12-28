@@ -1829,7 +1829,7 @@ impl WideRun {
         let rom = Rom(&self.rom);
         let current = (
             wram[GAME_MODE],
-            FieldState::from_wram(wram).map(|state| state.in_room(rom)),
+            FieldState::from_wram(wram).map(|state| state.in_room(rom).for_picture()),
             Conditions::of_work_ram(wram),
         );
         self.ended.replace(current.clone()).unwrap_or(current)
@@ -3278,6 +3278,26 @@ mod tests {
         assert_eq!(conditions, Conditions::of_work_ram(&battle(107)));
         let (_, _, conditions) = run.advance(&battle(80));
         assert_eq!(conditions, Conditions::of_work_ram(&battle(80)));
+    }
+
+    #[test]
+    fn only_a_visible_animated_npc_needs_a_new_picture_on_a_pose_change() {
+        let mut run = WideRun::new(&rom());
+        let mut wram = vec![0_u8; 0x20000];
+        wram[GAME_MODE] = 0x06;
+        wram[0x702..0x704].fill(2);
+        wram[0x35] = 32;
+        let mut changes = |npc: [u8; 7]| {
+            wram[0x1180..0x1187].copy_from_slice(&npc);
+            wram[0x4F] = 15;
+            run.advance(&wram);
+            wram[0x4F] = 16;
+            // Each call returns the state of the frame before it.
+            run.advance(&wram) != run.advance(&wram)
+        };
+        assert!(!changes([0x80, 0, 0, 0, 31, 0, 0]), "above the camera");
+        assert!(!changes([0x80, 0, 0, 0, 32, 0, 0x80]), "fixed pose");
+        assert!(changes([0x80, 0, 0, 1, 32, 0, 0]), "in the right margin");
     }
 
     #[test]

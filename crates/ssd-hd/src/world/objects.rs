@@ -14,7 +14,7 @@
 //! Positions here are relative to the original window (the camera), so the wide view can place
 //! them wherever it puts that window.
 
-use super::map::{FieldState, Rom};
+use super::map::{FieldState, NPC_SIZE, Rom};
 
 /// Bank of the metasprite lists and of the word table (`02:802E`) that points at them, by type.
 const LIST_BANK: u8 = 0x02;
@@ -153,6 +153,22 @@ impl MapObject {
 }
 
 impl FieldState {
+    /// The wide view can show NPCs past either side. The original vertical limit still applies.
+    fn visible_npcs(&self) -> impl Iterator<Item = (&[u8; NPC_SIZE], i32)> {
+        self.npcs.iter().filter_map(|npc| {
+            let y = u16::from_le_bytes([npc[4], npc[5]]).wrapping_sub(self.camera.1);
+            (npc[0] & 0x80 != 0 && y < 0xFF).then_some((npc, i32::from(y)))
+        })
+    }
+
+    /// A tick only changes the picture if a sprite uses the alternating pose.
+    pub(super) fn for_picture(mut self) -> Self {
+        if self.npc_frame != 0 && !self.visible_npcs().any(|(npc, _)| npc[6] & 0x80 == 0) {
+            self.npc_frame = 0;
+        }
+        self
+    }
+
     /// The map objects in use (the first byte's bit 7), relative to the camera.
     pub fn map_objects(&self) -> impl Iterator<Item = MapObject> + '_ {
         self.objects.iter().filter(|object| object[0] & 0x80 != 0).map(|object| {
@@ -180,7 +196,7 @@ impl FieldState {
             // `$01E7` bit 7, a cave or a house: the loop's other path
             by_part: self.copy_select & 0x80 != 0,
         }));
-        for npc in self.npcs.iter().filter(|npc| npc[0] & 0x80 != 0) {
+        for (npc, y) in self.visible_npcs() {
             let frames = rom.word(LIST_BANK, NPC_TABLE.wrapping_add(u16::from(npc[0] & 0x3F) * 2));
             // A fixed picture (bit 7), or a facing with two frames that take turns
             let frame = if npc[6] & 0x80 != 0 {
@@ -191,7 +207,7 @@ impl FieldState {
             placed.push(Placed {
                 list: rom.word(LIST_BANK, frames.wrapping_add(frame)),
                 x: relative(npc[2], npc[3], self.camera.0),
-                y: relative(npc[4], npc[5], self.camera.1),
+                y,
                 or: ATTRIBUTE_OR,
                 flip: if npc[6] & 0x7F >= 6 { FLIP } else { 0 },
                 by_part: false,
