@@ -1530,6 +1530,8 @@ fn a_battle_background_is_read_before_the_game_shows_its_layer() {
     let mut art = ArtState::new(background_pack(dir.path(), &log.vram, true));
     art.begin(256, 224, 2);
     for entry in &mut log.entries {
+        // A dash sets up BG4 while the previous effect still shows BG3.
+        entry.regs.main_bg[2] = true;
         entry.regs.main_bg[3] = false;
     }
     log.vram_writes.push(ssd_oracle::VramWrite { entry: 2, address: 0x0400, value: 1 });

@@ -1006,14 +1006,9 @@ impl ArtState {
         if !self.lookup.bg_classes.is_empty() {
             self.stats.bg_unbound = self.lookup.bg_classes.unbound(&self.pack.bg, log, &slots);
         }
-        // A battle sets up its layers with the screen blank or the backgrounds off.
-        // Changes during vertical blank leave no writes in the log of the visible lines.
-        if slots.is_empty()
-            && !self.tally_on
-            && log.entries.first().is_some_and(|entry| {
-                entry.regs.forced_blanking || !entry.regs.main_bg.contains(&true)
-            })
-        {
+        // The game can prepare a layer while another remains visible. Changes
+        // during vertical blank leave no writes in the log of the visible lines.
+        if slots.is_empty() && !self.tally_on {
             for slot in self.lookup.bg_classes.prepared(&self.pack.bg, log) {
                 self.read_ahead(&slot);
             }

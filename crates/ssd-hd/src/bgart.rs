@@ -478,7 +478,7 @@ impl Classes {
         self.layers(index, log, true)
     }
 
-    fn layers(&self, index: &Index, log: &ssd_oracle::FrameLog, include_hidden: bool) -> Vec<Slot> {
+    fn layers(&self, index: &Index, log: &ssd_oracle::FrameLog, hidden: bool) -> Vec<Slot> {
         let mut slots = Vec::new();
         // A frame that loads VRAM while it is displayed is not a picture of one layer
         if !log.vram_writes.is_empty() {
@@ -488,7 +488,7 @@ impl Classes {
             let bg = usize::from(class.bg);
             let shown = log.entries.iter().find(|entry| {
                 let regs = &entry.regs;
-                (include_hidden || (!regs.forced_blanking && regs.main_bg[bg]))
+                (regs.forced_blanking || !regs.main_bg[bg]) == hidden
                     && regs.bg_mode == class.mode
                     && regs.bg_map_base[bg] == class.map_base
                     && regs.bg_char_base[bg] == class.char_base
