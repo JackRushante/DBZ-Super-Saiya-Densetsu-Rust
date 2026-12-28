@@ -349,8 +349,27 @@ fn draw_block(
     (pix, brightness): (&crate::bgart::BgPix, u8),
     (colouring, fill, memo): (&Colouring, bool, &mut Memo),
 ) -> bool {
-    let shader = Shader::new(pix.plan, brightness);
     let mut any = false;
+    // Opaque map art often needs a colour transfer but no shading. Read each row
+    // of the block together, keeping the picture's alpha as for any opaque pixel.
+    if fill
+        && !pix.flat
+        && is_plain(pix.plan, brightness)
+        && let Colouring::Each(transfer) = colouring
+    {
+        for sy in 0..scale {
+            let first = ((oy + sy) * art.width + ox) * 4;
+            let Some(row) = art.rgba.get(first..) else { break };
+            let target = block[sy * row_bytes + at..][..scale * 4].as_chunks_mut::<4>().0;
+            for (target, source) in target.iter_mut().zip(row.as_chunks::<4>().0) {
+                let color = memo.apply(transfer, [source[0], source[1], source[2]]);
+                target[..3].copy_from_slice(&color);
+                any = true;
+            }
+        }
+        return any;
+    }
+    let shader = Shader::new(pix.plan, brightness);
     for sy in 0..scale {
         for sx in 0..scale {
             // A mosaic block is flat: every point of it takes the middle of the art's block of the
@@ -1472,7 +1491,7 @@ mod tests {
     #[test]
     fn the_backgrounds_equal_the_first_version_on_random_frames() {
         use crate::bgart::{BgArt, BgImage, BgPix, Kind, NO_COLOUR};
-        use crate::transfer::{Colours, Transfer};
+        use crate::transfer::{Colours, Pairs, Transfer};
         let mut random = Random(0x0FED_CBA9_8765_4321);
         for scale in [1_usize, 2, 3, 4] {
             for plain in [0, 60, 100] {
@@ -1502,10 +1521,13 @@ mod tests {
                         .collect();
                     Colouring::Numbered { colours: Arc::new(colours), transferred }
                 };
+                let mut pairs = Pairs::default();
+                pairs.add([255, 0, 0], [0, 255, 0]);
                 for colourings in [
                     [Colouring::Same, Colouring::Same],
                     [Colouring::Same, Colouring::Each(Transfer::Same)],
                     [numbered(&mut random), Colouring::Same],
+                    [Colouring::Same, Colouring::Each(pairs.transfer())],
                 ] {
                     for fills in [[true, false], [false, true], [false, false]] {
                         let pixels: Vec<ArtPixel> = (0..frame_width * lines)
