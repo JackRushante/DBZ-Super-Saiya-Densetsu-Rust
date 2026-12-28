@@ -509,8 +509,8 @@ impl Video {
         let Some(surface) = self.surface.as_ref() else { return Ok(()) };
 
         // The last texture was presented, so none is alive: the surface may be configured now.
-        // Android keeps the last buffer on screen. Run input and the UI every frame,
-        // but only submit a buffer if something changed or the window needs it.
+        // Run input and the UI every frame. The window can keep the last buffer
+        // until something changes or it asks for a redraw.
         if self.reconfigure.take() {
             surface.configure(self.canvas.device(), &self.surface_config);
         } else if self.presented.as_ref().is_some_and(|last| pass.repeats(last)) {

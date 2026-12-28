@@ -357,9 +357,7 @@ impl Canvas {
         let free: Vec<egui::TextureId> = textures.free.drain().collect();
         let jobs = self.egui.tessellate(output.shapes, output.pixels_per_point);
         let picture = match views {
-            [game] if cfg!(target_os = "android") => {
-                game.serial.map(|serial| (serial, game.smooth))
-            }
+            [game] => game.serial.map(|serial| (serial, game.smooth)),
             _ => None,
         };
         Pass {
