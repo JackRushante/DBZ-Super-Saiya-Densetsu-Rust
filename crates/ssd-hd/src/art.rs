@@ -1017,27 +1017,44 @@ impl ArtState {
         })
     }
 
+    /// Attacks can finish loading the plane in forced blanking, before the
+    /// switch to Mode 7. Only the reader can use the state after these writes.
+    fn prepared_plane(&self, log: &FrameLog) -> Option<usize> {
+        let regs = &log.entries.first()?.regs;
+        if regs.direct_color {
+            return None;
+        }
+        let hidden = regs.bg_mode == 7 && (regs.forced_blanking || !regs.main_bg[0]);
+        if !(hidden && log.vram_writes.is_empty()
+            || log.entries.iter().all(|entry| entry.regs.forced_blanking))
+        {
+            return None;
+        }
+        if log.vram_writes.is_empty() {
+            return self.pack.mode7.find_vram(&log.vram);
+        }
+        let mut vram = log.vram.clone();
+        for write in &log.vram_writes {
+            *vram.get_mut(usize::from(write.address))? = write.value;
+        }
+        self.pack.mode7.find_vram(&vram)
+    }
+
     /// The Mode 7 plane of the pack that the frame shows, if any: the close-up of the attacking unit, or the plane
     /// found by the content of VRAM; with the matrix of each of its lines. A frame that loads VRAM while it is
     /// displayed is not one plane.
     fn find_plane(&mut self, log: &FrameLog) -> Option<(u32, PlaneFrame)> {
         let close_up = self.close_up_variant();
-        if (close_up.is_none() && self.pack.mode7.plane.is_empty()) || !log.vram_writes.is_empty() {
+        if close_up.is_none() && self.pack.mode7.plane.is_empty() {
             return None;
         }
         let shows = |regs: &LineRegs| {
             !regs.forced_blanking && regs.bg_mode == 7 && regs.main_bg[0] && !regs.direct_color
         };
-        if !log.entries.iter().any(|entry| shows(&entry.regs)) {
-            // The game can finish loading the plane several frames before it
-            // switches BG1 on. Start reading it without assigning it a slot.
+        if !log.vram_writes.is_empty() || !log.entries.iter().any(|entry| shows(&entry.regs)) {
             if close_up.is_none()
                 && !self.tally_on
-                && log.entries.first().is_some_and(|entry| {
-                    let r = &entry.regs;
-                    r.bg_mode == 7 && !r.direct_color && (r.forced_blanking || !r.main_bg[0])
-                })
-                && let Some(at) = self.pack.mode7.find_vram(&log.vram)
+                && let Some(at) = self.prepared_plane(log)
             {
                 self.prepare_plane(at as u32);
             }

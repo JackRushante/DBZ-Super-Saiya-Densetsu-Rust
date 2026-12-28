@@ -1793,6 +1793,19 @@ fn the_mode_7_plane_is_drawn_from_its_art_through_the_matrix_of_each_line() {
     let pack = plane_pack(dir.path(), &log.vram);
     let mut renderer = Renderer::new();
     renderer.set_art(Some(Arc::clone(&pack)));
+    // The attack finishes writing the plane during forced blanking in mode 0.
+    let mut loading = plane_frame();
+    loading.vram[0] = 0;
+    loading.vram_writes.push(ssd_oracle::VramWrite { entry: 2, address: 0, value: 1 });
+    for entry in &mut loading.entries {
+        entry.regs.bg_mode = 0;
+        entry.regs.forced_blanking = true;
+    }
+    let art = renderer.art.as_mut().unwrap();
+    art.begin_bg(&loading);
+    assert!(art.plane.is_none());
+    assert_eq!(art.plane_arts.len(), 1, "read the plane before the mode changes");
+
     let picture = renderer.render_hd(&log, options(4)).unwrap();
     // Picture pixel (36, 40): the plane's pixel (9, 11) (the first frame row is scanline 1): the art
     // there is (9 * 4 / 16, 11 * 4 / 16) = (2, 2) in a block of 16 art pixels

@@ -264,8 +264,8 @@ impl PlaneArt {
     }
 
     /// The top left `stored` square of a plane of side `side`. The rest has zero
-    /// alpha, hence zero premultiplied colour at every level. The square is a
-    /// power of two so none of the box filters crosses its edge.
+    /// alpha, hence zero premultiplied colour at every level. Keep the cropped
+    /// edges aligned with the box filters at every level.
     pub(crate) fn from_corner(
         side: usize,
         stored: usize,
@@ -274,14 +274,32 @@ impl PlaneArt {
     ) -> Self {
         assert!(side.is_power_of_two() && stored.is_power_of_two() && stored <= side);
         assert_eq!(rgba.len(), stored * stored * 4);
-        let mut base = vec![0_u8; rgba.len()];
-        for (to, from) in base.as_chunks_mut::<4>().0.iter_mut().zip(rgba.as_chunks::<4>().0) {
-            let alpha = u32::from(from[3]);
-            for c in 0..3 {
-                to[c] = ((u32::from(from[c]) * alpha + 127) / 255) as u8;
+        // A figure can reach just a few pixels into the next tile. Keep
+        // only whole blocks of the coarsest level, including soft edges.
+        let stride = stored * 4;
+        let extent = rgba
+            .chunks_exact(stride)
+            .enumerate()
+            .filter_map(|(y, row)| {
+                let x = row.as_chunks::<4>().0.iter().rposition(|p| p[3] != 0)?;
+                Some(1 + x.max(y))
+            })
+            .max()
+            .unwrap_or(1);
+        let stored = extent.next_multiple_of(1 << (LEVELS - 1)).min(stored);
+        let mut base = vec![0_u8; stored * stored * 4];
+        for (target, source) in base.chunks_exact_mut(stored * 4).zip(rgba.chunks_exact(stride)) {
+            for (to, from) in
+                target.as_chunks_mut::<4>().0.iter_mut().zip(source.as_chunks::<4>().0)
+            {
+                let alpha = u32::from(from[3]);
+                for c in 0..3 {
+                    to[c] = ((u32::from(from[c]) * alpha + 127) / 255) as u8;
+                }
+                to[3] = from[3];
             }
-            to[3] = from[3];
         }
+        let (drawn, coverage) = masks(side, stored, &base);
         let mut levels = vec![Level { side: stored, premultiplied: base }];
         while levels.last().is_some_and(|last| last.side > 1) && levels.len() < LEVELS {
             let last = levels.last().expect("a level");
@@ -302,7 +320,6 @@ impl PlaneArt {
             }
             levels.push(Level { side: half, premultiplied: next });
         }
-        let (drawn, coverage) = masks(side, stored, rgba);
         Self { side, levels, drawn, coverage, palette: *palette }
     }
 
@@ -499,7 +516,14 @@ mod tests {
     fn the_block_mask_keeps_soft_edges_across_the_wrap_at_every_level() {
         // A faint corner is below the outline threshold but still contributes
         // to the colour, even across both edges of the plane.
-        let art = PlaneArt::from_corner(PLANE * SCALE, 64, &[64; 64 * 64 * 4], &[[0; 3]; 256]);
+        let mut pixels = vec![0; 128 * 128 * 4];
+        for row in &mut pixels.as_chunks_mut::<{ 128 * 4 }>().0[..65] {
+            row[..65 * 4].fill(64);
+        }
+        let art = PlaneArt::from_corner(PLANE * SCALE, 128, &pixels, &[[0; 3]; 256]);
+        assert_eq!(art.levels[0].side, 96, "three blocks of the coarsest level");
+        let last = 64 * 64 + 32; // Centre of the last faint texel in 1/256 game pixels.
+        assert_eq!(art.sample(last, last, 256)[3], 64);
         assert!(!art.replaces(0, 0));
         assert_eq!(art.coverage[BLOCKS / 2], 0);
         for level in 0..LEVELS {
