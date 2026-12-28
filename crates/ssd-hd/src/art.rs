@@ -957,18 +957,34 @@ impl ArtState {
     }
 
     pub(crate) fn begin(&mut self, width: usize, height: usize, scale: usize) {
+        self.begin_redrawing(width, height, scale, 0..0);
+    }
+
+    /// The first pass writes every pixel in `redrawn` on every row. Only the
+    /// columns beside it can carry a record over from the previous picture.
+    pub(crate) fn begin_redrawing(
+        &mut self,
+        width: usize,
+        height: usize,
+        scale: usize,
+        redrawn: std::ops::Range<usize>,
+    ) {
         if scale != self.scale {
             self.scale = scale;
             self.drop_pictures();
         }
         self.field_frame = None;
-        // (a record is a hundred bytes: a frame's are megabytes, written by every worker)
-        if self.pixels.len() == width * height {
-            let band = crate::pool::band(height) * width;
-            self.pixels.par_chunks_mut(band).for_each(|chunk| chunk.fill(ArtPixel::NONE));
-        } else {
+        // A frame of records is several megabytes. Share the clearing between the workers.
+        if self.pixels.len() != width * height {
             self.pixels.clear();
             self.pixels.resize(width * height, ArtPixel::NONE);
+        } else if redrawn != (0..width) {
+            self.pixels.par_chunks_mut(width).with_min_len(crate::pool::band(height)).for_each(
+                |row| {
+                    row[..redrawn.start].fill(ArtPixel::NONE);
+                    row[redrawn.end..].fill(ArtPixel::NONE);
+                },
+            );
         }
         self.width = width;
         self.height = height;

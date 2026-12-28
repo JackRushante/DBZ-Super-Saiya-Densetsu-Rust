@@ -572,7 +572,26 @@ impl WideRenderer {
         let scale = hd.scale as usize;
         let mut art = self.art.take().filter(|art| art.has_art());
         if let Some(art) = art.as_mut() {
-            art.begin(options.width, usize::from(log.height), scale);
+            // One complete, unblanked entry per line writes the whole field.
+            // A bordered scene or a flight caption only guarantees the window.
+            let height = usize::from(log.height);
+            let width = options.width;
+            let complete = art.binder.is_some()
+                && log.entries.len() == height
+                && log.entries.iter().enumerate().all(|(y, entry)| {
+                    usize::from(entry.scanline) == y + 1
+                        && entry.from_pixel == 0
+                        && !entry.regs.forced_blanking
+                });
+            let redrawn = if !complete {
+                0..0
+            } else if scene == Scene::Field {
+                0..width
+            } else {
+                let left = (width - WIDTH) / 2;
+                left..left + WIDTH
+            };
+            art.begin_redrawing(width, height, scale, redrawn);
             art.begin_bg(log);
             // A picture of the pack's own art on BG2 (the island of a story picture) is not the
             // map, whatever the tile check says of a picture of mostly empty words beyond the map
@@ -2831,7 +2850,7 @@ mod tests {
     fn a_picture_that_shows_the_map_has_its_art_in_the_window_and_black_beside_it() {
         let rom = rom();
         let state = state(2, CAMERA, &[]);
-        let log = field_log(&rom, &state, &[]);
+        let mut log = field_log(&rom, &state, &[]);
         let hd = HdOptions { scale: 2, look: crate::Look::Crisp };
         let options = WideOptions { width: 372, hud: HudPlacement::Window };
         let source = vec![0_u8; 512 * 256 * 4];
@@ -2839,6 +2858,9 @@ mod tests {
         let pack = map_art_pack(dir.path(), &source, [10, 200, 30, 255]);
         let mut renderer = WideRenderer::new();
         renderer.set_art(Some(pack));
+        // Draw the map first, including its margins, on the same renderer.
+        let field = renderer.render_hd(Rom(&rom), 0x06, Some(&state), &log, options, hd).unwrap();
+        assert_eq!(field.scene, Scene::Field);
         // A menu laid over the map: the main loop is not in a field state
         let art = renderer.render_hd(Rom(&rom), 0x07, Some(&state), &log, options, hd).unwrap();
         assert_eq!(art.scene, Scene::Bordered);
@@ -2850,6 +2872,11 @@ mod tests {
         assert_eq!(at(x, y), [10, 200, 30], "the map's art shows in the window");
         assert_eq!(at(2, y), [0, 0, 0], "a picture has nothing beside its window");
         assert!(height > y);
+        // A blank line in the next field frame must not keep the menu's map pixels.
+        log.entries[y / hd.scale as usize].regs.forced_blanking = true;
+        let blank = renderer.render_hd(Rom(&rom), 0x06, Some(&state), &log, options, hd).unwrap();
+        let byte = (y * width + x) * 4;
+        assert_eq!(&blank.picture.rgba[byte..byte + 3], [0, 0, 0]);
     }
 
     #[test]
