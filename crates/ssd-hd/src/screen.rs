@@ -304,6 +304,9 @@ impl Renderer {
             let divide = regs.color_math_divide && !force_black && !sub_transparent;
             Math { sub: sub_color, subtract: regs.color_math_subtract, divide }
         });
+        // On the field the game often subtracts black. Adding or subtracting
+        // zero leaves the colour alone unless the result is halved.
+        let math = math.filter(|m| m.divide || m.sub != 0);
         Plan { force_black, math }
     }
 

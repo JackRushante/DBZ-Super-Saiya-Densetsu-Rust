@@ -707,6 +707,20 @@ mod tests {
     }
 
     #[test]
+    fn adding_or_subtracting_black_needs_math_only_to_halve_the_colour() {
+        let renderer = Renderer::new();
+        let mut regs = mode_1();
+        regs.bg_color_math[0] = true;
+        for subtract in [false, true] {
+            regs.color_math_subtract = subtract;
+            regs.color_math_divide = false;
+            assert!(renderer.plan_as(&regs, 0, screen::Layer::Bg1, 0).math.is_none());
+            regs.color_math_divide = true;
+            assert_eq!(renderer.plan_as(&regs, 0, screen::Layer::Bg1, 0).apply(31), 15);
+        }
+    }
+
+    #[test]
     fn the_window_and_color_math() {
         let mut regs = mode_1();
         regs.main_bg = [false; 4];
