@@ -2155,12 +2155,15 @@ fn windowed_loop(
     }
     // A launch after the system killed the app in the background continues from the state kept then.
     #[cfg(target_os = "android")]
+    let mut discard_on_play = false;
+    #[cfg(target_os = "android")]
     if paths::persists() && !session.is_active() {
         use crate::android_lifecycle::Kept;
         let kept = read_session(&crate::android_lifecycle::path());
-        let taken = crate::android_lifecycle::take(machine, state.hd.as_mut());
+        let restored = crate::android_lifecycle::restore(machine, state.hd.as_mut());
+        discard_on_play = restored == Kept::Loaded;
         if let Some(hd) = state.hd.as_mut() {
-            match taken {
+            match restored {
                 Kept::Loaded => {
                     hd.reset();
                     if let Some(kept) = &kept
@@ -2273,7 +2276,11 @@ fn windowed_loop(
                         // The battery save as on desktop, then the whole state for a kill in the background.
                         save_sram(machine);
                         state.saves.retry(state.hd.as_ref());
-                        if paths::persists() && !session.is_active() && env.verify.is_none() {
+                        if !discard_on_play
+                            && paths::persists()
+                            && !session.is_active()
+                            && env.verify.is_none()
+                        {
                             match crate::android_lifecycle::save(machine, state.hd.as_ref()) {
                                 Ok(()) => log::info!("in the background: SRAM and state saved"),
                                 Err(e) => log::warn!("saving the background state failed: {e:#}"),
@@ -2292,8 +2299,7 @@ fn windowed_loop(
                         crate::logger::background(false);
                         video.resume();
                         audio.reopen(&sdl);
-                        // The state file is for a kill only: a later battery save must not lose to it.
-                        crate::android_lifecycle::discard();
+                        discard_on_play = true;
                         // The clock starts over: the time spent away is not owed to the game.
                         pacer.next = Instant::now();
                         stats_start = pacer.next;
@@ -2413,6 +2419,11 @@ fn windowed_loop(
             // Focus can be lost without an activity pause, when SDL polls without waiting.
             std::thread::sleep(Duration::from_millis(20));
             continue 'main;
+        } else if discard_on_play {
+            // Home can arrive while the window opens. Keep the state through the first
+            // event poll, then remove it before the game can make a newer battery save.
+            crate::android_lifecycle::discard();
+            discard_on_play = false;
         }
         if state.touch.enabled {
             state.touch.set_screen(video.screen_points());
