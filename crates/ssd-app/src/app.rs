@@ -2493,7 +2493,7 @@ fn windowed_loop(
                 Event::FingerCanceled { finger_id, .. } if state.touch.enabled => {
                     state.touch.finger_up(finger_id as i64, true);
                 }
-                Event::GamepadButtonDown { button, .. } => {
+                Event::GamepadButtonDown { which, button, .. } => {
                     state.touch.pad_used();
                     if let Some(device) = state.hd.as_ref().and_then(Hd::listening) {
                         if let (Some(capture), Some(hd)) =
@@ -2504,14 +2504,14 @@ fn windowed_loop(
                     } else if let Some(hotkey) = state.bindings.pad_hotkey(button) {
                         actions.extend(PanelAction::from_hotkey(hotkey));
                     } else {
-                        input.gamepad_button(&state.bindings, button, true);
+                        input.gamepad_button(which, &state.bindings, button, true);
                     }
                 }
-                Event::GamepadButtonUp { button, .. } => {
-                    input.gamepad_button(&state.bindings, button, false);
+                Event::GamepadButtonUp { which, button, .. } => {
+                    input.gamepad_button(which, &state.bindings, button, false);
                 }
-                Event::GamepadAxisMotion { axis, value, .. } => {
-                    if input.gamepad_axis(axis, value) {
+                Event::GamepadAxisMotion { which, axis, value, .. } => {
+                    if input.gamepad_axis(which, axis, value) {
                         state.touch.pad_used();
                     }
                 }
@@ -2535,7 +2535,7 @@ fn windowed_loop(
                 }
                 Event::GamepadRemoved { which, .. } => {
                     gamepads.retain(|pad| pad.id().ok() != Some(which));
-                    input.clear();
+                    input.remove_gamepad(which);
                 }
                 Event::Window { win_event, .. } => match win_event {
                     WindowEvent::Exposed => video.expose(),
