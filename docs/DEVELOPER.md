@@ -493,8 +493,11 @@ core (`docs/re/audio-voices.md`): there is one Volume, not two. Both rows act on
 (`crates/ssd-app/src/audio.rs`, `options/audio.rs`): at full volume in stereo the samples are unchanged bit for bit, at 0 they are
 silence, mono plays the mean of both sides on both. The machine, Classic and the replays never see them.
 
-The Controls page (this PC; keys `controls.device`, `controls.kb.<action>`, `controls.pad.<action>`): the Device row (Keyboard
-or Gamepad: each device has its own map) and a key box per action, two to a line: the SNES buttons (the d-pad and the
+The Controls page keeps the device being edited in `controls.device`. Keyboard uses `controls.kb.<action>`.
+On Gamepad the last box beside Screenshot switches `controls.profile`. Profile 0 (SNES, the default) keeps
+`controls.pad.<action>`. Profile 1 (Xbox / Deck) uses `controls.xbox.<action>` and swaps A/B and X/Y by default.
+Both are editable. One profile applies to all gamepads, even when the page shows another device.
+Each action has a key box, two to a line, for the SNES buttons (the d-pad and the
 shoulders on the left, the buttons on the right) and five shortcuts (speed, pause, save state, load state, screenshot). A on a box
 waits for the next key (or, on the Gamepad page, button); Esc cancels and Backspace clears a shortcut (a SNES button keeps
 its key). A key or button an action already has is refused, there is no swap: the box says "Key in use" and flashes, and

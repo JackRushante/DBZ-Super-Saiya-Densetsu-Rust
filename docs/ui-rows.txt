@@ -112,3 +112,10 @@ This device
 # Options > Video > Aspect: the choice that stretches the scenes with black sides, and the help of the row
 16:9 Fill
 16:9 shows more map. 4:3 is the original shape. Fill stretches scenes with black sides. Confirm to keep.
+
+# Options > Controls > Gamepad
+Profile
+SNES
+Xbox / Deck
+A switches profiles. SNES matches positions, Xbox / Deck matches letters. Both save changes.
+A  Change   B  Back   Y  Reset page   Select  Reset all   L/R  Page

@@ -4516,6 +4516,21 @@ mod tests {
         driver.capture(Capture::Code(17)); // Left paddle 1: free
         assert_eq!(driver.options().pc.get("controls.pad.up"), Some(17));
         assert_eq!(driver.options().pc.get("controls.kb.up"), None, "the keyboard map is its own");
+        // Up from the device selects the profile. Changing it updates the boxes and does not
+        // capture the button used to confirm.
+        driver.key(Key::Up, &wram);
+        driver.key(Key::Up, &wram);
+        driver.key(Key::Confirm, &wram);
+        assert_eq!(driver.listening(), None);
+        let scene = driver.scene(&wram).unwrap();
+        assert!(scene.texts().any(|(_, _, text)| text == "Xbox / Deck"));
+        assert!(!scene.texts().any(|(_, _, text)| text == "Left paddle 1"));
+        driver.key(Key::Down, &wram);
+        driver.key(Key::Down, &wram);
+        driver.key(Key::Confirm, &wram);
+        driver.capture(Capture::Code(16));
+        assert_eq!(driver.options().pc.get("controls.xbox.up"), Some(16));
+        assert_eq!(driver.options().pc.get("controls.pad.up"), Some(17));
         driver.key(Key::ResetPage, &wram);
         assert!(driver.options().pc.get("controls.pad.up").is_none());
         assert!(driver.options().pc.get("controls.device").is_none());

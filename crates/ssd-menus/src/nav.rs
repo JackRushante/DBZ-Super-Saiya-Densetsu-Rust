@@ -649,6 +649,9 @@ impl Nav {
                     at => first + at - 1,
                 };
             }
+            if self.controls_position() == controls::PROFILE_POSITION {
+                return controls::PROFILE_ROW;
+            }
             return match self.controls_action() {
                 Some(action) => controls::row_of(self.controls_device(), action),
                 None => 0,
@@ -685,16 +688,23 @@ impl Nav {
         self.set_controls_page(device.index());
     }
 
-    /// The place of the Controls page's cursor: 0 is the device row, 1 to 17 the actions, two to a line.
-    #[must_use]
-    pub fn controls_position(&self) -> usize {
-        self.options.row.min(controls::ACTIONS)
+    fn last_control(&self) -> usize {
+        match self.controls_device() {
+            Device::Keyboard => controls::ACTIONS,
+            Device::Gamepad => controls::PROFILE_POSITION,
+        }
     }
 
-    /// The action under the Controls page's cursor (0 to 16), none on the device row.
+    /// The device at 0, the actions two to a line, then the gamepad profile.
+    #[must_use]
+    pub fn controls_position(&self) -> usize {
+        self.options.row.min(self.last_control())
+    }
+
+    /// The action under the cursor, none on the device or profile selector.
     #[must_use]
     pub fn controls_action(&self) -> Option<usize> {
-        self.controls_position().checked_sub(1)
+        self.controls_position().checked_sub(1).filter(|&at| at < controls::ACTIONS)
     }
 
     /// Whether the Controls page waits for the next key or button.
@@ -876,7 +886,8 @@ impl Nav {
                 nav.set_controls_page(controls_page);
                 let category = *Category::ALL.get(nav.options.category)?;
                 if category == Category::Controls {
-                    let last = nav.list_page().map_or(controls::ACTIONS, |(_, count)| count);
+                    let last =
+                        nav.list_page().map_or_else(|| nav.last_control(), |(_, count)| count);
                     if nav.options.row > last {
                         return None;
                     }
@@ -1264,10 +1275,11 @@ impl Nav {
             return self.key_list(key, first, count);
         }
         let at = self.controls_position();
+        let last = self.last_control();
         match key {
             Key::Up => {
                 self.options.row = match at {
-                    0 => controls::ACTIONS,
+                    0 => last,
                     1 | 2 => 0,
                     _ => at - 2,
                 };
@@ -1275,7 +1287,7 @@ impl Nav {
             Key::Down => {
                 self.options.row = match at {
                     0 => 1,
-                    _ if at + 2 > controls::ACTIONS => 0,
+                    _ if at + 2 > last => 0,
                     _ => at + 2,
                 };
             }
@@ -1284,7 +1296,14 @@ impl Nav {
                 return Action::OptionChange { category: Category::Controls, row: 0, by };
             }
             Key::Left if at.is_multiple_of(2) => self.options.row = at - 1,
-            Key::Right if at % 2 == 1 && at < controls::ACTIONS => self.options.row = at + 1,
+            Key::Right if at % 2 == 1 && at < last => self.options.row = at + 1,
+            Key::Confirm if at == controls::PROFILE_POSITION => {
+                return Action::OptionChange {
+                    category: Category::Controls,
+                    row: controls::PROFILE_ROW,
+                    by: 1,
+                };
+            }
             Key::Confirm if at == 0 => {
                 return Action::OptionChange { category: Category::Controls, row: 0, by: 1 };
             }
@@ -1725,9 +1744,19 @@ mod tests {
             "Save state, second line of the shortcuts' three"
         );
         key(&mut nav, Key::Down);
-        assert_eq!(nav.controls_action(), Some(16), "Screenshot is alone on the last line");
-        assert_eq!(key(&mut nav, Key::Right), Action::None, "Right of the lone box stays");
-        assert_eq!(nav.controls_action(), Some(16));
+        assert_eq!(nav.controls_action(), Some(16), "Screenshot");
+        key(&mut nav, Key::Right);
+        assert_eq!(nav.options_row(), controls::PROFILE_ROW);
+        assert_eq!(nav.controls_action(), None);
+        assert_eq!(
+            key(&mut nav, Key::Confirm),
+            Action::OptionChange {
+                category: Category::Controls,
+                row: controls::PROFILE_ROW,
+                by: 1
+            }
+        );
+        assert!(!nav.options_listening());
         key(&mut nav, Key::Down);
         assert_eq!(nav.controls_position(), 0, "the grid wraps through the device row");
         // Left and Right on the device row change the device; A on a key box waits.

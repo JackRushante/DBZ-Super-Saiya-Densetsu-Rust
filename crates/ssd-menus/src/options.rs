@@ -180,6 +180,7 @@ impl Category {
     #[must_use]
     pub fn hints(self, row: Option<&RowDef>) -> Vec<&'static str> {
         let first = match row.map(|row| row.kind) {
+            _ if row.is_some_and(|row| row.key == controls::PROFILE_KEY) => "A  Change",
             Some(Kind::Button(_)) => "A  Open",
             Some(Kind::Key) => "A  Remap",
             _ => "Left/Right  Change",
@@ -360,16 +361,22 @@ impl RowDef {
         }
     }
 
+    /// The same stored choice for the menu and for the live controls.
+    fn stored_index(&self, values: &Values) -> usize {
+        values
+            .get(self.key)
+            .and_then(|value| usize::try_from(value).ok())
+            .unwrap_or_else(|| self.default_index())
+            .min(self.count().saturating_sub(1))
+    }
+
     /// The index of the row's value, clamped to its choices: the stored number (or the default), or the
     /// view of the cheats or of the text speed.
     #[must_use]
     pub fn index(&self, values: &Values, cheats: &Cheats, text_speed: u8) -> usize {
         let last = self.count().saturating_sub(1);
         let index = match self.source {
-            Source::Stored { default } | Source::Key { default } => values
-                .get(self.key)
-                .and_then(|value| usize::try_from(value).ok())
-                .unwrap_or(usize::from(default)),
+            Source::Stored { .. } | Source::Key { .. } => return self.stored_index(values),
             Source::Language => language_choice(values, &offered_languages()),
             // Stored: 1 is the last choice (Original), a number below 0 the number chosen; anything else the pack's own.
             Source::EnemyNumber { numbers, default } => match values.get(self.key) {

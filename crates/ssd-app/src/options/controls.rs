@@ -186,6 +186,27 @@ mod tests {
     }
 
     #[test]
+    fn gamepad_profiles_keep_separate_buttons_and_shortcuts_across_restarts() {
+        let mut values = Values::new();
+        let pad = Device::Gamepad;
+        controls::assign(&mut values, pad, 12, button_code(Button::LeftStick)).unwrap();
+        let original = Bindings::from_values(&values);
+        assert_eq!(original.pad_button(Button::East), Some(PadButton::A));
+        values.set(controls::PROFILE_KEY, 1);
+        let xbox = Bindings::from_values(&values);
+        assert_eq!(xbox.pad_button(Button::South), Some(PadButton::A));
+        assert_eq!(xbox.pad_button(Button::East), Some(PadButton::B));
+        assert_eq!(xbox.pad_button(Button::West), Some(PadButton::X));
+        assert_eq!(xbox.pad_button(Button::North), Some(PadButton::Y));
+        assert_eq!(xbox.pad_hotkey(Button::LeftStick), None);
+        controls::assign(&mut values, pad, 13, button_code(Button::LeftStick)).unwrap();
+        let mut read = Values::from_text(&values.to_text()).unwrap();
+        assert_eq!(Bindings::from_values(&read).pad_hotkey(Button::LeftStick), Some(Hotkey::Pause));
+        read.remove(controls::PROFILE_KEY);
+        assert_eq!(Bindings::from_values(&read), original);
+    }
+
+    #[test]
     fn the_codes_of_the_page_are_the_scancodes_and_buttons_of_sdl() {
         // The page names keys by USB usage number; this pins its table to SDL's own enum.
         for (code, key) in [
