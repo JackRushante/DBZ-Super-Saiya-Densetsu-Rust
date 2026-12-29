@@ -887,8 +887,9 @@ means and the edge strength of 128 x 128 pixel cells, and the centre of the edge
 rounding moves the signature by less than one step and passes, while a blanked cell, a shifted or recoloured
 picture or a filter fails (see the test's module documentation):
 `cargo test -p ssd-app --release --test hd_snapshots -- --ignored`. `make-replays` records some of the replays it
-reads, `tools/saves/secrets.sh` the `secret-*` ones; a frame whose replay is not there is listed apart and the others are
-compared.
+reads and `tools/saves/secrets.sh` records the `secret-*` ones. The last battle can take a different number of frames
+with a different base save. The three ending pictures count from the first frame in game mode `$11` in
+`secret-ending-normal`. A frame whose replay is missing is listed separately and the others are compared.
 
 Symbols need the symbols file (see "Symbols" below). Nothing is paced: the header shows the rate the window runs at
 (60.1 fps). `--ui-size` takes `WIDTHxHEIGHT`, each side from 1 to 4096 (default 1440x900). The PNG is stored
