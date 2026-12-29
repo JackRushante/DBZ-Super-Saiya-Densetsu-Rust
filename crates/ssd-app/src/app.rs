@@ -177,9 +177,9 @@ fn window_title(speed: Speed, slot: u8) -> String {
 }
 
 /// Writes the machine state to the slot file, with the HD menus' part of it, `session` (see [`saves::write_state`]).
-fn save_state(machine: &Machine, slot: u8, session: Option<&[u8]>) -> anyhow::Result<PathBuf> {
+fn write_slot(slot: u8, bytes: &[u8], session: Option<&[u8]>) -> anyhow::Result<PathBuf> {
     let path = hotkeys::state_path(slot);
-    saves::write_state(&path, &machine.save_state(), session)?;
+    saves::write_state(&path, bytes, session)?;
     Ok(path)
 }
 
@@ -774,8 +774,9 @@ fn apply_controls(
         Some(Effect::Save(slot)) => {
             // The HD menus' part of the state (the bag, the cheats), which the machine's state does not hold.
             let session = state.hd.as_ref().and_then(Hd::session_bytes);
+            let bytes = state_bytes(machine, skipped_frame(machine, state.ppu_stale));
             if paths::persists() {
-                match save_state(machine, slot, session.as_deref()) {
+                match write_slot(slot, &bytes, session.as_deref()) {
                     Ok(path) => {
                         saves::write_field(&path, state.hd.as_ref(), machine.wram());
                         log::info!("state saved to {}", path.display());
@@ -793,9 +794,7 @@ fn apply_controls(
                     .as_ref()
                     .filter(|hd| hd.covers(machine.wram()))
                     .and_then(Hd::field_bytes);
-                state
-                    .kept_states
-                    .insert(slot, KeptState { machine: machine.save_state(), session, field });
+                state.kept_states.insert(slot, KeptState { machine: bytes, session, field });
                 log::info!("state of slot {slot} kept in memory: this run writes no state file");
             }
         }
@@ -2944,6 +2943,7 @@ fn take_screenshot(
     machine: &Machine,
     ppu_stale: bool,
 ) -> std::io::Result<(PathBuf, PathBuf)> {
+    let redrawn = skipped_frame(machine, ppu_stale);
     let (width, height, rgba) = match kind {
         screenshot::Kind::Window => video
             .capture(views, |ui, games| {
@@ -2955,22 +2955,33 @@ fn take_screenshot(
                 );
             })
             .map_err(std::io::Error::other)?,
-        screenshot::Kind::Frame => original_frame(machine, ppu_stale),
+        screenshot::Kind::Frame => original_frame(machine, redrawn.as_ref()),
     };
     let png =
         screenshot::save(&screenshot::folder(), screenshot::Stamp::now(), width, height, &rgba)?;
-    let state = screenshot::save_state(&png, &machine.save_state())?;
+    let state = screenshot::save_state(&png, &state_bytes(machine, redrawn))?;
     Ok((png, state))
 }
 
-/// The PPU's own frame as RGBA, with its size. When the PPU left the frame undrawn (`stale`: the picture on show was
-/// drawn from the render log) the frame is drawn from the log by the plain renderer, which the parity check shows
-/// equal to the PPU's.
-fn original_frame(machine: &Machine, stale: bool) -> (u32, u32, Vec<u8>) {
-    if stale
-        && let Some(log) = machine.frame_log()
-        && let Ok(frame) = ssd_hd::Renderer::new().render(log)
-    {
+/// The plain renderer reproduces the PPU's pixels when the window drew its picture from the log.
+fn skipped_frame(machine: &Machine, stale: bool) -> Option<ssd_hd::Frame> {
+    if !stale {
+        return None;
+    }
+    ssd_hd::Renderer::new().render(machine.frame_log()?).ok()
+}
+
+/// A state stores the PPU buffer, but not the render log. A paused load shows that buffer.
+fn state_bytes(machine: &Machine, redrawn: Option<ssd_hd::Frame>) -> Vec<u8> {
+    match redrawn {
+        Some(frame) => machine.save_state_with_pixels(&frame.pixels),
+        None => machine.save_state(),
+    }
+}
+
+/// The PPU's own frame as RGBA, with its size.
+fn original_frame(machine: &Machine, redrawn: Option<&ssd_hd::Frame>) -> (u32, u32, Vec<u8>) {
+    if let Some(frame) = redrawn {
         let rgba = frame.pixels.iter().flat_map(|c| [c.r, c.g, c.b, 255]).collect();
         return (frame.width as u32, frame.height as u32, rgba);
     }
@@ -4296,7 +4307,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         persisting_in(data.path());
         let (mut machine, _store) = sram_counter_machine();
-        let file = save_state(&machine, 1, Some(b"bag")).unwrap();
+        let file = write_slot(1, &machine.save_state(), Some(b"bag")).unwrap();
         let old = std::fs::read(&file).unwrap();
         assert_eq!(read_session(&file).as_deref(), Some(&b"bag"[..]));
         machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
@@ -4304,7 +4315,7 @@ mod tests {
         for blocked in ["slot1.hd.tmp", "slot1.ssdstate.tmp"] {
             let blocked = file.with_file_name(blocked);
             std::fs::create_dir(&blocked).unwrap();
-            assert!(save_state(&machine, 1, Some(b"new")).is_err());
+            assert!(write_slot(1, &machine.save_state(), Some(b"new")).is_err());
             assert!(std::fs::read(&file).unwrap() == old, "{}", blocked.display());
             assert_eq!(read_session(&file).as_deref(), Some(&b"bag"[..]));
             std::fs::remove_dir(&blocked).unwrap();
@@ -4318,7 +4329,7 @@ mod tests {
         assert!(told.starts_with("State 1 was not saved"), "{told}");
         // A state of Classic takes the place of both.
         std::fs::remove_dir(file.with_file_name("slot1.ssdstate.tmp")).unwrap();
-        save_state(&machine, 1, None).unwrap();
+        write_slot(1, &machine.save_state(), None).unwrap();
         assert_ne!(std::fs::read(&file).unwrap(), old);
         assert_eq!(read_session(&file), None);
         no_more_persisting();
@@ -4336,7 +4347,7 @@ mod tests {
         for _ in 0..30 {
             old.run_frame(Joypad::default(), &mut NullAudio).unwrap();
         }
-        save_state(&old, 1, None).unwrap();
+        write_slot(1, &old.save_state(), None).unwrap();
 
         let mut same = machine(sram_counter_rom());
         load_state(&mut same, 1).unwrap();
@@ -4614,7 +4625,7 @@ mod tests {
             machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
         }
 
-        let path = save_state(&machine, 2, None).unwrap();
+        let path = write_slot(2, &machine.save_state(), None).unwrap();
         assert_eq!(path, hotkeys::state_path(2));
         assert!(path.exists());
         assert!(!path.with_extension("ssdstate.tmp").exists(), "temp file is renamed away");
@@ -4640,7 +4651,7 @@ mod tests {
             returned: None,
         }));
         assert!(load_state(&mut machine, 2).is_err(), "the main game's state is not the chapter's");
-        let chapters = save_state(&machine, 5, None).unwrap();
+        let chapters = write_slot(5, &machine.save_state(), None).unwrap();
         assert_eq!(chapters, dir.join("states").join("slot5.ssdstate"));
         crate::chapter::configure(None);
         assert!(load_state(&mut machine, 5).is_err(), "a chapter's state is not the main game's");
@@ -4726,12 +4737,7 @@ mod tests {
             let mut audio = audio::Audio::muted();
             let mut session = Session::default();
             let mut machine = new_machine(rom.clone(), None, &mut session).unwrap();
-            let mut state = WindowState::new(Controls::new(
-                HooksArg::Original,
-                HooksSwitch::Allowed,
-                false,
-                false,
-            ));
+            let mut state = window_state(HooksSwitch::Allowed);
             state.hd = hd_layer(&rom, ruleset).unwrap();
             state.scaled = Some(options);
             state.video.smooth = smooth;
@@ -4756,7 +4762,15 @@ mod tests {
                 assert_eq!(*frame, machine.frame_count(), "and it is the machine's frame");
                 shown.push(ssd_rom::crc32(&view.picture.picture.rgba));
             }
-            (shown, state.ppu_stale, machine.wram().to_vec())
+            let result = (shown, state.ppu_stale, machine.wram().to_vec());
+            // Until the first frame after a load, a paused window shows the pixels in the state.
+            let picture = ssd_hd::Renderer::new().render(machine.frame_log().unwrap()).unwrap();
+            state.controls.paused = true;
+            apply_controls(PanelAction::SaveState, &mut state, &mut machine, &env);
+            apply_controls(PanelAction::LoadState, &mut state, &mut machine, &env);
+            assert!(state.hd_view.is_none(), "a load drops the old view");
+            assert!(machine.frame().pixels == picture.pixels, "the state has the saved picture");
+            result
         };
         let (reference, stale, wram) = run(false, true);
         assert!(!stale, "the reference draws the pixels");

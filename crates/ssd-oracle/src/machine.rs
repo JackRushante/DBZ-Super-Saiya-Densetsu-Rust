@@ -2784,7 +2784,18 @@ impl Machine {
     /// Never in practice: encoding an in-memory state into a `Vec` cannot fail.
     #[must_use]
     pub fn save_state(&self) -> Vec<u8> {
-        let mut payload = bincode::encode_to_vec(self.emu.to_save_state(), state::STATE_CONFIG)
+        self.encode_state(self.emu.to_save_state())
+    }
+
+    /// Like [`Machine::save_state`] when the host drew the original pixels from [`Machine::frame_log`]
+    /// instead of the PPU. A paused load can then show this frame before the next one runs.
+    #[must_use]
+    pub fn save_state_with_pixels(&self, pixels: &[Color]) -> Vec<u8> {
+        self.encode_state(self.emu.to_save_state_with_pixels(pixels))
+    }
+
+    fn encode_state(&self, saved: SnesEmulator) -> Vec<u8> {
+        let mut payload = bincode::encode_to_vec(saved, state::STATE_CONFIG)
             .expect("encoding an in-memory state cannot fail");
         // The charge a `Rust` call has left to hold is not the core's: a state made in the
         // middle of one carries it after the core's, and a state without one is unchanged.
