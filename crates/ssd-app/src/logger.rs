@@ -463,6 +463,22 @@ pub fn open() {
     }
 }
 
+/// Linux: the setup screens run in a process of their own, before the game's. Their lines go to `setup.log` beside the
+/// sessions' files, one file written over at each launch; it says nothing of how the last session ended.
+#[cfg(target_os = "linux")]
+pub fn open_setup() {
+    if current().is_some() || std::env::var("SSD_LOG").is_ok_and(|v| v == "off") {
+        return;
+    }
+    let path = dir().join("setup.log");
+    let opened = std::fs::create_dir_all(dir())
+        .and_then(|()| std::fs::write(&path, format!("Setup of version {}\n", version())))
+        .and_then(|()| lock(&SINK).open(path.clone()));
+    if let Err(error) = opened {
+        log::warn!("no log file: {}: {error}", path.display());
+    }
+}
+
 /// The log of the last session, when it panicked or never got as far as the title screen.
 fn went_wrong(dir: &Path) -> Option<PathBuf> {
     let status = std::fs::read_to_string(dir.join(SESSION)).ok()?;

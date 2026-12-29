@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.jackrushante.DBZSSDRecompiled</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>DBZ Super Saiya Densetsu Recompiled</name>
+  <developer id="io.github.jackrushante">
+    <name>JackRushante and contributors</name>
+  </developer>
+  <summary>Play the card-based role-playing game in Classic or Enhanced mode</summary>
+  <description>
+    <p>Explore the world, choose cards in battle and play additional story chapters.
+    Classic uses the original presentation. Enhanced adds widescreen maps, new menus
+    and support for the separate HD art pack.</p>
+    <p>You need your own supported ROM. On the first launch, choose it in the system
+    file picker and follow the setup screens. The ROM and HD pack are separate from
+    the application.</p>
+  </description>
+  <launchable type="desktop-id">io.github.jackrushante.DBZSSDRecompiled.desktop</launchable>
+  <url type="homepage">https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust</url>
+  <url type="bugtracker">https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/issues</url>
+  <supports>
+    <control>keyboard</control>
+    <control>gamepad</control>
+    <control>pointing</control>
+  </supports>
+</component>

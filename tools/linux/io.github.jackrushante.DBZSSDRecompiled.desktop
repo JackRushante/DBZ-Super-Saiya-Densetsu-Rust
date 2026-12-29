@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=DBZ Super Saiya Densetsu Recompiled
+Comment=Play in Classic or Enhanced mode with your own ROM
+Exec=ssd-launcher
+Icon=io.github.jackrushante.DBZSSDRecompiled
+StartupWMClass=io.github.jackrushante.DBZSSDRecompiled
+Categories=Game;RolePlaying;
+Terminal=false
+Actions=Mode;Pack;
+
+[Desktop Action Mode]
+Name=Choose Classic or Enhanced
+Exec=ssd-launcher --setup mode
+
+[Desktop Action Pack]
+Name=Install or update the HD pack
+Exec=ssd-launcher --setup pack

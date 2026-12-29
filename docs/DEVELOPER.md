@@ -3,12 +3,16 @@
 This is the reference for building, running and checking the project: the command line of the game and
 the `xtask` developer commands. The [main README](../README.md) covers installation and the roadmap.
 
-This Rust implementation of *Dragon Ball Z: Super Saiya Densetsu* (SNES, 1992) runs on Windows and Android.
+This Rust implementation of *Dragon Ball Z: Super Saiya Densetsu* (SNES, 1992) runs on Windows, Linux and Android.
 It is verified against the original running in an emulator, with enhancements layered on top.
 
 You need your own ROM. Nothing from the game is included in this repository.
 
 ## Build and run
+
+For Linux and Steam Deck, see the [package and setup guide](../tools/linux/README.md).
+The packages run `ssd-recompiled --setup` on a plain launch. The same option works
+from a Linux source build. Explicit game arguments use the regular command line.
 
     cargo run --release -- --rom "path/to/rom.sfc"     # first launch: identifies and caches the ROM
     cargo run --release                                  # later launches use the cache
@@ -615,15 +619,15 @@ below).
 The [Android release](../README.md#android) runs Classic and Remastered on 64-bit ARM devices. The default debug
 build targets the x86_64 emulator. Tests on a foldable phone covered the inner and outer screens and split screen.
 
-First launch (`crates/ssd-app/src/android_setup.rs`, before the game starts): the screens of the approved boards, drawn with the
+First launch (`crates/ssd-app/src/setup.rs`, before the game starts): the screens of the approved boards, drawn with the
 HD menus' own drawing. `ssd_menus::setup` (pure, tested) builds each page as a draw list in a 932 x 430 space (a cream window in
 an orange frame with a dark-red line, the orange main button with the cursor, quiet dark-red buttons, a progress bar) plus the
 buttons' rectangles; `crates/ssd-app/src/setup_ui.rs` paints it through `hd::paint_fit` and turns a tap on a button (at least
 48 logical pixels high) into a command; the d-pad or arrow keys move between the buttons and A, Enter or Space chooses, B, Esc
-or Back goes back. The pages: Choose your ROM (accepted: English v1.02, CRC-32 A8CF4F2A, or Japanese Rev 1 plus the patch,
-which asks for `dbz102.ips` on a page of its own), Choose a mode (Classic or Enhanced), Install the HD pack (Select
-hd-pack.zip, or Skip, play Classic only; a bar with the step: copying, unpacking N%, building, putting the art in place,
-starting). The system file picker is SDL's file dialog, which on Android is the Storage Access Framework: SDL opens the
+or Back goes back. Choose your ROM accepts English v1.02 (CRC-32 A8CF4F2A) or Japanese Rev 1 with a separate page
+for `dbz102.ips`. Choose a mode offers Classic and Enhanced. On Install the HD pack, select `hd-pack.zip` or skip
+installation to keep the current pack or play Classic without one. A bar shows installation progress.
+The system file picker is SDL's file dialog, which on Android is the Storage Access Framework: SDL opens the
 `content://` address it returns as an I/O stream, and a worker thread copies the file in 1 MiB blocks to the app's folder
 and gives it to the same identify, normalise and cache code as `--rom` (a copier header is stripped); the screen keeps
 drawing and shows the steps. A wrong file shows the reason on the same page and the choice stays open. The mode is kept in
@@ -633,7 +637,7 @@ and runs the desktop installer; Skip writes Classic when there is no pack yet. A
 Later: the Options' Game page has the setup's rows on Android only (`options::offer_setup`; the desktop does not have them). Beside
 Load game (see "Options (M7)") it shows the current mode and the HD pack (revision and size) and has Change mode and Install the
 HD pack; the restart stays in the touch MENU. A button of the setup ends the game and the
-launch loop (`SDL_main` in `android.rs`) runs the setup again at that page (`android_setup::request`), then starts the game in
+launch loop (`SDL_main` in `android.rs`) runs the setup again at that page (`setup::request`), then starts the game in
 the new mode, so "applied at the next start" costs a second of waiting and no manual restart. Classic has no Options, so there
 Select + Start held for two seconds does the same (the Mode page). `hd_art` forgets its pack and font between runs, so a pack
 installed in between is the one used.
@@ -750,7 +754,7 @@ controls' alone.
   (`layout::fit_any`), with these controls and on a desktop alike; the Classic frame keeps whole scales.
 - MENU pauses: Save state and Load state (the current slot; State slot picks it, 1 to 4), Options (the touch options), Edit layout, Hide controls (a chip
   at the top right brings them back), Data packs (Enhanced, on the title and the free field; see "Data packs (M10)"), Resume, and a GAME page with Restart game and Quit, each on a second tap (the play
-  since the last save is lost; on Android the launch loop starts the game again, `android_setup::Forced::Relaunch`). The
+  since the last save is lost; on Android the launch loop starts the game again, `setup::Forced::Relaunch`). The
   Android back key opens it too, and so does Select + Start held for two seconds in Enhanced (`touch/chord.rs`; Classic keeps
   its own Select + Start, the Mode page): while the two are held together the game sees neither, and a press of one alone
   reaches it 100 ms late (a shorter tap is given whole once it ends), so the MENU never opens over a stray Start or

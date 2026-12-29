@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.7.14 (2026-12-29)
+
+Ready-made packages for Linux, with a first-time setup on screen, by Filip Michalski (pull request #128): thank you.
+The packs and your saves stay as they are. **The Linux packages are new and have had little use on real desktops:**
+Filip ran both on Debian and Bazzite, we have not tried them on a desktop, and nobody has tried them on a Steam Deck.
+
+### Linux packages
+
+- Two downloads for 64-bit PCs (x86-64) with the same game in them: an AppImage
+  (`dbz-ssd-recompiled-linux-x86_64.AppImage`, glibc 2.30 or newer) and a Flatpak
+  (`dbz-ssd-recompiled-linux-x86_64.flatpak`, Flatpak 1.15.6 or newer). Both need a graphics card with Vulkan. Your ROM
+  and `hd-pack.zip` are not in them.
+- The first start asks on screen for your ROM (and the patch of a Japanese one), for Classic or Remastered and for
+  `hd-pack.zip`, much as on Android. You pick the files in your system's file window, and the game remembers the choice.
+  Start it with `--setup mode` or `--setup pack` to change it.
+- What each one can see: the AppImage is an ordinary program and can read what your account can. The Flatpak asks for
+  the display, sound and controllers, not for your files or the network: it gets only the files you pick.
+- If the file window cannot be opened, the game says so. On a handheld, do the first start in Desktop Mode.
+- Installing, updating, adding to Steam and the controls are in [the Linux guide](tools/linux/README.md).
+
+### Linux: where your saves are
+
+- The AppImage uses the same folder as a build from source, `~/.local/share/dbz-ssd-recompiled` (or
+  `$XDG_DATA_HOME/dbz-ssd-recompiled`). The Flatpak has its own,
+  `~/.var/app/io.github.jackrushante.DBZSSDRecompiled/data/dbz-ssd-recompiled`. Neither moves anything by itself.
+- To go from one to the other: close the game, copy both folders somewhere safe, put the destination folder aside if
+  there is one, and copy the whole folder you played with to its place.
+
+### Changes
+
+- Linux: starting a story chapter, applying data packs and restarting now go on in the same process, so a launcher such
+  as Steam keeps following the game.
+- Android: the setup's button to go on without the HD pack now reads "Skip installation", with a note that without a
+  pack the game starts in Classic.
+- Android and Windows: when the system's file window cannot be opened, the game now says so instead of doing nothing.
+
 ## 0.7.13 (2026-12-29)
 
 Mostly speed, and one folder for your files on Linux, by Filip Michalski (pull requests #101, #103 to #118, #121 and

@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue.svg"></a>
-  <img alt="Platform: Windows x64 and Android" src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Android-lightgrey.svg">
+  <img alt="Platform: Windows x64, Linux x64 and Android" src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64%20%7C%20Android-lightgrey.svg">
   <img alt="Rust 2024 edition" src="https://img.shields.io/badge/rust-2024%20edition-orange.svg">
   <img alt="Bring your own ROM" src="https://img.shields.io/badge/ROM-bring%20your%20own-red.svg">
 </p>
@@ -138,7 +138,7 @@ the perfect Cell, who announces his tournament.
 You need the Remastered mode, [`hd-pack.zip`](#getting-started) installed, and **`story-trunks.ssdpack`** (do not unzip it;
 on Android keep it in the **Download** folder).
 
-**Buttons.** The steps name the game's buttons. On Android they are the touch buttons of the same name. On the Windows
+**Buttons.** The steps name the game's buttons. On Android they are the touch buttons of the same name. On a PC
 keyboard **A** is the `X` key, **B** is `Z`, **X** is `S`, **Y** is `A`, **R** is `W`, and the d-pad is the arrow keys. A
 gamepad works too (SNES layout by position).
 
@@ -152,7 +152,7 @@ gamepad works too (SNES layout by position).
 
 1. On the title press **Y**: the strip at the foot says *Y Data packs*. On Android you can also tap **MENU**, then
    **Data packs**.
-2. Select **Install a pack...**, press **A** and pick `story-trunks.ssdpack`. On Windows pick it in the file
+2. Select **Install a pack...**, press **A** and pick `story-trunks.ssdpack`. On Windows and Linux pick it in the file
    window; on Android pick it from **Download** in the system's file picker. If you had an older copy of the pack, this
    replaces it.
 3. The pack comes switched on. Under **Chapters**, move to the chapter you want (**The Boy from the Future**,
@@ -173,7 +173,7 @@ The game restarts once, straight into the story. Press **A** to read.
 **Menu**, **Save**; use the first slot), or from its beginning if you never saved there. **Start again**, in the same box,
 replaces the chapter's save after a confirmation.
 
-**Leaving.** In a chapter, open **Data packs** from the map (on Windows **A**, **Menu**, **Options**, **R** once, **Up**
+**Leaving.** In a chapter, open **Data packs** from the map (on a PC **A**, **Menu**, **Options**, **R** once, **Up**
 once, **A**; on Android tap **MENU**, then **Data packs**), choose **Main game** at the top of *Chapters*, press **Left**
 once (from *Cancel* to *Go*), then **A**: the game restarts at the main story's title.
 
@@ -189,9 +189,10 @@ Each chapter keeps its battery save, save states and per-slot options and cheats
 **Play the chapters and [open an issue](https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/issues/new/choose).**
 What you find shapes the next chapters.
 
-- **Bugs:** say the version, the platform (Windows or Android, and the device), the mode (Classic or Remastered) and the packs
-  that were on, then what you did and what happened. Add a screenshot. On Windows, **F12** at that moment saves a `.png` and,
-  beside it, a `.ssdstate` that reproduces the moment exactly (in `Pictures\DBZ SSD Recompiled\`; zip the state to attach it).
+- **Bugs:** say the version, the platform (Windows, Linux or Android, and the device; on Linux also the distribution,
+  the graphics card and AppImage or Flatpak), the mode (Classic or Remastered) and the packs that were on, then what you
+  did and what happened. Add a screenshot. On Windows, **F12** at that moment saves a `.png` and, beside it, a
+  `.ssdstate` that reproduces the moment exactly (in `Pictures\DBZ SSD Recompiled\`; zip the state to attach it).
 - **Ideas and improvements:** difficulty, pacing, dialogue, the maps, what you would like in the next chapter.
 
 **Contributions are welcome too:**
@@ -377,8 +378,8 @@ On Android, *This device* replaces *This PC* and the Video page starts at *Scale
 
 ## Getting started
 
-**Requirements.** Windows 10 or 11 (64-bit), a graphics card with Vulkan or DirectX 12, and your own ROM. For Android,
-see [Android](#android) below.
+**Requirements.** Windows 10 or 11 (64-bit), a graphics card with Vulkan or DirectX 12, and your own ROM. For Linux
+and Android, see [Linux](#linux) and [Android](#android) below.
 
 ### 1. Get your ROM
 
@@ -425,6 +426,8 @@ release linked beside them:
 - **[`hd-pack.zip`](../../releases/download/v0.7.9/hd-pack.zip)** (from v0.7.9; about 490 MB, optional, for the Remastered mode): the HD art, over 10,000
   pictures. Put it **next to
   `ssd-recompiled.exe` without unpacking it**.
+- **`dbz-ssd-recompiled-linux-x86_64.AppImage`** or **`dbz-ssd-recompiled-linux-x86_64.flatpak`** (optional): the game
+  for Linux PCs (x86-64), see [Linux](#linux).
 - **`dbz-ssd-recompiled-android.apk`** (optional): the game for Android phones and tablets (64-bit ARM, Android 8 or
   later), see [Android](#android).
 - **[`story-trunks.ssdpack`](../../releases/download/v0.7.2/story-trunks.ssdpack)** (pack 0.12.1 from v0.7.2) adds
@@ -449,8 +452,9 @@ the speed (x1, x2, x4, x8), P pauses, F5 and F9 save and load a state, 1 to 4 ch
 debug panel, F12 saves a screenshot as a PNG in your Pictures folder, Esc quits. A standard gamepad works too (the SNES layout by position).
 
 **Where things are.** Saves, states and the cached ROM are under `%LOCALAPPDATA%\dbz-ssd-recompiled\`; on Linux
-under `~/.local/share/dbz-ssd-recompiled/` (`$XDG_DATA_HOME/dbz-ssd-recompiled/` if you have set that variable), where
-versions before 0.7.13 kept them in the folder the game was started from ([what to do](CHANGELOG.md)).
+under `~/.local/share/dbz-ssd-recompiled/` (`$XDG_DATA_HOME/dbz-ssd-recompiled/` if you have set that variable; the
+Flatpak has [its own folder](tools/linux/README.md#keep-your-saves)), where versions before 0.7.13 kept them in the
+folder the game was started from ([what to do](CHANGELOG.md)).
 `SSD_DATA_DIR` overrides the folder. The last ten versions of your save are in `saves\backups\`
 ([how to put one back](#going-back-to-an-older-save)).
 
@@ -483,11 +487,25 @@ choosing the aspect and press **Keep**. For a taller picture above the buttons, 
 
 Performance on phones can still be improved a lot: see [Known bugs](#known-bugs).
 
+### Linux
+
+The Linux packages are **new and have had little use on real desktops**; nobody has tried them on a Steam Deck. Take
+one of the two, for x86-64 with a graphics card with Vulkan:
+
+- **AppImage** (glibc 2.30 or newer): make the file executable and open it.
+- **Flatpak** (1.15.6 or newer): `flatpak install --user ./dbz-ssd-recompiled-linux-x86_64.flatpak`, then start the game
+  from the applications menu.
+
+The first start asks on screen for your ROM, the mode and `hd-pack.zip`. The two packages keep separate saves. The
+[Linux guide](tools/linux/README.md) has the rest: Steam, controls, where the saves are and how to move them. Whether it
+works or not, please [open an issue](https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/issues/new/choose)
+and say what you tried it on.
+
 ### Mods
 
 A mod (a *data pack*) changes the Remastered game and never Classic. Download its `.ssdpack` file, then in Remastered open
 **Data packs** (**Y** on the title, or **Options > Gameplay > Data packs** on the map) and choose **Install a pack...**:
-pick the file (on Android the system's file picker, on Windows the file dialog) and the game copies it into its `mods`
+pick the file (on Android the system's file picker, on Windows and Linux the file dialog) and the game copies it into its `mods`
 folder and switches it on. Press **X** (the `S` key on Windows) to apply; the game restarts at the title. On Windows you can also put the file in `%LOCALAPPDATA%\dbz-ssd-recompiled\mods\` yourself.
 Besides the [story chapters](#story-chapters), there are four mods ([Download](#3-download) says where):
 
@@ -555,6 +573,9 @@ tools\build-classic.ps1            # (Git Bash: tools/build-classic.sh)
 # or just run it
 cargo run --release -- --rom "path\to\rom.sfc"      # first launch; later launches need no --rom
 ```
+
+On Linux, SDL needs its development packages: the [Linux guide](tools/linux/README.md#build-the-packages) lists them and
+builds the AppImage and the Flatpak.
 
 ### The recompiled build
 
@@ -698,8 +719,8 @@ New story chapters after the Frieza saga, faithful to the anime, English only.
 ### M13: Platforms and controls
 
 - **Controller profiles** (the remapping came with M7).
-- **Linux and macOS** builds, and the **Steam Deck** (controller layout, handheld resolution).
-- Packaged releases for each platform.
+- **macOS** builds.
+- The **Steam Deck** tried on a real one (controller layout, handheld resolution).
 
 ### Ideas, maybe
 
@@ -729,13 +750,15 @@ the bag from the game's list.
 **Can I go back to an older save?** Yes. The game keeps the last ten versions. See
 [Going back to an older save](#going-back-to-an-older-save).
 
-**Will there be a Linux, macOS or Steam Deck version?** [Prebuilt releases](#3-download) are available for Windows and Android.
-Linux, macOS and Steam Deck are on the [roadmap for M13](#m13-platforms-and-controls).
+**Is there a Linux, macOS or Steam Deck version?** [Prebuilt releases](#3-download) are available for Windows, Android
+and, new, [Linux](#linux). Nobody has tried it on a Steam Deck yet. macOS is on the
+[roadmap for M13](#m13-platforms-and-controls).
 
 **Why GPL-3.0?** The emulator core it is built on is GPL-3.0, so the whole program is.
 
 **Where do I report a bug or a takedown request?** In this repository's issues. For a bug, attach the game's log:
-Options > Gameplay > Share log (Android) or Open log folder (Windows); after a crash the next start offers it too.
+Options > Gameplay > Share log (Android) or Open log folder (Windows and Linux; on Linux it is `logs` in the
+[data folder](tools/linux/README.md#keep-your-saves)); after a crash the next start offers it too.
 
 ## Credits
 
