@@ -20,7 +20,8 @@ use super::presses::{Button, Next, Outcome, Player, Step, Until};
 use super::skin::{self, SkinText, Skins};
 use super::trade::{self, Counter, Deal, TRADE_TAG};
 use super::{
-    MenuProbe, PORUNGA, SAVE_DONE_STEP, SAVE_LIST_STEP, SAVE_SCREEN, SCREEN_BATTLE_MENU, status,
+    ITEMS_LIST_STEP, MenuProbe, PORUNGA, SAVE_DONE_STEP, SAVE_LIST_STEP, SAVE_SCREEN,
+    SCREEN_BATTLE_MENU, SCREEN_COMMANDS, SCREEN_ITEMS, SCREEN_TOWN, status,
 };
 use super::{item_use, save, text};
 use crate::cheats::{CHEATS_TAG, block_events, frame_events, hand_events, settings_events};
@@ -1883,6 +1884,16 @@ impl State {
                 phase: save.phase(),
             }));
         }
+        if let Some(screen) = self.recorded_menu(probe) {
+            // The original resets the command cursor before clearing its windows. Its picture
+            // still has them on the first free frame, until the driver sees the close.
+            if probe.field_free() || probe.closing() {
+                let mut field = DrawList::new();
+                field.push(ssd_menus::draw::Op::Backdrop);
+                return Some(field);
+            }
+            return probe.recorded_view(screen).as_ref().map(screens::scene);
+        }
         if self.nav.screen() == Screen::Use {
             let mut view = probe.use_view();
             if let Some(object) = view.object.as_mut() {
@@ -2554,10 +2565,38 @@ impl State {
         }
     }
 
+    /// A Classic replay has no recorded bag or HD navigation. Follow the original's
+    /// command window and item list, including while a choice runs under them.
+    fn recorded_menu(&self, probe: &MenuProbe<'_>) -> Option<Screen> {
+        if self.binding != Binding::Recorded
+            || self.keeper.bound()
+            || probe.in_battle()
+            || probe.field_taken()
+            || probe.opening()
+        {
+            return None;
+        }
+        match (self.nav.screen(), probe.screen()?, probe.step()?) {
+            // Step zero draws the list on entry. On Back it has already cleared the
+            // row and page, and the command window is next.
+            (Screen::Command | Screen::Use, SCREEN_ITEMS, 0) if !probe.busy() => {
+                Some(Screen::Command)
+            }
+            (Screen::Command, SCREEN_ITEMS, _)
+            | (Screen::Use, SCREEN_ITEMS, 0 | ITEMS_LIST_STEP) => Some(Screen::Items),
+            (Screen::Command, ..) | (Screen::Use, SCREEN_COMMANDS | SCREEN_TOWN, _) => {
+                Some(Screen::Command)
+            }
+            _ => None,
+        }
+    }
+
     /// Where the HD's screen of a use goes once the original is no longer on one: back to the bag with the original's
     /// list, away with its menu or when the battle goes on, or to the command window the use left up.
     fn follow_use(&mut self, probe: &MenuProbe<'_>) {
-        if probe.item_use(true).is_some() {
+        if probe.item_use(true).is_some()
+            || (probe.menu_open() && self.recorded_menu(probe).is_some())
+        {
             self.use_idle = 0;
             return;
         }
@@ -3533,6 +3572,79 @@ mod tests {
     fn held_buttons_are_the_joypad_of_a_press() {
         assert!(held(Button::A).a);
         assert!(!held(Button::B).down);
+    }
+
+    #[test]
+    fn a_replay_keeps_fly_selected_while_the_original_takes_off() {
+        use super::super::{STATE_OPEN, WRAM_BASE};
+
+        let mut driver = Driver::new(battle_labels());
+        driver.set_binding(Binding::Recorded);
+        let mut menu = FakeMenu::default();
+        menu.field = STATE_OPEN;
+        menu.cursor = 2;
+        let wram = menu.wram();
+        driver.frame(&wram, None, Joypad::default());
+        let command = MenuProbe::new(&wram, &driver.labels).view().unwrap();
+        menu.tick(held(Button::A));
+        assert!(menu.busy);
+        let mut takeoff = menu.wram();
+        takeoff[(d::MAP_MENU_CURSOR - WRAM_BASE) as usize] = menu.cursor;
+        assert_eq!(driver.scene(&takeoff), Some(screens::scene(&command)));
+    }
+
+    #[test]
+    fn a_replay_without_a_bag_follows_the_original_item_list_and_command() {
+        use super::super::{
+            FIELD_CURSOR, ITEM_PAGE, ITEMS_CHOICE_STEP, ITEMS_CURSOR, REDRAW_CURSOR, STATE_OPEN,
+            WRAM_BASE,
+        };
+
+        let at = |address: u32| (address - WRAM_BASE) as usize;
+        let mut driver = Driver::new(battle_labels());
+        driver.set_binding(Binding::Recorded);
+        let mut menu = FakeMenu::default();
+        menu.field = STATE_OPEN;
+        menu.item = 2;
+        menu.list = vec![(menu.item, 0); ITEM_PAGE + 2];
+        menu.cursor = 3;
+        let mut commands = menu.wram();
+        commands[at(FIELD_CURSOR)] = menu.cursor;
+        driver.frame(&commands, None, Joypad::default());
+        let command = screens::scene(&MenuProbe::new(&commands, &driver.labels).view().unwrap());
+        assert_eq!(driver.scene(&commands), Some(command.clone()));
+
+        (menu.screen, menu.step, menu.cursor) = (SCREEN_ITEMS, ITEMS_LIST_STEP, 1);
+        let mut wram = menu.wram();
+        wram[at(ITEMS_CURSOR)] = menu.cursor;
+        wram[at(d::MAP_ENTRY_0D63)] = 1;
+        let items = screens::scene(&MenuProbe::new(&wram, &driver.labels).view().unwrap());
+        assert_eq!(driver.scene(&wram), Some(items.clone()));
+        menu.step = ITEMS_CHOICE_STEP;
+        driver.frame(&menu.wram(), None, Joypad::default());
+        assert!(driver.mirrors());
+
+        let back = held(Button::B);
+        assert_eq!(driver.frame(&wram, None, back).pad, back);
+        assert_eq!(driver.scene(&wram), Some(items.clone()));
+        // While the windows redraw, the shared cursor already belongs to the command.
+        let mut drawing = wram;
+        drawing[at(d::MENU_DRAW_DONE)] = 0;
+        drawing[at(d::MAP_ENTRY_VALUE)] = 3;
+        drawing[at(ITEMS_CURSOR)] |= REDRAW_CURSOR;
+        assert_eq!(driver.scene(&drawing), Some(items));
+        // Back clears the list's row and page before changing the screen byte.
+        drawing[at(d::MENU_STEP)] = 0;
+        drawing[at(ITEMS_CURSOR)] = 0;
+        drawing[at(d::MAP_ENTRY_0D63)] = 0;
+        drawing[at(FIELD_CURSOR)] = commands[at(FIELD_CURSOR)] | REDRAW_CURSOR;
+        assert_eq!(driver.scene(&drawing), Some(command.clone()));
+        assert_eq!(driver.frame(&commands, None, back).pad, back);
+        assert_eq!(driver.scene(&commands), Some(command));
+        commands[at(d::FIELD_STATE)] = 0;
+        assert_eq!(driver.scene(&commands).unwrap().ops(), &[ssd_menus::draw::Op::Backdrop]);
+        driver.frame(&commands, None, Joypad::default());
+        assert!(driver.scene(&commands).is_none());
     }
 
     #[test]
