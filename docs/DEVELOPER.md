@@ -1796,7 +1796,10 @@ for levels, EXP or battle power.
 **Use an empty output folder.** The tool stops if `ssd.sav` exists. Otherwise, `--from` can replace an existing
 `ssd.bag`. The tool checks for an existing `ssd.mods` only after writing the save and any bag.
 
-The [chapter play tests](mods/writing-a-chapter.md#looking-at-the-play-test) use joypad input and no cheats.
+The [chapter play tests](mods/writing-a-chapter.md#looking-at-the-play-test) use joypad input to check story
+progression. Some tests also adjust HP directly. For example, the [Trunks test](../crates/ssd-game/tests/trunks_play_real_rom.rs)
+heals Piccolo during the fight with King Cold so the story can continue.
+
 For "The Androids" alone, `SSD_ROM_PATH=... cargo test -p ssd-game --release --test androids_play_real_rom -- --ignored
 --nocapture` plays through the chapter and prints the numbers of each battle. With
 `SSD_PLAY_STATES=<dir>` it also writes machine states at its key moments (`<name>@<frame>.state`), which
