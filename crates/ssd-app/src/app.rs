@@ -1650,7 +1650,7 @@ fn fill_uv(width: u32, window: Option<(u32, u32)>) -> egui::Rect {
 fn shape_views<'a>(
     views: Vec<GameView<'a>>,
     shape: filter::Shape,
-    buffer: &'a mut Vec<u8>,
+    buffer: &'a mut filter::Buffer,
 ) -> Vec<GameView<'a>> {
     match <[GameView<'a>; 1]>::try_from(views) {
         Ok([one]) => vec![filter::shape(one, shape, buffer)],
@@ -2333,7 +2333,7 @@ fn windowed_loop(
     let mut touch_paused = false;
     video.set_fullscreen(state.video.fullscreen);
     video.set_vsync(state.video.vsync);
-    let mut shape_buffer: Vec<u8> = Vec::new();
+    let mut shape_buffer = filter::Buffer::default();
     let mut ui_input = InputAdapter::default();
     let mut hd_previous = Joypad::default();
     // The pad as the touch MENU's windows last saw it (their keys are the presses since).
@@ -3118,7 +3118,7 @@ fn write_picture(
     // Nothing is paced here, so the header shows the rate the window runs at.
     let status = header_status(machine, &state.history, machine.target_fps() as f32);
     let controls = state.controls;
-    let mut shape_buffer = Vec::new();
+    let mut shape_buffer = filter::Buffer::default();
     let (views, aspect) = game_views(
         state.hd_view.as_ref(),
         state.view.as_ref(),

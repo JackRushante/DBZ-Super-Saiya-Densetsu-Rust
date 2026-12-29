@@ -42,40 +42,60 @@ const VIGNETTE: [u32; 3] = [0, 40, 84];
 const MASK: [u32; 3] = [0, 20, 44];
 const BLEED: [u32; 3] = [0, 48, 96];
 
+/// What determines the pixels of a cropped or filtered HD picture.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Source {
+    serial: u64,
+    window: Option<[usize; 4]>,
+    filters: Filters,
+}
+
+/// Keep the last result in the window's scratch buffer. Its serial differs from the
+/// renderer's so the canvas never mistakes the shaped texture for the original one.
+#[derive(Default)]
+pub struct Buffer {
+    pixels: Vec<u8>,
+    source: Option<Source>,
+    serial: Option<u64>,
+}
+
 /// Applies `shape` to `view`: the view itself when it is the identity, else a view of `buffer` holding the
 /// cropped and filtered pixels.
-pub fn shape<'a>(view: GameView<'a>, shape: Shape, buffer: &'a mut Vec<u8>) -> GameView<'a> {
+pub fn shape<'a>(view: GameView<'a>, shape: Shape, buffer: &'a mut Buffer) -> GameView<'a> {
     if shape.is_identity() {
         return view;
     }
-    let (mut width, mut height) = (view.width as usize, view.height as usize);
-    buffer.clear();
+    let (width, height) = (view.width as usize, view.height as usize);
     let window = view
         .logical
         .filter(|_| shape.crop)
         .map(|[x, y, w, h]| [x as usize, y as usize, w as usize, h as usize])
         .filter(|&[x, y, w, h]| w > 0 && h > 0 && x + w <= width && y + h <= height);
-    match window {
-        Some([x, y, w, h]) => {
-            buffer.reserve(w * h * 4);
+    let (w, h) = window.map_or((width, height), |[_, _, w, h]| (w, h));
+    let source = view.serial.map(|serial| Source { serial, window, filters: shape.filters });
+    if source.is_none() || source != buffer.source {
+        let pixels = &mut buffer.pixels;
+        pixels.clear();
+        if let Some([x, y, _, _]) = window {
+            pixels.reserve(w * h * 4);
             for row in y..y + h {
                 let from = (row * width + x) * 4;
-                buffer.extend_from_slice(&view.rgba[from..from + w * 4]);
+                pixels.extend_from_slice(&view.rgba[from..from + w * 4]);
             }
-            (width, height) = (w, h);
+        } else {
+            pixels.extend_from_slice(view.rgba);
         }
-        None => buffer.extend_from_slice(view.rgba),
+        // How many pixels one line of the game is tall: the HD scale (1 for a Classic frame).
+        apply(shape.filters, pixels, w, h, (h / 224).max(1));
+        buffer.source = source;
+        buffer.serial = source.map(|_| ssd_hd::world::next_serial());
     }
-    // How many pixels one line of the game is tall: the HD scale (1 for a Classic frame).
-    let scale = (height / 224).max(1);
-    apply(shape.filters, buffer, width, height, scale);
-    // The pixels are the filters' of the shape as well as the picture's: the view names no picture of its own
     GameView {
-        rgba: buffer,
-        width: width as u32,
-        height: height as u32,
+        rgba: &buffer.pixels,
+        width: w as u32,
+        height: h as u32,
         logical: None,
-        serial: None,
+        serial: buffer.serial,
         ..view
     }
 }
@@ -215,23 +235,47 @@ mod tests {
     #[test]
     fn everything_off_is_the_identity_and_copies_nothing() {
         let rgba = picture(30, 12);
-        let mut buffer = Vec::new();
+        let mut buffer = Buffer::default();
         let shown = shape(view(&rgba, 30, 12, Some([0, 0, 10, 12])), Shape::default(), &mut buffer);
         assert!(
             std::ptr::eq(shown.rgba.as_ptr(), rgba.as_ptr()),
             "the very pixels of the renderer"
         );
-        assert_eq!(buffer.len(), 0);
+        assert_eq!(buffer.pixels.len(), 0);
         let mut copy = rgba.clone();
         apply(Filters::default(), &mut copy, 30, 12, 4);
         assert_eq!(copy, rgba);
     }
 
     #[test]
+    fn a_repeated_picture_keeps_its_shaped_texture_until_the_pixels_change() {
+        let mut buffer = Buffer::default();
+        let rgba = picture(20, 6);
+        let original = view(&rgba, 20, 6, Some([5, 1, 8, 4]));
+        let named = original.with_serial(ssd_hd::world::next_serial());
+        let crop = Shape { crop: true, filters: Filters::default() };
+        let serial = shape(named, crop, &mut buffer).serial.unwrap();
+        assert_ne!(Some(serial), named.serial);
+        assert_eq!(shape(named, crop, &mut buffer).serial, Some(serial));
+        let next = original.with_serial(ssd_hd::world::next_serial());
+        let new_serial = shape(next, crop, &mut buffer).serial.unwrap();
+        assert_ne!(new_serial, serial);
+        let moved = GameView { logical: Some([4, 1, 8, 4]), ..next };
+        let moved_serial = shape(moved, crop, &mut buffer).serial.unwrap();
+        assert_ne!(moved_serial, new_serial);
+        let scan = Shape { filters: Filters { scanlines: 1, crt: 0 }, ..crop };
+        let filtered = shape(moved, scan, &mut buffer).serial.unwrap();
+        assert_ne!(filtered, moved_serial);
+        assert_eq!(shape(moved, scan, &mut buffer).serial, Some(filtered));
+        assert_eq!(shape(original, crop, &mut buffer).serial, None);
+        assert_ne!(shape(moved, scan, &mut buffer).serial, Some(filtered));
+    }
+
+    #[test]
     fn the_crop_keeps_the_original_window_and_nothing_else() {
         let (width, height) = (20, 6);
         let rgba = picture(width, height);
-        let mut buffer = Vec::new();
+        let mut buffer = Buffer::default();
         let shape_4_3 = Shape { crop: true, filters: Filters::default() };
         let shown = shape(view(&rgba, 20, 6, Some([5, 1, 8, 4])), shape_4_3, &mut buffer);
         assert_eq!((shown.width, shown.height), (8, 4));
@@ -240,10 +284,10 @@ mod tests {
             assert_eq!(&shown.rgba[row * 32..(row + 1) * 32], &rgba[from..from + 32]);
         }
         // No window to crop to (a Classic frame), or one that is not inside the picture: the whole picture.
-        let mut other = Vec::new();
+        let mut other = Buffer::default();
         let whole = shape(view(&rgba, 20, 6, None), shape_4_3, &mut other);
         assert_eq!((whole.width, whole.height), (20, 6));
-        let mut out = Vec::new();
+        let mut out = Buffer::default();
         let bad = shape(view(&rgba, 20, 6, Some([15, 0, 9, 6])), shape_4_3, &mut out);
         assert_eq!((bad.width, bad.height), (20, 6));
     }
