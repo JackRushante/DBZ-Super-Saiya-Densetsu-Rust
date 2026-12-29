@@ -1524,6 +1524,96 @@ fn background_frame(h_scroll: u16) -> FrameLog {
 }
 
 #[test]
+fn a_battle_background_is_read_before_the_game_shows_its_layer() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut log = background_frame(0);
+    let mut art = ArtState::new(background_pack(dir.path(), &log.vram, true));
+    art.begin(256, 224, 2);
+    for entry in &mut log.entries {
+        // A dash sets up BG4 while the previous effect still shows BG3.
+        entry.regs.main_bg[2] = true;
+        entry.regs.main_bg[3] = false;
+    }
+    log.vram_writes.push(ssd_oracle::VramWrite { entry: 2, address: 0x0400, value: 1 });
+    art.begin_bg(&log);
+    assert!(art.bg_images.is_empty(), "the game is still writing the layer");
+    log.vram_writes.clear();
+    art.begin_bg(&log);
+    assert!(art.bg_slots().is_empty(), "the layer is not shown yet");
+    assert_eq!(art.bg_images.len(), 1, "the picture is already being read");
+
+    for entry in &mut log.entries {
+        entry.regs.main_bg[3] = true;
+    }
+    art.begin_bg(&log);
+    assert_eq!(art.bg_slots().len(), 1);
+    let slot = art.bg_slots()[0];
+    assert!(art.bg_image(&slot).is_some());
+    assert_eq!(art.bg_images.len(), 1);
+}
+
+#[test]
+fn a_dash_reads_the_matching_colours_before_the_backdrop_changes() {
+    use crate::bgart::{Classes, UNKNOWN_COLOUR, palette_key, palette_text};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut log = background_frame(0);
+    let mut index = background_pack(dir.path(), &log.vram, true).bg.clone();
+    for colour in [0x001F, 0x03E0] {
+        let mut next = log.cgram_start.clone();
+        next[0] = 1;
+        next[0x61] = colour;
+        let key = palette_key(&log.vram, &next, 3, 0, 0x0400, 0, false, 2, [0, 4], true);
+        let mut palette = [UNKNOWN_COLOUR; 256];
+        palette[0] = next[0];
+        palette[0x61] = colour;
+        let mut variant = index.layer[0].clone();
+        variant.palette_key = format!("{key:016x}");
+        variant.palette = palette_text(&palette);
+        index.layer.push(variant);
+    }
+    let classes = Classes::new(&index);
+    for entry in &mut log.entries {
+        entry.regs.main_bg[3] = false;
+    }
+    let prepared = classes.prepared(&index, &log);
+    assert_eq!(prepared.iter().map(|s| s.entry).collect::<Vec<_>>(), [0, 1]);
+    for entry in &mut log.entries {
+        entry.regs.main_bg[3] = true;
+    }
+    assert_eq!(classes.find(&index, &log)[0].entry, 0);
+    log.cgram_start[0] = 1;
+    assert_eq!(classes.find(&index, &log)[0].entry, 1);
+}
+
+#[test]
+fn a_layer_prepared_in_vertical_blank_keeps_its_picture_when_the_other_layer_arrives() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut log = background_frame(0);
+    let mut art = ArtState::new(background_pack(dir.path(), &log.vram, true));
+    art.begin(256, 224, 2);
+    art.begin_bg(&log);
+    let slot = art.bg_slots()[0];
+    let key = art.background(&slot);
+    let first = art.bg_image(&slot).unwrap();
+    for entry in 1..super::BACKGROUNDS_KEPT {
+        art.keep_background(
+            super::Background { entry: entry as u32, ..key },
+            Arc::new(None.into()),
+        );
+    }
+
+    // Back from the dash, the game has set up the sea with all the layers off.
+    // The change took place between frames, with no writes to the displayed lines.
+    for entry in &mut log.entries {
+        entry.regs.main_bg[3] = false;
+    }
+    art.begin_bg(&log);
+    art.keep_background(super::Background { large: true, ..key }, Arc::new(None.into()));
+    assert!(Arc::ptr_eq(&first, &art.bg_image(&slot).unwrap()));
+}
+
+#[test]
 fn a_data_packs_battle_background_takes_the_layers_place_on_its_maps_only() {
     let dir = tempfile::tempdir().unwrap();
     let log = background_frame(0);
@@ -1787,12 +1877,44 @@ fn plane_pack_with(
 }
 
 #[test]
+fn the_plane_steps_from_the_same_subpixel_even_past_a_flipped_edge() {
+    let mut regs = regs();
+    regs.m7_a = 0xff07;
+    regs.m7_b = 0x0035;
+    regs.m7_c = 0x0111;
+    regs.m7_d = 0xff2e;
+    for flip in [false, true] {
+        regs.m7_h_flip = flip;
+        regs.m7_v_flip = !flip;
+        let plane = crate::mode7::Plane::of(&regs);
+        let position = plane.positions(3, 73);
+        for (x, sx, sy) in [(-58, 2, 1), (255, 0, 0), (313, 1, 2)] {
+            let direct = plane.map_position(3, (x, sx as i64), (73, sy as i64));
+            assert_eq!(position(x, sx, sy), direct);
+        }
+    }
+}
+
+#[test]
 fn the_mode_7_plane_is_drawn_from_its_art_through_the_matrix_of_each_line() {
     let dir = tempfile::tempdir().unwrap();
     let mut log = plane_frame();
     let pack = plane_pack(dir.path(), &log.vram);
     let mut renderer = Renderer::new();
     renderer.set_art(Some(Arc::clone(&pack)));
+    // The attack finishes writing the plane during forced blanking in mode 0.
+    let mut loading = plane_frame();
+    loading.vram[0] = 0;
+    loading.vram_writes.push(ssd_oracle::VramWrite { entry: 2, address: 0, value: 1 });
+    for entry in &mut loading.entries {
+        entry.regs.bg_mode = 0;
+        entry.regs.forced_blanking = true;
+    }
+    let art = renderer.art.as_mut().unwrap();
+    art.begin_bg(&loading);
+    assert!(art.plane.is_none());
+    assert_eq!(art.plane_arts.len(), 1, "read the plane before the mode changes");
+
     let picture = renderer.render_hd(&log, options(4)).unwrap();
     // Picture pixel (36, 40): the plane's pixel (9, 11) (the first frame row is scanline 1): the art
     // there is (9 * 4 / 16, 11 * 4 / 16) = (2, 2) in a block of 16 art pixels
@@ -1843,6 +1965,37 @@ fn a_flight_continues_the_plane_art_past_the_window_in_the_wide_view() {
     assert_eq!(pixel(&view.picture, 160, 40), [5, 5, 77]);
     // Column 20 is window pixel -48: the plane wraps around (1024 - 48 = 976: 976 * 4 / 16 = 244)
     assert_eq!(pixel(&view.picture, 20, 40), [244, 5, 77]);
+}
+
+#[test]
+fn a_plane_with_art_in_one_corner_still_wraps_at_the_full_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut log = plane_frame();
+    let pack =
+        plane_pack_with(dir.path(), &log.vram, |x, y| if (x, y) == (0, 0) { 255 } else { 0 });
+    let mut art = ArtState::new(pack);
+    for entry in &mut log.entries {
+        entry.regs.main_bg[0] = false;
+    }
+    art.begin_bg(&log);
+    assert!(art.plane.is_none());
+    assert_eq!(art.plane_arts.len(), 1, "read the plane before BG1 is visible");
+    for entry in &mut log.entries {
+        entry.regs.main_bg[0] = true;
+    }
+    art.begin_bg(&log);
+    assert!(art.plane.is_some());
+    let plane = art.plane_art(0).unwrap();
+    for step in [256, 512, 8192] {
+        let pixel = |x: i64, y: i64| plane.sample(x * 256, y * 256, step);
+        assert_eq!(pixel(16, 16)[3], 255);
+        assert_eq!(pixel(272, 16), [0; 4]);
+        assert_eq!(pixel(16, 272), [0; 4]);
+        assert_eq!(pixel(-16, 16), [0; 4]);
+        assert_eq!(pixel(1024 + 16, 16), pixel(16, 16));
+    }
+    assert!(plane.replaces(256, 64));
+    assert!(!plane.replaces(264, 64));
 }
 
 #[test]

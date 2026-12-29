@@ -66,20 +66,9 @@ mod trace;
 mod verify_replays;
 
 use anyhow::Context;
+use ssd_rom::paths::{cached_rom as rom_cache, data_dir};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-
-/// The directory of the user's data: `SSD_DATA_DIR`, or `%LOCALAPPDATA%\dbz-ssd-recompiled`.
-fn data_dir() -> std::path::PathBuf {
-    std::env::var_os("SSD_DATA_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| {
-        std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
-            .join("dbz-ssd-recompiled")
-    })
-}
-
-fn rom_cache() -> std::path::PathBuf {
-    data_dir().join("cache").join("rom").join("canonical.sfc")
-}
 
 fn repo_root() -> anyhow::Result<PathBuf> {
     let out = Command::new("git")

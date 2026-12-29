@@ -11,9 +11,5 @@ pub mod tiles;
 /// The canonical ROM of the data directory's cache, for the tests that need the game.
 #[cfg(test)]
 pub(crate) fn cached_rom() -> anyhow::Result<Vec<u8>> {
-    let dir = std::env::var_os("SSD_DATA_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| {
-        std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
-            .join("dbz-ssd-recompiled")
-    });
-    Ok(std::fs::read(dir.join("cache").join("rom").join("canonical.sfc"))?)
+    Ok(std::fs::read(ssd_rom::paths::cached_rom())?)
 }

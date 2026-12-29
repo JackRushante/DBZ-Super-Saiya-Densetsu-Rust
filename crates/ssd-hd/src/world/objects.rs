@@ -14,7 +14,7 @@
 //! Positions here are relative to the original window (the camera), so the wide view can place
 //! them wherever it puts that window.
 
-use super::map::{FieldState, Rom};
+use super::map::{FieldState, NPC_SIZE, Rom};
 
 /// Bank of the metasprite lists and of the word table (`02:802E`) that points at them, by type.
 const LIST_BANK: u8 = 0x02;
@@ -153,6 +153,22 @@ impl MapObject {
 }
 
 impl FieldState {
+    /// The wide view can show NPCs past either side. The original vertical limit still applies.
+    fn visible_npcs(&self) -> impl Iterator<Item = (&[u8; NPC_SIZE], i32)> {
+        self.npcs.iter().filter_map(|npc| {
+            let y = u16::from_le_bytes([npc[4], npc[5]]).wrapping_sub(self.camera.1);
+            (npc[0] & 0x80 != 0 && y < 0xFF).then_some((npc, i32::from(y)))
+        })
+    }
+
+    /// A tick only changes the picture if a sprite uses the alternating pose.
+    pub(super) fn for_picture(mut self) -> Self {
+        if self.npc_frame != 0 && !self.visible_npcs().any(|(npc, _)| npc[6] & 0x80 == 0) {
+            self.npc_frame = 0;
+        }
+        self
+    }
+
     /// The map objects in use (the first byte's bit 7), relative to the camera.
     pub fn map_objects(&self) -> impl Iterator<Item = MapObject> + '_ {
         self.objects.iter().filter(|object| object[0] & 0x80 != 0).map(|object| {
@@ -180,18 +196,18 @@ impl FieldState {
             // `$01E7` bit 7, a cave or a house: the loop's other path
             by_part: self.copy_select & 0x80 != 0,
         }));
-        for npc in self.npcs.iter().filter(|npc| npc[0] & 0x80 != 0) {
+        for (npc, y) in self.visible_npcs() {
             let frames = rom.word(LIST_BANK, NPC_TABLE.wrapping_add(u16::from(npc[0] & 0x3F) * 2));
             // A fixed picture (bit 7), or a facing with two frames that take turns
             let frame = if npc[6] & 0x80 != 0 {
                 u16::from(npc[6] & 0x7F) * 2
             } else {
-                u16::from(npc[6]) * 2 + u16::from((self.frame_counter >> 3) & 2)
+                u16::from(npc[6]) * 2 + u16::from(self.npc_frame)
             };
             placed.push(Placed {
                 list: rom.word(LIST_BANK, frames.wrapping_add(frame)),
                 x: relative(npc[2], npc[3], self.camera.0),
-                y: relative(npc[4], npc[5], self.camera.1),
+                y,
                 or: ATTRIBUTE_OR,
                 flip: if npc[6] & 0x7F >= 6 { FLIP } else { 0 },
                 by_part: false,
@@ -428,6 +444,26 @@ mod tests {
     }
 
     #[test]
+    fn the_wide_sides_use_the_pose_already_sent_to_oam() {
+        let mut image = rom();
+        // Type 0, facing 0 alternates between the two lists in rom().
+        put(&mut image, 2, NPC_TABLE, &0x9200_u16.to_le_bytes());
+        put(&mut image, 2, 0x9200, &[0x00, 0x90, 0x00, 0x91]);
+        let mut wram = vec![0; 0x20000];
+        wram[0x702..0x704].fill(2);
+        // An animated NPC just beyond the right edge of the original window.
+        wram[0x1180..0x1187].copy_from_slice(&[0x80, 0, 4, 1, 64, 0, 0]);
+        let mut tile = |tick| {
+            wram[0x4F] = tick;
+            FieldState::from_wram(&wram).unwrap().extra_parts(Rom(&image))[0].tile
+        };
+        assert_eq!(tile(16), 0x10);
+        assert_eq!(tile(17), 0x30);
+        assert_eq!(tile(0), 0x30);
+        assert_eq!(tile(1), 0x10);
+    }
+
+    #[test]
     fn the_second_list_stays_in_the_wide_sides_as_the_objects_do() {
         let mut image = rom();
         // Type 3 of the second list: its frame table, whose entry 2 is facing 1, first frame
@@ -436,8 +472,8 @@ mod tests {
         // One part 8 pixels left of the origin
         put(&mut image, 2, 0x9200, &[0, 0, 0x30, 0x28, 0xF8, 0x80]);
         let mut state = state(&[], (0x100, 0x100));
-        // A cave mouth 3 pixels left of the window
-        state.npcs[0] = [0x83, 0, 0xFD, 0x00, 0x40, 0x01, 1];
+        // A cave mouth with a fixed pose 3 pixels left of the window
+        state.npcs[0] = [0x83, 0, 0xFD, 0x00, 0x40, 0x01, 0x81];
         let part = |x| Part { x, y: 0x40, tile: 0x30, attributes: 0x29, large: false };
         assert_eq!(state.extra_parts(Rom(&image)), [part(-11)]);
         assert_eq!(state.original_parts(Rom(&image)), []);

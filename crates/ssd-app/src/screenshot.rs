@@ -65,14 +65,33 @@ pub fn folder() -> PathBuf {
     if let Some(dir) = std::env::var_os(DIR_ENV) {
         return PathBuf::from(dir);
     }
-    pictures().map_or_else(|| crate::paths::data_dir().join("screenshots"), |dir| dir.join(FOLDER))
+    under(pictures())
+}
+
+/// The screenshots' folder under `pictures`, or the game's own when the system has no Pictures folder.
+fn under(pictures: Option<PathBuf>) -> PathBuf {
+    pictures.map_or_else(|| crate::paths::data_dir().join("screenshots"), |dir| dir.join(FOLDER))
 }
 
 #[cfg(not(target_os = "android"))]
 fn pictures() -> Option<PathBuf> {
-    sdl3::filesystem::get_user_folder(sdl3::filesystem::Folder::PICTURES)
-        .ok()
-        .map(Path::to_path_buf)
+    use sdl3::sys::filesystem::{SDL_Folder, SDL_GetUserFolder};
+    // SDL itself and not `sdl3::filesystem::get_user_folder`, which reads the answer without looking for the null SDL
+    // gives when the system has no such folder (Linux without `XDG_PICTURES_DIR`): the game crashed there.
+    // SAFETY: SDL answers null or a NUL-terminated string that it keeps.
+    unsafe { answered(SDL_GetUserFolder(SDL_Folder::PICTURES)) }
+}
+
+/// The folder SDL answered: `None` for a null, or for a name that is not UTF-8.
+///
+/// # Safety
+///
+/// `path` is null or points to a NUL-terminated string.
+#[cfg(not(target_os = "android"))]
+unsafe fn answered(path: *const std::ffi::c_char) -> Option<PathBuf> {
+    // SAFETY: the caller's promise; a null pointer is not read.
+    let path = (!path.is_null()).then(|| unsafe { std::ffi::CStr::from_ptr(path) })?;
+    path.to_str().ok().map(PathBuf::from)
 }
 
 #[cfg(target_os = "android")]
@@ -269,6 +288,16 @@ mod tests {
             "{}",
             folder.display()
         );
+    }
+
+    #[test]
+    fn no_pictures_folder_leaves_the_games_own() {
+        let _guard =
+            crate::paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        // What SDL answers on a Linux with no `XDG_PICTURES_DIR`.
+        // SAFETY: a null is allowed.
+        let none = unsafe { answered(std::ptr::null()) };
+        assert_eq!(under(none), crate::paths::data_dir().join("screenshots"));
     }
 
     #[test]

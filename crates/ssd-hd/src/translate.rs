@@ -279,6 +279,12 @@ impl Translator {
             window_x,
         );
     }
+
+    /// Whether a page is held from an earlier frame: once the engine no longer names it, the picture depends on how
+    /// many frames were drawn since (see [`KEEP`]).
+    pub(crate) fn holds_page(&self) -> bool {
+        self.kept.shown.is_some()
+    }
 }
 
 /// The cells of the table's window, across (`docs/re/data/text-engine.md`): measured for the battle (1), dialogue

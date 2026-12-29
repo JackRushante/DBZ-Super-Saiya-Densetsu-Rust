@@ -152,7 +152,9 @@ columns near the camera.
   bit 7 when in use and the type in bits 0-5, then x and y words and a state byte. The word table at `02:806C` gives the
   type's table of metasprite lists; the state byte picks the entry (bit 7: that fixed picture; else twice the facing,
   plus the second frame while bit 4 of `$4F` is set), and a state of 6 or more mirrors it (attribute bit 6, x offset
-  `-8 - x`). `03:994C` draws the roaming animals, 8 slots of 5 bytes at `$0C43` (bit 7 in use, bit 0 the kind, x and y
+  `-8 - x`). The NMI uploads the OAM before `03:94A7` builds the next poses. For the pose on screen, subtract one
+  from the counter at the start of the frame (wrapping 0 to 255). A pose built at tick 16 appears at tick 17.
+  `03:994C` draws the roaming animals, 8 slots of 5 bytes at `$0C43` (bit 7 in use, bit 0 the kind, x and y
   words), with the lists of the word table at `02:82FE`. The three loops are called in this order, so their entries are
   one block of the OAM.
 - **Metasprite builder `00:85F5`.** Reads a list of 4-byte parts (y offset, tile, attribute, x offset; ended by `$80`) from

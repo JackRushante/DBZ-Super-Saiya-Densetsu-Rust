@@ -267,11 +267,18 @@ fn locate(
     };
     let first = page.rows.first()?;
     let near = 8 * page.row - 32..=8 * page.row + 8;
+    // A mosaic can leave thousands of cells near the window. Count both possible
+    // starts in one pass instead of searching the whole frame again for every cell.
+    let mut scores = vec![[0_usize; 2]; near.clone().count()];
+    for cell in cells.iter().filter(|cell| near.contains(&cell.y)) {
+        let row = &mut scores[(cell.y - near.start()) as usize];
+        row[0] += usize::from(shows(first, 0, cell));
+        row[1] += usize::from(shows(first, -1, cell));
+    }
     // Of two places with as many matches, the upper line and the first column
-    let (_, top) = cells
-        .iter()
-        .filter(|cell| near.contains(&cell.y))
-        .flat_map(|cell| [0, -1].map(|start| (count(first, start, cell.y), cell.y)))
+    let (_, top) = near
+        .zip(scores)
+        .map(|(y, [here, left])| (here.max(left), y))
         .filter(|&(found, _)| found > 0)
         .max_by_key(|&(found, y)| (found, -y))?;
     let starts = page
@@ -331,6 +338,26 @@ mod tests {
             }
         }
         lines.into_iter().map(|(_, _, line)| line).collect()
+    }
+
+    #[test]
+    fn finding_the_top_line_does_not_search_the_same_row_for_every_cell() {
+        let page = page(&["A long sentence"]);
+        let mut shown = cells(&page);
+        let mut lower = shown.clone();
+        for cell in &mut lower {
+            cell.y += PITCH;
+            cell.x += 8;
+        }
+        shown.extend(lower);
+        let reads = std::cell::Cell::new(0);
+        let found = locate(&shown, &page, 64, &|glyph| {
+            reads.set(reads.get() + 1);
+            character(glyph)
+        });
+        assert_eq!(found, Some((182, vec![-1])));
+        // Two possible columns per cell when finding the row, then again on the chosen row.
+        assert!(reads.get() <= 4 * shown.len());
     }
 
     #[test]

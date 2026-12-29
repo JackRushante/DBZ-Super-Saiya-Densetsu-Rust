@@ -52,7 +52,7 @@ fn plain(width: usize, height: usize, rgba: Vec<u8>) -> Image {
 impl ArtState {
     /// Finds the art of the map a field frame shows (by the size and data pointers of its layer)
     /// and adds it to the frame's background slots; call it after [`ArtState::begin_bg`].
-    pub(crate) fn begin_field(&mut self, field: Option<&FieldState>) {
+    pub(crate) fn begin_field(&mut self, field: Option<&FieldState>, dark: bool) {
         let Some(entry) = self.field_entry(field) else { return };
         // The map's layer takes BG2's place and leaves room in the records (a frame can match a
         // background class of the pack besides: it keeps the layers behind the map)
@@ -67,6 +67,25 @@ impl ArtState {
         self.stats.field_map.bound = Some(entry as u32);
         self.field_map_id = field.map_or(0, |field| field.map_id);
         let (width, height) = self.pack.maps.layer[entry].size();
+        // A map transition sets the camera while the screen is still dark.
+        // Use it as a hint only. The first visible frame uses its actual pixels.
+        if dark
+            && !self.tally_on
+            && let Some(field) = field
+        {
+            let at = entry as u32;
+            let side = mapart::TILE * self.scale;
+            let mut first = first_view((width, height), field.camera, (self.width, self.height));
+            first.truncate(room(TILE_BUDGET, side * side * 4, 0));
+            if first.iter().any(|&(x, y)| {
+                let key = (at, x, y);
+                !self.field_tiles.tiles.contains_key(&key)
+                    && !self.field_tiles.wanted.contains(&key)
+            }) {
+                let dir = self.pack.dir.join("art/maps");
+                self.field_tiles.ask(&dir, &self.pack.maps.layer[entry], at, side, first);
+            }
+        }
         self.lookup.bg_slots.push(Slot {
             entry: entry as u32,
             bg: 1,
@@ -243,28 +262,7 @@ impl FieldTiles {
             let room = room(budget, tile_bytes, needed.len());
             let wanted: Vec<(u16, u16)> =
                 ahead(first, last, motion, entry.tile_grid()).into_iter().take(room).collect();
-            self.wanted = wanted.iter().map(|&(tx, ty)| (at, tx, ty)).collect();
-            // The tiles read ahead that are kept are used again: past the budget a tile the view
-            // left goes before them
-            for &(tx, ty) in &wanted {
-                self.get((at, tx, ty));
-            }
-            let jobs: Vec<Job> = wanted
-                .into_iter()
-                .filter(|&(tx, ty)| !self.tiles.contains_key(&(at, tx, ty)))
-                .map(|(tx, ty)| Job {
-                    key: (at, tx, ty),
-                    path: dir.join(entry.tile_file(usize::from(tx), usize::from(ty))),
-                    side,
-                })
-                .collect();
-            if !self.started && !jobs.is_empty() {
-                self.started = true;
-                self.reader = Reader::start();
-            }
-            if let Some(reader) = &mut self.reader {
-                reader.ask(jobs);
-            }
+            self.ask(dir, entry, at, side, wanted);
         }
         // The frame's own tiles that are kept are used first: past the budget a tile the view left
         // goes before one of them not decoded yet
@@ -290,6 +288,32 @@ impl FieldTiles {
             }
         }
         (tiles, read, read_ahead)
+    }
+
+    /// Replaces the reading thread's queue while keeping any tiles already read.
+    fn ask(&mut self, dir: &Path, entry: &Entry, at: u32, side: usize, wanted: Vec<(u16, u16)>) {
+        self.wanted = wanted.iter().map(|&(tx, ty)| (at, tx, ty)).collect();
+        // The tiles read ahead that are kept are used again: past the budget a tile the view
+        // left goes before them
+        for &(tx, ty) in &wanted {
+            self.get((at, tx, ty));
+        }
+        let jobs: Vec<Job> = wanted
+            .into_iter()
+            .filter(|&(tx, ty)| !self.tiles.contains_key(&(at, tx, ty)))
+            .map(|(tx, ty)| Job {
+                key: (at, tx, ty),
+                path: dir.join(entry.tile_file(usize::from(tx), usize::from(ty))),
+                side,
+            })
+            .collect();
+        if !self.started && !jobs.is_empty() {
+            self.started = true;
+            self.reader = Reader::start();
+        }
+        if let Some(reader) = &mut self.reader {
+            reader.ask(jobs);
+        }
     }
 
     /// Tile `key` if it is kept, now its last use.
@@ -360,6 +384,20 @@ fn sign(now: usize, before: usize) -> i32 {
         std::cmp::Ordering::Equal => 0,
         std::cmp::Ordering::Greater => 1,
     }
+}
+
+/// The field's first view, including the margins of the wide picture and clipped to the map.
+fn first_view(
+    (width, height): (usize, usize),
+    camera: (u16, u16),
+    (w, h): (usize, usize),
+) -> Vec<(u16, u16)> {
+    let (left, _) = crate::world::place_window(width as i32, i32::from(camera.0), w);
+    let left = left.max(0) as usize;
+    let top = usize::from(camera.1);
+    let columns = left / mapart::TILE..(left + w).min(width).div_ceil(mapart::TILE);
+    let rows = top / mapart::TILE..(top + h).min(height).div_ceil(mapart::TILE);
+    rows.flat_map(|y| columns.clone().map(move |x| (x as u16, y as u16))).collect()
 }
 
 /// The tiles read ahead of a view that shows tiles `first` to `last` (column, row) of a layer of
@@ -562,6 +600,13 @@ mod tests {
             cache.bytes,
             cache.tiles.values().map(|h| h.art.as_ref().map_or(0, |i| i.rgba.len())).sum::<usize>()
         );
+    }
+
+    #[test]
+    fn the_first_view_reaches_the_last_two_tiles_of_the_starting_map() {
+        let map = (9 * 256, 11 * 256);
+        assert_eq!(first_view(map, (2032, 2560), (372, 224)), [(7, 10), (8, 10)]);
+        assert_eq!(first_view((256, 256), (0, 0), (372, 224)), [(0, 0)]);
     }
 
     #[test]

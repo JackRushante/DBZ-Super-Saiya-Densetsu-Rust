@@ -148,6 +148,48 @@ pub fn tell_trouble(log: &std::path::Path) -> bool {
     )
 }
 
+/// The words of the page about the saves an earlier Linux build left in `old`, the data folder being `new`: its title
+/// and its lines, each a row of `docs/ui-rows.txt`, as `table` has it.
+#[cfg(any(target_os = "linux", test))]
+fn earlier_saves_words(
+    old: &std::path::Path,
+    new: &std::path::Path,
+    table: Option<&ssd_menus::ui_text::UiText>,
+) -> (String, String) {
+    let say = |text: String| table.and_then(|table| table.get(&text)).unwrap_or(text);
+    let lines = [
+        format!("Your earlier saves are in {}", old.display()),
+        format!("This version keeps its files in {}", new.display()),
+        "To use them, close the game and copy what is in the first folder into the second, or start the game with \
+         SSD_DATA_DIR set to the first folder."
+            .to_owned(),
+        "Nothing was moved or changed. Continue starts without them.".to_owned(),
+    ];
+    (say("Saves from an earlier version".to_owned()), lines.map(say).join("\n"))
+}
+
+/// Linux, before anything of a windowed run is loaded: says where the saves of an earlier version are when this one
+/// has none (see [`crate::paths::earlier_saves`]). A screen that cannot be opened leaves it to the log. `false` when
+/// the player closed the window.
+#[cfg(target_os = "linux")]
+pub fn tell_earlier_saves() -> bool {
+    let new = crate::paths::data_dir();
+    let program =
+        std::env::current_exe().ok().and_then(|exe| exe.parent().map(std::path::Path::to_path_buf));
+    let places: Vec<_> = std::env::current_dir().ok().into_iter().chain(program).collect();
+    let named = std::env::var_os("SSD_DATA_DIR").is_some();
+    let Some(old) = crate::paths::earlier_saves(named, &new, &places) else { return true };
+    log::warn!(
+        "start: saves of an earlier version are in {}, and this one keeps its files in {}: nothing is moved",
+        old.display(),
+        new.display()
+    );
+    let values = crate::options::read_settings().unwrap_or_default();
+    let table = crate::lang::ui_text(crate::lang::effective(&values));
+    let (title, lines) = earlier_saves_words(&old, &new, table.as_deref());
+    Screen::open().is_none_or(|mut screen| screen.wait(&title, &lines, None))
+}
+
 /// What a panic said.
 #[must_use]
 pub fn panic_text(panic: &(dyn std::any::Any + Send)) -> String {
@@ -396,20 +438,43 @@ mod tests {
         assert_eq!(answer.unwrap(), Some(7));
     }
 
-    /// Both pages draw offscreen; `SSD_SETUP_PREVIEW_DIR` keeps their pictures.
+    #[test]
+    fn every_line_of_the_page_about_earlier_saves_has_its_row() {
+        let rows = include_str!("../../../docs/ui-rows.txt").lines();
+        let marked: Vec<_> = rows
+            .filter(|row| !row.trim().is_empty() && !row.starts_with('#'))
+            .map(|row| format!("{row}\t\u{ab}{row}\u{bb}"))
+            .collect();
+        let table = ssd_menus::ui_text::UiText::parse(&marked.join("\n"));
+        let (old, new) = (std::path::Path::new("/old place"), std::path::Path::new("/new place"));
+        let (title, lines) = earlier_saves_words(old, new, Some(&table));
+        for line in std::iter::once(title.as_str()).chain(lines.lines()) {
+            assert!(line.starts_with('\u{ab}'), "{line:?} has no row");
+        }
+        assert!(lines.contains("/old place") && lines.contains("/new place"), "{lines}");
+        let (_, english) = earlier_saves_words(old, new, None);
+        assert!(english.contains("/old place") && english.contains("/new place"), "{english}");
+    }
+
+    /// The pages draw offscreen; `SSD_SETUP_PREVIEW_DIR` keeps their pictures.
     #[test]
     fn the_loading_and_notice_pages_draw_offscreen() {
         let Ok(mut offscreen) = Offscreen::new(1280, 590) else { return };
         let mut pictures = Vec::new();
-        for page in 0..2 {
+        let old = std::path::Path::new("~/games/dbz-ssd-recompiled");
+        let new = std::path::Path::new("~/.local/share/dbz-ssd-recompiled");
+        for page in 0..3 {
             let pixels = offscreen
                 .draw(&[], |ui, _| {
                     if page == 0 {
                         progress(ui, "Unpacking the art of Story: Trunks...", Some(40), 8.0);
-                    } else {
+                    } else if page == 1 {
                         let lines = "Story: Trunks was not loaded: the file story.trunks.ssdpack cannot be read.\n\
                                      The game starts without it. Install the pack again from Data packs.";
                         notice_page(ui, NOT_LOADED, lines, Some("Open log folder"));
+                    } else {
+                        let (title, lines) = earlier_saves_words(old, new, None);
+                        notice_page(ui, &title, &lines, None);
                     }
                 })
                 .expect("the page draws");
@@ -417,7 +482,9 @@ mod tests {
         }
         assert_ne!(pictures[0], pictures[1]);
         if let Some(dir) = std::env::var_os("SSD_SETUP_PREVIEW_DIR").map(std::path::PathBuf::from) {
-            for (name, pixels) in ["loading.png", "notice.png"].iter().zip(&pictures) {
+            for (name, pixels) in
+                ["loading.png", "notice.png", "earlier-saves.png"].iter().zip(&pictures)
+            {
                 ssd_hd::png::write_rgba(&dir.join(name), 1280, 590, pixels).unwrap();
             }
         }

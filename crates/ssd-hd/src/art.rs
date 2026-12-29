@@ -34,8 +34,10 @@ mod tally;
 
 pub use resample::Image;
 
-/// The Mode 7 planes kept read: the one shown and the one before it.
+/// The Mode 7 planes kept, including any plane being read ahead.
 const PLANES_KEPT: usize = 2;
+
+type PlaneImage = Arc<OnceLock<Option<Arc<crate::mode7art::PlaneArt>>>>;
 
 /// Drops the oldest of `kept` until one more fits `room`.
 fn make_room<T>(kept: &mut Vec<T>, room: usize) {
@@ -63,7 +65,7 @@ use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 use ssd_oracle::{FrameLog, LineRegs};
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// `ArtPixel::picture` of a pixel with no picture art.
 pub(crate) const NO_PICTURE: u32 = u32::MAX;
@@ -771,6 +773,18 @@ type PartPlace = (u64, (i32, i32));
 /// A close-up's texture: the variant and the plane it was made for, and the texture (`None` when it cannot be made).
 type CloseUp = ((usize, u64), Option<Arc<crate::mode7art::PlaneArt>>);
 
+/// A layer of the pack or the replacement for it on the current map. Large tiles
+/// double the dimensions. A change of picture scale drops the whole cache.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Background {
+    entry: u32,
+    replacement: Option<usize>,
+    large: bool,
+}
+
+type BackgroundImage = Arc<OnceLock<Option<Arc<BgImage>>>>;
+const BACKGROUNDS_KEPT: usize = 4;
+
 /// The art of a pack, loaded as the frames need it, at the scale of the picture.
 pub(crate) struct ArtState {
     pack: Arc<Pack>,
@@ -789,8 +803,8 @@ pub(crate) struct ArtState {
     pose_images: FxHashMap<(usize, u32), Option<Arc<Image>>>,
     /// The conditions the pose variants are drawn under: those of the frame (see [`Conditions::of_work_ram`]).
     pub(crate) conditions: Conditions,
-    /// The art of the background layers, by the index of the entry.
-    bg_images: FxHashMap<u32, Option<Arc<BgImage>>>,
+    /// The last four background layers, including any being read ahead.
+    bg_images: VecDeque<(Background, BackgroundImage)>,
     /// The field maps' art: the source of the layer shown, and the tiles of art read at the
     /// picture's scale, by layer and tile.
     field_sources: FxHashMap<u32, Option<Arc<Image>>>,
@@ -798,9 +812,9 @@ pub(crate) struct ArtState {
     /// The map of the field frame whose layer is bound, and the pictures of the pack's props.
     field_map_id: u8,
     props: props::Props,
-    /// The Mode 7 planes' art, by the index of the entry: the last [`PLANES_KEPT`] shown, the latest last. A plane is
-    /// about 90 MB of pixels.
-    plane_arts: Vec<(u32, Option<Arc<crate::mode7art::PlaneArt>>)>,
+    /// The last [`PLANES_KEPT`] Mode 7 planes read or shown, by entry, latest last.
+    /// A plane with art in every tile takes about 90 MB of pixels.
+    plane_arts: Vec<(u32, PlaneImage)>,
     /// The texture of the last close-up made (see [`ArtState::close_up_art`]).
     close_up: Option<CloseUp>,
     /// The plane the frame shows (see [`ArtState::begin_bg`]): the matrix of each line, by
@@ -818,6 +832,9 @@ pub(crate) struct ArtState {
     unit_sizes: std::sync::OnceLock<FxHashMap<String, u32>>,
     /// For the keys of poses seen that the index has no key for: the object of their shape.
     shapes: FxHashMap<u64, Option<u32>>,
+    /// The two searches depend on different matches in this pack's fixed art index.
+    no_pair: poses::Unsplit,
+    no_subset: poses::Unsplit,
     pub(crate) binder: Option<Binder<'static>>,
     /// Whether [`ArtStats::drawn`] is filled.
     pub(crate) measure: bool,
@@ -883,7 +900,7 @@ impl ArtState {
             variant_bytes: 0,
             pose_images: FxHashMap::default(),
             conditions: Conditions::default(),
-            bg_images: FxHashMap::default(),
+            bg_images: VecDeque::new(),
             field_sources: FxHashMap::default(),
             field_tiles: field::FieldTiles::default(),
             field_map_id: 0,
@@ -897,6 +914,8 @@ impl ArtState {
             behinds: FxHashMap::default(),
             unit_sizes: std::sync::OnceLock::new(),
             shapes: FxHashMap::default(),
+            no_pair: poses::Unsplit::default(),
+            no_subset: poses::Unsplit::default(),
             measure: false,
             numbered: Vec::new(),
             transfer_cache: true,
@@ -948,6 +967,8 @@ impl ArtState {
         self.variants.clear();
         self.variant_bytes = 0;
         self.pose_images.clear();
+        self.no_pair = poses::Unsplit::default();
+        self.no_subset = poses::Unsplit::default();
         self.bg_images.clear();
         self.field_sources.clear();
         self.field_tiles.clear();
@@ -957,18 +978,34 @@ impl ArtState {
     }
 
     pub(crate) fn begin(&mut self, width: usize, height: usize, scale: usize) {
+        self.begin_redrawing(width, height, scale, 0..0);
+    }
+
+    /// The first pass writes every pixel in `redrawn` on every row. Only the
+    /// columns beside it can carry a record over from the previous picture.
+    pub(crate) fn begin_redrawing(
+        &mut self,
+        width: usize,
+        height: usize,
+        scale: usize,
+        redrawn: std::ops::Range<usize>,
+    ) {
         if scale != self.scale {
             self.scale = scale;
             self.drop_pictures();
         }
         self.field_frame = None;
-        // (a record is a hundred bytes: a frame's are megabytes, written by every worker)
-        if self.pixels.len() == width * height {
-            let band = crate::pool::band(height) * width;
-            self.pixels.par_chunks_mut(band).for_each(|chunk| chunk.fill(ArtPixel::NONE));
-        } else {
+        // A frame of records is several megabytes. Share the clearing between the workers.
+        if self.pixels.len() != width * height {
             self.pixels.clear();
             self.pixels.resize(width * height, ArtPixel::NONE);
+        } else if redrawn != (0..width) {
+            self.pixels.par_chunks_mut(width).with_min_len(crate::pool::band(height)).for_each(
+                |row| {
+                    row[..redrawn.start].fill(ArtPixel::NONE);
+                    row[redrawn.end..].fill(ArtPixel::NONE);
+                },
+            );
         }
         self.width = width;
         self.height = height;
@@ -994,6 +1031,13 @@ impl ArtState {
         if !self.lookup.bg_classes.is_empty() {
             self.stats.bg_unbound = self.lookup.bg_classes.unbound(&self.pack.bg, log, &slots);
         }
+        // The game can prepare a layer while another remains visible. Changes
+        // during vertical blank leave no writes in the log of the visible lines.
+        if slots.is_empty() && !self.tally_on {
+            for slot in self.lookup.bg_classes.prepared(&self.pack.bg, log) {
+                self.read_ahead(&slot);
+            }
+        }
         self.plane = None;
         if let Some((at, plane)) = self.find_plane(log) {
             slots.insert(0, Slot::plane(at));
@@ -1015,18 +1059,47 @@ impl ArtState {
         })
     }
 
+    /// Attacks can finish loading the plane in forced blanking, before the
+    /// switch to Mode 7. Only the reader can use the state after these writes.
+    fn prepared_plane(&self, log: &FrameLog) -> Option<usize> {
+        let regs = &log.entries.first()?.regs;
+        if regs.direct_color {
+            return None;
+        }
+        let hidden = regs.bg_mode == 7 && (regs.forced_blanking || !regs.main_bg[0]);
+        if !(hidden && log.vram_writes.is_empty()
+            || log.entries.iter().all(|entry| entry.regs.forced_blanking))
+        {
+            return None;
+        }
+        if log.vram_writes.is_empty() {
+            return self.pack.mode7.find_vram(&log.vram);
+        }
+        let mut vram = log.vram.clone();
+        for write in &log.vram_writes {
+            *vram.get_mut(usize::from(write.address))? = write.value;
+        }
+        self.pack.mode7.find_vram(&vram)
+    }
+
     /// The Mode 7 plane of the pack that the frame shows, if any: the close-up of the attacking unit, or the plane
     /// found by the content of VRAM; with the matrix of each of its lines. A frame that loads VRAM while it is
     /// displayed is not one plane.
-    fn find_plane(&self, log: &FrameLog) -> Option<(u32, PlaneFrame)> {
+    fn find_plane(&mut self, log: &FrameLog) -> Option<(u32, PlaneFrame)> {
         let close_up = self.close_up_variant();
-        if (close_up.is_none() && self.pack.mode7.plane.is_empty()) || !log.vram_writes.is_empty() {
+        if close_up.is_none() && self.pack.mode7.plane.is_empty() {
             return None;
         }
         let shows = |regs: &LineRegs| {
             !regs.forced_blanking && regs.bg_mode == 7 && regs.main_bg[0] && !regs.direct_color
         };
-        if !log.entries.iter().any(|entry| shows(&entry.regs)) {
+        if !log.vram_writes.is_empty() || !log.entries.iter().any(|entry| shows(&entry.regs)) {
+            if close_up.is_none()
+                && !self.tally_on
+                && let Some(at) = self.prepared_plane(log)
+            {
+                self.prepare_plane(at as u32);
+            }
             return None;
         }
         let at = match close_up {
@@ -1046,18 +1119,39 @@ impl ArtState {
         Some((at, PlaneFrame { lines, vram: log.vram[..words].to_vec() }))
     }
 
+    /// One read at a time, within the same two-plane budget as visible art.
+    fn prepare_plane(&mut self, at: u32) {
+        if self.plane_arts.iter().any(|(entry, art)| *entry == at || art.get().is_none()) {
+            return;
+        }
+        let pack = Arc::clone(&self.pack);
+        let image = PlaneImage::default();
+        let reading = Arc::clone(&image);
+        make_room(&mut self.plane_arts, PLANES_KEPT);
+        if std::thread::Builder::new()
+            .name("hd-plane".into())
+            .spawn(move || {
+                reading.get_or_init(|| Self::load_plane_art(&pack, at, false));
+            })
+            .is_ok()
+        {
+            self.plane_arts.push((at, image));
+        }
+    }
+
     /// The art of the plane of entry `at`, read whole (the art's own size) and kept.
     fn plane_art(&mut self, at: u32) -> Option<Arc<crate::mode7art::PlaneArt>> {
-        if let Some(found) = self.plane_arts.iter().position(|(entry, _)| *entry == at) {
-            let kept = self.plane_arts.remove(found);
-            self.plane_arts.push(kept);
+        let image = if let Some(found) = self.plane_arts.iter().position(|(entry, _)| *entry == at)
+        {
+            self.plane_arts.remove(found).1
         } else {
             // Room first: the plane read is never held beside all the others.
             make_room(&mut self.plane_arts, PLANES_KEPT);
-            let loaded = self.load_plane_art(at);
-            self.plane_arts.push((at, loaded));
-        }
-        self.plane_arts.last().and_then(|(_, art)| art.clone())
+            PlaneImage::default()
+        };
+        let loaded = image.get_or_init(|| Self::load_plane_art(&self.pack, at, true)).clone();
+        self.plane_arts.push((at, image));
+        loaded
     }
 
     /// The texture of the close-up of variant `index` for the plane `vram`: the variant's picture, as large as it fits
@@ -1103,88 +1197,160 @@ impl ArtState {
         let scaled = resample::resize(&Image::new(w, h, rgba), to_w, to_h);
         let side = PLANE * SCALE;
         let (x0, y0) = (left * SCALE + (box_w - to_w) / 2, top * SCALE + (box_h - to_h) / 2);
-        let mut texture = vec![0_u8; side * side * 4];
+        let stored =
+            (x0 + to_w).max(y0 + to_h).next_power_of_two().max(crate::mode7art::TILE * SCALE);
+        let mut texture = vec![0_u8; stored * stored * 4];
         for (row, line) in scaled.rgba.chunks_exact(to_w * 4).enumerate() {
-            let at = ((y0 + row) * side + x0) * 4;
+            let at = ((y0 + row) * stored + x0) * 4;
             texture[at..at + to_w * 4].copy_from_slice(line);
         }
-        Some(Arc::new(PlaneArt::new(side, &texture, [[0; 3]; 256])))
+        Some(Arc::new(PlaneArt::from_corner(side, stored, &texture, &[[0; 3]; 256])))
     }
 
-    fn load_plane_art(&self, at: u32) -> Option<Arc<crate::mode7art::PlaneArt>> {
+    fn load_plane_art(
+        pack: &Pack,
+        at: u32,
+        parallel: bool,
+    ) -> Option<Arc<crate::mode7art::PlaneArt>> {
         use crate::mode7art::{Entry, PLANE, PlaneArt, SCALE, TILE};
-        let entry = &self.pack.mode7.plane[at as usize];
+        let entry = &pack.mode7.plane[at as usize];
         let palette = entry.colours()?;
         let (side, across) = (PLANE * SCALE, Entry::tiles_across());
         let tile_side = TILE * SCALE;
-        let tiles: Vec<Option<Vec<u8>>> = (0..across * across)
-            .into_par_iter()
-            .map(|n| {
-                let bytes = std::fs::read(
-                    self.pack.dir.join("art/mode7").join(entry.tile_file(n % across, n / across)),
-                )
-                .ok()?;
-                let (w, h, rgba) = crate::png::read_rgba(&bytes).ok()?;
-                (w as usize == tile_side && h as usize == tile_side).then_some(rgba)
-            })
-            .collect();
-        let mut rgba = vec![0_u8; side * side * 4];
-        for (n, tile) in tiles.into_iter().enumerate() {
-            let tile = tile?;
-            let (ox, oy) = ((n % across) * tile_side, (n / across) * tile_side);
-            for y in 0..tile_side {
-                let from = y * tile_side * 4;
-                let to = ((oy + y) * side + ox) * 4;
-                rgba[to..to + tile_side * 4].copy_from_slice(&tile[from..from + tile_side * 4]);
+        // A figure can use one tile and the same transparent file for all
+        // fifteen others. Decode identical files just once.
+        let mut files = FxHashMap::<_, Vec<_>>::default();
+        for y in 0..across {
+            for x in 0..across {
+                let file = pack.dir.join("art/mode7").join(entry.tile_file(x, y));
+                files.entry(std::fs::read(file).ok()?).or_default().push((x, y));
             }
         }
-        Some(Arc::new(PlaneArt::new(side, &rgba, palette)))
+        let decode = |(bytes, positions): (Vec<u8>, Vec<_>)| {
+            let (w, h, rgba) = crate::png::read_rgba(&bytes).ok()?;
+            (w as usize == tile_side && h as usize == tile_side).then_some((positions, rgba))
+        };
+        // A background read must not depend on the Rayon pool that might be
+        // waiting for this plane. Keep the parallel decode on a cold miss.
+        let mut tiles = if parallel {
+            files.into_par_iter().map(decode).collect::<Option<Vec<_>>>()?
+        } else {
+            files.into_iter().map(decode).collect::<Option<Vec<_>>>()?
+        };
+        // Keep the smallest power-of-two square that holds every nonzero alpha.
+        tiles.retain(|(_, image)| image.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
+        let extent = tiles
+            .iter()
+            .flat_map(|(positions, _)| positions)
+            .map(|&(x, y)| 1 + x.max(y))
+            .max()
+            .unwrap_or(1)
+            .next_power_of_two();
+        let stored = extent * tile_side;
+        let mut rgba = vec![0_u8; stored * stored * 4];
+        for (positions, tile) in tiles {
+            for (x, y) in positions {
+                for (line, row) in tile.chunks_exact(tile_side * 4).enumerate() {
+                    let to = ((y * tile_side + line) * stored + x * tile_side) * 4;
+                    rgba[to..to + row.len()].copy_from_slice(row);
+                }
+            }
+        }
+        Some(Arc::new(PlaneArt::from_corner(side, stored, &rgba, &palette)))
     }
 
-    /// The art of background entry `at` at the picture's scale, with its source.
-    fn bg_image(&mut self, at: u32) -> Option<Arc<BgImage>> {
-        // A data pack's picture for the map the party is on is held apart from the installed one
-        let own = self.pack.bg.layer.get(at as usize).and_then(|entry| {
-            self.pack
-                .battle
-                .iter()
-                .position(|art| art.replaces == entry.id && art.maps.contains(&self.conditions.map))
-        });
-        let key = at | own.map_or(0, |own| (own as u32 + 1) << 16);
-        if let Some(loaded) = self.bg_images.get(&key) {
-            return loaded.clone();
+    fn background(&self, slot: &Slot) -> Background {
+        let id = &self.pack.bg.layer[slot.entry as usize].id;
+        let replacement = self
+            .pack
+            .battle
+            .iter()
+            .position(|art| &art.replaces == id && art.maps.contains(&self.conditions.map));
+        Background { entry: slot.entry, replacement, large: slot.large }
+    }
+
+    /// Keep the same four-layer budget. Evict one old picture rather than all of
+    /// them: loading the near layer must not evict the far layer being read.
+    fn keep_background(&mut self, key: Background, image: BackgroundImage) {
+        if self.bg_images.len() == BACKGROUNDS_KEPT {
+            let oldest =
+                self.bg_images.iter().position(|(_, image)| image.get().is_some()).unwrap_or(0);
+            self.bg_images.remove(oldest);
         }
-        let loaded = match own.map(|own| self.pack.battle[own].file.as_deref()) {
-            // A hidden layer: a picture with nothing in it, so that the layer under it shows
-            Some(None) => Some(self.empty_bg(at)),
-            Some(Some(file)) => self.load_bg(at, Some(file)).or_else(|| self.load_bg(at, None)),
-            None => self.load_bg(at, None),
-        };
-        if self.bg_images.len() >= 4 {
-            self.bg_images.clear();
+        self.bg_images.push_back((key, image));
+    }
+
+    fn take_background(&mut self, key: Background) -> Option<BackgroundImage> {
+        let at = self.bg_images.iter().position(|(held, _)| *held == key)?;
+        self.bg_images.remove(at).map(|(_, image)| image)
+    }
+
+    fn read_ahead(&mut self, slot: &Slot) {
+        let key = self.background(slot);
+        // A layer we already have is about to be drawn again. Keep it ahead of
+        // older pictures when making room for the other layer of the same view.
+        if let Some(image) = self.take_background(key) {
+            self.keep_background(key, image);
+            return;
         }
-        self.bg_images.insert(key, loaded.clone());
+        if self.bg_images.iter().filter(|(_, image)| image.get().is_none()).count()
+            >= bgart::MAX_SLOTS
+        {
+            return;
+        }
+        let image = BackgroundImage::default();
+        let reading = Arc::clone(&image);
+        let pack = Arc::clone(&self.pack);
+        let scale = self.scale;
+        if std::thread::Builder::new()
+            .name("hd-bg".into())
+            .spawn(move || {
+                reading.get_or_init(|| Self::load_background(&pack, key, scale));
+            })
+            .is_ok()
+        {
+            self.keep_background(key, image);
+        }
+    }
+
+    fn bg_image(&mut self, slot: &Slot) -> Option<Arc<BgImage>> {
+        let key = self.background(slot);
+        let image = self.take_background(key).unwrap_or_default();
+        let loaded =
+            image.get_or_init(|| Self::load_background(&self.pack, key, self.scale)).clone();
+        self.keep_background(key, image);
         loaded
     }
 
-    /// A transparent picture of the size of entry `at`.
-    fn empty_bg(&self, at: u32) -> Arc<BgImage> {
-        let entry = &self.pack.bg.layer[at as usize];
-        let large = self.lookup.bg_slots.iter().any(|slot| slot.entry == at && slot.large);
-        let (width, height) = entry.art_size(large);
-        let (width, height) = (width * self.scale, height * self.scale);
+    fn load_background(pack: &Pack, key: Background, scale: usize) -> Option<Arc<BgImage>> {
+        let entry = &pack.bg.layer[key.entry as usize];
+        let (width, height) = entry.art_size(key.large);
+        let load = |own| Self::load_bg(pack, entry, width, height, scale, own);
+        match key.replacement.map(|own| pack.battle[own].file.as_deref()) {
+            Some(None) => Some(Self::empty_bg(width * scale, height * scale)),
+            Some(Some(file)) => load(Some(file)).or_else(|| load(None)),
+            None => load(None),
+        }
+    }
+
+    /// A hidden layer has a transparent picture so the layer under it shows.
+    fn empty_bg(width: usize, height: usize) -> Arc<BgImage> {
         let art = Image::new(width, height, vec![0; width * height * 4]);
         Arc::new(BgImage { art: BgArt::Whole(art), base: None, source: None })
     }
 
-    /// Reads the art of entry `at`, or in its place the picture `own` of a data pack (same size; the source and the
+    /// Reads the art of the entry, or in its place the picture `own` of a data pack (same size; the source and the
     /// palette stay the entry's, so a fade of the game's colours dims it alike).
-    fn load_bg(&self, at: u32, own: Option<&str>) -> Option<Arc<BgImage>> {
-        let entry = &self.pack.bg.layer[at as usize];
-        let large = self.lookup.bg_slots.iter().any(|slot| slot.entry == at && slot.large);
-        let (width, height) = entry.art_size(large);
+    fn load_bg(
+        pack: &Pack,
+        entry: &bgart::Entry,
+        width: usize,
+        height: usize,
+        scale: usize,
+        own: Option<&str>,
+    ) -> Option<Arc<BgImage>> {
         let read = |relative: &str| -> Option<(usize, usize, Vec<u8>)> {
-            let bytes = std::fs::read(self.pack.dir.join(relative)).ok()?;
+            let bytes = std::fs::read(pack.dir.join(relative)).ok()?;
             let (w, h, rgba) = crate::png::read_rgba(&bytes).ok()?;
             Some((w as usize, h as usize, rgba))
         };
@@ -1205,8 +1371,7 @@ impl ArtState {
             }
             Some(Arc::new(Image::new(sw, sh, source)))
         };
-        let art =
-            resample::resize(&Image::new(aw, ah, art), width * self.scale, height * self.scale);
+        let art = resample::resize(&Image::new(aw, ah, art), width * scale, height * scale);
         let base = bgart::parse_palette(&entry.palette).map(Arc::new);
         Some(Arc::new(BgImage { art: BgArt::Whole(art), base, source }))
     }
@@ -1382,7 +1547,8 @@ impl ArtState {
             });
         // Outside a battle, a field group with no art is read again (see `poses::refine_field`)
         if !battle {
-            found = poses::split_figures(found, &sprites, log, view, &mut |pose| {
+            let mut no_pair = std::mem::take(&mut self.no_pair);
+            found = poses::split_figures(found, &sprites, log, view, &mut no_pair, &mut |pose| {
                 let candidates = self.candidates(pose);
                 let together = |&(at, _): &(u32, bool)| {
                     self.pack.art.objects()[at as usize].id.starts_with(TOGETHER)
@@ -1395,9 +1561,12 @@ impl ArtState {
                     poses::Drawn::One
                 }
             });
-            found = poses::refine_field(found, &sprites, log, view, &mut |pose| {
+            self.no_pair = no_pair;
+            let mut no_subset = std::mem::take(&mut self.no_subset);
+            found = poses::refine_field(found, &sprites, log, view, &mut no_subset, &mut |pose| {
                 !self.candidates(pose).is_empty() || self.shaped(pose).is_some()
             });
+            self.no_subset = no_subset;
             found = poses::join_band(found, &sprites, &overscan, log, view, &mut |pose| {
                 !self.candidates(pose).is_empty() || self.shaped(pose).is_some()
             });
@@ -1995,7 +2164,7 @@ impl ArtState {
                 } else if slot.field {
                     self.field_image(slot, j)
                 } else {
-                    self.bg_image(slot.entry)
+                    self.bg_image(slot)
                 }
             })
             .collect();

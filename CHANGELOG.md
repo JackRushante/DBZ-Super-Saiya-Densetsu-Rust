@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.7.13 (2026-12-29)
+
+Mostly speed, and one folder for your files on Linux, by Filip Michalski (pull requests #101, #103 to #118, #121,
+#127, #130, #131 and #133): thank you. The packs and your saves stay as they are. **On Linux the game now looks for your
+files in another place: read the next section.**
+
+### Linux: where your files are
+
+- Saves, save states, settings, data packs, the HD art and the ROM cache are now in one folder, wherever you start the
+  game from: `~/.local/share/dbz-ssd-recompiled`, or `$XDG_DATA_HOME/dbz-ssd-recompiled` if you have set that variable
+  (#127). Before, they were in a `dbz-ssd-recompiled` folder inside the folder you started the game from.
+- Nothing is moved. To keep your files, copy what is in the old folder into the new one, or start the game with
+  `SSD_DATA_DIR` set to the full path of the old folder.
+- If the new folder has no saves yet, and there is an old folder with saves where you start the game or beside the
+  program, the game says so at start, on a page titled "Saves from an earlier version". It shows where the old saves
+  are, where this version keeps its files and how to use them. Continue starts without them.
+
+### Faster
+
+- In our measurement, drawing a frame of the Remastered takes less than half the processor time on average that it took
+  in 0.7.12: part of it is cheaper drawing, part is not drawing again what has not changed. That was one recorded
+  stretch of play at 2x on a desktop, not a promise for every scene or device.
+- Filip Michalski's figures from real devices, for the average drawing time of a recorded battle at 2x: from 11.55 to
+  6.71 ms on an AYN Thor and from 66.96 to 24.15 ms on a Pixel 6.
+- The field menu keeps full speed on handhelds such as the AYN Thor, where it fell to about 47 frames a second (#101).
+- Fewer hitches: the first attack of a battle, the first lines of text, the first view of a map, the large figures of
+  the opening and of the flights, and the command window after a long combo (#103, #105, #107, #108, #112).
+- With Smooth latency, the default, a picture that has not changed is no longer drawn again (#106), and an unchanged
+  screen is not sent to the display again (#111).
+- On Android the 16:9 picture is split into smaller jobs, so the faster cores take more of them (#117).
+- Flights and many smaller steps of the drawing cost less (#104, #109, #110, #113 to #116, #118 and #121).
+
+### Fixes
+
+- The shadow under a figure in the air no longer turns into a flat grey oval when the picture is drawn on a single
+  thread.
+- In 16:9, people in the side margins now change pose together with those in the middle (#130).
+- After a pause the sound no longer drops out for an instant when the game goes on (#131).
+- Touch controls with Auto battle: after a state load, the buttons of the battle or of the map are the right ones from
+  the first picture (#133).
+- Linux: taking a screenshot no longer closes the game where the system has no Pictures folder. The picture goes to
+  the `screenshots` folder beside your saves.
+
+### For translators
+
+- `docs/ui-rows.txt` has the five rows of the Linux page about earlier saves.
+
 ## 0.7.12 (2026-12-29)
 
 A large round of fixes by Filip Michalski (pull requests #90 to #100, #102, #119, #120, #122 to #125 and #129): thank
