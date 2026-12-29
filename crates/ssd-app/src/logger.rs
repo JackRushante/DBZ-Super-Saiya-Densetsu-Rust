@@ -59,8 +59,8 @@ static TROUBLE: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// Whether the session before this one did not reach its title screen (see [`take_unfinished`]).
 static UNFINISHED: AtomicBool = AtomicBool::new(false);
-/// Whether the game of this run is on screen.
-static RUNNING: AtomicBool = AtomicBool::new(false);
+/// The activity and the game can change the session file from different threads.
+static STATUS: LazyLock<Mutex<Session>> = LazyLock::new(Mutex::default);
 
 /// Where the lines go: the session's file, once [`open`] has one.
 struct Sink {
@@ -353,7 +353,10 @@ fn hook_panics() {
             sink.raw(&format!("{} ERROR {}", stamp(), private(&text)));
         }
         // A panic once the game is on screen says nothing against what the start loaded (see `take_unfinished`).
-        mark(if RUNNING.load(Ordering::Relaxed) { "crash" } else { "panic" });
+        if let Ok(mut session) = STATUS.try_lock() {
+            let running = matches!(session.stage, Stage::Running | Stage::Crash);
+            session.mark(if running { Stage::Crash } else { Stage::Panic });
+        }
         // On Android stderr comes back to the log: it is told to logcat directly instead.
         if cfg!(target_os = "android") {
             echo_line(Level::Error, "", &text);
@@ -451,7 +454,11 @@ pub fn open() {
         }
     }
     // Not "starting": on Android the setup screens come first, and the app closed there has not failed.
-    mark("preparing");
+    {
+        let mut session = lock(&STATUS);
+        session.log = Some(path);
+        session.mark(Stage::Preparing);
+    }
     if let Some(log) = trouble {
         log::warn!("the session before this one did not end well: see {}", log.display());
         *lock(&TROUBLE) = Some(log);
@@ -518,36 +525,78 @@ fn new_session(dir: &Path, now: SystemTime) -> PathBuf {
     path
 }
 
+/// How far this session got. Only a start that never reached the game can disable data packs.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Stage {
+    #[default]
+    Preparing,
+    Starting,
+    Background,
+    Running,
+    Ended,
+    Panic,
+    Crash,
+}
+
+#[derive(Default)]
+struct Session {
+    log: Option<PathBuf>,
+    stage: Stage,
+    stopped: bool,
+}
+
+impl Session {
+    fn mark(&mut self, stage: Stage) {
+        self.stage = stage;
+        let Some(log) = &self.log else { return };
+        let Some(name) = log.file_name() else { return };
+        let saved =
+            if self.stopped && stage == Stage::Starting { Stage::Background } else { stage };
+        let state = match saved {
+            Stage::Preparing => "preparing",
+            Stage::Starting => "starting",
+            Stage::Background => "background",
+            Stage::Running => "running",
+            Stage::Ended => "ended",
+            Stage::Panic => "panic",
+            Stage::Crash => "crash",
+        };
+        let text = format!("{state}\n{}\n", name.to_string_lossy());
+        let _ = std::fs::write(log.with_file_name(SESSION), text);
+    }
+
+    // onStop can come before the game marks its start, or just after it, while SDL is
+    // still waiting for a surface. Only an unfinished start needs the exception.
+    #[cfg(any(target_os = "android", test))]
+    fn activity_stopped(&mut self, stopped: bool) {
+        self.stopped = stopped;
+        if self.stage == Stage::Starting {
+            self.mark(Stage::Starting);
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+pub fn activity_stopped(stopped: bool) {
+    lock(&STATUS).activity_stopped(stopped);
+}
+
 /// Android can stop a game in the background before the journal has seen the title or enough
 /// frames to mark it running. Suspend the unfinished-start check only while the game is away,
 /// so the next launch keeps the data packs the background state needs.
 #[cfg(target_os = "android")]
 pub fn background(away: bool) {
-    if !RUNNING.load(Ordering::Relaxed) {
-        mark(if away { "background" } else { "starting" });
+    let mut session = lock(&STATUS);
+    if matches!(session.stage, Stage::Starting | Stage::Background) {
+        session.mark(if away { Stage::Background } else { Stage::Starting });
     }
 }
 
 /// Writes how far this session got: `preparing`, `starting` (the game is loading), `background` (an early suspension),
 /// `running` (the game is on screen), `ended`, `panic` (before the game was on screen) or `crash` (after).
 /// Nothing without a session file.
-pub fn mark(state: &str) {
-    match state {
-        "running" => RUNNING.store(true, Ordering::Relaxed),
-        "starting" => RUNNING.store(false, Ordering::Relaxed),
-        _ => {}
-    }
-    // `try_lock`: the panic hook comes here too.
-    let name = match SINK.try_lock() {
-        Ok(sink) => {
-            sink.file.as_ref().and_then(|(_, path)| path.file_name().map(ToOwned::to_owned))
-        }
-        Err(_) => None,
-    };
-    if let Some(name) = name {
-        let text = format!("{state}\n{}\n", name.to_string_lossy());
-        let _ = std::fs::write(dir().join(SESSION), text);
-    }
+pub fn mark(state: Stage) {
+    lock(&STATUS).mark(state);
 }
 
 #[cfg(test)]
@@ -617,6 +666,26 @@ mod tests {
             let unfinished_start = matches!(state, "starting" | "panic");
             assert_eq!(unfinished(dir.path()), unfinished_start, "{state}");
         }
+    }
+
+    #[test]
+    fn a_stopped_activity_suspends_only_the_unfinished_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("game.log");
+        File::create(&log).unwrap();
+        let mut session = Session { log: Some(log), ..Session::default() };
+        session.activity_stopped(true);
+        session.mark(Stage::Starting);
+        assert!(went_wrong(dir.path()).is_none());
+        assert!(!unfinished(dir.path()));
+        session.activity_stopped(false);
+        assert!(unfinished(dir.path()));
+        session.activity_stopped(true);
+        assert!(!unfinished(dir.path()));
+        session.mark(Stage::Panic);
+        session.activity_stopped(false);
+        assert!(went_wrong(dir.path()).is_some());
+        assert!(unfinished(dir.path()));
     }
 
     #[test]
