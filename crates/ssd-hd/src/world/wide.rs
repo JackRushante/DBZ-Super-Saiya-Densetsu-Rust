@@ -31,7 +31,7 @@
 //! objects and, in the field, below line 224.
 
 use super::check::check_tiles;
-use super::map::{FIRST_ROOM, FieldState, GAME_MODE, Rom, TOWN_MODE, is_field_mode};
+use super::map::{FIRST_ROOM, FieldHistory, FieldState, GAME_MODE, Rom, TOWN_MODE, is_field_mode};
 use super::objects::{ObjectPart, Part, drop_anchors};
 use crate::art::poses::{ExtraSprite, View};
 use crate::art::{ArtPixel, ArtState, Conditions, Lookup};
@@ -1386,6 +1386,7 @@ pub struct WideRun {
     worker_start: Option<WorkerStart>,
     /// The main loop's state and the field variables at the end of the last frame noted.
     ended: Option<Started>,
+    field: FieldHistory,
     /// What the last frame skipped ([`WideRun::skip`]) started from, until it is drawn after all
     /// ([`WideRun::redraw`]) or another frame is noted.
     skipped: Option<Started>,
@@ -1520,6 +1521,7 @@ impl WideRun {
             repeated: None,
             worker_start: None,
             ended: None,
+            field: FieldHistory::default(),
             skipped: None,
             text: None,
             page: PageRun::default(),
@@ -1734,6 +1736,14 @@ impl WideRun {
         self.skipped = Some(self.advance(wram));
     }
 
+    /// A state load can land on the very next tick of the same map with different NPCs.
+    /// Start the field history at the restored work RAM.
+    pub fn rebase(&mut self, wram: &[u8]) {
+        self.field = FieldHistory::default();
+        self.ended = None;
+        self.skip(wram);
+    }
+
     /// The 16:9 view of the frame last skipped ([`WideRun::skip`]), from its render log `log`:
     /// what [`WideRun::note`] would have returned for it. `None` when no frame was skipped since
     /// the last one noted, or there is no log or the frame is one the renderer refuses.
@@ -1913,7 +1923,7 @@ impl WideRun {
         let rom = Rom(&self.rom);
         let current = (
             wram[GAME_MODE],
-            FieldState::from_wram(wram).map(|state| state.in_room(rom).for_picture()),
+            self.field.capture(wram).map(|state| state.in_room(rom).for_picture()),
             Conditions::of_work_ram(wram),
         );
         self.ended.replace(current.clone()).unwrap_or(current)
@@ -3424,6 +3434,47 @@ mod tests {
         assert_eq!(conditions, Conditions::of_work_ram(&battle(107)));
         let (_, _, conditions) = run.advance(&battle(80));
         assert_eq!(conditions, Conditions::of_work_ram(&battle(80)));
+    }
+
+    #[test]
+    fn a_script_moves_and_turns_npcs_after_their_poses_are_built() {
+        let mut run = WideRun::new(&rom());
+        let mut wram = vec![0_u8; 0x20000];
+        wram[0x702..0x704].fill(2);
+        let before = [0x80, 0, 0, 1, 32, 0, 0];
+        let after = [0x80, 0, 120, 0, 64, 0, 6];
+        wram[0x1180..0x1187].copy_from_slice(&before);
+        wram[0x4F] = 16;
+        run.skip(&wram);
+
+        wram[0x1180..0x1187].copy_from_slice(&after);
+        wram[0x33] = 1;
+        wram[0x4F] = 17;
+        run.skip(&wram);
+        wram[0x4F] = 18;
+        let shown = run.advance(&wram).1.unwrap();
+        assert_eq!(shown.npcs[0], before);
+        assert_eq!(shown.npc_frame, 2, "the pose was built at tick 16");
+        assert_eq!(shown.camera, (1, 0));
+        assert_eq!(run.advance(&wram).1.unwrap().npcs[0], after);
+    }
+
+    #[test]
+    fn a_new_map_or_a_load_starts_with_its_own_npcs() {
+        let mut run = WideRun::new(&rom());
+        let mut wram = vec![0_u8; 0x20000];
+        wram[0x702..0x704].fill(2);
+        run.skip(&wram);
+        wram[0x1A0] = 1;
+        wram[0x4F] = 1;
+        wram[0x1180] = 0x80;
+        run.skip(&wram);
+        assert_eq!(run.advance(&wram).1.unwrap().npcs[0][0], 0x80);
+
+        wram[0x4F] = 2;
+        wram[0x1180] = 0;
+        run.rebase(&wram);
+        assert_eq!(run.advance(&wram).1.unwrap().npcs[0][0], 0);
     }
 
     #[test]

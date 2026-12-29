@@ -1016,7 +1016,9 @@ fn rebase_picture(state: &mut WindowState, machine: &Machine) {
     state.hd_view = None;
     state.frame_start = None;
     follow_touch_scene(state, machine);
-    note_view(state, machine, Draw::Skip);
+    if let Some(hd) = state.hd.as_mut() {
+        hd.rebase_frame(machine.wram());
+    }
 }
 
 /// The touch controls were laid out for the scene before a state load or a new machine, and are drawn after it.

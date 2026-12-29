@@ -1022,6 +1022,11 @@ impl Hd {
         self.wide.skip(wram);
     }
 
+    /// Start the 16:9 view at a restored state.
+    pub fn rebase_frame(&mut self, wram: &[u8]) {
+        self.wide.rebase(wram);
+    }
+
     /// The system is low on memory: the HD art read so far is let go.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub fn low_memory(&mut self) {

@@ -15,8 +15,8 @@
 use crate::shared::{read_replay, render_table};
 use anyhow::Context;
 use ssd_hd::world::{
-    FieldState, HudPlacement, Rom, Scene, WideError, WideFrame, WideOptions, WideRenderer,
-    check_objects, check_tiles,
+    FieldHistory, FieldState, HudPlacement, Rom, Scene, WideError, WideFrame, WideOptions,
+    WideRenderer, check_objects, check_tiles,
 };
 use ssd_hd::{Frame, Renderer};
 use ssd_oracle::{Color, FrameLog, NullAudio};
@@ -137,12 +137,13 @@ fn play(
     let mut machine = replay.power_on(rom.to_vec())?;
     machine.set_line_log(true);
     let mut renderer = Renderer::new();
+    let mut field = FieldHistory::default();
     let mut previous: Option<FieldState> = None;
     let mut previous_mode = machine.wram()[GAME_MODE];
     while machine.frame_count() < frames {
         machine.run_frame_with(&mut |f| replay.input(f), &mut NullAudio)?;
         let number = machine.frame_count() - 1;
-        let current = FieldState::from_wram(machine.wram());
+        let current = field.capture(machine.wram());
         let current_mode = machine.wram()[GAME_MODE];
         if let Some(log) = machine.frame_log() {
             let classic = renderer.render(log).ok();
