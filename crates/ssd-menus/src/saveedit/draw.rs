@@ -8,8 +8,8 @@ use super::{
 };
 use crate::draw::{Align, Color, DrawList, Op, Rect};
 use crate::layout::{
-    CURSOR_HEIGHT, FRAME, HEIGHT, ITEM_PORTRAIT, LARGE_TEXT, LINE, MARGIN, PORTRAIT_FRAME,
-    SMALL_TEXT, WIDTH, fit, palette, text_width,
+    CAP_OVERHANG, CURSOR_HEIGHT, FRAME, HEIGHT, ITEM_PORTRAIT, LARGE_TEXT, LINE, MARGIN,
+    PORTRAIT_FRAME, SMALL_TEXT, WIDTH, fit, palette, text_width,
 };
 use crate::numbers::{bp_text, grouped};
 use crate::view::Picture;
@@ -52,22 +52,29 @@ pub fn scene(editor: &Editor) -> DrawList {
 }
 
 /// The hint bar over the title, with the keys the HD adds to it: where the save editor lives (`edit_saves`: only with a
-/// saved game to edit) and the Data packs.
+/// saved game to edit) and the Data packs. Use the top edge, `top_edge` down (below what the host draws there),
+/// when the touch controls cover the hints below New game and Continue. The title menu itself must stay over its
+/// original labels.
 #[must_use]
-pub fn title_strip(edit_saves: bool) -> DrawList {
+pub fn title_strip(edit_saves: bool, top_edge: f32, fits: impl Fn(Rect) -> bool) -> DrawList {
     // Each hint: its width, its key and where its words start.
     let editor = (254.0, "Select", 90.0, "Edit saves");
     let packs = (190.0, "Y", 34.0, "Data packs");
     let hints: &[(f32, &str, f32, &str)] = if edit_saves { &[editor, packs] } else { &[packs] };
     let width: f32 = hints.iter().map(|hint| hint.0).sum::<f32>() + 26.0;
     let mut list = DrawList::new();
-    let rect = Rect::new((WIDTH - width) / 2.0, 650.0, width, 46.0);
+    // The title credit ends on line 667 of the 720-line layout. Leave it and the
+    // window's corner caps visible in the space below it.
+    let height = 34.0;
+    let bottom = Rect::new((WIDTH - width) / 2.0, HEIGHT - CAP_OVERHANG - height, width, height);
+    let top = Rect { y: top_edge, ..bottom };
+    let rect = if !fits(bottom) && fits(top) { top } else { bottom };
     list.push(Op::Window { rect });
     let y = rect.middle_y();
     let mut x = rect.x + 24.0;
     for &(step, key, words_at, words) in hints {
         list.text(x, y, key, 20.0, palette::DARK_RED, Align::Left);
-        list.text(x + words_at, y, words, 22.0, palette::BLACK, Align::Left);
+        list.text(x + words_at, y, words, 20.0, palette::BLACK, Align::Left);
         x += step;
     }
     list

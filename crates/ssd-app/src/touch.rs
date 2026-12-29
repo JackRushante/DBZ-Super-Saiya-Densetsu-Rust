@@ -231,6 +231,9 @@ fn slot_of(btn: Btn) -> Option<usize> {
 }
 
 const SLOP: f32 = 6.0;
+/// The Show FPS line is at the top in the middle: its centre and the room it takes, in points from the top.
+pub(crate) const STATS_CENTRE: f32 = 14.0;
+pub(crate) const STATS_BOTTOM: f32 = 28.0;
 
 impl Touch {
     #[must_use]
@@ -264,6 +267,13 @@ impl Touch {
     #[must_use]
     pub fn geometry(&self) -> &Geometry {
         &self.geo
+    }
+
+    /// How far down the Show FPS line reaches (see [`draw::paint`]); `None` while it is off. What the game draws
+    /// at the top goes under it.
+    #[must_use]
+    pub fn stats_bottom(&self) -> Option<f32> {
+        (self.enabled && self.settings.show_fps).then_some(self.geo.screen.min.y + STATS_BOTTOM)
     }
 
     /// The screen changed size (or a choice changed the layout): the buttons are worked out again.
@@ -931,8 +941,11 @@ impl Touch {
                 self.persist();
             }
             PBtn::OptAuto => {
-                self.settings.auto_battle = !self.settings.auto_battle;
-                self.persist();
+                self.apply_settings(Settings {
+                    auto_battle: !self.settings.auto_battle,
+                    ..self.settings.clone()
+                });
+                self.emit(Out::Persist);
             }
             PBtn::OptReset => {
                 self.settings.reset_layout();
@@ -1068,9 +1081,14 @@ impl Touch {
         self.fingers.iter().any(|f| f.target == Target::Panel(id))
     }
 
-    /// The choices changed elsewhere (the Options screen): the layout is worked out again.
+    /// Apply choices from the touch menu or the game's Options screen.
     pub fn apply_settings(&mut self, settings: Settings) {
         if self.settings != settings {
+            // The battle has already started. Only this switch should override a manual MIN or FULL.
+            if self.in_battle && self.settings.auto_battle != settings.auto_battle {
+                self.minimal = settings.auto_battle;
+                self.cancel_all();
+            }
             self.settings = settings;
             self.relayout();
         }
@@ -1477,6 +1495,23 @@ mod tests {
         assert!(!btns.contains(&Btn::X) && !btns.contains(&Btn::L));
         t.set_status("x1", 1, false, false);
         assert!(!t.minimal);
+    }
+
+    #[test]
+    fn changing_auto_battle_applies_to_the_current_fight() {
+        let mut t = touch();
+        t.set_status("x1", 1, false, true);
+        t.open_menu();
+        t.panel_press(PBtn::Options);
+        t.panel_press(PBtn::OptAuto);
+        t.close_menu();
+        assert!(t.geometry().item(Btn::Full).is_some(), "minimal as soon as it is enabled");
+        t.tap(Btn::Full);
+        t.apply_settings(Settings { haptics: false, ..t.settings.clone() });
+        assert!(!t.minimal, "another setting leaves the manual choice alone");
+        t.tap(Btn::Min);
+        t.apply_settings(Settings::default());
+        assert!(t.geometry().item(Btn::Min).is_some(), "full again when disabled");
     }
 
     #[test]

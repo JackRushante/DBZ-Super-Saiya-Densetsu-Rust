@@ -200,7 +200,16 @@ mod tests {
     }
 
     fn view(rgba: &[u8], width: u32, height: u32, logical: Option<[u32; 4]>) -> GameView<'_> {
-        GameView { rgba, width, height, pixel_aspect: 1.0, smooth: true, logical, serial: None }
+        GameView {
+            rgba,
+            width,
+            height,
+            pixel_aspect: 1.0,
+            fill: None,
+            smooth: true,
+            logical,
+            serial: None,
+        }
     }
 
     #[test]

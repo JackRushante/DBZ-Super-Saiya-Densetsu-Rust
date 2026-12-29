@@ -23,7 +23,7 @@ use ssd_menus::bag::Sidecar;
 use ssd_menus::cheats::{CheatSidecar, MARKER, MARKER_BYTES, SUSPENDED};
 use ssd_menus::layout::{self, palette};
 use ssd_menus::mods_state::ModsSidecar;
-use ssd_menus::options::SlotOptions;
+use ssd_menus::options::{SlotOptions, Values, video};
 use ssd_menus::saveedit::Sidecars;
 use ssd_menus::screens::SlotList;
 use ssd_menus::{CardPart, Color, DrawList, Key, Language, Op, Picture, Rect};
@@ -225,6 +225,16 @@ pub fn slot_list(wram: &[u8]) -> Option<SlotList> {
         .then_some(SlotList::Save)
 }
 
+/// The rect the picture of `aspect` takes in `area`: as large as fits, in the middle.
+fn picture_in(area: egui::Rect, aspect: video::Aspect) -> egui::Rect {
+    let ratio = match aspect {
+        video::Aspect::Original => 256.0 * 8.0 / 7.0 / ORIGINAL_LINES,
+        video::Aspect::Wide | video::Aspect::Fill => 16.0 / 9.0,
+    };
+    let width = area.width().min(area.height() * ratio);
+    egui::Rect::from_center_size(area.center(), egui::vec2(width, width / ratio))
+}
+
 /// Whether a battery save holds at least one game (a good slot, or one the backup restores).
 fn holds_a_game(sram: &[u8]) -> bool {
     ssd_save::SaveFile::from_bytes(sram).is_ok_and(|file| {
@@ -281,12 +291,24 @@ pub struct Hd {
     level_cap: Option<u16>,
 }
 
+/// Change a setting outside the Options screen. Without the HD menus the file is the only copy.
+pub fn updated_settings(hd: Option<&mut Hd>, update: impl Fn(&mut Values)) -> Values {
+    if let Some(hd) = hd {
+        return hd.driver.update_pc_options(update).clone();
+    }
+    let mut values = crate::options::read_settings().unwrap_or_default();
+    update(&mut values);
+    values
+}
+
 /// The game mode the boot code sets before it calls the title routine, which runs inside the boot code until the player starts
 /// (`docs/re/data/title-chapters.md`, "Boot"): the mode stays `$87` for the whole title, with no party yet (the first record's flags
 /// and the party size at `$01BB` are zero, as the boot code clears them), and the main loop changes it as soon as the title returns.
 const TITLE_MODE: u8 = 0x87;
 const TITLE_PARTY_FLAGS: usize = 0x0B00;
 const TITLE_PARTY_COUNT: usize = 0x01BB;
+/// The flag the Start handler at `00:A9A5` tests is zero during the demo and nonzero on the title itself.
+const TITLE_SHOWN: usize = 0x007C;
 
 /// Whether the title screen is what the game runs: the title's mode and no party.
 #[must_use]
@@ -413,6 +435,7 @@ impl Hd {
             chapter_session: crate::packs::catalog().playing.is_some(),
             level_cap: None,
         };
+        hd.set_aspect(video::aspect(&hd.driver.options().pc));
         hd.set_language(language);
         hd.apply_card_numbers();
         // A chapter's save with a party put back on its start: the slots' entries follow (a run that persists has
@@ -459,7 +482,7 @@ impl Hd {
 
     /// The PC file now holds `values` (the Options changed a row): a new choice of the Language row takes effect at
     /// once, and wins over `--lang` from then on.
-    pub fn follow_language(&mut self, values: &ssd_menus::options::Values) {
+    pub fn follow_language(&mut self, values: &Values) {
         let saved = Language::from_values(values);
         if saved != self.language_saved {
             self.language_saved = saved;
@@ -491,6 +514,11 @@ impl Hd {
     /// A replay plays: the bag is bound by the replay's recorded events, not by the saves.
     pub fn set_replaying(&mut self) {
         self.driver.set_binding(Binding::Recorded);
+    }
+
+    /// No replay plays (any more): the menu's cursor is the player's.
+    pub fn stop_replaying(&mut self) {
+        self.driver.stop_replaying();
     }
 
     /// Writes the files beside the battery save that `files` names. Every one is tried: what is returned is those that
@@ -567,11 +595,18 @@ impl Hd {
     /// one shows, the CHEATS badges of the original's Save list (see [`slot_list`]), for the slots saved with a cheat
     /// on, and the hints of the title.
     #[must_use]
-    pub fn overlay(&self, wram: &[u8], vram: &[u16], sram: Option<&[u8]>) -> Option<DrawList> {
+    pub fn overlay(
+        &self,
+        wram: &[u8],
+        vram: &[u16],
+        sram: Option<&[u8]>,
+        aspect: video::Aspect,
+        touch: Option<&crate::touch::Touch>,
+    ) -> Option<DrawList> {
         let mut list = DrawList::new();
         if self.editor.is_none()
             && self.driver.skinned(wram)
-            && let Some(skin) = self.driver.skin(wram, vram, sram, &self.skin_text(wram))
+            && let Some(skin) = self.driver.skin(wram, vram, sram, &self.skin_text(wram), aspect)
         {
             list.append(skin);
         }
@@ -584,16 +619,36 @@ impl Hd {
         let hd_save = self.driver.screen() == Some(ssd_menus::view::Screen::Save);
         if let (Some(which @ SlotList::Save), Some(sram), false) = (slot_list(wram), sram, hd_save)
         {
-            list.append(ssd_menus::screens::slot_badges(which, self.driver.marked_slots(sram)));
+            list.append(ssd_menus::screens::slot_badges(
+                which,
+                self.driver.marked_slots(sram),
+                aspect,
+            ));
         }
         let mut scouter = self.scouter.get();
         for reading in scouter.see(wram, vram) {
             let ssd_game::mods::ScouterReading { column, row, bp } = reading;
-            list.append(ssd_menus::screens::scouter_reading(column, row, bp));
+            list.append(ssd_menus::screens::scouter_reading(column, row, bp, aspect));
         }
         self.scouter.set(scouter);
         if self.title_offers(wram) {
-            list.append(ssd_menus::saveedit::title_strip(sram.is_some_and(holds_a_game)));
+            // The touch controls on screen, and how the hints map onto the picture under them. The picture is
+            // centred in the layout's area, which can be taller or wider than it
+            let touch = touch
+                .filter(|touch| touch.visible())
+                .map(|touch| (touch, Fit::title(picture_in(touch.geometry().picture, aspect))));
+            // At the top, the hints go under the Show FPS line
+            let top_edge = touch
+                .and_then(|(touch, fit)| Some((touch.stats_bottom()? - fit.origin.y) / fit.scale))
+                .map_or(0.0, |y| (y + layout::CAP_OVERHANG).max(0.0));
+            let fits = |rect| {
+                let Some((touch, fit)) = touch else { return true };
+                let (geometry, area) = (touch.geometry(), fit.rect(rect));
+                !geometry.items.iter().any(|button| button.shape.bounds().intersects(area))
+                    && !geometry.stick_zone.is_some_and(|zone| zone.intersects(area))
+            };
+            let edit_saves = sram.is_some_and(holds_a_game);
+            list.append(ssd_menus::saveedit::title_strip(edit_saves, top_edge, fits));
         }
         (!list.ops().is_empty()).then(|| {
             crate::options::access::restyle(&self.driver.options().pc, self.translated(list, None))
@@ -724,9 +779,20 @@ impl Hd {
         &self.driver
     }
 
-    /// The options of this PC the menus hold, to change from outside (the touch controls' layout).
-    pub fn pc_options_mut(&mut self) -> &mut ssd_menus::options::Values {
+    /// The live options the HD menus hold, including a video preview.
+    pub fn pc_options_mut(&mut self) -> &mut Values {
         self.driver.pc_options_mut()
+    }
+
+    /// Both wide views keep the map in place until the battle or room actually appears.
+    pub fn set_aspect(&mut self, aspect: video::Aspect) {
+        self.wide.set_wide_field_fades(aspect != video::Aspect::Original);
+    }
+
+    /// The phone turned. Put the new orientation's choice on the Video page.
+    pub fn turn_screen(&mut self) {
+        self.driver.cancel_video_preview();
+        crate::options::video::swap_aspects(self.pc_options_mut());
     }
 
     /// Whether a choice of the HD runs its presses now (see [`Driver::busy`]).
@@ -768,7 +834,7 @@ impl Hd {
             return;
         }
         // Select on the title opens the save editor, and Y the Data packs.
-        if self.title_offers(wram) {
+        if self.accepts_title_keys(wram) {
             match key {
                 Key::ResetAll => {
                     self.editor_wanted = true;
@@ -784,9 +850,13 @@ impl Hd {
         self.driver.key(key, wram);
     }
 
-    /// Whether the title is on screen with the keys the HD adds to it: not in a chapter session, where the main game's
-    /// saves are not the run's.
+    /// Show the shortcuts on the title itself. They also work during the demo, where the strip would cover the story.
     fn title_offers(&self, wram: &[u8]) -> bool {
+        self.accepts_title_keys(wram) && wram.get(TITLE_SHOWN).is_some_and(|&shown| shown != 0)
+    }
+
+    /// A chapter has its own saves, so its title must ignore the main game's shortcuts.
+    fn accepts_title_keys(&self, wram: &[u8]) -> bool {
         on_title(wram) && !self.chapter_session && self.free_for_the_host()
     }
 
@@ -799,12 +869,12 @@ impl Hd {
             && !self.driver.busy()
     }
 
-    /// Whether the Data packs can open over the game of `wram` now: on the title (see [`Hd::title_offers`]) and on the
-    /// free field, not in a battle or under a menu or a message of the game.
+    /// The Data packs can open on the title (see [`Hd::accepts_title_keys`]) or on the free field
+    /// outside a battle, menu or message of the game.
     #[must_use]
     pub fn can_open_packs(&self, wram: &[u8]) -> bool {
         if on_title(wram) {
-            return self.title_offers(wram);
+            return self.accepts_title_keys(wram);
         }
         let field = wram.get((d::FIELD_STATE - 0x7E_0000) as usize) == Some(&0);
         field && !ssd_game::gameplay::in_battle(wram) && self.free_for_the_host()
@@ -1032,19 +1102,35 @@ impl Hd {
         }
     }
 
-    /// The field hidden by the original's windows when Android backgrounds the game. Keep the
+    /// The field hidden by the original's windows when the player saves a state. Keep the
     /// original window's rectangle (all zero for a PPU frame) and the pixels before any filters.
-    #[cfg(any(target_os = "android", test))]
     pub fn field_bytes(&self) -> Option<Vec<u8>> {
         let view = self.art.field.as_ref()?.view()?;
-        let mut bytes = bytemuck::bytes_of(&view.logical.unwrap_or_default()).to_vec();
+        let mut bytes = Vec::new();
+        if self.art.bordered() {
+            bytes.extend_from_slice(BORDERED_FIELD);
+        }
+        bytes.extend_from_slice(bytemuck::bytes_of(&view.logical.unwrap_or_default()));
         bytes.extend(ssd_hd::png::encode_rgba_compressed(view.width, view.height, view.rgba));
         Some(bytes)
     }
 
+    /// Drop the previous scene even if the loaded state has no picture or its picture is damaged.
+    pub fn load_field(&mut self, bytes: Option<&[u8]>) {
+        self.art.field = None;
+        if let Some(bytes) = bytes
+            && let Err(error) = self.restore_field(bytes)
+        {
+            log::warn!("the menu backdrop was not restored: {error}");
+        }
+    }
+
     /// Puts back the backdrop kept by [`Hd::field_bytes`] if the rectangle and the picture are intact.
-    #[cfg(any(target_os = "android", test))]
-    pub fn restore_field(&mut self, bytes: &[u8]) -> anyhow::Result<()> {
+    fn restore_field(&mut self, bytes: &[u8]) -> anyhow::Result<()> {
+        let (bordered, bytes) = match bytes.strip_prefix(BORDERED_FIELD) {
+            Some(rest) => (true, rest),
+            None => (false, bytes),
+        };
         let (rect, png) =
             bytes.split_at_checked(size_of::<[u32; 4]>()).context("missing field rectangle")?;
         let rect: [u32; 4] = bytemuck::pod_read_unaligned(rect);
@@ -1057,7 +1143,7 @@ impl Hd {
             );
         }
         let source = FieldSource::Pixels { width, height, rgba, logical };
-        self.art.keep_field(ssd_hd::world::next_serial(), source);
+        self.art.keep_field(ssd_hd::world::next_serial(), source, bordered);
         Ok(())
     }
 
@@ -1096,11 +1182,15 @@ impl Hd {
     }
 }
 
+/// Only one-screen rooms need this prefix. Older backdrops start with the window rectangle.
+const BORDERED_FIELD: &[u8] = b"bordered";
+
 /// The frame the menu opens over: the Enhanced picture it was drawn as (kept by reference, not copied), or the
 /// pixels of the PPU or a restored backdrop. `generation` names it (serials of [`ssd_hd::world::next_serial`]).
 struct FieldImage {
     generation: u64,
     source: FieldSource,
+    bordered: bool,
 }
 
 enum FieldSource {
@@ -1131,6 +1221,7 @@ impl FieldImage {
             height,
             pixel_aspect: 1.0,
             smooth: false,
+            fill: None,
             logical,
             serial: None,
         })
@@ -1214,6 +1305,11 @@ impl Art {
         self.backdrop = None;
     }
 
+    /// A one-screen room or a fixed picture has no extra scenery beside the original window.
+    pub fn bordered(&self) -> bool {
+        self.field.as_ref().is_some_and(|field| field.bordered)
+    }
+
     /// The shape the window gives the game's picture from now on: the backdrop is painted in the same rect, so it is
     /// cropped and filtered the same way.
     pub fn set_shape(&mut self, shape: Shape) {
@@ -1232,7 +1328,7 @@ impl Art {
             rgba,
             logical: None,
         };
-        self.keep_field(ssd_hd::world::next_serial(), source);
+        self.keep_field(ssd_hd::world::next_serial(), source, false);
     }
 
     /// Keeps an Enhanced picture as the backdrop: nothing is copied, and a picture that is the backdrop already
@@ -1241,11 +1337,15 @@ impl Art {
         if self.field.as_ref().is_some_and(|field| field.generation == picture.serial) {
             return;
         }
-        self.keep_field(picture.serial, FieldSource::Picture(picture.clone()));
+        self.keep_field(
+            picture.serial,
+            FieldSource::Picture(picture.clone()),
+            picture.picture.bordered,
+        );
     }
 
-    fn keep_field(&mut self, generation: u64, source: FieldSource) {
-        self.field = Some(FieldImage { generation, source });
+    fn keep_field(&mut self, generation: u64, source: FieldSource, bordered: bool) {
+        self.field = Some(FieldImage { generation, source, bordered });
     }
 
     /// The texture of the backdrop, uploaded if the field changed since it was last painted; `None`
@@ -1589,6 +1689,15 @@ impl Fit {
         Self::sized(picture, layout::WIDTH, layout::HEIGHT)
     }
 
+    /// The title menu covers the original's labels. Its windows fit within the
+    /// original picture, so they follow its height even in the 4:3 view.
+    #[must_use]
+    pub fn title(picture: egui::Rect) -> Self {
+        let scale = picture.height() / layout::HEIGHT;
+        let left = picture.center().x - layout::WIDTH * scale / 2.0;
+        Self { scale, origin: egui::pos2(left, picture.top()) }
+    }
+
     /// The fit of a logical space of `width` x `height` in `picture` (the first-launch screens have their own).
     #[must_use]
     pub fn sized(picture: egui::Rect, width: f32, height: f32) -> Self {
@@ -1905,7 +2014,11 @@ mod tests {
             [(256, 16.0 / 256.0, 80.0 / 256.0), (372, 74.0 / 372.0, 138.0 / 372.0)]
         {
             let rgba = vec![0; width as usize * 239 * 4];
-            art.keep_field(1, FieldSource::Pixels { width, height: 239, rgba, logical: None });
+            art.keep_field(
+                1,
+                FieldSource::Pixels { width, height: 239, rgba, logical: None },
+                false,
+            );
             let patch = art.patch([16.0, 0.0, 80.0, 239.0]);
             assert!(near(patch.min.x, left) && near(patch.max.x, right), "{width}: {patch:?}");
             assert!(near(patch.min.y, 0.0) && near(patch.max.y, 1.0));
@@ -1947,6 +2060,7 @@ mod tests {
         SharedHd::new(WideHd {
             picture: ssd_hd::HdFrame { rgba, width, height, scale: 1, logical },
             scene: ssd_hd::world::Scene::Field,
+            bordered: false,
             logical: ssd_hd::world::Rect::default(),
             hud: ssd_hd::world::Rect::default(),
             stats: ssd_hd::world::WideStats::default(),
@@ -1974,6 +2088,7 @@ mod tests {
         let bytes = hd.field_bytes().unwrap();
         let mut resumed = Hd::for_test();
         resumed.restore_field(&bytes).unwrap();
+        assert!(!resumed.art.bordered());
         for crop in [false, true] {
             let shape = Shape { crop, filters: Filters { scanlines: 2, crt: 1 } };
             hd.art.set_shape(shape);
@@ -1985,6 +2100,18 @@ mod tests {
         let mut damaged = bytes;
         damaged[..size_of::<u32>()].fill(0xff);
         assert!(resumed.restore_field(&damaged).is_err(), "the window is outside the picture");
+    }
+
+    #[test]
+    fn fill_still_recognises_a_one_screen_room_after_a_restart() {
+        let mut room = a_wide_picture();
+        Arc::get_mut(&mut room.picture).unwrap().bordered = true;
+        let mut hd = Hd::for_test();
+        hd.note_field_picture(&room);
+        assert!(hd.art.bordered());
+        let mut resumed = Hd::for_test();
+        resumed.restore_field(&hd.field_bytes().unwrap()).unwrap();
+        assert!(resumed.art.bordered());
     }
 
     #[test]
@@ -2006,6 +2133,7 @@ mod tests {
                     height: hd.height,
                     pixel_aspect: 1.0,
                     smooth: false,
+                    fill: None,
                     logical: Some([logical.x, logical.y, logical.width, logical.height]),
                     serial: None,
                 };
@@ -2095,6 +2223,7 @@ mod tests {
     fn title_wram() -> Vec<u8> {
         let mut wram = vec![0_u8; 0x20000];
         wram[(d::GAME_MODE - 0x7E_0000) as usize] = TITLE_MODE;
+        wram[TITLE_SHOWN] = 1;
         wram
     }
 
@@ -2105,9 +2234,100 @@ mod tests {
         save.as_bytes().to_vec()
     }
 
+    #[test]
+    fn the_title_shortcuts_fit_below_the_last_credit_in_both_aspects() {
+        let list = ssd_menus::saveedit::title_strip(true, 0.0, |_| true);
+        let Op::Window { rect } = list.ops()[0] else { panic!("missing title hints") };
+        for width in [1280.0, 960.0] {
+            let picture = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 720.0));
+            let bounds = Fit::title(picture).rect(rect.grow(layout::CAP_OVERHANG));
+            assert!(bounds.top() >= 668.0, "the strip must leave the last credit visible");
+            assert!(picture.contains_rect(bounds));
+        }
+    }
+
+    #[test]
+    fn the_title_hints_clear_start_and_select_in_full_screen() {
+        use crate::touch::settings::{Group, Picture, Settings};
+
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(914.0, 412.0));
+        let settings = Settings { picture: Picture::Full, ..Settings::default() };
+        let mut touch = crate::touch::Touch::new(true, settings, screen);
+        let buttons = touch.geometry().group_bounds(Group::StartSelect).unwrap();
+        let mut hd = Hd::for_test();
+        hd.allow_editor(true);
+        let hints = |touch: &crate::touch::Touch| {
+            let save = a_saved_game();
+            let list = hd
+                .overlay(&title_wram(), &[], Some(&save), video::Aspect::Wide, Some(touch))
+                .unwrap();
+            let Op::Window { rect } = list.ops()[0] else { panic!("missing title hints") };
+            Fit::title(screen).rect(rect)
+        };
+        assert!(!hints(&touch).intersects(buttons));
+        touch.hidden = true;
+        assert!(hints(&touch).intersects(buttons), "the hints are back at the bottom");
+    }
+
+    #[test]
+    fn the_title_hints_are_placed_by_the_picture_not_by_the_area_around_it() {
+        use crate::touch::settings::{Picture, Settings};
+
+        // A 16:10 tablet: the area the layout gives the picture has a band above and below the 16:9 picture
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0));
+        let settings = Settings { picture: Picture::Full, ..Settings::default() };
+        let touch = crate::touch::Touch::new(true, settings, screen);
+        let mut hd = Hd::for_test();
+        hd.allow_editor(true);
+        let save = a_saved_game();
+        let list =
+            hd.overlay(&title_wram(), &[], Some(&save), video::Aspect::Wide, Some(&touch)).unwrap();
+        let Op::Window { rect } = list.ops()[0] else { panic!("missing title hints") };
+        assert!(rect.y > layout::HEIGHT / 2.0, "Start and Select are below the picture's hints");
+    }
+
+    #[test]
+    fn the_title_hints_never_cover_the_frame_rate_line() {
+        use crate::touch::STATS_BOTTOM;
+        use crate::touch::settings::{Picture, Settings};
+
+        let mut hd = Hd::for_test();
+        hd.allow_editor(true);
+        let save = a_saved_game();
+        // Phones, a 16:9 handheld, a 16:10 tablet and a nearly square foldable screen, both ways up.
+        let sizes = [(914.0, 412.0), (832.0, 468.0), (1280.0, 800.0), (841.0, 673.0)];
+        let screens = sizes.into_iter().flat_map(|(long, short)| [(long, short), (short, long)]);
+        for (width, height) in screens {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
+            for picture in [Picture::Standard, Picture::Large, Picture::Full] {
+                let settings = Settings { picture, show_fps: true, ..Settings::default() };
+                let touch = crate::touch::Touch::new(true, settings, screen);
+                for aspect in [video::Aspect::Original, video::Aspect::Wide, video::Aspect::Fill] {
+                    let list =
+                        hd.overlay(&title_wram(), &[], Some(&save), aspect, Some(&touch)).unwrap();
+                    let Op::Window { rect } = list.ops()[0] else { panic!("missing title hints") };
+                    let geometry = touch.geometry();
+                    let fit = Fit::title(picture_in(geometry.picture, aspect));
+                    let case = format!("{width}x{height} {picture:?} {aspect:?}");
+                    let drawn = fit.rect(rect.grow(layout::CAP_OVERHANG));
+                    // Half a point of slack for the rounding of the two scales
+                    assert!(
+                        drawn.top() >= STATS_BOTTOM - 0.5,
+                        "{case}: on the frame rate, {drawn:?}"
+                    );
+                    let window = fit.rect(rect);
+                    assert!(
+                        !geometry.items.iter().any(|b| b.shape.bounds().intersects(window)),
+                        "{case}: on a button, {window:?}"
+                    );
+                }
+            }
+        }
+    }
+
     /// The words the HD draws over the game.
     fn over_the_game(hd: &Hd, wram: &[u8]) -> Vec<String> {
-        let list = hd.overlay(wram, &[], Some(&a_saved_game()));
+        let list = hd.overlay(wram, &[], Some(&a_saved_game()), video::Aspect::Wide, None);
         list.map_or_else(Vec::new, |list| {
             list.texts().map(|(_, _, text)| text.to_owned()).collect()
         })
@@ -2123,7 +2343,7 @@ mod tests {
             assert!(shown.iter().any(|t| t == text), "{text}: {shown:?}");
         }
         // Without a save there is nothing to edit; the packs are there all the same.
-        let list = hd.overlay(&wram, &[], None).expect("the hint bar");
+        let list = hd.overlay(&wram, &[], None, video::Aspect::Wide, None).expect("the hint bar");
         let alone: Vec<&str> = list.texts().map(|(_, _, text)| text).collect();
         assert_eq!(alone, ["Y", "Data packs"]);
         assert!(hd.can_open_packs(&wram));
@@ -2133,6 +2353,17 @@ mod tests {
         assert!(over_the_game(&hd, &wram).is_empty(), "no hint over the screen");
         hd.key(Key::Cancel, &wram);
         assert_eq!(hd.driver().curtain(), Curtain::Down);
+    }
+
+    #[test]
+    fn the_title_shortcuts_stay_available_without_covering_the_scrolling_intro() {
+        let mut hd = Hd::for_test();
+        hd.allow_editor(true);
+        let mut wram = title_wram();
+        wram[TITLE_SHOWN] = 0;
+        assert!(over_the_game(&hd, &wram).is_empty(), "no hint over the story");
+        hd.key(Key::ResetPage, &wram);
+        assert_eq!(hd.driver().screen(), Some(ssd_menus::view::Screen::Mods));
     }
 
     #[test]
@@ -2579,7 +2810,7 @@ mod tests {
             screens.push(ssd_menus::screens::note(lines));
         }
         for which in [SlotList::Continue, SlotList::Save] {
-            screens.push(ssd_menus::screens::slot_badges(which, [true; 3]));
+            screens.push(ssd_menus::screens::slot_badges(which, [true; 3], video::Aspect::Wide));
         }
         // Load game of the Options: a slot of a full party, one that cannot be read and an empty one, and the question.
         let saved = ssd_menus::screens::Summary {

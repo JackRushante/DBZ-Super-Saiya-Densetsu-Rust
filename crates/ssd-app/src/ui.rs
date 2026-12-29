@@ -90,6 +90,7 @@ pub fn draw(
     hd: Hd<'_>,
 ) {
     let on_screen = hd.as_ref().is_some_and(|layer| layer.menu);
+    let title = hd.is_some() && !on_screen && hd::on_title(view.machine.wram());
     // The touch controls (M9) shrink the picture's area to what the controls leave, and paint over everything.
     let touch = view.touch.filter(|t| t.enabled && !panel.open);
     if panel.open {
@@ -97,9 +98,9 @@ pub fn draw(
         side_panel(ui, view, panel, actions);
         let now = ui.ctx().input(|i| i.time);
         controls_bar(ui, view.controls, panel.notice(now), actions);
-        game_area(ui, games, view.verify_labels.as_ref(), GROUND, hd, None);
+        game_area(ui, games, view.verify_labels.as_ref(), GROUND, hd, None, title);
     } else {
-        game_area(ui, games, view.verify_labels.as_ref(), Color32::BLACK, hd, touch);
+        game_area(ui, games, view.verify_labels.as_ref(), Color32::BLACK, hd, touch, title);
         if !on_screen && touch.is_none() {
             pill(ui.ctx(), view.status.fps, actions);
         }
@@ -117,8 +118,8 @@ pub fn draw(
 
 /// The game alone, as the window shows it with the panel closed and nothing over it: the picture of a
 /// screenshot. An HD menu on screen takes the area as in [`draw`].
-pub fn draw_game(ui: &mut Ui, games: &[GameImage], hd: Hd<'_>) {
-    game_area(ui, games, None, Color32::BLACK, hd, None);
+pub fn draw_game(ui: &mut Ui, games: &[GameImage], hd: Hd<'_>, title: bool) {
+    game_area(ui, games, None, Color32::BLACK, hd, None, title);
 }
 
 // --- the game ---------------------------------------------------------------------------------
@@ -134,6 +135,7 @@ fn game_area(
     ground: Color32,
     hd: Hd<'_>,
     touch: Option<&crate::touch::Touch>,
+    title: bool,
 ) {
     let full = ui.available_rect_before_wrap();
     ui.painter().rect_filled(full, 0.0, ground);
@@ -174,7 +176,12 @@ fn game_area(
     if let Some(Layer { list, art, .. }) = overlay
         && let Some(game) = games.first()
     {
-        hd::paint(ui, picture_of(ui, rect, game), list, art);
+        let picture = picture_of(ui, rect, game);
+        if title {
+            hd::paint_fit(ui, picture, &hd::Fit::title(picture), list, art);
+        } else {
+            hd::paint(ui, picture, list, art);
+        }
     }
     ui.allocate_rect(rect, Sense::hover());
 }
@@ -185,7 +192,7 @@ fn fitted(ui: &Ui, area: Rect, game: &GameImage) {
     ui.painter().image(
         game.id,
         image,
-        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+        game.fill.unwrap_or(Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))),
         Color32::WHITE,
     );
 }
@@ -193,6 +200,9 @@ fn fitted(ui: &Ui, area: Rect, game: &GameImage) {
 /// The rect a game view is drawn in, within `area`: the one [`fitted`] paints, and the one an HD
 /// menu's backdrop and layout are fitted to.
 fn picture_of(ui: &Ui, area: Rect, game: &GameImage) -> Rect {
+    if game.fill.is_some() {
+        return layout::picture_rect(ui.ctx().pixels_per_point(), area, 16, 9, 1.0, false);
+    }
     // The machine's own frame keeps whole scales; an HD picture fills its area.
     let whole = layout::whole_scales(game.height);
     let picture = layout::picture_rect(
@@ -734,6 +744,7 @@ mod tests {
             width: 256,
             height: 224,
             pixel_aspect: 1.0,
+            fill: None,
         }];
         let output = ctx.run_ui(raw, |ui| draw(ui, &view, &games, panel, &mut actions, None));
         assert!(output.shapes.len() > 1, "something was drawn");
@@ -855,6 +866,7 @@ mod tests {
             width: 256,
             height: 224,
             pixel_aspect: 1.0,
+            fill: None,
         }];
         let output = ctx.run_ui(raw, |ui| draw(ui, &view, &games, &mut panel, &mut actions, None));
         assert!(output.shapes.len() > 1, "something was drawn");

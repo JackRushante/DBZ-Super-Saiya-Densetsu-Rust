@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.7.12 (2026-12-29)
+
+A large round of fixes by Filip Michalski (pull requests #90 to #100, #102, #119, #120, #122 to #125 and #129): thank
+you. The packs and your saves stay as they are.
+
+### New
+
+- **16:9 Fill**, a third choice in Options > Video > Aspect. It stretches the scenes that have black sides, such as
+  battles and rooms, to the full width; the characters get wider. Regular 16:9 stays the default (#90).
+- **On Android, portrait and landscape each remember their own Aspect**, for example 4:3 upright and 16:9 on the side
+  (#96).
+
+### Fixes
+
+- The 16:9 picture no longer narrows and jumps sideways just before a battle or a building (#90).
+- The Classic windows no longer come back while taking off and landing on the first island, or for Talk and Look after
+  Status and after leaving a building (#102).
+- Back on the Cards screen no longer shows broken cards for a moment (#119).
+- Loading a state shows the restored map from the first picture (#99), and a state saved with a menu open gets the map
+  back behind it, also when you load it from a battle (#100).
+- The field menu keeps the highlighted choice after loading a state, and after Android closed the game (#92).
+- The battle Cheats stay available while you choose the cards (#94).
+- In the story chapters, flying over a town building no longer takes you inside (#98).
+- On the title screen the shortcuts no longer cover the credits or the scrolling story, and in 4:3 the original labels no
+  longer show under the menu (#95, #120).
+- The first window fits smaller displays (#122).
+- Classic recordings played in Remastered highlight the right menu entries (#123).
+
+### Fixes (Android)
+
+- **The game starts on devices with 16 KB memory pages** (#91).
+- If Android stops the game while it is loading, your place is no longer lost and the packs stay on (#93), also when you
+  press Home in the first moments of a start (#129).
+- The small touch layout stays on through the whole battle, so Start and Select no longer cover the cards (#94).
+- Changing a touch setting while the game asks "Apply video changes?" no longer saves a choice you have not kept (#97).
+- With Show FPS on, the counter no longer covers the title shortcuts when they move to the top of the screen (#95).
+
+### For translators
+
+- `docs/ui-rows.txt` has the row "16:9 Fill" and the new help of Aspect.
+
+### Documentation
+
+- The README has one roadmap, one FAQ and one credits section again, and the guides for Android and for chapter authors
+  are up to date (#125). The HD snapshot test counts each failed picture once (#124).
+
 ## 0.7.11 (2026-12-27)
 
 Three more fixes for Android, about what happens when the screen goes off, again the work of Filip Michalski (pull

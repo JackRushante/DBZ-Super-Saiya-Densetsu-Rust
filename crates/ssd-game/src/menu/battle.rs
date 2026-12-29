@@ -11,6 +11,7 @@ use super::{MenuProbe, RECORD_CHARACTER, RECORD_FLAGS, RECORD_LENGTH, RECORDS};
 use super::{SCREEN_BATTLE_COMMAND, SCREEN_BATTLE_MENU};
 use crate::data as d;
 use ssd_menus::Member;
+use ssd_menus::options::video::Aspect;
 use ssd_menus::screens::UsePhase;
 use ssd_menus::screens::battle::{BattleView, Choice, Column, Panel, Top};
 
@@ -147,11 +148,16 @@ impl MenuProbe<'_> {
 
     /// The window along the top, as the original has it now.
     pub(super) fn battle_top(&self) -> Option<Top> {
-        self.battle_view(Windows::of(self.wram), "", false).top
+        self.battle_view(Windows::of(self.wram), "", Aspect::Wide).top
     }
 
     /// What the HD draws over `windows`; `message` is the page the original's message shows.
-    pub(super) fn battle_view(&self, windows: Windows, message: &str, narrow: bool) -> BattleView {
+    pub(super) fn battle_view(
+        &self,
+        windows: Windows,
+        message: &str,
+        aspect: Aspect,
+    ) -> BattleView {
         let cursor = |address| self.byte(address).unwrap_or(0) & 0x7F;
         // A window being replaced is there with its successor for a frame: the later one is drawn
         let column = if windows.has(Windows::ATTACK) {
@@ -185,7 +191,7 @@ impl MenuProbe<'_> {
         } else {
             None
         };
-        BattleView { column, panel, top, narrow }
+        BattleView { column, panel, top, aspect }
     }
 
     /// The member of party record `slot`, as the battle shows it: portrayed by its unit.
@@ -335,7 +341,7 @@ mod tests {
 
     fn top(wram: &[u8]) -> Option<Top> {
         let labels = labels();
-        MenuProbe::new(wram, &labels).battle_view(Windows::of(wram), "", false).top
+        MenuProbe::new(wram, &labels).battle_view(Windows::of(wram), "", Aspect::Wide).top
     }
 
     #[test]
@@ -356,7 +362,7 @@ mod tests {
         let wram = battle(&[(2, 29, 2)]);
         let labels = labels();
         let windows = Windows::of(&wram).and(Windows(Windows::PICK));
-        let view = MenuProbe::new(&wram, &labels).battle_view(windows, "", false);
+        let view = MenuProbe::new(&wram, &labels).battle_view(windows, "", Aspect::Wide);
         assert!(matches!(view.top, Some(Top::Pick { .. })), "{:?}", view.top);
     }
 
@@ -396,7 +402,7 @@ mod tests {
         record(&mut wram, 1, 13, 3, 60, 2_000);
         let mut labels = labels();
         labels.units = ["u0", "u1", "u2", "Champion"].map(String::from).to_vec();
-        let view = MenuProbe::new(&wram, &labels).battle_view(Windows::of(&wram), "", false);
+        let view = MenuProbe::new(&wram, &labels).battle_view(Windows::of(&wram), "", Aspect::Wide);
         let Some(Top::Party(rows)) = view.top else { panic!("no panel") };
         let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
         assert_eq!(names, ["Gohan", "Champion"]);

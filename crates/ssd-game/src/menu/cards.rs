@@ -301,7 +301,9 @@ mod tests {
         let (mut driver, mut menu) = on_menu_list();
         key(&mut driver, &mut menu, Key::Confirm);
         key(&mut driver, &mut menu, Key::Right);
-        key(&mut driver, &mut menu, Key::Cancel);
+        driver.key(Key::Cancel, &with_hand(menu.wram(), 5));
+        assert_eq!(driver.screen(), Some(Screen::Menu), "hide the hand before its tiles change");
+        settle(&mut driver, &mut menu);
         assert_eq!(driver.last_outcome(), Some(Outcome::Reached));
         assert_eq!((driver.curtain(), driver.screen()), (Curtain::Up, Some(Screen::Menu)));
         assert_eq!(menu.screen, 4, "the original is on its Menu list again");

@@ -73,6 +73,13 @@ pub fn run<T: Send + 'static>(
     if !windowed {
         return Ok(Some(work()));
     }
+    // Keep the startup check aware of a pause even before the loading window can open.
+    #[cfg(target_os = "android")]
+    let events = sdl3::init().and_then(|sdl| sdl.event()).ok();
+    #[cfg(target_os = "android")]
+    let _opening = events
+        .as_ref()
+        .map(|events| events.add_event_watch(crate::android_lifecycle::startup_event));
     step("Starting...", None);
     let started = Instant::now();
     let worker = std::thread::Builder::new().name("start".to_owned()).spawn(work)?;

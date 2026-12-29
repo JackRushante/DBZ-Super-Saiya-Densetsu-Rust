@@ -31,7 +31,7 @@
 //! objects and, in the field, below line 224.
 
 use super::check::check_tiles;
-use super::map::{FieldState, GAME_MODE, Rom, is_field_mode};
+use super::map::{FIRST_ROOM, FieldState, GAME_MODE, Rom, TOWN_MODE, is_field_mode};
 use super::objects::{ObjectPart, Part, drop_anchors};
 use crate::art::poses::{ExtraSprite, View};
 use crate::art::{ArtPixel, ArtState, Conditions, Lookup};
@@ -173,6 +173,13 @@ pub struct WideFrame {
 }
 
 impl WideFrame {
+    /// Only the original window has a picture. A map narrower than the view is a single
+    /// 256-pixel block, since the view is at most two blocks wide.
+    #[must_use]
+    pub fn bordered(&self) -> bool {
+        self.scene == Scene::Bordered || self.view_left < 0
+    }
+
     /// Whether pixel `(x, y)` is under a part of an object the original does not draw.
     #[must_use]
     pub fn under_extra(&self, x: i32, y: i32) -> bool {
@@ -270,6 +277,8 @@ pub struct WideRenderer {
     /// map on BG2 (a menu, a scripted scene, a town's room): its map layer is found by the world
     /// position like the field's.
     mapped: bool,
+    /// Keep a visible field wide as it fades into a battle or room, for 16:9 Fill.
+    wide_field_fades: bool,
     /// The translation drawn over the original's message windows, when the run has one.
     translator: Option<Translator>,
     /// The battle window's page of the frame about to be drawn, and the pass that fits one that
@@ -352,6 +361,8 @@ pub struct WideHd {
     pub picture: HdFrame,
     /// The scene class and the rectangles of the frame as the 1x wide frame had them.
     pub scene: Scene,
+    /// Whether the original window has black sides, including on a one-block map.
+    pub bordered: bool,
     pub logical: Rect,
     pub hud: Rect,
     pub stats: WideStats,
@@ -403,6 +414,7 @@ impl WideRenderer {
             trust_field: false,
             extras: Vec::new(),
             mapped: false,
+            wide_field_fades: false,
             translator: None,
             battle_page: None,
             reflow: Reflow::default(),
@@ -601,6 +613,14 @@ impl WideRenderer {
             }
             art.active = true;
         }
+        // The game changes mode before the field fades out. Stretching those last
+        // map frames would move the camera and widen the scenery mid-shot.
+        let scene =
+            if self.mapped && field.is_some_and(|state| self.field_fade(game_mode, state, log)) {
+                Scene::Field
+            } else {
+                scene
+            };
         let before: Vec<_> = self.chunks.iter().map(|chunk| chunk.obj_pixels).collect();
         let tallying = art.as_ref().is_some_and(|art| art.tallying());
         self.text_on = self.font.is_some() && (hd.scale >= 2 || tallying);
@@ -737,13 +757,17 @@ impl WideRenderer {
                 translator.draw(&mut target, self.text.cells(), &wide.frame, logical.x, &character);
             }
         }
+        let mut bordered = wide.bordered();
         if let (Some(still), false) = (self.still, tallying) {
             let stills = self.stills.as_deref();
             crate::still::draw(&mut picture, log, still, stills, wide.hud.x);
+            // A pack's still covers the full view, even over a battle or a small room.
+            bordered &= still.level == 0;
         }
         Ok(WideHd {
             picture,
             scene: wide.scene,
+            bordered,
             logical: wide.logical,
             hud: wide.hud,
             stats: wide.stats,
@@ -787,8 +811,22 @@ impl WideRenderer {
         options: WideOptions,
     ) -> Result<WideFrame, WideError> {
         check_width(options.width)?;
-        let scene = classify_with(rom, game_mode, field, log, self.trust_field);
+        let scene = if field.is_some_and(|state| {
+            self.field_fade(game_mode, state, log) && shows_map(rom, state, log)
+        }) {
+            Scene::Field
+        } else {
+            classify_with(rom, game_mode, field, log, self.trust_field)
+        };
         self.compose(rom, field, log, options, scene, None, 0, None)
+    }
+
+    fn field_fade(&self, game_mode: u8, state: &FieldState, log: &FrameLog) -> bool {
+        let mode = game_mode & 0x7F;
+        // A room also draws its map on BG2, but has no extra scenery beside it.
+        self.wide_field_fades
+            && log.oam_writes.is_empty()
+            && (mode == BATTLE_MODE || (mode == TOWN_MODE && state.map_id < FIRST_ROOM))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1778,6 +1816,12 @@ impl WideRun {
     pub fn set_trust_field(&mut self, trust: bool) {
         self.shared = None;
         self.renderer().set_trust_field(trust);
+    }
+
+    /// Keep the field wide until a battle or room replaces its map on BG2.
+    pub fn set_wide_field_fades(&mut self, wide: bool) {
+        self.shared = None;
+        self.renderer().wide_field_fades = wide;
     }
 
     /// The tally of the last picture ([`WideRenderer::tally`]).
@@ -2853,6 +2897,36 @@ mod tests {
     }
 
     #[test]
+    fn fill_keeps_the_map_in_place_until_the_battle_or_room_replaces_it() {
+        let rom = rom();
+        let mut state = state(2, CAMERA, &[]);
+        let mut log = field_log(&rom, &state, &[]);
+        let options = WideOptions { width: 372, hud: HudPlacement::Window };
+        let hd = HdOptions { scale: 2, look: crate::Look::Crisp };
+        let mut renderer = WideRenderer::new();
+        let field = renderer
+            .render_hd(Rom(&rom), state.game_mode, Some(&state), &log, options, hd)
+            .unwrap();
+        renderer.wide_field_fades = true;
+        for mode in [BATTLE_MODE, TOWN_MODE] {
+            state.game_mode = mode;
+            let fade =
+                renderer.render_hd(Rom(&rom), mode, Some(&state), &log, options, hd).unwrap();
+            assert!(!fade.bordered, "mode {mode}");
+            assert_eq!(field.picture, fade.picture);
+        }
+        let room = FieldState { map_id: FIRST_ROOM, ..state.clone() };
+        let inside =
+            renderer.render_hd(Rom(&rom), TOWN_MODE, Some(&room), &log, options, hd).unwrap();
+        assert!(inside.bordered);
+        state.game_mode = BATTLE_MODE;
+        log.vram[0x6000..0x7000].fill(0x03FF);
+        let battle =
+            renderer.render_hd(Rom(&rom), BATTLE_MODE, Some(&state), &log, options, hd).unwrap();
+        assert!(battle.bordered);
+    }
+
+    #[test]
     fn the_map_after_the_status_screen_is_still_the_field() {
         let rom = rom();
         let mut state = state(2, CAMERA, &[]);
@@ -2875,6 +2949,7 @@ mod tests {
         let classic = Renderer::new().render(&log).unwrap();
         let wide_frame = wide(&rom, &state, &log, 372);
         assert_eq!(wide_frame.view_left, 140, "512 - 372");
+        assert!(!wide_frame.bordered());
         assert_eq!(wide_frame.logical.x, 60);
         for y in 0..224 {
             assert_eq!(
@@ -2975,6 +3050,7 @@ mod tests {
             let margin = (width - 256) / 2;
             assert_eq!(wide_frame.logical.x as usize, margin);
             assert_eq!(wide_frame.view_left, -(margin as i32));
+            assert!(wide_frame.bordered());
             for y in 0..224 {
                 assert_eq!(
                     row_slice(&wide_frame.frame, y, margin, 256),
@@ -3121,6 +3197,7 @@ mod tests {
             WideRenderer::new().render_view(Rom(&rom), 0x02, Some(&state), &log, options).unwrap();
         assert_eq!(view.scene, Scene::Bordered);
         assert_eq!(view.logical, Rect { x: 58, y: 0, width: 256, height: 224 });
+        assert!(view.bordered());
         for y in 0..224 {
             assert_eq!(
                 row_slice(&view.frame, y, 58, 256),

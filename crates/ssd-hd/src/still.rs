@@ -480,6 +480,7 @@ mod tests {
         renderer.set_stills(Some(stills(dir.path())));
         renderer.set_conditions(conditions(Some(full(1))));
         let wide = renderer.render_hd(Rom(&rom), 0x07, None, &log(15), options, OPTIONS).unwrap();
+        assert!(!wide.bordered, "Fill must keep the sides of a pack's full-width still");
         let left = wide.logical.x as usize;
         assert!(left > 0);
         for x in [0, left, left + WIDTH - 1, 371] {

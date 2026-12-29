@@ -101,3 +101,7 @@ Pack
 
 # Options on Android: where a page's settings are kept
 This device
+
+# Options > Video > Aspect: the choice that stretches the scenes with black sides, and the help of the row
+16:9 Fill
+16:9 shows more map. 4:3 is the original shape. Fill stretches scenes with black sides. Confirm to keep.

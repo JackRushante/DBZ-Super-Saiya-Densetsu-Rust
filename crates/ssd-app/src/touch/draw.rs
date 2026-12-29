@@ -7,7 +7,7 @@
 
 use super::layout::{Btn, CREAM, DARK_RED, Item, MIN_DP, ORANGE, Shape};
 use super::settings::{OPACITY_MAX, OPACITY_MIN, Orient, SCALE_MAX, SCALE_MIN};
-use super::{Mode, PBtn, Panel, Touch};
+use super::{Mode, PBtn, Panel, STATS_CENTRE, Touch};
 use crate::theme;
 use egui::{
     Align2, Color32, CornerRadius, Painter, Pos2, Rect, Stroke, StrokeKind, epaint::PathStroke,
@@ -162,7 +162,7 @@ pub fn paint(p: &Painter, t: &Touch) {
         && let Some(stats) = &t.stats
     {
         // At the top in the middle, clear of L and R; drawn even while the controls are hidden.
-        let at = pos2(geo.screen.center().x, geo.screen.min.y + 14.0);
+        let at = pos2(geo.screen.center().x, geo.screen.min.y + STATS_CENTRE);
         let galley = p.layout_no_wrap(stats.clone(), theme::game(13.0), CREAM);
         let back = Rect::from_center_size(at, galley.size() + vec2(12.0, 6.0));
         p.rect_filled(back, radius(4.0), Color32::from_rgba_unmultiplied(0, 0, 0, 160));

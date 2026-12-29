@@ -3124,6 +3124,14 @@ fn battle_menu(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
     h.key(Key::Cancel)?;
     h.frames(60)?;
     r.check(h.byte(d::MENU_SCREEN) == 17, "B on the battle's Menu gives its command window back");
+    r.check(
+        ssd_game::gameplay::in_battle(h.machine.wram()),
+        &format!(
+            "the battle is still on after its Menu (game mode {:#04x}, context {})",
+            h.byte(d::GAME_MODE),
+            h.byte(d::CONTEXT_61)
+        ),
+    );
     // A party of one has no order to change
     if h.byte(d::PARTY_RECORDS + 0x20) & 0x80 == 0 {
         return Ok(());
@@ -3166,7 +3174,13 @@ fn battle_menu(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
 fn battle_texts(h: &Harness) -> Vec<String> {
     let text = ssd_game::menu::skin::SkinText::default();
     h.driver
-        .skin(h.machine.wram(), h.machine.vram(), h.machine.sram(), &text)
+        .skin(
+            h.machine.wram(),
+            h.machine.vram(),
+            h.machine.sram(),
+            &text,
+            ssd_menus::options::video::Aspect::Wide,
+        )
         .map(|list| list.texts().map(|(_, _, text)| text.to_owned()).collect())
         .unwrap_or_default()
 }

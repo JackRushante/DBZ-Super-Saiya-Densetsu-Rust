@@ -362,20 +362,6 @@ fn decode(text: &str) -> Signature {
     Signature { width, height, cells, centre }
 }
 
-/// The largest difference of the signatures, in buckets (zero for pictures that agree).
-fn deviation(actual: &Signature, expected: &Signature) -> u16 {
-    if (actual.width, actual.height) != (expected.width, expected.height) {
-        return u16::MAX;
-    }
-    let cells = actual
-        .cells
-        .iter()
-        .zip(&expected.cells)
-        .flat_map(|(a, e)| (0..4).map(|k| u16::from(a[k].abs_diff(e[k]))));
-    let centre = (0..2).map(|k| actual.centre[k].abs_diff(expected.centre[k]));
-    cells.chain(centre).max().unwrap_or(0)
-}
-
 /// Deterministic pseudo-random numbers (xorshift64): every run draws the same noise.
 struct Draws(u64);
 
@@ -493,19 +479,20 @@ fn busiest_square(rgba: &[u8], width: usize, height: usize) -> (usize, usize) {
 }
 
 /// The checks of one rendered picture: the rounding of a GPU must match, and each real change
-/// must not. Returns what went wrong.
+/// must not. Group the diagnostics so a frame counts only once.
 fn check_rendered(
     name: &str,
     width: u32,
     height: u32,
     rgba: &[u8],
     expected: &Signature,
-) -> Vec<String> {
+) -> Option<String> {
     let (w, h) = (width as usize, height as usize);
     let mut problems = Vec::new();
     let actual = signature(width, height, rgba);
-    if deviation(&actual, expected) > TOLERANCE {
-        problems.push(format!("{name}: {}", differences(&actual, expected).join("; ")));
+    let mismatches = differences(&actual, expected);
+    if !mismatches.is_empty() {
+        problems.push(format!("{}\n  its signature is {}", mismatches.join("; "), encode(&actual)));
     }
     let changes = [
         ("1% of the pixels off by one or two", rounded_differently(rgba, 7, 10), true),
@@ -518,12 +505,12 @@ fn check_rendered(
         let differences = differences(&signature(width, height, &changed), expected);
         if differences.is_empty() != must_match {
             problems.push(format!(
-                "{name}: {what} gives {}",
+                "{what} gives {}",
                 if differences.is_empty() { "a match" } else { "a mismatch" }
             ));
         }
     }
-    problems
+    (!problems.is_empty()).then(|| format!("{name}: {}", problems.join("\n  ")))
 }
 
 #[test]
@@ -558,21 +545,12 @@ fn the_twelve_reference_frames_at_four_times_match_their_signatures() {
         assert_eq!(run.status.code(), Some(0), "{name}: stderr: {stderr}");
         let (width, height, rgba) = ssd_hd::png::read_rgba(&std::fs::read(&out).unwrap()).unwrap();
         let expected = decode(reference);
-        let actual = signature(width, height, &rgba);
-        let differences = differences(&actual, &expected);
-        if !differences.is_empty() {
-            problems.push(format!(
-                "{name}: {}\n  its signature is {}",
-                differences.join("; "),
-                encode(&actual)
-            ));
-        }
         problems.extend(check_rendered(name, width, height, &rgba, &expected));
     }
     let checked = FRAMES.len() - missing.len();
     assert!(
         problems.is_empty() && missing.is_empty(),
-        "{checked} of {} frames compared, {} differ:\n{}\nreplays not found (README, \"Developer commands\"):\n{}",
+        "{checked} of {} frames compared, {} failed:\n{}\nreplays not found (README, \"Developer commands\"):\n{}",
         FRAMES.len(),
         problems.len(),
         problems.join("\n"),
@@ -624,9 +602,16 @@ fn gpu_rounding_on_one_percent_of_the_pixels_matches() {
 #[test]
 fn a_picture_shifted_by_one_pixel_fails() {
     let (picture, expected) = synthetic_frame();
-    let shifted = shifted_right(&picture, expected.width as usize);
-    let actual = signature(expected.width, expected.height, &shifted);
+    let (width, height) = (expected.width, expected.height);
+    let shifted = shifted_right(&picture, width as usize);
+    let actual = signature(width, height, &shifted);
     assert!(differs(&actual, &expected));
+
+    // Both the shifted picture and the copy with GPU rounding differ from the reference.
+    let mut failures = Vec::new();
+    failures.extend(check_rendered("shifted", width, height, &shifted, &expected));
+    assert_eq!(failures.len(), 1, "one failed frame, even when several checks fail");
+    assert!(failures[0].contains("1% of the pixels"));
 }
 
 #[test]

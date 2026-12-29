@@ -15,6 +15,11 @@ const WRAM_BASE: u32 = 0x7E_0000;
 const BATTLE_MODE: u8 = 4;
 /// The game mode (`$24`) that starts a battle and that the command selection runs in.
 const BATTLE_START_MODE: u8 = 2;
+/// Some attacks and power-ups run on a separate stage before the battle resumes.
+const BATTLE_STAGE_MODE: u8 = 0x0C;
+/// The mode of the battle's Menu (Stats, Order, Text) and of the command window after it. The field has it too (after
+/// Status), so it counts with the battle context only.
+const BATTLE_MENU_MODE: u8 = 3;
 /// `in_battle` (`$0364`) in a battle.
 const IN_BATTLE: u8 = 0xFF;
 /// The battle state of the attack animation (`$AB`): the damage is known, the figures strike, the HP drops.
@@ -89,13 +94,21 @@ pub fn smart_auto_event(wram: &[u8], values: &Values) -> Option<HostEvent> {
     })
 }
 
-/// Whether a battle is on: `in_battle` is set and the game mode is one of a battle's, 2 (its start and the command
-/// selection) or 4 (the rest). The touch controls' automatic switch to the minimal layout and the Cheats over a battle
-/// read it.
+/// The battle modes shared by the controls and the music. Bit 7 marks the first frame of a mode.
+pub(crate) fn is_battle_mode(mode: u8) -> bool {
+    matches!(mode & 0x7F, BATTLE_START_MODE | BATTLE_MODE | BATTLE_STAGE_MODE)
+}
+
+/// Whether a battle is on for the touch layout and the battle Cheats. A palette can overwrite
+/// `in_battle` ($0364) during card selection. The menu context stays set through the turn, but
+/// can outlast the battle on the way back to the map, so both checks need a battle mode. Once the
+/// battle's Menu has been opened the turn goes on in [`BATTLE_MENU_MODE`], known by the context.
 #[must_use]
 pub fn in_battle(wram: &[u8]) -> bool {
-    byte(wram, d::IN_BATTLE) == IN_BATTLE
-        && matches!(byte(wram, d::GAME_MODE) & 0x7F, BATTLE_START_MODE | BATTLE_MODE)
+    let mode = byte(wram, d::GAME_MODE);
+    let context = byte(wram, d::CONTEXT_61) != 0;
+    (is_battle_mode(mode) && (byte(wram, d::IN_BATTLE) == IN_BATTLE || context))
+        || (mode & 0x7F == BATTLE_MENU_MODE && context)
 }
 
 /// Whether the battle is in its attack animation: nothing is asked of the player, no message is up, and the state
@@ -228,13 +241,34 @@ mod tests {
     }
 
     #[test]
-    fn a_battle_is_on_in_its_command_selection_too() {
+    fn a_battle_stays_on_through_command_selection_and_special_attacks() {
         // The command selection of the Nappa fight, from a player's state: in_battle $FF, game mode 2.
         assert!(in_battle(&wram_with(0, 2, 0, 0xFF)));
         assert!(in_battle(&wram_with(0, 4, 0, 0xFF)));
+        assert!(in_battle(&wram_with(0, 0x0C, 0, 0xFF)), "an attack's own stage");
         assert!(in_battle(&wram_with(0, 0x84, 0, 0xFF)), "the just-entered bit does not count");
         assert!(!in_battle(&wram_with(0, 0, 0, 0xFF)), "the map");
         assert!(!in_battle(&wram_with(0, 2, 0, 0)), "in_battle clear");
+    }
+
+    #[test]
+    fn a_palette_over_the_battle_flag_keeps_the_card_selection_in_battle() {
+        let mut wram = wram_with(0, 2, 0, 0x3F);
+        wram[(d::CONTEXT_61 - WRAM_BASE) as usize] = 1;
+        assert!(in_battle(&wram));
+        wram[(d::GAME_MODE - WRAM_BASE) as usize] = 0;
+        assert!(!in_battle(&wram), "the map can still have the battle context during the fade");
+    }
+
+    #[test]
+    fn the_battle_goes_on_after_a_visit_to_its_menu() {
+        let mut wram = wram_with(0, 3, 0, 0x3F);
+        assert!(
+            !in_battle(&wram),
+            "the field after Status has the mode, without the battle context"
+        );
+        wram[(d::CONTEXT_61 - WRAM_BASE) as usize] = 1;
+        assert!(in_battle(&wram));
     }
 
     #[test]
@@ -246,7 +280,8 @@ mod tests {
         );
         for (message, mode, phase, in_battle) in [
             (0x96, 4, 4, 0xFF), // a message is up
-            (0, 2, 4, 0xFF),    // the other battle mode
+            (0, 2, 4, 0xFF),    // the commands
+            (0, 0x0C, 4, 0xFF), // an attack's own stage runs at normal speed
             (0, 4, 3, 0xFF),    // the damage message
             (0, 4, 5, 0xFF),    // the result message
             (0, 4, 4, 0x00),    // not in a battle: the byte is a map's

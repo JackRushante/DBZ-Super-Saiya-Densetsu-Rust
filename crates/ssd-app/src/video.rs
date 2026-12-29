@@ -247,15 +247,32 @@ fn window_size(window: &Window) -> (u32, u32) {
     window.size_in_pixels()
 }
 
+/// Keep the design size where it fits. A Wayland compositor can enforce a
+/// smaller fullscreen size before the first frame, even when starting windowed.
+fn initial_window_size(usable: Option<(u32, u32)>) -> (u32, u32) {
+    const DESIGN: (u32, u32) = (1440, 900);
+    let (width, height) = usable.unwrap_or(DESIGN);
+    (width.min(DESIGN.0), height.min(DESIGN.1))
+}
+
 impl Video {
-    /// Opens the window (1440 x 900 points, the size of the design) and sets up wgpu and egui.
+    /// Opens the window and sets up wgpu and egui.
     pub fn new(video: &sdl3::VideoSubsystem, title: &str) -> anyhow::Result<Self> {
-        let mut builder = video.window(title, 1440, 900);
+        #[cfg(target_os = "android")]
+        let usable = None;
+        #[cfg(not(target_os = "android"))]
+        let usable = video
+            .get_primary_display()
+            .and_then(|display| display.get_usable_bounds())
+            .ok()
+            .map(|bounds| bounds.size());
+        let (width, height) = initial_window_size(usable);
+        let mut builder = video.window(title, width, height);
         builder.high_pixel_density();
         builder.resizable();
         builder.position_centered();
         let mut window = builder.build().context("creating window")?;
-        if let Err(e) = window.set_minimum_size(640, 400) {
+        if let Err(e) = window.set_minimum_size(640.min(width), 400.min(height)) {
             log::warn!("setting the minimum window size failed: {e}");
         }
 
@@ -635,6 +652,14 @@ mod tests {
         assert_eq!(pick_format(&[F::Rgb10a2Unorm, F::Rgba8UnormSrgb]), Some(F::Rgb10a2Unorm));
         assert_eq!(pick_format(&[F::Bgra8UnormSrgb, F::Rgba8UnormSrgb]), Some(F::Bgra8UnormSrgb));
         assert_eq!(pick_format(&[]), None, "a surface with no format");
+    }
+
+    #[test]
+    fn the_first_window_fits_the_desktop_in_points() {
+        assert_eq!(initial_window_size(Some((1280, 720))), (1280, 720));
+        assert_eq!(initial_window_size(Some((1600, 800))), (1440, 800));
+        assert_eq!(initial_window_size(Some((1920, 1080))), (1440, 900));
+        assert_eq!(initial_window_size(None), (1440, 900));
     }
 
     #[test]

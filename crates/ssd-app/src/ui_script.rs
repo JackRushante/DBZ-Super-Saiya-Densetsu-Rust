@@ -13,7 +13,7 @@
 //! window <n> [<buttons>]
 //! window key <key>
 //! load <state file>
-//! view 16:9|4:3
+//! view 16:9|4:3|fill
 //! shot <file.png>
 //! dump <file>
 //! select <symbol or address>
@@ -48,6 +48,7 @@ use crate::debugger::StepKind;
 use crate::panel::Tab;
 use ssd_menus::Key;
 use ssd_menus::options::controls::{self, Capture, Device};
+use ssd_menus::options::video::Aspect;
 use ssd_menus::view::Tab as BagTab;
 use ssd_oracle::{HookMode, Joypad};
 use std::fmt;
@@ -75,8 +76,8 @@ pub enum Command {
     WindowKey(Key),
     /// Loads a save state file.
     Load(String),
-    /// The 4:3 view (the original window alone) or the 16:9 one.
-    View { narrow: bool },
+    /// The Aspect row of the Video page.
+    View(Aspect),
     /// Writes the picture as it is now, as the snapshot at the end is written.
     Shot(String),
     /// Writes the work RAM.
@@ -224,9 +225,10 @@ fn parse_command(text: &str) -> Result<Command, String> {
         ("shot", [path]) => Ok(Command::Shot((*path).to_owned())),
         ("dump", [path]) => Ok(Command::Dump((*path).to_owned())),
         ("load" | "shot" | "dump", _) => Err(format!("{action} takes the path of a file")),
-        ("view", ["16:9"]) => Ok(Command::View { narrow: false }),
-        ("view", ["4:3"]) => Ok(Command::View { narrow: true }),
-        ("view", _) => Err("view takes 16:9 or 4:3".to_owned()),
+        ("view", ["16:9"]) => Ok(Command::View(Aspect::Wide)),
+        ("view", ["4:3"]) => Ok(Command::View(Aspect::Original)),
+        ("view", ["fill"]) => Ok(Command::View(Aspect::Fill)),
+        ("view", _) => Err("view takes 16:9, 4:3 or fill".to_owned()),
         ("select", [target]) => Ok(Command::Select((*target).to_owned())),
         ("breakpoint", [target]) => Ok(Command::Breakpoint((*target).to_owned())),
         ("select" | "breakpoint", _) => Err(format!("{action} takes one symbol or address")),
@@ -476,15 +478,16 @@ mod tests {
         assert_eq!(command("window 8 up"), Command::Window(up, 8));
         assert_eq!(command("window key a"), Command::WindowKey(Key::Confirm));
         assert_eq!(command("load a/slot1.state"), Command::Load("a/slot1.state".to_owned()));
-        assert_eq!(command("view 16:9"), Command::View { narrow: false });
-        assert_eq!(command("view 4:3"), Command::View { narrow: true });
+        assert_eq!(command("view 16:9"), Command::View(Aspect::Wide));
+        assert_eq!(command("view 4:3"), Command::View(Aspect::Original));
+        assert_eq!(command("view fill"), Command::View(Aspect::Fill));
         assert_eq!(command("shot a/one.png"), Command::Shot("a/one.png".to_owned()));
         assert_eq!(command("dump a/one.bin"), Command::Dump("a/one.bin".to_owned()));
         for bad in ["window", "window up", "window 8 z", "window 8 up a"] {
             assert!(parse(bad).is_err(), "{bad}");
         }
         assert!(error("window key w").message.contains("unknown menu key `w`"));
-        assert!(error("view 21:9").message.contains("view takes 16:9 or 4:3"));
+        assert!(error("view 21:9").message.contains("view takes 16:9, 4:3 or fill"));
         for bad in ["load", "shot", "dump", "shot a b"] {
             assert!(error(bad).message.contains("takes the path of a file"), "{bad}");
         }

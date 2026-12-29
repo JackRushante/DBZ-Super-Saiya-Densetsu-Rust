@@ -44,14 +44,15 @@ cargo xtask publish-check
 - Tests that need the ROM read `SSD_ROM_PATH` and are `#[ignore]`d; run them with
   `cargo test -p ssd-rom -p ssd-oracle -p ssd-game -p ssd-app -p ssd-catalogue -p ssd-save -- --ignored`.
 - Anything that can change what the original game does (the emulation core, a Rust routine, the
-  recompiler, `re/symbols.toml`) must keep the reference replays identical: see the developer guide
-  (`docs/DEVELOPER.md`), "Developer commands", for `make-replays`, `verify-replays` and
+  recompiler, `re/symbols.toml`) must keep the reference replays identical. See
+  [Developer commands](docs/DEVELOPER.md#developer-commands) for `make-replays`, `verify-replays` and
   `standalone-diff`. Changes to the Enhanced mode only (menus, cheats, HD drawing, art) and to docs
   and tools need no replay run.
 - A change to `crates/ssd-hd` is checked with `cargo run --release -p xtask -- hd-parity`.
 - A change to the HD art (an art store, `index.json`) is checked with `cargo run --release -p xtask -- hd-catalogue extract`
-  and `hd-catalogue verify --art <art store> --check` (README, "Developer commands"): a flag on a used entry that
-  `tools/hd-catalogue-accept.toml` does not accept fails it; list only false alarms you looked at, with a reason.
+  and `hd-catalogue verify --art <art store> --check` (see [Developer commands](docs/DEVELOPER.md#developer-commands)).
+  A flag on a used entry fails the check unless `tools/hd-catalogue-accept.toml` accepts it. List only false alarms
+  you looked at, with a reason.
 
 ## Adding story content
 
@@ -59,9 +60,9 @@ New story content (chapters, maps, scenes, battles, text, art) is made as a data
 mode, not as changes to the game's code: a folder with a `pack.toml`, or the same folder zipped as a
 `.ssdpack`. The format and each of its parts are described in `docs/mods/` (start with
 `docs/mods/README.md`; `docs/mods/writing-a-chapter.md` walks through a chapter), and `examples/` holds working packs. Packs are checked with
-`cargo run --release -p xtask -- mod-check <pack>` and built with `mod-build` (`docs/DEVELOPER.md`,
-"Developer commands"). A pack holds no data from the ROM: its files are made from scratch, and the
-checks refuse a file that contains 16 bytes of the ROM. When a piece of the story needs something the
+`cargo run --release -p xtask -- mod-check <pack>` and built with `mod-build`
+(see [Developer commands](docs/DEVELOPER.md#developer-commands)). Make the pack's files from scratch without ROM data.
+The checks refuse a file that contains 16 bytes of the ROM. When a piece of the story needs something the
 format cannot express yet, open an issue that describes it before writing code.
 
 ## Contributing art
@@ -82,8 +83,8 @@ A report is most useful with:
   and the `.ssdstate` saved beside it, which reproduces the moment exactly. On Windows they go to
   `Pictures\DBZ SSD Recompiled\`; on Android, and without a Pictures folder, to `screenshots\` of
   the data folder;
-- the log: on Windows the text of the console window the game was started from; on Android
-  `adb logcat -s ssd`;
+- the [game log](docs/DEVELOPER.md#reporting-bugs). In **Options > Gameplay**, choose **Open log folder**
+  on Windows or **Share log** on Android. You can also read the Android log with `adb logcat -s ssd`.
 - when the problem is in a save, the save file (`saves\ssd.sav` of the data folder,
   `%LOCALAPPDATA%\dbz-ssd-recompiled\` on Windows).
 
@@ -94,7 +95,7 @@ Do not attach the ROM or anything extracted from it.
 The tests and the tools never open the game's window or press real keys. Check the UI with an
 offscreen snapshot instead, for example
 `cargo run -p ssd-app -- --headless-frames 600 --ui-script ui.txt --ui-snapshot ui.png`
-(`docs/DEVELOPER.md`, "UI snapshots").
+(see [UI snapshots](docs/DEVELOPER.md#ui-snapshots)).
 
 ## Style
 
