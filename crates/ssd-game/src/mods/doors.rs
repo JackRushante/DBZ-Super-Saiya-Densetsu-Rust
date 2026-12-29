@@ -242,6 +242,16 @@ fn decide(
     }
     for record in records.iter().filter(|r| r.map == map && inside(r.rect, leader)) {
         let Some(conditions) = &record.conditions else { continue };
+        // Fly over a building as over the original's entrances (03:967E). Its map has a
+        // way out to the place the party entered from. Roads between maps use doors too.
+        if test_holds(bus, Test::Flying)
+            && !record.back
+            && !conditions.iter().any(|&(test, _)| test == Test::Flying)
+            && let Some((to, ..)) = record.dest
+            && records.iter().any(|exit| exit.map == to && exit.back)
+        {
+            continue;
+        }
         let holds = conditions.iter().all(|&(test, negated)| test_holds(bus, test) != negated);
         if !holds {
             if let Some(scene) = record.locked_scene {
@@ -576,6 +586,26 @@ mod tests {
         assert!(step(&mut memory, &records));
         assert_eq!(pending(&memory), (64, 500, 600));
         assert_eq!(memory.read(FACING), 1, "no facing given: the party keeps its own");
+    }
+
+    #[test]
+    fn flight_skips_buildings_and_keeps_roads_and_explicit_flight_doors() {
+        let clinic = way_in(65, [624, 400, 16, 32], (123, 256, 328), None);
+        let exit = way_out(123, [240, 352, 32, 32]);
+        let mut sky = way_in(65, [700, 400, 16, 32], (123, 256, 328), None);
+        sky.conditions.push(Condition { test: Test::Flying, negated: false });
+        let road = way_in(86, [736, 352, 32, 80], (64, 136, 616), Some(Facing::Right));
+        let (mut memory, records) = load(&[clinic, exit, sky, road]);
+        memory.write(d::GATE_FLAG_01BC, 1);
+        stand(&mut memory, 65, 624, 424, 3);
+        assert!(!step(&mut memory, &records), "fly past the clinic");
+        assert_eq!(read_return(&memory), None);
+        stand(&mut memory, 65, 700, 424, 3);
+        assert!(step(&mut memory, &records), "a door for a flying party");
+        assert_eq!(pending(&memory), (123, 256, 328));
+        stand(&mut memory, 86, 736, 392, 3);
+        assert!(step(&mut memory, &records), "fly east out of town");
+        assert_eq!(pending(&memory), (64, 136, 616));
     }
 
     #[test]

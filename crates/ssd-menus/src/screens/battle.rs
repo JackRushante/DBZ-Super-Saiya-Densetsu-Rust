@@ -3,7 +3,7 @@
 //! battle, each where the original has its own and at least as big, so the original's is not seen. The card row, the
 //! fighters and the scene are the battle's and stay as they are.
 
-use super::wrap;
+use super::{FRAME_HEIGHT, FRAME_WIDTH, SNES_LEFT, SNES_WIDTH, wrap};
 use crate::draw::{Align, Color, DrawList, Op, Rect};
 use crate::layout::{
     ADVANCE, CURSOR_HEIGHT, CURSOR_WIDTH, FRAME, HEIGHT, LARGE_TEXT, LINE, SMALL_TEXT, WIDTH, fit,
@@ -11,6 +11,7 @@ use crate::layout::{
 };
 use crate::nav::{BATTLE_MENU_ROWS, Entry};
 use crate::numbers::{bp_short_text, bp_text};
+use crate::options::video::Aspect;
 use crate::screens::Foe;
 use crate::view::{Member, Picture};
 
@@ -64,17 +65,11 @@ pub struct BattleView {
     pub column: Option<Column>,
     pub panel: Option<Panel>,
     pub top: Option<Top>,
-    /// The picture is the original's 256 pixels (the 4:3 view), not the 16:9 one.
-    pub narrow: bool,
+    /// The picture the windows must cover.
+    pub aspect: Aspect,
 }
 
-/// The columns of the 16:9 view left of the original's picture, its width and the lines of the picture: as the badges
-/// of the slot lists have them.
-const MARGIN_LEFT: f32 = 58.0;
-const VIEW_WIDTH: f32 = 372.0;
-const VIEW_LINES: f32 = 239.0;
-/// The original's width, and the width over height of one of its pixels: the 4:3 view's picture.
-const NARROW_WIDTH: f32 = 256.0;
+/// The width over height of an original pixel.
 const PIXEL_ASPECT: f32 = 8.0 / 7.0;
 
 /// Where the original's pixels lie in the logical space.
@@ -82,19 +77,27 @@ const PIXEL_ASPECT: f32 = 8.0 / 7.0;
 struct Place {
     x: (f32, f32),
     y: (f32, f32),
+    unit: f32,
 }
 
 impl Place {
-    fn new(narrow: bool) -> Self {
-        if narrow {
-            // The 4:3 picture is narrower than the logical space, which is fitted to its width: the picture's top is
-            // above the space's.
-            let across = WIDTH / NARROW_WIDTH;
-            let down = across / PIXEL_ASPECT;
-            Self { x: (across, 0.0), y: (down, (HEIGHT - down * VIEW_LINES) / 2.0) }
-        } else {
-            let across = WIDTH / VIEW_WIDTH;
-            Self { x: (across, MARGIN_LEFT * across), y: (HEIGHT / VIEW_LINES, 0.0) }
+    fn new(aspect: Aspect) -> Self {
+        let across = WIDTH / SNES_WIDTH;
+        let wide = WIDTH / FRAME_WIDTH;
+        let y = (HEIGHT / FRAME_HEIGHT, 0.0);
+        match aspect {
+            Aspect::Wide => Self { x: (wide, SNES_LEFT * wide), y, unit: wide },
+            // Fill widens the windows, but the rows still have the height of the wide view.
+            Aspect::Fill => Self { x: (across, 0.0), y, unit: wide },
+            Aspect::Original => {
+                // The logical space fits the width of the narrow picture, whose top is above it.
+                let down = across / PIXEL_ASPECT;
+                Self {
+                    x: (across, 0.0),
+                    y: (down, (HEIGHT - down * FRAME_HEIGHT) / 2.0),
+                    unit: across,
+                }
+            }
         }
     }
 
@@ -108,7 +111,7 @@ impl Place {
 
     /// A size of the 16:9 view's design at this picture's scale.
     fn size(self, size: f32) -> f32 {
-        size * self.x.0 / (WIDTH / VIEW_WIDTH)
+        size * self.unit / (WIDTH / FRAME_WIDTH)
     }
 
     /// The window over the original's window of the pixels `[left, top, right, bottom]`, a pixel larger on every side.
@@ -171,7 +174,7 @@ fn menu_label(entry: Entry) -> &'static str {
 /// The draw list of the battle's menu windows.
 #[must_use]
 pub fn battle_screen(view: &BattleView) -> DrawList {
-    let place = Place::new(view.narrow);
+    let place = Place::new(view.aspect);
     let mut list = DrawList::new();
     list.set_over_game();
     match view.column {
@@ -409,7 +412,7 @@ mod tests {
     }
 
     fn view(column: Option<Column>, panel: Option<Panel>) -> BattleView {
-        BattleView { column, panel, top: None, narrow: false }
+        BattleView { column, panel, top: None, aspect: Aspect::Wide }
     }
 
     fn member(name: &str, bp: u64) -> Member {
@@ -425,8 +428,8 @@ mod tests {
         }
     }
 
-    fn top(top: Top, narrow: bool) -> DrawList {
-        battle_screen(&BattleView { column: None, panel: None, top: Some(top), narrow })
+    fn top(top: Top, aspect: Aspect) -> DrawList {
+        battle_screen(&BattleView { column: None, panel: None, top: Some(top), aspect })
     }
 
     fn pick(cursor: usize, page: usize, pages: usize) -> Top {
@@ -485,8 +488,8 @@ mod tests {
         let rows = vec![member("Gohan", 15_255), member("Android 17", 999_999_999), {
             Member { hp: 65_535, ki: 65_535, ..member("Chiaotzu", 1_872_038_440) }
         }];
-        for narrow in [false, true] {
-            let list = top(Top::Party(rows.clone()), narrow);
+        for aspect in [Aspect::Wide, Aspect::Original, Aspect::Fill] {
+            let list = top(Top::Party(rows.clone()), aspect);
             let shown = texts(&list);
             for text in [
                 "HP",
@@ -504,7 +507,7 @@ mod tests {
             ] {
                 assert!(shown.iter().any(|one| one == text), "{text} in {shown:?}");
             }
-            if !narrow {
+            if aspect != Aspect::Original {
                 assert!(covers_the_top(&list));
                 kept_inside(&list);
             }
@@ -514,14 +517,14 @@ mod tests {
     #[test]
     fn the_panel_has_every_member_and_grows_only_past_four() {
         let names = ["Goku", "Gohan", "Piccolo", "Krillin", "Android 17"];
-        for narrow in [false, true] {
-            let place = Place::new(narrow);
+        for aspect in [Aspect::Wide, Aspect::Original, Aspect::Fill] {
+            let place = Place::new(aspect);
             let mut bottoms = Vec::new();
             for count in 1..=5 {
                 let mut rows: Vec<Member> =
                     names[..count].iter().map(|name| member(name, 1_872_038_440)).collect();
                 rows[count - 1].hp = 0;
-                let list = top(Top::Party(rows), narrow);
+                let list = top(Top::Party(rows), aspect);
                 let shown = texts(&list);
                 for name in &names[..count] {
                     assert!(shown.iter().any(|one| one == name), "{name} in {shown:?}");
@@ -552,8 +555,8 @@ mod tests {
 
     #[test]
     fn the_pick_list_has_full_names_the_cursor_the_done_mark_and_the_members_figures() {
-        for narrow in [false, true] {
-            let list = top(pick(1, 0, 1), narrow);
+        for aspect in [Aspect::Wide, Aspect::Original, Aspect::Fill] {
+            let list = top(pick(1, 0, 1), aspect);
             let shown = texts(&list);
             for text in [
                 "Gohan", "Krillin", "Chiaotzu", "E", "LV", "28", "HP", "403/410", "KI", "223/230",
@@ -578,7 +581,7 @@ mod tests {
                     .any(|op| matches!(op, Op::CursorDown { .. } | Op::CursorUp { .. })),
                 "one page"
             );
-            if !narrow {
+            if aspect != Aspect::Original {
                 assert!(covers_the_top(&list));
                 kept_inside(&list);
             }
@@ -588,7 +591,7 @@ mod tests {
     #[test]
     fn the_pick_lists_pages_have_the_originals_arrows() {
         let arrows = |page| {
-            let list = top(pick(0, page, 2), false);
+            let list = top(pick(0, page, 2), Aspect::Wide);
             let up = list.ops().iter().any(|op| matches!(op, Op::CursorUp { .. }));
             let down = list.ops().iter().any(|op| matches!(op, Op::CursorDown { .. }));
             (up, down)
@@ -680,12 +683,24 @@ mod tests {
     }
 
     #[test]
+    fn fill_widens_the_command_window_and_keeps_the_rows_at_the_same_height() {
+        let mut commands = view(Some(Column::Commands { cursor: 0 }), None);
+        let wide = windows(&battle_screen(&commands))[0];
+        commands.aspect = Aspect::Fill;
+        let list = battle_screen(&commands);
+        let filled = windows(&list)[0];
+        assert_eq!((filled.x, filled.right()), (15.0 * 5.0, 81.0 * 5.0));
+        assert_eq!((filled.y, filled.h), (wide.y, wide.h));
+        assert_eq!(under_cursor(&list), ["Atk."]);
+    }
+
+    #[test]
     fn the_narrow_picture_has_the_windows_at_the_originals_pixels_too() {
         let narrow = BattleView {
             column: Some(Column::Commands { cursor: 0 }),
             panel: None,
             top: None,
-            narrow: true,
+            aspect: Aspect::Original,
         };
         let window = windows(&battle_screen(&narrow))[0];
         // The 4:3 picture: 256 pixels across the logical width, 239 lines about its middle

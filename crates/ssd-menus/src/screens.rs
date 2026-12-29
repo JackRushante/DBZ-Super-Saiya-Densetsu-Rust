@@ -10,6 +10,7 @@ use crate::layout::{
     SMALL_TEXT, WIDTH, fit, palette, text_width,
 };
 use crate::nav::{Entry, MENU_ROWS, ModsAsk, command_rows};
+use crate::options::video::Aspect;
 use crate::options::{Category, Kind};
 pub mod battle;
 mod parts;
@@ -1650,8 +1651,28 @@ pub enum SlotList {
 /// The original's picture is its 256 x 239 pixels, centred in the 372-pixel-wide frame of the 16:9 view (with 58
 /// pixels of the map at each side), so a pixel of the original lies at `(x + SNES_LEFT, y)` in that frame.
 const SNES_LEFT: f32 = 58.0;
+const SNES_WIDTH: f32 = 256.0;
 const FRAME_WIDTH: f32 = 372.0;
 const FRAME_HEIGHT: f32 = 239.0;
+
+/// A centred window covering part of a fixed picture. In Fill its sides move with the picture,
+/// leaving the text and the row heights alone.
+fn over_picture(rect: Rect, aspect: Aspect) -> Rect {
+    if aspect != Aspect::Fill {
+        return rect;
+    }
+    let width = (rect.w * FRAME_WIDTH / SNES_WIDTH).min(WIDTH - 2.0 * MARGIN);
+    Rect::new((WIDTH - width) / 2.0, rect.y, width, rect.h)
+}
+
+/// Left margin in game pixels and width of a pixel for the labels over the original picture.
+fn label_columns(aspect: Aspect) -> (f32, f32) {
+    if aspect == Aspect::Fill {
+        (0.0, WIDTH / SNES_WIDTH)
+    } else {
+        (SNES_LEFT, WIDTH / FRAME_WIDTH)
+    }
+}
 
 /// Where the badge of `slot` goes on `list`, in the original's pixels (left, top, right, bottom): on the Continue list
 /// right of the slot's tab (the tabs' tops are 48, 104 and 160); on the Save list right of the slot's row (the rows
@@ -1671,17 +1692,17 @@ fn badge_rect(list: SlotList, slot: usize) -> (f32, f32, f32, f32) {
 
 /// The CHEATS badges of a slot list: a tag beside each slot whose save was made with a cheat on (`marked`).
 #[must_use]
-pub fn slot_badges(list: SlotList, marked: [bool; 3]) -> DrawList {
+pub fn slot_badges(list: SlotList, marked: [bool; 3], aspect: Aspect) -> DrawList {
     let mut out = DrawList::new();
     for (slot, &on) in marked.iter().enumerate() {
         if !on {
             continue;
         }
         let (left, top, right, bottom) = badge_rect(list, slot);
-        let scale_x = WIDTH / FRAME_WIDTH;
+        let (margin, scale_x) = label_columns(aspect);
         let scale_y = HEIGHT / FRAME_HEIGHT;
         let rect = Rect::new(
-            (left + SNES_LEFT) * scale_x,
+            (left + margin) * scale_x,
             top * scale_y,
             (right - left) * scale_x,
             (bottom - top) * scale_y,
@@ -1708,14 +1729,15 @@ const SCOUTER_TEXT: Color = Color::rgb(0xFF, 0xFF, 0x63);
 /// power. `column` and `row` are the tile of the original's label; its figures are the six tiles under it, which the box
 /// covers however short the number is.
 #[must_use]
-pub fn scouter_reading(column: u8, row: u8, bp: u64) -> DrawList {
+pub fn scouter_reading(column: u8, row: u8, bp: u64, aspect: Aspect) -> DrawList {
     let mut out = DrawList::new();
-    let (scale_x, scale_y) = (WIDTH / FRAME_WIDTH, HEIGHT / FRAME_HEIGHT);
+    let (margin, scale_x) = label_columns(aspect);
+    let scale_y = HEIGHT / FRAME_HEIGHT;
     let line = 8.0 * scale_y;
     let text = crate::numbers::bp_text(bp);
     let wide = (crate::layout::text_width(&text, line) + 6.0 * scale_x).max(60.0 * scale_x);
     // The original's figures lie up to 4 pixels left or right of their tiles, by the enemy's place.
-    let x = ((f32::from(column) * 8.0 - 6.0 + SNES_LEFT) * scale_x).clamp(0.0, WIDTH - wide);
+    let x = ((f32::from(column) * 8.0 - 6.0 + margin) * scale_x).clamp(0.0, WIDTH - wide);
     let rect = Rect::new(x, f32::from(row) * line - scale_y, wide, 2.0 * line + 2.0 * scale_y);
     out.fill(rect, SCOUTER_FILL);
     out.push(Op::Outline { rect, width: scale_x, color: SCOUTER_TEXT });
@@ -3335,8 +3357,11 @@ mod tests {
     #[test]
     fn the_cheats_badges_mark_each_slot_saved_with_a_cheat_inside_the_space() {
         for list in [SlotList::Continue, SlotList::Save] {
-            assert!(slot_badges(list, [false; 3]).ops().is_empty(), "no badge without a cheat");
-            let all = slot_badges(list, [true; 3]);
+            assert!(
+                slot_badges(list, [false; 3], Aspect::Wide).ops().is_empty(),
+                "no badge without a cheat"
+            );
+            let all = slot_badges(list, [true; 3], Aspect::Wide);
             let badges = all.texts().filter(|(_, _, text)| *text == "CHEATS").count();
             assert_eq!(badges, 3, "{list:?}: one badge a slot");
             for op in all.ops() {
@@ -3345,19 +3370,38 @@ mod tests {
                     assert!(rect.y >= 0.0 && rect.bottom() <= HEIGHT, "{rect:?}");
                 }
             }
-            let one = slot_badges(list, [false, true, false]);
+            let one = slot_badges(list, [false, true, false], Aspect::Wide);
             assert_eq!(one.texts().count(), 1, "only the marked slot");
         }
         // The Continue list's first tag is below the first slot's tab, the Save list's second one at its second row.
-        let continue_first = slot_badges(SlotList::Continue, [true, false, false]);
+        let continue_first = slot_badges(SlotList::Continue, [true, false, false], Aspect::Wide);
         let (_, first_y, _) = continue_first.texts().next().expect("the badge text");
         assert!(
             first_y > 63.0 * HEIGHT / FRAME_HEIGHT - 1.0 && first_y < HEIGHT / 2.0,
             "{first_y}"
         );
-        let save_second = slot_badges(SlotList::Save, [false, true, false]);
+        let save_second = slot_badges(SlotList::Save, [false, true, false], Aspect::Wide);
         let (_, second_y, _) = save_second.texts().next().expect("the badge text");
         assert!((second_y - 202.0 * HEIGHT / FRAME_HEIGHT).abs() < 1.0, "{second_y}");
+    }
+
+    #[test]
+    fn fill_covers_the_original_titles_cursor_and_both_labels() {
+        let menu = title::title_menu(0, Aspect::Fill);
+        let Op::Window { rect } = menu.ops()[0] else { panic!("no title menu") };
+        // The original cursor and labels occupy columns 24 through 206.
+        let scale = WIDTH / SNES_WIDTH;
+        assert!(rect.x <= 24.0 * scale && rect.right() >= 207.0 * scale);
+    }
+
+    #[test]
+    fn fill_places_badges_and_scouter_readings_over_the_wider_picture() {
+        let badge = slot_badges(SlotList::Save, [true, false, false], Aspect::Fill);
+        assert_eq!(badge.texts().next().unwrap().0, 221.0 * 5.0);
+        let reading = scouter_reading(4, 10, 123, Aspect::Fill);
+        let Op::Fill { rect, .. } = reading.ops()[0] else { panic!("no reading") };
+        assert_eq!(rect.x, (4.0 * 8.0 - 6.0) * 5.0);
+        assert!(rect.right() >= (4.0 * 8.0 + 48.0) * 5.0);
     }
 
     #[test]

@@ -833,6 +833,62 @@ impl Nav {
         self.command = 0;
     }
 
+    /// The rows leading to the current field menu, which can move without moving the original's
+    /// cursor. Questions, pending actions and key capture never go in a save state.
+    #[must_use]
+    pub fn field_cursor(&self) -> Option<Vec<u8>> {
+        let command = u8::try_from(self.command).ok()?;
+        let menu = u8::try_from(self.menu).ok()?;
+        match self.screen {
+            Screen::Command => Some(vec![command]),
+            Screen::Menu => Some(vec![command, menu]),
+            Screen::Options => Some(vec![
+                command,
+                menu,
+                u8::try_from(self.options.category).ok()?,
+                u8::try_from(self.options.row).ok()?,
+            ]),
+            _ => None,
+        }
+    }
+
+    /// Restores only a path that still exists in the current command list and options pages.
+    #[must_use]
+    pub fn from_field_cursor(rows: &[Entry], path: &[u8], controls_page: usize) -> Option<Self> {
+        let (&command, tail) = path.split_first()?;
+        let mut nav = Self { command: usize::from(command), ..Self::default() };
+        let entry = rows.get(nav.command)?;
+        if tail.is_empty() {
+            return Some(nav);
+        }
+        if *entry != Entry::Menu {
+            return None;
+        }
+        let (&menu, tail) = tail.split_first()?;
+        nav.menu = usize::from(menu);
+        let choice = MENU_ROWS.get(nav.menu)?;
+        match *tail {
+            [] => nav.screen = Screen::Menu,
+            [category, row] if *choice == Entry::Options => {
+                nav.screen = Screen::Options;
+                nav.options.category = usize::from(category);
+                nav.options.row = usize::from(row);
+                nav.set_controls_page(controls_page);
+                let category = *Category::ALL.get(nav.options.category)?;
+                if category == Category::Controls {
+                    let last = nav.list_page().map_or(controls::ACTIONS, |(_, count)| count);
+                    if nav.options.row > last {
+                        return None;
+                    }
+                } else if category.rows().get(nav.options.row)?.is_info() {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+        Some(nav)
+    }
+
     /// Shows the bag's `tab` from its first stack.
     pub fn set_tab(&mut self, tab: Tab) {
         self.bag.tab = tab;

@@ -5,6 +5,7 @@
 use crate::draw::{Align, DrawList, Op, Rect};
 use crate::layout::{CURSOR_HEIGHT, LARGE_TEXT, LINE, SMALL_TEXT, fit, palette};
 use crate::numbers::bp_text;
+use crate::options::video::Aspect;
 use crate::view::{Member, Picture};
 
 use super::parts::{choice_chips, money};
@@ -15,9 +16,9 @@ const MENU: Rect = Rect::new(260.0, 562.0, 760.0, 80.0);
 /// The title menu: "New game" and "Continue" side by side, as the original sets them (Left and Right move the cursor),
 /// with the cursor on `cursor` (0 New game, 1 Continue).
 #[must_use]
-pub fn title_menu(cursor: u8) -> DrawList {
+pub fn title_menu(cursor: u8, aspect: Aspect) -> DrawList {
     let mut list = DrawList::new();
-    list.push(Op::Window { rect: MENU });
+    list.push(Op::Window { rect: super::over_picture(MENU, aspect) });
     for (index, (x, label)) in [(380.0, "New game"), (720.0, "Continue")].into_iter().enumerate() {
         if usize::from(cursor) == index {
             list.push(Op::Cursor { x: x - 32.0, y: MENU.middle_y() - CURSOR_HEIGHT / 2.0 });

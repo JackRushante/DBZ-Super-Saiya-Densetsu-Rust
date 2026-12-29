@@ -276,6 +276,23 @@ pub fn session_path(state: &Path) -> PathBuf {
     state.with_extension("hd")
 }
 
+/// Only a menu that covers the field needs the last unobstructed picture. Write it after the state
+/// so running out of space for the picture cannot cost the player the save.
+pub fn write_field(state: &Path, hd: Option<&Hd>, wram: &[u8]) {
+    let path = state.with_extension("field");
+    let _ = std::fs::remove_file(&path);
+    if let Some(bytes) = hd.filter(|hd| hd.covers(wram)).and_then(Hd::field_bytes)
+        && let Err(error) = ssd_oracle::write_atomic(&path, &bytes)
+    {
+        log::warn!("saving the menu backdrop failed: {error}");
+    }
+}
+
+/// The picture behind the menu, absent in older states and when no menu covered the field.
+pub fn read_field(state: &Path) -> Option<Vec<u8>> {
+    std::fs::read(state.with_extension("field")).ok()
+}
+
 /// Writes the machine state `bytes` as the file `path`, and the HD menus' part of it beside it. The two go together: both
 /// are on the disk before either takes its place, so a full disk leaves the older state with the older part. A state of
 /// Classic has no such part, and an older one goes.

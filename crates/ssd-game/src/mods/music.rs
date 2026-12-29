@@ -29,6 +29,7 @@
 //! music packs is the same as it was.
 
 use super::scene_ext::{Bus, Cpu};
+use crate::gameplay::is_battle_mode;
 use ssd_mod::Family;
 use ssd_mod::music::{
     BATTLE, FIRST_PACK_GROUP, FIRST_PACK_MAP, FIRST_THEMES, MORE_SLOT, NONE, SLOT, STAND_IN,
@@ -163,12 +164,6 @@ fn has_song(bank: u8, song: u8) -> bool {
     }
 }
 
-/// Whether `game_mode` is one of a battle's: 2 (its start and the commands), 4 (it runs) and `$0C`, the stage some attacks
-/// and power-ups run in (`docs/re/data/scenes.md`, "Modes"), after which the battle goes on.
-fn in_battle(mode: u8) -> bool {
-    matches!(mode & 0x7F, 2 | 4 | 0x0C)
-}
-
 /// The cues of the image.
 #[derive(Debug, Clone, Copy)]
 struct Item(u32);
@@ -248,7 +243,7 @@ fn moment(bus: &mut impl Bus, item: Item) -> u8 {
         bus.write(STEP, NONE);
     }
     let map = bus.read(MAP_ID);
-    if in_battle(mode) {
+    if is_battle_mode(mode) {
         let group = bus.read(GROUP);
         let ours = i64::from(map) >= FIRST_PACK_MAP && map < 128;
         // A scene played inside the battle may have given its own (`interludes`).
@@ -299,7 +294,7 @@ fn engaged(bus: &impl Bus) -> bool {
 fn original_moment(bus: &mut impl Bus, stopped: bool) -> u8 {
     let mode = bus.read(GAME_MODE) & 0x7F;
     let song = if stopped { 0 } else { bus.read(SONG) };
-    if in_battle(mode) {
+    if is_battle_mode(mode) {
         return match song {
             _ if stopped => NONE,
             _ if bus.read(WON) != 0 => VICTORY,
@@ -402,7 +397,7 @@ fn send(bus: &mut impl Bus) {
     if song {
         bus.write(SONG, pending);
         bus.write(GAME_STOPPED, 0);
-        if pending == VICTORY_SONG && in_battle(bus.read(GAME_MODE)) {
+        if pending == VICTORY_SONG && is_battle_mode(bus.read(GAME_MODE)) {
             bus.write(WON, 1);
         }
     }
@@ -425,7 +420,8 @@ fn send(bus: &mut impl Bus) {
     let known = (1..=THEMES.len() as u8).contains(&theme);
     // The host's track of the theme; for a theme it has none for, the track that is playing goes on, but not into or
     // within a battle. A theme of the original's songs has its own track only: else the game's music plays.
-    let held = if in_battle(bus.read(GAME_MODE)) || derived { NONE } else { bus.read(HOST_PLAYS) };
+    let held =
+        if is_battle_mode(bus.read(GAME_MODE)) || derived { NONE } else { bus.read(HOST_PLAYS) };
     let (stand_in, fallback) = match item {
         Some(item) if known && !derived => item.fallback(bus, theme),
         _ => (NONE, 0),

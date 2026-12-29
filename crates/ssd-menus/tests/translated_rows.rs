@@ -118,7 +118,7 @@ fn every_word_of_the_screens_has_its_row() {
     let table = UiText::parse(&text.join("\n"));
     assert_eq!(table.len(), rows.len(), "no row twice");
     let mut lists = training();
-    for behind in [Behind::Field, Behind::Game] {
+    for behind in [Behind::Field, Behind::Game(ssd_menus::options::video::Aspect::Wide)] {
         lists.push(gravity_screen(20, behind));
         for question in [None, Some((["Yes", "No"], 0)), Some((["Eat", "Nothing"], 1))] {
             lists.push(message_screen(&said(question), behind));
@@ -167,6 +167,28 @@ fn the_words_of_the_game_page_have_their_rows() {
         view.row = index;
         let shown = options_screen(&view);
         assert!(shown.texts().any(|(_, _, text)| text == row.help), "{:?} is broken", row.help);
+    }
+}
+
+#[test]
+fn the_words_of_the_fill_aspect_have_their_rows() {
+    let rows = rows();
+    let category = Category::Video;
+    let values: Vec<_> = category.rows().iter().map(RowDef::default_index).collect();
+    let index = category.rows().iter().position(|row| row.key == "video.aspect").unwrap();
+    let view = OptionsView {
+        category,
+        row: index,
+        values,
+        confirm: None,
+        restart: None,
+        video: None,
+        controls: None,
+    };
+    let shown = options_screen(&view);
+    for text in ["16:9 Fill", category.rows()[index].help] {
+        assert!(rows.contains(&text), "{text:?} has no row");
+        assert!(shown.texts().any(|(_, _, drawn)| drawn == text), "{text:?} is broken");
     }
 }
 

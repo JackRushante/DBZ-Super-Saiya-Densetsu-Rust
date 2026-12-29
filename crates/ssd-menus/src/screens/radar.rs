@@ -3,6 +3,7 @@
 
 use crate::draw::{Align, DrawList, Op, Rect};
 use crate::layout::{LARGE_TEXT, SMALL_TEXT, palette};
+use crate::options::video::Aspect;
 
 use super::parts::ground;
 
@@ -19,14 +20,15 @@ pub fn radar_cover() -> DrawList {
 
 /// The frame around the radar. Nothing is drawn over [`PICTURE`].
 #[must_use]
-pub fn radar_screen() -> DrawList {
+pub fn radar_screen(aspect: Aspect) -> DrawList {
     let mut list = DrawList::new();
-    let outer = PICTURE.grow(14.0);
+    let picture = super::over_picture(PICTURE, aspect);
+    let outer = picture.grow(14.0);
     // The frame as four bands, so the picture inside stays clear: dark red, orange, dark red, like a window's.
     for (grow, colour) in
         [(14.0, palette::DARK_RED), (12.0, palette::ORANGE), (4.0, palette::DARK_RED)]
     {
-        let rect = PICTURE.grow(grow);
+        let rect = picture.grow(grow);
         let width = if grow > 12.0 {
             2.0
         } else if grow > 4.0 {

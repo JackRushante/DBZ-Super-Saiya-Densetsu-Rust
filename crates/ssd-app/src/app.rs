@@ -40,6 +40,7 @@ use ssd_hd::world::WideFrame;
 use ssd_hd::{HdFrame, HdOptions, png};
 use ssd_menus::Screen;
 use ssd_menus::options::Values;
+use ssd_menus::options::video::Aspect;
 use ssd_oracle::report::ReproHeader;
 use ssd_oracle::{
     AudioSink, CORE_VERSION, Frame, FrameSize, HookAction, HookMode, HookStats, HostEvent, Joypad,
@@ -187,6 +188,17 @@ fn read_session(state: &std::path::Path) -> Option<Vec<u8>> {
     std::fs::read(saves::session_path(state)).ok()
 }
 
+/// A state replaces the menu and the scene it covered, even if it has no HD files.
+fn restore_menu(hd: &mut Hd, machine: &mut Machine, session: Option<&[u8]>, field: Option<&[u8]>) {
+    hd.reset();
+    hd.load_field(field);
+    if let Some(session) = session
+        && let Err(e) = hd.restore_session(session, machine)
+    {
+        log::warn!("the bag and the cheats of the state were not restored: {e:#}");
+    }
+}
+
 /// Loads the slot file; on any error the machine is left untouched.
 fn load_state(machine: &mut Machine, slot: u8) -> anyhow::Result<()> {
     let path = hotkeys::state_path(slot);
@@ -204,6 +216,13 @@ fn keep_battery_save(machine: &mut Machine, kept: &[u8]) {
     if let Err(error) = machine.write_sram(0, &battery) {
         log::warn!("the saves were not put back after the state: {error}");
     }
+}
+
+/// A state kept in memory in a run that writes no files.
+struct KeptState {
+    machine: Vec<u8>,
+    session: Option<Vec<u8>>,
+    field: Option<Vec<u8>>,
 }
 
 /// What the windowed loop keeps between iterations besides the machine.
@@ -249,11 +268,7 @@ struct WindowState {
     /// The watch that steps the Remastered picture down on a device too slow for it (Android, while the player has not
     /// chosen a scale; see [`crate::auto_scale`]).
     auto_scale: Option<AutoScale>,
-    /// The save states a run that does not persist made, by slot: they stay in memory, as no state file is written
-    /// (see [`apply_controls`]).
-    kept_states: BTreeMap<u8, Vec<u8>>,
-    /// The HD menus' part of each of those states (see [`Hd::session_bytes`]).
-    kept_sessions: BTreeMap<u8, Vec<u8>>,
+    kept_states: BTreeMap<u8, KeptState>,
     /// The player's save on its way to the disk.
     saves: saves::Writes,
     /// The keys and buttons of the player's Controls page.
@@ -327,7 +342,6 @@ impl WindowState {
             video_apply: false,
             auto_scale: None,
             kept_states: BTreeMap::new(),
-            kept_sessions: BTreeMap::new(),
             saves: saves::Writes::default(),
             bindings: Bindings::default(),
             release_input: false,
@@ -349,10 +363,43 @@ impl WindowState {
         }
     }
 
+    /// The file is in landscape order at launch. Afterwards, a turn exchanges
+    /// the two choices, but a resize in the same orientation leaves them alone.
+    fn orient_video(&mut self, before: touch::settings::Orient) {
+        if self.touch.orient() != before
+            && let Some(hd) = &mut self.hd
+        {
+            hd.turn_screen();
+            let values = hd.driver().options().pc.clone();
+            self.video_changed(&values);
+        }
+    }
+
+    /// The file always keeps the landscape choice in the original key, even
+    /// when a change to the touch layout or language writes it in portrait.
+    fn settings_for_file(&self, mut values: Values) -> Values {
+        if self.hd.is_some()
+            && self.touch.enabled
+            && self.touch.orient() == touch::settings::Orient::Portrait
+        {
+            crate::options::video::swap_aspects(&mut values);
+        }
+        values
+    }
+
+    fn write_settings(&self, values: Values) -> anyhow::Result<()> {
+        crate::options::write_settings(&self.settings_for_file(values))
+    }
+
     /// The Video page changed to the PC file's `values`: what the player changed takes effect, and the picture is
     /// made at the new scale and look from the next frame.
     fn video_changed(&mut self, values: &Values) {
         let new = VideoSettings::from_values(values);
+        if self.video_saved.aspect != new.aspect
+            && let Some(hd) = &mut self.hd
+        {
+            hd.set_aspect(new.aspect);
+        }
         self.video.follow(&self.video_saved, &new);
         // A scale the player chooses ends the watch
         if values.get("video.scale").is_some() {
@@ -415,6 +462,9 @@ fn hd_frame(
 ) -> (Joypad, Vec<HostEvent>) {
     let playing = session.is_playing();
     let Some(hd) = state.hd.as_mut() else { return (live, Vec::new()) };
+    if !playing {
+        hd.stop_replaying();
+    }
     // The 16:9 view needs the PPU's render log of every frame, from its start (output only)
     machine.set_line_log(true);
     // The cheat wrappers belong to an Enhanced run's hook table, whatever table the run has now: a change of
@@ -509,7 +559,7 @@ fn hd_frame(
         }
     }
     if let Some(settings) = settings
-        && let Err(error) = crate::options::write_settings(&settings)
+        && let Err(error) = state.write_settings(settings)
     {
         log::warn!("{error:#}");
     }
@@ -544,15 +594,8 @@ fn touch_point(video: &video::Video, x: f32, y: f32) -> egui::Pos2 {
 /// Writes the touch controls' choices and layout into the PC settings file (`ssd.settings`), keeping the other keys
 /// and the copy the HD menus hold, so the Options screen does not write the old layout back.
 fn persist_touch(state: &mut WindowState) {
-    let mut values = match state.hd.as_mut() {
-        Some(hd) => hd.pc_options_mut().clone(),
-        None => crate::options::read_settings().unwrap_or_default(),
-    };
-    state.touch.settings.store(&mut values);
-    if let Some(hd) = state.hd.as_mut() {
-        *hd.pc_options_mut() = values.clone();
-    }
-    if let Err(error) = crate::options::write_settings(&values) {
+    let values = hd::updated_settings(state.hd.as_mut(), |pc| state.touch.settings.store(pc));
+    if let Err(error) = state.write_settings(values) {
         log::warn!("the touch layout was not saved: {error:#}");
     }
 }
@@ -560,30 +603,17 @@ fn persist_touch(state: &mut WindowState) {
 /// Stores `scale` as the Video page's choice in the PC settings file and the copy the HD menus hold: the step down of
 /// [`crate::auto_scale`], kept for the next sessions and shown on the page.
 fn persist_scale(state: &mut WindowState, scale: u32) {
-    let mut values = match state.hd.as_mut() {
-        Some(hd) => hd.pc_options_mut().clone(),
-        None => crate::options::read_settings().unwrap_or_default(),
-    };
-    crate::options::video::store_scale(&mut values, scale);
-    if let Some(hd) = state.hd.as_mut() {
-        *hd.pc_options_mut() = values.clone();
-    }
-    if let Err(error) = crate::options::write_settings(&values) {
+    let values =
+        hd::updated_settings(state.hd.as_mut(), |pc| crate::options::video::store_scale(pc, scale));
+    if let Err(error) = state.write_settings(values) {
         log::warn!("the lower scale was not saved: {error:#}");
     }
 }
 
 /// Forgets the language in the PC settings file and the HD menus' copy of it, so the next start asks for it again.
 fn forget_language(state: &mut WindowState) {
-    let mut values = match state.hd.as_mut() {
-        Some(hd) => hd.pc_options_mut().clone(),
-        None => crate::options::read_settings().unwrap_or_default(),
-    };
-    values.remove(ssd_menus::Language::KEY);
-    if let Some(hd) = state.hd.as_mut() {
-        *hd.pc_options_mut() = values.clone();
-    }
-    if let Err(error) = crate::options::write_settings(&values) {
+    let values = hd::updated_settings(state.hd.as_mut(), |pc| pc.remove(ssd_menus::Language::KEY));
+    if let Err(error) = state.write_settings(values) {
         log::warn!("the language was not forgotten: {error:#}");
     }
 }
@@ -621,8 +651,11 @@ fn ensure_cheats(machine: &mut Machine) {
 }
 
 /// The textures of the HD layer, with the `shape` the window gives the game's picture: a menu's backdrop is that picture.
-fn shaped_art(hd: Option<&mut Hd>, shape: filter::Shape) -> Option<&mut hd::Art> {
+fn shaped_art(hd: Option<&mut Hd>, video: VideoSettings) -> Option<&mut hd::Art> {
     let art = hd?.art();
+    let mut shape = video.shape();
+    // The menu keeps an earlier picture, which may have different sides from the live frame.
+    shape.crop |= video.aspect == Aspect::Fill && art.bordered();
     art.set_shape(shape);
     Some(art)
 }
@@ -740,7 +773,10 @@ fn apply_controls(
             let session = state.hd.as_ref().and_then(Hd::session_bytes);
             if paths::persists() {
                 match save_state(machine, slot, session.as_deref()) {
-                    Ok(path) => log::info!("state saved to {}", path.display()),
+                    Ok(path) => {
+                        saves::write_field(&path, state.hd.as_ref(), machine.wram());
+                        log::info!("state saved to {}", path.display());
+                    }
                     Err(e) => {
                         log::warn!("saving state failed: {e:#}");
                         let reason = e.root_cause();
@@ -749,11 +785,14 @@ fn apply_controls(
                 }
             } else {
                 // A run that does not persist keeps the state in memory: no state file is written.
-                state.kept_states.insert(slot, machine.save_state());
-                match session {
-                    Some(session) => state.kept_sessions.insert(slot, session),
-                    None => state.kept_sessions.remove(&slot),
-                };
+                let field = state
+                    .hd
+                    .as_ref()
+                    .filter(|hd| hd.covers(machine.wram()))
+                    .and_then(Hd::field_bytes);
+                state
+                    .kept_states
+                    .insert(slot, KeptState { machine: machine.save_state(), session, field });
                 log::info!("state of slot {slot} kept in memory: this run writes no state file");
             }
         }
@@ -765,12 +804,10 @@ fn apply_controls(
                 machine.sram().map(<[u8]>::to_vec)
             });
             // A state this run kept is loaded from memory; any other is read from the states folder.
-            let (loaded, session) = match state.kept_states.get(&slot) {
-                Some(bytes) => (
-                    machine.load_state(bytes).map_err(anyhow::Error::from),
-                    state.kept_sessions.get(&slot).cloned(),
-                ),
-                None => (load_state(machine, slot), read_session(&hotkeys::state_path(slot))),
+            let kept = state.kept_states.get(&slot);
+            let loaded = match kept {
+                Some(kept) => machine.load_state(&kept.machine).map_err(anyhow::Error::from),
+                None => load_state(machine, slot),
             };
             match loaded {
                 Ok(()) => {
@@ -779,22 +816,31 @@ fn apply_controls(
                     }
                     // The stop banner described the position the load has just left.
                     state.panel.debug.clear_banner();
-                    // The HD menu and the bag described the game that was there: the state's own come back with it.
                     if let Some(hd) = state.hd.as_mut() {
-                        hd.reset();
-                        match &session {
-                            Some(session) => {
-                                if let Err(e) = hd.restore_session(session, machine) {
-                                    log::warn!(
-                                        "the bag and the cheats of the state were not restored: {e:#}"
-                                    );
-                                }
+                        if let Some(kept) = kept {
+                            restore_menu(
+                                hd,
+                                machine,
+                                kept.session.as_deref(),
+                                kept.field.as_deref(),
+                            );
+                        } else {
+                            let path = hotkeys::state_path(slot);
+                            let session = read_session(&path);
+                            if session.is_none() {
+                                log::warn!(
+                                    "the state of slot {slot} has no bag and cheats beside it (slot{slot}.hd): they are those of the save it was made on, or start anew"
+                                );
                             }
-                            None => log::warn!(
-                                "the state of slot {slot} has no bag and cheats beside it (slot{slot}.hd): they are those of the save it was made on, or start anew"
-                            ),
+                            restore_menu(
+                                hd,
+                                machine,
+                                session.as_deref(),
+                                saves::read_field(&path).as_deref(),
+                            );
                         }
                     }
+                    rebase_picture(state, machine);
                     log::info!("state loaded from slot {slot}");
                 }
                 Err(e) => {
@@ -956,6 +1002,16 @@ enum Draw {
     /// As [`Draw::Later`] for a run at its own speed (Latency Smooth): the picture of the frame before is waited for
     /// when it is not done, so no frame is dropped, and the drawing of this one overlaps the next window frame's.
     Next,
+}
+
+/// A state load can land on the same frame number in a different scene. Forget the pictures
+/// from before the load. The next frame starts with the restored map, camera and game mode,
+/// just as if the preceding frame had run without being drawn.
+fn rebase_picture(state: &mut WindowState, machine: &Machine) {
+    state.view = None;
+    state.hd_view = None;
+    state.frame_start = None;
+    note_view(state, machine, Draw::Skip);
 }
 
 /// The 16:9 view of the frame that just ran, in Enhanced mode: the picture the window shows, and
@@ -1372,7 +1428,7 @@ fn note_pixels(state: &mut WindowState, machine: &Machine, composed: bool) {
 /// frames it just ran ([`run_frames`] draws none).
 fn draw_shown(state: &mut WindowState, machine: &Machine) {
     let drawn = Instant::now();
-    let draw = if state.fast_forward && !state.covered {
+    let draw = if state.fast_forward && state.continuous && !state.covered {
         Draw::Later
     } else if drawn_next(state, machine) {
         Draw::Next
@@ -1486,40 +1542,63 @@ fn fallback_picture(
     }
 }
 
-/// The pictures the window shows: the Enhanced picture of the frame just run (`--hd-scale`, from
-/// the 16:9 view or `picture`), unless a verification shows its two Classic ones; else the 16:9
-/// view of Enhanced mode, else the PPU's own frame.
+/// The pictures the window shows, with the aspect of the overlays drawn over this frame.
+/// A map or flight already occupies the full width in Fill, so its labels keep their positions.
 fn game_views<'a>(
     hd_view: Option<&'a (u64, ssd_hd::world::SharedHd)>,
     view: Option<&'a (u64, WideFrame)>,
     machine: &'a Machine,
     picture: Option<&'a HdFrame>,
     verify: Option<&'a LockstepRun>,
-    smooth: bool,
-) -> Vec<GameView<'a>> {
-    // The 16:9 picture is named by its serial: a picture the window showed last is not uploaded again
-    let shared = current_hd_view(hd_view, machine).filter(|_| verify.is_none());
-    let shown = match shared {
-        Some(shared) => Some((&shared.picture.picture, Some(shared.serial))),
-        None => picture.map(|picture| (picture, None)),
+    video: VideoSettings,
+) -> (Vec<GameView<'a>>, Aspect) {
+    if let Some(run) = verify {
+        return (
+            vec![
+                GameView::classic(&run.machine_a().frame()),
+                GameView::classic(&run.machine_b().frame()),
+            ],
+            Aspect::Original,
+        );
+    }
+    let (mut game, window) = if let Some(shared) = current_hd_view(hd_view, machine) {
+        let picture = &shared.picture.picture;
+        let game = GameView::enhanced(picture, &machine.frame(), video.linear());
+        let window = shared.picture.bordered.then_some((picture.logical.x, picture.logical.width));
+        (game.with_serial(shared.serial), window)
+    } else if let Some(picture) = picture {
+        (GameView::enhanced(picture, &machine.frame(), video.linear()), Some((0, picture.width)))
+    } else {
+        let view = current_view(view, machine);
+        let game = GameView::classic(&game_frame(view, machine));
+        let window = match view {
+            Some(wide) if wide.bordered() => {
+                Some((wide.logical.x as u32, wide.logical.width as u32))
+            }
+            Some(_) => None,
+            None => Some((0, game.width)),
+        };
+        (game, window)
     };
-    match (shown, verify) {
-        (Some((picture, serial)), _) => {
-            let view = GameView::enhanced(picture, &machine.frame(), smooth);
-            vec![match serial {
-                Some(serial) => view.with_serial(serial),
-                None => view,
-            }]
-        }
-        (None, Some(run)) => vec![
-            GameView::classic(&run.machine_a().frame()),
-            GameView::classic(&run.machine_b().frame()),
-        ],
-        (None, None) => {
-            let wide = game_frame(current_view(view, machine), machine);
-            vec![GameView::classic(&wide)]
+    let mut aspect = video.aspect;
+    if aspect == Aspect::Fill {
+        game.fill = Some(fill_uv(game.width, window));
+        if window.is_none() {
+            aspect = Aspect::Wide;
         }
     }
+    (vec![game], aspect)
+}
+
+/// Draw the full texture for maps and flights, or just its original window for a picture with
+/// black sides. Either way the canvas can reuse the renderer's texture.
+fn fill_uv(width: u32, window: Option<(u32, u32)>) -> egui::Rect {
+    let (x, span) = window.unwrap_or((0, width));
+    let width = width.max(1) as f32;
+    egui::Rect::from_min_max(
+        egui::pos2(x as f32 / width, 0.0),
+        egui::pos2((x + span) as f32 / width, 1.0),
+    )
 }
 
 /// The pictures of the window with the last pass of the Video page: the 4:3 crop, the scanlines and the CRT filter
@@ -1952,7 +2031,10 @@ fn open_state(row: usize, state: &mut WindowState, machine: &mut Machine) {
             state.controls.paused = true;
             if let Some(hd) = state.hd.as_mut() {
                 hd.reset();
+                // A report's state has no picture beside it: the one of the scene before must not stay
+                hd.load_field(None);
             }
+            rebase_picture(state, machine);
             state.panel.debug.banner = Some(Banner {
                 label: "Opened".to_owned(),
                 title: stem(&report.state),
@@ -2153,7 +2235,13 @@ fn windowed_loop(
     if touch_on {
         sdl3::hint::set("SDL_TOUCH_MOUSE_EVENTS", "0");
     }
-    // A launch after the system killed the app in the background continues from the state kept then.
+    #[cfg(target_os = "android")]
+    let opening = sdl.event()?.add_event_watch(crate::android_lifecycle::startup_event);
+    let mut shown = (state.controls.speed, state.controls.slot);
+    let mut video = video::Video::new(&video_subsystem, &window_title(shown.0, shown.1))?;
+    #[cfg(target_os = "android")]
+    drop(opening);
+    // Take the state only once the window is ready. A second kill while waiting must keep it.
     #[cfg(target_os = "android")]
     if paths::persists() && !session.is_active() {
         use crate::android_lifecycle::Kept;
@@ -2170,6 +2258,7 @@ fn windowed_loop(
                             "the bag and the cheats of the background state were not restored: {e:#}"
                         );
                     }
+                    rebase_picture(&mut state, machine);
                 }
                 Kept::Refused { other_data: true } => hd.show_note(crate::hd::KEPT_STATE_NOTE),
                 Kept::Refused { other_data: false } | Kept::None => {}
@@ -2178,13 +2267,15 @@ fn windowed_loop(
     }
     refresh_controls(&mut state, session, machine, &env);
     refresh_replays(&mut state, &env);
-    let mut shown = (state.controls.speed, state.controls.slot);
-    let mut video = video::Video::new(&video_subsystem, &window_title(shown.0, shown.1))?;
     state.touch = Touch::new(
         touch_on,
         touch::settings::Settings::from_values(&settings_file),
         video.screen_points(),
     );
+    if touch_on && let Some(hd) = &mut state.hd {
+        crate::options::video::remember_portrait(hd.pc_options_mut());
+        state.orient_video(touch::settings::Orient::Landscape);
+    }
     // Set while the touch MENU, not the player, paused the game: only then does Resume unpause.
     let mut touch_paused = false;
     video.set_fullscreen(state.video.fullscreen);
@@ -2217,7 +2308,7 @@ fn windowed_loop(
         language.store(values);
         let values = values.clone();
         hd.follow_language(&values);
-        if let Err(error) = crate::options::write_settings(&values) {
+        if let Err(error) = state.write_settings(values) {
             log::warn!("the language was not saved: {error:#}");
         }
     }
@@ -2415,7 +2506,9 @@ fn windowed_loop(
             continue 'main;
         }
         if state.touch.enabled {
+            let before = state.touch.orient();
             state.touch.set_screen(video.screen_points());
+            state.orient_video(before);
             let label = match state.controls.speed.multiplier() {
                 2 => "x2",
                 4 => "x4",
@@ -2690,25 +2783,24 @@ fn windowed_loop(
             ]
         });
         let picture = fallback_picture(&state, machine, enhanced.as_mut(), env.verify.is_some());
-        let views = game_views(
+        let (views, aspect) = game_views(
             state.hd_view.as_ref(),
             state.view.as_ref(),
             machine,
             picture.as_ref(),
             env.verify.as_ref(),
-            state.video.linear(),
+            state.video,
         );
         let views = shape_views(views, state.video.shape(), &mut shape_buffer);
         // The HD menu on screen, from this frame's state: nothing on the field, nothing in Classic.
         let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
-        let overlay = state
-            .hd
-            .as_ref()
-            .and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
+        let touch_view = (state.touch.enabled && !state.panel.open).then_some(&state.touch);
+        let overlay = state.hd.as_ref().and_then(|hd| {
+            hd.overlay(machine.wram(), machine.vram(), machine.sram(), aspect, touch_view)
+        });
         let history = &state.history;
-        let touch_view = state.touch.enabled.then_some(&state.touch);
         let panel = &mut state.panel;
-        let mut hd_art = shaped_art(state.hd.as_mut(), state.video.shape());
+        let mut hd_art = shaped_art(state.hd.as_mut(), state.video);
         let symbols = env.symbols();
         let shown: &Machine = machine;
         perf.report_frame(frame_started.elapsed(), pacer.frame_time);
@@ -2786,7 +2878,12 @@ fn take_screenshot(
     let (width, height, rgba) = match kind {
         screenshot::Kind::Window => video
             .capture(views, |ui, games| {
-                ui::draw_game(ui, games, frame_layer(scene, overlay, art.as_deref_mut()));
+                ui::draw_game(
+                    ui,
+                    games,
+                    frame_layer(scene, overlay, art.as_deref_mut()),
+                    hd::on_title(machine.wram()),
+                );
             })
             .map_err(std::io::Error::other)?,
         screenshot::Kind::Frame => original_frame(machine, ppu_stale),
@@ -2948,24 +3045,28 @@ fn write_picture(
         }
         _ => None,
     };
-    let shown_picture = hd_view.map(|view| &view.picture.picture).or(picture.as_ref());
     let registers = machine.cpu_registers();
     // Nothing is paced here, so the header shows the rate the window runs at.
     let status = header_status(machine, &state.history, machine.target_fps() as f32);
     let controls = state.controls;
-    let wide = game_frame(current_view(state.view.as_ref(), machine), machine);
     let mut shape_buffer = Vec::new();
-    let views = match shown_picture {
-        Some(picture) => GameView::enhanced(picture, &machine.frame(), state.video.linear()),
-        None => GameView::classic(&wide),
-    };
-    let views = [filter::shape(views, state.video.shape(), &mut shape_buffer)];
+    let (views, aspect) = game_views(
+        state.hd_view.as_ref(),
+        state.view.as_ref(),
+        machine,
+        picture.as_ref(),
+        None,
+        state.video,
+    );
+    let views = shape_views(views, state.video.shape(), &mut shape_buffer);
     let mut actions = Vec::new();
     state.touch.packs = state.hd.as_ref().is_some_and(|hd| hd.can_open_packs(machine.wram()));
     let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
-    let overlay =
-        state.hd.as_ref().and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
-    let mut hd_art = shaped_art(state.hd.as_mut(), state.video.shape());
+    let touch_view = (state.touch.enabled && !state.panel.open).then_some(&state.touch);
+    let overlay = state.hd.as_ref().and_then(|hd| {
+        hd.overlay(machine.wram(), machine.vram(), machine.sram(), aspect, touch_view)
+    });
+    let mut hd_art = shaped_art(state.hd.as_mut(), state.video);
     let view = View {
         status,
         controls: &controls,
@@ -2975,7 +3076,7 @@ fn write_picture(
         machine,
         symbols: env.symbols(),
         history: &state.history,
-        touch: state.touch.enabled.then_some(&state.touch),
+        touch: touch_view,
     };
     let pixels = offscreen.draw(&views, |ui, games| {
         let art = hd_art.as_deref_mut();
@@ -3046,12 +3147,23 @@ fn run_script_line(
             let bytes = std::fs::read(path).with_context(|| format!("reading {path}"))?;
             session.stop_playback();
             machine.load_state(&bytes).with_context(|| format!("loading {path}"))?;
+            if let Some(hd) = state.hd.as_mut() {
+                let path = Path::new(path);
+                restore_menu(
+                    hd,
+                    machine,
+                    read_session(path).as_deref(),
+                    saves::read_field(path).as_deref(),
+                );
+            }
+            rebase_picture(state, machine);
         }
-        Command::View { narrow } => {
-            state.video.narrow = *narrow;
+        Command::View(aspect) => {
+            state.video.aspect = *aspect;
             // The battle's windows read the row itself.
             if let Some(hd) = state.hd.as_mut() {
-                hd.pc_options_mut().set("video.aspect", u8::from(*narrow).into());
+                hd.pc_options_mut().set("video.aspect", *aspect as i64);
+                hd.set_aspect(*aspect);
             }
         }
         Command::Dump(path) => {
@@ -3257,6 +3369,16 @@ mod tests {
     use ssd_oracle::{FrameStats, FsSaveStore, MemorySaveStore};
 
     #[test]
+    fn fill_removes_only_the_borders_at_any_picture_scale() {
+        let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+        assert_eq!(fill_uv(744, None), whole, "wide map");
+        assert_eq!(fill_uv(256, None), whole, "original frame");
+        let battle =
+            egui::Rect::from_min_max(egui::pos2(58.0 / 372.0, 0.0), egui::pos2(314.0 / 372.0, 1.0));
+        assert_eq!(fill_uv(744, Some((116, 512))), battle);
+    }
+
+    #[test]
     fn the_fallback_pictures_conditions_are_those_of_the_work_ram_before_its_frame() {
         let action = |unit: u8| {
             let mut wram = vec![0_u8; 0x20000];
@@ -3397,6 +3519,34 @@ mod tests {
 
     fn window_state(hooks_switch: HooksSwitch) -> WindowState {
         WindowState::new(Controls::new(HooksArg::Original, hooks_switch, true, true))
+    }
+
+    #[test]
+    fn turning_the_phone_restores_the_aspect_chosen_for_that_orientation() {
+        use touch::settings::Orient;
+
+        let mut state = window_state(HooksSwitch::Allowed);
+        let mut hd = Hd::for_test();
+        // One choice in an older file, then the player widens only landscape.
+        let pc = hd.pc_options_mut();
+        pc.set("video.aspect", 1);
+        crate::options::video::remember_portrait(pc);
+        pc.set("video.aspect", 0);
+        state.hd = Some(hd);
+        let portrait = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(412.0, 914.0));
+        state.touch = Touch::new(true, touch::settings::Settings::default(), portrait);
+        state.orient_video(Orient::Landscape);
+        assert!(state.video.shape().crop, "the taller picture above the buttons");
+        let mut values = state.hd.as_ref().unwrap().driver().options().pc.clone();
+        state.touch.settings.store(&mut values);
+        let saved = state.settings_for_file(values);
+        assert_eq!(saved.get("video.aspect"), Some(0));
+        assert_eq!(saved.get("video.portrait_aspect"), Some(1));
+        state
+            .touch
+            .set_screen(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(914.0, 412.0)));
+        state.orient_video(Orient::Portrait);
+        assert!(!state.video.shape().crop, "the wider map");
     }
 
     /// A complete log of 224 lines with `lines` set to `regs` and nothing else.
@@ -4010,6 +4160,53 @@ mod tests {
     }
 
     #[test]
+    fn a_state_saved_in_the_menu_keeps_its_own_backdrop() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        persisting_in(data.path());
+        let mut env = Env { rom: &[], switch: None, verify: None };
+        let (mut machine, _) = sram_counter_machine();
+        machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
+        let mut state = window_state(HooksSwitch::Allowed);
+        let mut hd = Hd::for_test();
+        hd.note_field(&machine.frame());
+        let picture = hd.field_bytes().unwrap();
+        machine.write_wram(ssd_game::data::FIELD_STATE, &[1]).unwrap();
+        machine.write_wram(ssd_game::data::MENU_DRAW_DONE, &[0x80]).unwrap();
+        hd.frame(machine.wram(), machine.sram(), Joypad::default());
+        assert!(hd.covers(machine.wram()));
+        state.hd = Some(hd);
+        apply_controls(PanelAction::SaveState, &mut state, &mut machine, &env);
+
+        // A UI script that reproduces this slot sees the same field as Load state.
+        let command = Command::Load(hotkeys::state_path(1).display().to_string());
+        let line = Line { number: 1, command };
+        state.hd = Some(Hd::for_test());
+        run_script_line(&line, &mut state, &mut machine, &mut Session::default(), &mut env)
+            .unwrap();
+        assert_eq!(state.hd.as_ref().unwrap().field_bytes().as_ref(), Some(&picture));
+
+        state.hd = Some(Hd::for_test());
+        apply_controls(PanelAction::LoadState, &mut state, &mut machine, &env);
+        assert_eq!(state.hd.as_ref().unwrap().field_bytes(), Some(picture));
+
+        // A broken picture cannot prevent the load or leave the previous scene on screen.
+        let field = hotkeys::state_path(1).with_extension("field");
+        std::fs::write(&field, b"broken").unwrap();
+        machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
+        apply_controls(PanelAction::LoadState, &mut state, &mut machine, &env);
+        assert_eq!(machine.frame_count(), 1);
+        assert!(state.hd.as_ref().unwrap().field_bytes().is_none());
+
+        // Reusing the slot outside a menu drops its old picture.
+        machine.write_wram(ssd_game::data::FIELD_STATE, &[0]).unwrap();
+        state.hd.as_mut().unwrap().reset();
+        apply_controls(PanelAction::SaveState, &mut state, &mut machine, &env);
+        assert!(!field.exists());
+        no_more_persisting();
+    }
+
+    #[test]
     fn a_state_whose_bag_cannot_be_written_leaves_the_older_state_whole() {
         let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let data = tempfile::tempdir().unwrap();
@@ -4388,6 +4585,42 @@ mod tests {
         }
         *previous = pad;
         window_frames(state, machine, session, env, pad, audio, frames).unwrap();
+    }
+
+    #[test]
+    #[ignore = "needs SSD_ROM_PATH and the reference replays (.work/replays)"]
+    fn loading_a_field_state_shows_the_map_wide_on_the_first_frame() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        paths::set_persistent(false);
+        let rom = std::fs::read(std::env::var("SSD_ROM_PATH").expect("SSD_ROM_PATH")).unwrap();
+        let replay =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.work/replays/menus.ssdreplay");
+        let ruleset = Ruleset::enhanced();
+        let env = Env { rom: &rom, switch: None, verify: None };
+        let mut session = Session::new(Some(&replay), None, &rom).unwrap();
+        enhanced_session(&mut session, ruleset).unwrap();
+        let mut machine = new_machine(rom.clone(), None, &mut session).unwrap();
+        let mut state = window_state(HooksSwitch::Allowed);
+        state.hd = hd_layer(&rom, ruleset).unwrap();
+        state.scaled = Some(HdOptions { scale: 2, look: ssd_hd::Look::Crisp });
+        let idle = Joypad::default();
+        let mut audio = audio::Audio::muted();
+        let start = machine.save_state();
+        // The field before take-off in the menus replay.
+        run_frames(&mut state, &mut machine, &mut session, None, idle, &mut audio, 3700).unwrap();
+        session.stop_playback();
+        apply_controls(PanelAction::SaveState, &mut state, &mut machine, &env);
+        for speed in [1, 2] {
+            machine.load_state(&start).unwrap();
+            window_frames(&mut state, &mut machine, &mut session, &env, idle, &mut audio, 1)
+                .unwrap();
+            apply_controls(PanelAction::LoadState, &mut state, &mut machine, &env);
+            assert_eq!(machine.frame_count(), 3700);
+            window_frames(&mut state, &mut machine, &mut session, &env, idle, &mut audio, speed)
+                .unwrap();
+            let view = current_hd_view(state.hd_view.as_ref(), &machine).unwrap();
+            assert_eq!(view.picture.scene, ssd_hd::world::Scene::Field);
+        }
     }
 
     /// Latency Smooth and the PPU's pixels left undrawn, on the window's own frame path with the real game: the work

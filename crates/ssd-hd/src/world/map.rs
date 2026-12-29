@@ -70,7 +70,7 @@ pub fn is_field_mode(game_mode: u8) -> bool {
 }
 
 /// The main loop's state of a town and its rooms.
-const TOWN_MODE: u8 = 0x01;
+pub(super) const TOWN_MODE: u8 = 0x01;
 /// The first map id of the rooms of the towns (the ids below it are the field maps).
 pub const FIRST_ROOM: u8 = 48;
 /// The table of the map headers (`06:F2DE`, a word per map id: the record of the map's width and

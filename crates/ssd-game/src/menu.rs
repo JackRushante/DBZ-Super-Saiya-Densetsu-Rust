@@ -38,6 +38,14 @@ const SCREEN_COMMANDS: u8 = 0;
 const SCREEN_TOWN: u8 = 13;
 /// The Item screen (screen 2).
 const SCREEN_ITEMS: u8 = 2;
+/// Leaving flight. The original clears the flying flag before the command window closes.
+const SCREEN_LAND: u8 = 5;
+/// The command and item windows have separate cursor bytes in `map_menu_cursor`.
+const FIELD_CURSOR: u32 = d::MAP_MENU_CURSOR;
+const FLIGHT_CURSOR: u32 = d::MAP_MENU_CURSOR + 10;
+const ITEMS_CURSOR: u32 = d::MAP_MENU_CURSOR + 11;
+const TOWN_CURSOR: u32 = d::MAP_MENU_CURSOR + 71;
+const REDRAW_CURSOR: u8 = 0x80;
 /// The command window of a battle (screen 17: Atk., Item, Run, Menu). Its Item entry opens the Item screen.
 const SCREEN_BATTLE_COMMAND: u8 = 17;
 /// The battle's action screen (screen 21): a battle item's effect runs on it after its Use (`docs/re/data/menus.md`).
@@ -72,6 +80,7 @@ const ITEMS_DROP_STEP: u8 = 6;
 /// `field_state` while a menu is opening, and once it is open.
 const STATE_OPENING: u8 = 0x0F;
 const STATE_OPEN: u8 = 1;
+const SUBSTATE_CLOSING: u8 = 1;
 /// The flight bits (`$01BC`), and the value of their low nibble while the party is in the air. The original's command
 /// window tests exactly this to show Land, Item and Menu. `travel_mode` is not it: that is the leader's speed, 2 in
 /// flight and 4 in fast flight.
@@ -201,6 +210,11 @@ impl<'a> MenuProbe<'a> {
     #[must_use]
     pub fn opening(&self) -> bool {
         self.byte(d::FIELD_STATE) == Some(STATE_OPENING)
+    }
+
+    /// The frame the field closes its menu and resets the command cursor.
+    fn closing(&self) -> bool {
+        self.byte(d::FIELD_SUBSTATE) == Some(SUBSTATE_CLOSING)
     }
 
     /// Whether the field is free: no menu is open and nothing holds the party.
@@ -402,6 +416,22 @@ impl<'a> MenuProbe<'a> {
         };
         let flying = screen == Screen::Command && !town && self.flying();
         self.view_as(screen, town, flying, self.cursor()?, self.byte(d::MAP_ENTRY_0D63)?)
+    }
+
+    /// The original's row for a replay of a field menu. The shared cursor visits other
+    /// windows during a redraw. Each window keeps its own row, with bit 7 asking for a redraw.
+    fn recorded_view(&self, screen: Screen) -> Option<MenuView> {
+        let town = self.town();
+        let flying = !town && (self.flying() || self.screen() == Some(SCREEN_LAND));
+        let address = match screen {
+            Screen::Items => ITEMS_CURSOR,
+            Screen::Command if town => TOWN_CURSOR,
+            Screen::Command if flying => FLIGHT_CURSOR,
+            Screen::Command => FIELD_CURSOR,
+            _ => return None,
+        };
+        let row = self.byte(address)? & !REDRAW_CURSOR;
+        self.view_as(screen, town, flying, row, self.page()?)
     }
 
     /// The view the HD draws: the screen and the cursors are the HD's own, and the party, the money

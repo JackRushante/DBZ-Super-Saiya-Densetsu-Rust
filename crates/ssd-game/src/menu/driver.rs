@@ -20,7 +20,8 @@ use super::presses::{Button, Next, Outcome, Player, Step, Until};
 use super::skin::{self, SkinText, Skins};
 use super::trade::{self, Counter, Deal, TRADE_TAG};
 use super::{
-    MenuProbe, PORUNGA, SAVE_DONE_STEP, SAVE_LIST_STEP, SAVE_SCREEN, SCREEN_BATTLE_MENU, status,
+    ITEMS_LIST_STEP, MenuProbe, PORUNGA, SAVE_DONE_STEP, SAVE_LIST_STEP, SAVE_SCREEN,
+    SCREEN_BATTLE_MENU, SCREEN_COMMANDS, SCREEN_ITEMS, SCREEN_TOWN, status,
 };
 use super::{item_use, save, text};
 use crate::cheats::{CHEATS_TAG, block_events, frame_events, hand_events, settings_events};
@@ -132,6 +133,8 @@ struct State {
     keeper: Keeper,
     sidecar: Sidecar,
     binding: Binding,
+    /// The replay has been stopped: the HD menu is the player's again (see [`Driver::stop_replaying`]).
+    replay_stopped: bool,
     /// The line the bag's screen shows at its foot, until the next key.
     notice: Option<&'static str>,
     /// The cheats the run has: the choices of the Cheats screen, which the cheat block carries.
@@ -276,6 +279,7 @@ impl Driver {
                 keeper: Keeper::new(rules),
                 sidecar,
                 binding: Binding::Auto,
+                replay_stopped: false,
                 notice: None,
                 cheats: Cheats::neutral(),
                 cheat_sidecar: CheatSidecar::empty(),
@@ -369,7 +373,7 @@ impl Driver {
 
     /// The HD screen over the original's own: the shop, the Dragon Radar, Porunga's wishes, the title's menu, the
     /// Continue list or its question, the windows of a battle's menus (`vram` says which are still in the picture).
-    /// `text` holds the words the host reads from the cartridge. `None` anywhere else.
+    /// `text` holds the words from the cartridge and `aspect` describes the picture under the windows.
     #[must_use]
     pub fn skin(
         &self,
@@ -377,6 +381,7 @@ impl Driver {
         vram: &[u16],
         sram: Option<&[u8]>,
         text: &SkinText,
+        aspect: video::Aspect,
     ) -> Option<DrawList> {
         let probe = MenuProbe::new(wram, &self.labels);
         let kind = self.skin_kind(&probe, wram)?;
@@ -388,7 +393,7 @@ impl Driver {
             pack_shops: &state.pack_shops,
             count: state.counter.view(),
             text,
-            narrow: self.narrow(),
+            aspect,
             vram,
             lifted: state.curtain == Curtain::Lifted,
             slots: save::slots(
@@ -400,11 +405,6 @@ impl Driver {
             marks: sram.filter(|_| listing).map_or([false; 3], |sram| state.marked_slots(sram)),
         };
         Some(state.skins.draw(kind, &probe, wram, context))
-    }
-
-    /// Whether the Video page shows the game 4:3.
-    fn narrow(&self) -> bool {
-        video::mode(&self.state.options.pc).2 == 1
     }
 
     /// The run installs the cheats (its wrappers are in the machine): the cheat block's frame events are
@@ -495,7 +495,7 @@ impl Driver {
     }
 
     /// What a save state of the window keeps of the HD menus beside the machine's state, which does not hold it: the bag,
-    /// the cheats, the save they belong to and the game's options. `None` while no bag is bound.
+    /// the cheats, the save they belong to, the game's options and the field menu cursor. `None` while no bag is bound.
     /// [`Driver::restore_session`] reads it back.
     #[must_use]
     pub fn session_bytes(&self) -> Option<Vec<u8>> {
@@ -510,13 +510,17 @@ impl Driver {
             }
             None => out.extend([0; 4]),
         }
-        // The options came later than the version: a reader of the first two parts leaves them out, and this one reads a
-        // session without them.
+        // The options and the field cursor came later. Older readers stop after the parts they know.
         // The settings kept beside the cheats (the money, "Always drop") reach the options at a Save: here they are as now.
         let mut options = state.options.game.clone();
         difficulty::store(&state.cheats, &mut options);
         let options = options.to_text().into_bytes();
-        for part in [bag.to_bytes(), state.cheats.to_bytes(), options] {
+        let cursor = if self.screen().is_some() && !self.busy() && !state.battle_hub {
+            state.nav.field_cursor()
+        } else {
+            None
+        };
+        for part in [bag.to_bytes(), state.cheats.to_bytes(), options].into_iter().chain(cursor) {
             out.extend(u32::try_from(part.len()).ok()?.to_le_bytes());
             out.extend(part);
         }
@@ -551,7 +555,7 @@ impl Driver {
         let (head, mut rest) = body.split_at_checked(4).ok_or_else(not)?;
         let save = (head[0] == 1).then(|| (head[1], u16::from_le_bytes([head[2], head[3]])));
         let mut parts = Vec::new();
-        while parts.len() < 2 || (parts.len() < 3 && !rest.is_empty()) {
+        while parts.len() < 2 || (parts.len() < 4 && !rest.is_empty()) {
             let (len, tail) = rest.split_at_checked(4).ok_or_else(not)?;
             let len = u32::from_le_bytes([len[0], len[1], len[2], len[3]]) as usize;
             let (part, tail) = tail.split_at_checked(len).ok_or_else(not)?;
@@ -590,6 +594,28 @@ impl Driver {
         });
         state.cheats = cheats;
         difficulty::restore(&state.options.game, &mut state.cheats);
+        // The original still holds the command window or the Menu list under the HD. Check it
+        // before raising the curtain: a mismatched session must never hide a different screen.
+        let probe = MenuProbe::new(wram, &self.labels);
+        if let Some(path) = parts.get(3)
+            && probe.menu_open()
+            && probe.ready()
+            && !probe.in_battle()
+        {
+            let Context { flying, town } = context(&probe);
+            if let Some(nav) = Nav::from_field_cursor(
+                command_rows(flying, town),
+                path,
+                controls::page(&state.options.pc),
+            ) && matches!(
+                (probe.screen(), nav.screen()),
+                (Some(super::SCREEN_COMMANDS | super::SCREEN_TOWN), Screen::Command)
+                    | (Some(super::SCREEN_MENU), Screen::Menu | Screen::Options)
+            ) {
+                state.nav = nav;
+                state.curtain = Curtain::Up;
+            }
+        }
         events.extend(block_events(&state.cheats));
         events.extend(hand_events(&state.cheats, wram));
         events.push(state.cheats_app_event());
@@ -632,10 +658,29 @@ impl Driver {
         true
     }
 
-    /// The options of this PC, to change from outside the menus: the touch controls write their layout here, so the
-    /// next time the Options screen saves the file it keeps them.
+    /// The live options of this PC, including any video change still on trial.
     pub fn pc_options_mut(&mut self) -> &mut Values {
         &mut self.state.options.pc
+    }
+
+    /// Revert an unconfirmed Video change before moving to another screen orientation.
+    /// Its timeout must not put the previous orientation's aspect back over the new one.
+    pub fn cancel_video_preview(&mut self) {
+        if self.state.video_backup.is_some() {
+            self.state.video_answer(false);
+        }
+    }
+
+    /// Apply a choice made outside Options and return the settings to write to the file.
+    /// While Video asks for confirmation, make the same edit to both copies so it survives
+    /// either answer. Only the copy with the last confirmed video mode goes to disk.
+    pub fn update_pc_options(&mut self, update: impl Fn(&mut Values)) -> &Values {
+        update(&mut self.state.options.pc);
+        if let Some(kept) = &mut self.state.video_backup {
+            update(kept);
+            return kept;
+        }
+        &self.state.options.pc
     }
 
     /// The machine frames to run for one frame of the screen now (the Gameplay page's battle animation speed in the
@@ -672,6 +717,7 @@ impl Driver {
             keeper: Keeper::new(self.rules),
             sidecar: self.state.sidecar.clone(),
             binding: self.state.binding,
+            replay_stopped: self.state.replay_stopped,
             notice: None,
             cheats: Cheats::neutral(),
             cheat_sidecar: self.state.cheat_sidecar.clone(),
@@ -769,6 +815,13 @@ impl Driver {
     /// How the bag is bound (see [`Binding`]).
     pub fn set_binding(&mut self, binding: Binding) {
         self.state.binding = binding;
+        self.state.replay_stopped = false;
+    }
+
+    /// The replay that played has been stopped and the player has the buttons: the HD menu shows its own cursor
+    /// again, not the original's. The bag stays bound as the replay left it.
+    pub fn stop_replaying(&mut self) {
+        self.state.replay_stopped = true;
     }
 
     /// The sidecar: the bags of the saves this run knows.
@@ -1325,6 +1378,8 @@ impl State {
                 Screen::Mods => self.nav.resume(Screen::Options),
                 // The original's Cards screen takes only A, which closes the menu: back is a close and a reopening.
                 Screen::Cards => {
+                    // Show the list now. The original overwrites the hand's tiles as it closes.
+                    self.nav.resume(Screen::Menu);
                     self.start(cards::back_steps(flying, town), Arrival::Show(Screen::Menu));
                 }
             },
@@ -1847,7 +1902,7 @@ impl State {
                 panel: Some(Panel::Menu { cursor: self.nav.cursor() }),
                 // The original keeps its party's panel up under the list
                 top: probe.battle_top(),
-                narrow: video::mode(&self.options.pc).2 == 1,
+                aspect: video::aspect(&self.options.pc),
             }));
         }
         if self.nav.screen() == Screen::Mods {
@@ -1882,6 +1937,16 @@ impl State {
                 ask: save.ask(),
                 phase: save.phase(),
             }));
+        }
+        if let Some(screen) = self.recorded_menu(probe) {
+            // The original resets the command cursor before clearing its windows. Its picture
+            // still has them on the first free frame, until the driver sees the close.
+            if probe.field_free() || probe.closing() {
+                let mut field = DrawList::new();
+                field.push(ssd_menus::draw::Op::Backdrop);
+                return Some(field);
+            }
+            return probe.recorded_view(screen).as_ref().map(screens::scene);
         }
         if self.nav.screen() == Screen::Use {
             let mut view = probe.use_view();
@@ -2554,10 +2619,39 @@ impl State {
         }
     }
 
+    /// A Classic replay has no recorded bag or HD navigation. Follow the original's
+    /// command window and item list, including while a choice runs under them.
+    fn recorded_menu(&self, probe: &MenuProbe<'_>) -> Option<Screen> {
+        if self.binding != Binding::Recorded
+            || self.replay_stopped
+            || self.keeper.bound()
+            || probe.in_battle()
+            || probe.field_taken()
+            || probe.opening()
+        {
+            return None;
+        }
+        match (self.nav.screen(), probe.screen()?, probe.step()?) {
+            // Step zero draws the list on entry. On Back it has already cleared the
+            // row and page, and the command window is next.
+            (Screen::Command | Screen::Use, SCREEN_ITEMS, 0) if !probe.busy() => {
+                Some(Screen::Command)
+            }
+            (Screen::Command, SCREEN_ITEMS, _)
+            | (Screen::Use, SCREEN_ITEMS, 0 | ITEMS_LIST_STEP) => Some(Screen::Items),
+            (Screen::Command, ..) | (Screen::Use, SCREEN_COMMANDS | SCREEN_TOWN, _) => {
+                Some(Screen::Command)
+            }
+            _ => None,
+        }
+    }
+
     /// Where the HD's screen of a use goes once the original is no longer on one: back to the bag with the original's
     /// list, away with its menu or when the battle goes on, or to the command window the use left up.
     fn follow_use(&mut self, probe: &MenuProbe<'_>) {
-        if probe.item_use(true).is_some() {
+        if probe.item_use(true).is_some()
+            || (probe.menu_open() && self.recorded_menu(probe).is_some())
+        {
             self.use_idle = 0;
             return;
         }
@@ -2853,6 +2947,49 @@ mod tests {
         assert_eq!(driver.curtain(), Curtain::Up);
         assert_eq!(frame(&mut driver, &mut menu, a), Joypad::default(), "live keys go to the HD");
         assert_eq!(driver.nav().screen(), Screen::Command);
+    }
+
+    #[test]
+    fn a_session_keeps_the_highlighted_command_and_menu_choice() {
+        let mut driver = Driver::new(Labels::default());
+        let sram = listed_slots(&[(0, &[3], 1)]);
+        let (mut menu, _) = continue_from(&mut driver, &sram, 0, &[3]);
+        open_by_player(&mut driver, &mut menu);
+        for (key, screen, row) in [(Key::Up, Screen::Command, 4), (Key::Down, Screen::Menu, 1)] {
+            driver.key(key, &menu.wram());
+            let session = driver.session_bytes().unwrap();
+            driver.reset();
+            driver.restore_session(&session, &menu.wram(), Some(&sram)).unwrap();
+            frame(&mut driver, &mut menu, Joypad::default());
+            assert_eq!(driver.screen(), Some(screen));
+            assert_eq!(driver.nav().cursor(), row);
+            choose(&mut driver, &mut menu, Key::Confirm);
+        }
+        assert_eq!(driver.screen(), Some(Screen::Status), "the original cursor was on Cards");
+    }
+
+    #[test]
+    fn a_session_restores_options_only_over_the_matching_menu() {
+        let mut driver = Driver::new(Labels::default());
+        let sram = listed_slots(&[(0, &[3], 1)]);
+        let (mut menu, _) = continue_from(&mut driver, &sram, 0, &[3]);
+        open_by_player(&mut driver, &mut menu);
+        let command = menu.wram();
+        for key in [Key::Up, Key::Confirm, Key::Up, Key::Confirm, Key::Tab, Key::Tab, Key::Down] {
+            choose(&mut driver, &mut menu, key);
+        }
+        let mut session = driver.session_bytes().unwrap();
+        driver.reset();
+        driver.restore_session(&session, &menu.wram(), Some(&sram)).unwrap();
+        assert_eq!(driver.screen(), Some(Screen::Options));
+        assert_eq!(driver.nav().options_category(), Category::Video);
+        assert_eq!(driver.nav().options_row(), 1);
+        driver.reset();
+        driver.restore_session(&session, &command, Some(&sram)).unwrap();
+        assert_eq!(driver.screen(), None, "the menu list is not open");
+        *session.last_mut().unwrap() = u8::MAX;
+        driver.restore_session(&session, &menu.wram(), Some(&sram)).unwrap();
+        assert_eq!(driver.screen(), None, "no such row");
     }
 
     #[test]
@@ -3533,6 +3670,83 @@ mod tests {
     fn held_buttons_are_the_joypad_of_a_press() {
         assert!(held(Button::A).a);
         assert!(!held(Button::B).down);
+    }
+
+    #[test]
+    fn a_replay_keeps_fly_selected_while_the_original_takes_off() {
+        use super::super::{STATE_OPEN, WRAM_BASE};
+
+        let mut driver = Driver::new(battle_labels());
+        driver.set_binding(Binding::Recorded);
+        let mut menu = FakeMenu::default();
+        menu.field = STATE_OPEN;
+        menu.cursor = 2;
+        let wram = menu.wram();
+        driver.frame(&wram, None, Joypad::default());
+        let command = MenuProbe::new(&wram, &driver.labels).view().unwrap();
+        menu.tick(held(Button::A));
+        assert!(menu.busy);
+        let mut takeoff = menu.wram();
+        takeoff[(d::MAP_MENU_CURSOR - WRAM_BASE) as usize] = menu.cursor;
+        assert_eq!(driver.scene(&takeoff), Some(screens::scene(&command)));
+        // Once the playback is stopped the player has the buttons, and the cursor shown is the HD's own.
+        driver.stop_replaying();
+        let own = driver.scene(&takeoff);
+        assert!(own.is_some() && own != Some(screens::scene(&command)));
+    }
+
+    #[test]
+    fn a_replay_without_a_bag_follows_the_original_item_list_and_command() {
+        use super::super::{
+            FIELD_CURSOR, ITEM_PAGE, ITEMS_CHOICE_STEP, ITEMS_CURSOR, REDRAW_CURSOR, STATE_OPEN,
+            WRAM_BASE,
+        };
+
+        let at = |address: u32| (address - WRAM_BASE) as usize;
+        let mut driver = Driver::new(battle_labels());
+        driver.set_binding(Binding::Recorded);
+        let mut menu = FakeMenu::default();
+        menu.field = STATE_OPEN;
+        menu.item = 2;
+        menu.list = vec![(menu.item, 0); ITEM_PAGE + 2];
+        menu.cursor = 3;
+        let mut commands = menu.wram();
+        commands[at(FIELD_CURSOR)] = menu.cursor;
+        driver.frame(&commands, None, Joypad::default());
+        let command = screens::scene(&MenuProbe::new(&commands, &driver.labels).view().unwrap());
+        assert_eq!(driver.scene(&commands), Some(command.clone()));
+
+        (menu.screen, menu.step, menu.cursor) = (SCREEN_ITEMS, ITEMS_LIST_STEP, 1);
+        let mut wram = menu.wram();
+        wram[at(ITEMS_CURSOR)] = menu.cursor;
+        wram[at(d::MAP_ENTRY_0D63)] = 1;
+        let items = screens::scene(&MenuProbe::new(&wram, &driver.labels).view().unwrap());
+        assert_eq!(driver.scene(&wram), Some(items.clone()));
+        menu.step = ITEMS_CHOICE_STEP;
+        driver.frame(&menu.wram(), None, Joypad::default());
+        assert!(driver.mirrors());
+
+        let back = held(Button::B);
+        assert_eq!(driver.frame(&wram, None, back).pad, back);
+        assert_eq!(driver.scene(&wram), Some(items.clone()));
+        // While the windows redraw, the shared cursor already belongs to the command.
+        let mut drawing = wram;
+        drawing[at(d::MENU_DRAW_DONE)] = 0;
+        drawing[at(d::MAP_ENTRY_VALUE)] = 3;
+        drawing[at(ITEMS_CURSOR)] |= REDRAW_CURSOR;
+        assert_eq!(driver.scene(&drawing), Some(items));
+        // Back clears the list's row and page before changing the screen byte.
+        drawing[at(d::MENU_STEP)] = 0;
+        drawing[at(ITEMS_CURSOR)] = 0;
+        drawing[at(d::MAP_ENTRY_0D63)] = 0;
+        drawing[at(FIELD_CURSOR)] = commands[at(FIELD_CURSOR)] | REDRAW_CURSOR;
+        assert_eq!(driver.scene(&drawing), Some(command.clone()));
+        assert_eq!(driver.frame(&commands, None, back).pad, back);
+        assert_eq!(driver.scene(&commands), Some(command));
+        commands[at(d::FIELD_STATE)] = 0;
+        assert_eq!(driver.scene(&commands).unwrap().ops(), &[ssd_menus::draw::Op::Backdrop]);
+        driver.frame(&commands, None, Joypad::default());
+        assert!(driver.scene(&commands).is_none());
     }
 
     #[test]
@@ -4350,6 +4564,29 @@ mod tests {
             "Keep writes"
         );
         assert!(frame.video.is_none(), "nothing more to apply");
+    }
+
+    #[test]
+    fn a_turn_during_a_video_preview_cancels_the_unconfirmed_change() {
+        let (mut driver, menu) = driver_on_video();
+        driver.key(Key::Right, &menu.wram());
+        assert!(driver.nav().options_video_confirm().is_some());
+        driver.cancel_video_preview();
+        assert_eq!(driver.nav().options_video_confirm(), None);
+        assert_eq!(driver.options().pc.get("video.aspect"), None);
+    }
+
+    #[test]
+    fn saving_the_touch_layout_does_not_keep_a_video_preview() {
+        let (mut driver, menu) = driver_on_video();
+        driver.key(Key::Right, &menu.wram());
+        let file = driver.update_pc_options(|pc| pc.set(controls::TOUCH_AUTO_BATTLE, 1));
+        assert_eq!(file.get(controls::TOUCH_AUTO_BATTLE), Some(1));
+        assert_eq!(file.get("video.aspect"), None);
+        assert_eq!(driver.options().pc.get("video.aspect"), Some(1), "still on trial");
+        driver.key(Key::Cancel, &menu.wram());
+        assert_eq!(driver.options().pc.get(controls::TOUCH_AUTO_BATTLE), Some(1));
+        assert_eq!(driver.options().pc.get("video.aspect"), None);
     }
 
     #[test]

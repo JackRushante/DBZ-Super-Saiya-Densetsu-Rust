@@ -246,19 +246,18 @@ fn run_one(
         let picture = fallback_picture(&state, &mut machine, Some(&mut enhanced), false);
         let registers = machine.cpu_registers();
         let controls = state.controls;
-        let views = game_views(
+        let (views, aspect) = game_views(
             state.hd_view.as_ref(),
             state.view.as_ref(),
             &machine,
             picture.as_ref(),
             None,
-            state.video.linear(),
+            state.video,
         );
         let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
-        let overlay = state
-            .hd
-            .as_ref()
-            .and_then(|hd| hd.overlay(machine.wram(), machine.vram(), machine.sram()));
+        let overlay = state.hd.as_ref().and_then(|hd| {
+            hd.overlay(machine.wram(), machine.vram(), machine.sram(), aspect, None)
+        });
         let symbols = env.symbols();
         let history = &state.history;
         let panel = &mut state.panel;

@@ -119,6 +119,10 @@ as the drawn door and let it reach 8 pixels below the wall, so that a party walk
 original's entrances on the world map have a box of 12 or 16 pixels to each side.) Nobody may be set down inside a door by a
 start, a `gomap` or a door's own `to`: such an arrival goes through the door at once.
 
+The party flies over a building entrance, even a locked one, when the destination map has a way out with `back = true`.
+Roads between maps with fixed destinations still work in flight. A door that lists `flying` or `not flying` in `when`
+uses its own conditions instead. For example, `when = ["flying"]` opens a passage only in the air.
+
 **A way in** keeps where the party goes in from: the map, the leader's exact position, its facing and the door's number (the
 number is kept and never read, see below). This return point is part of the mod state, so a save made inside the house keeps it (it is written to the save's `ssd.mods`
 sidecar with the extended flags) and a load brings it back. One return point is kept: a way in taken from inside an interior
