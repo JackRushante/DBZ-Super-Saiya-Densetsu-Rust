@@ -1,3 +1,4 @@
+pub use ssd_rom::paths::{cached_rom, data_dir};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -16,18 +17,6 @@ pub fn set_persistent(persistent: bool) {
 /// "Data and files").
 pub fn persists() -> bool {
     PERSISTENT.load(Ordering::Relaxed)
-}
-
-pub fn data_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("SSD_DATA_DIR") {
-        return PathBuf::from(dir);
-    }
-    let base = std::env::var_os("LOCALAPPDATA").map_or_else(|| PathBuf::from("."), PathBuf::from);
-    base.join("dbz-ssd-recompiled")
-}
-
-pub fn cached_rom() -> PathBuf {
-    data_dir().join("cache").join("rom").join("canonical.sfc")
 }
 
 pub fn saves_dir() -> PathBuf {

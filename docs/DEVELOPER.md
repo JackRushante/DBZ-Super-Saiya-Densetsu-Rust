@@ -766,7 +766,11 @@ Next: a gamepad-aware first launch, a check of the touch controls on a phone
 
 ## Data and files
 
-Saves, save states and the ROM cache live in `%LOCALAPPDATA%\dbz-ssd-recompiled\`:
+The game and the tools use the same data directory for saves, save states and the ROM cache.
+On Windows it is `%LOCALAPPDATA%\dbz-ssd-recompiled\`. On Linux it is
+`$XDG_DATA_HOME/dbz-ssd-recompiled`, normally `~/.local/share/dbz-ssd-recompiled`.
+
+The directory holds:
 
 - `saves\` — battery saves (and `saves\chapters\<id>\`, the saves of a chapter of a data pack); `backups\` in each of these
   folders has the last ten versions of its save (see "Saves")
@@ -776,7 +780,9 @@ Saves, save states and the ROM cache live in `%LOCALAPPDATA%\dbz-ssd-recompiled\
 - `mods\` — the data packs, each a folder with `pack.toml` or a `.ssdpack` zip, and `mods\mods.toml`, which names the enabled
   packs (see "Data packs (M10)")
 
-The environment variable `SSD_DATA_DIR` overrides that directory (the tests use it).
+The environment variable `SSD_DATA_DIR` overrides that directory (the tests use it). Older Linux
+builds kept `dbz-ssd-recompiled` in the launch directory. To keep using that profile, set
+`SSD_DATA_DIR` to its absolute path. The game leaves the old files in place.
 
 ## Reporting bugs
 
