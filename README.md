@@ -371,7 +371,8 @@ On Android, *This device* replaces *This PC* and the Video page starts at *Scale
   if you try to give it to another one. On **Gamepad**, press Up from Device to reach **Profile** beside Screenshot.
   Press the current confirm button to switch. **SNES** keeps your existing layout and defaults to the SNES positions.
   **Xbox / Deck** matches the letters on the buttons, with A at the bottom to confirm and B on the right to go back.
-  Each profile remembers its own changes. Reset page resets all controls, including both profiles.
+  **PlayStation** uses Cross to confirm, Circle to go back, Square for X and Triangle for Y.
+  Each profile remembers its own changes. Reset page resets all controls, including all three profiles.
 - **Accessibility** (this PC): larger text, high-contrast menus (white windows, black text and frames) and a
   colour-blind-safe cursor (a bigger blue arrow with a bar under the row), with a sample window.
 - **Game**: *Load game* goes on from the save of another slot without passing by the title, and *Restart game* closes the
@@ -701,7 +702,7 @@ New story chapters after the Frieza saga, faithful to the anime, English only.
 
 ### M13: Platforms and controls
 
-- **Controller profiles** in Options > Controls (SNES and Xbox / Deck).
+- **Controller profiles** in Options > Controls (SNES, Xbox / Deck and PlayStation).
 - **Linux and macOS** builds, and the **Steam Deck** (controller layout, handheld resolution).
 - Packaged releases for each platform.
 

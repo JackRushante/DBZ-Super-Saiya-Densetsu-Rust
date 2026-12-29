@@ -495,8 +495,9 @@ silence, mono plays the mean of both sides on both. The machine, Classic and the
 
 The Controls page keeps the device being edited in `controls.device`. Keyboard uses `controls.kb.<action>`.
 On Gamepad the last box beside Screenshot switches `controls.profile`. Profile 0 (SNES, the default) keeps
-`controls.pad.<action>`. Profile 1 (Xbox / Deck) uses `controls.xbox.<action>` and swaps A/B and X/Y by default.
-Both are editable. One profile applies to all gamepads, even when the page shows another device.
+`controls.pad.<action>`. Profile 1 (Xbox / Deck) uses `controls.xbox.<action>` and profile 2 (PlayStation)
+uses `controls.ps.<action>`. Both default to A on South, B on East, X on West and Y on North. PlayStation
+names them Cross, Circle, Square and Triangle. One profile applies to all gamepads, even when editing another device.
 Each action has a key box, two to a line, for the SNES buttons (the d-pad and the
 shoulders on the left, the buttons on the right) and five shortcuts (speed, pause, save state, load state, screenshot). A on a box
 waits for the next key (or, on the Gamepad page, button); Esc cancels and Backspace clears a shortcut (a SNES button keeps

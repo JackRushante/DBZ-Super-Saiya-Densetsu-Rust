@@ -1,5 +1,5 @@
 //! The Controls page (this PC): the device, then for each device the SNES buttons and the shortcuts, each a key
-//! box. Codes live under `controls.kb.<action>`, `controls.pad.<action>` or `controls.xbox.<action>`. The
+//! box. Codes live under `controls.kb`, `controls.pad`, `controls.xbox` or `controls.ps` by action. The
 //! keyboard's code is the USB usage number of the key (the number SDL calls a scancode), the gamepad's is the
 //! SDL button number plus one; 0 means "no key". A code a key already has is refused (no swap).
 //!
@@ -239,14 +239,15 @@ macro_rules! device_rows {
 
 const KEYBOARD_ROWS: [RowDef; ACTIONS] = device_rows!("kb", KEYBOARD_DEFAULTS);
 const GAMEPAD_ROWS: [RowDef; ACTIONS] = device_rows!("pad", GAMEPAD_DEFAULTS);
-// On an Xbox pad or Steam Deck match the letters on the face buttons.
-const XBOX_DEFAULTS: [u8; ACTIONS] = {
+// Xbox / Deck and PlayStation confirm on the bottom button and go back on the right.
+const SOUTH_CONFIRM: [u8; ACTIONS] = {
     let mut pad = GAMEPAD_DEFAULTS;
     pad.swap(1, 3); // A and B
     pad.swap(5, 7); // X and Y
     pad
 };
-const XBOX_ROWS: [RowDef; ACTIONS] = device_rows!("xbox", XBOX_DEFAULTS);
+const XBOX_ROWS: [RowDef; ACTIONS] = device_rows!("xbox", SOUTH_CONFIRM);
+const PS_ROWS: [RowDef; ACTIONS] = device_rows!("ps", SOUTH_CONFIRM);
 
 /// The index of the Touch page in [`DEVICES`]: the Device row's third choice shows the touch controls' rows instead
 /// of key boxes (M9).
@@ -351,9 +352,12 @@ pub const PROFILE_POSITION: usize = ACTIONS + 1;
 /// The profile selector follows both list pages so their row numbers stay the same.
 pub const PROFILE_ROW: usize = TURBO_ROW0 + TURBO_ROWS;
 const XBOX_ROW0: usize = PROFILE_ROW + 1;
-const ROW_COUNT: usize = XBOX_ROW0 + ACTIONS;
+const PS_ROW0: usize = XBOX_ROW0 + ACTIONS;
+const ROW_COUNT: usize = PS_ROW0 + ACTIONS;
+const XBOX: usize = 1;
+const PLAYSTATION: usize = 2;
 
-/// Both gamepad profiles have their own rows so Reset page also clears the inactive bindings.
+/// Each gamepad profile has its own rows so Reset page also clears the inactive bindings.
 pub const ROWS: &[RowDef] = &{
     let device = RowDef {
         key: DEVICE_KEY,
@@ -368,8 +372,8 @@ pub const ROWS: &[RowDef] = &{
         key: PROFILE_KEY,
         label: "Profile",
         group: "Gamepad",
-        help: "A switches profiles. SNES matches positions, Xbox / Deck matches letters. Both save changes.",
-        kind: Kind::Cycle(&["SNES", "Xbox / Deck"]),
+        help: "A switches profiles. Each profile remembers its own buttons and shortcuts.",
+        kind: Kind::Cycle(&["SNES", "Xbox / Deck", "PlayStation"]),
         source: Source::Stored { default: 0 },
     };
     let mut at = 0;
@@ -377,6 +381,7 @@ pub const ROWS: &[RowDef] = &{
         rows[1 + at] = KEYBOARD_ROWS[at];
         rows[1 + ACTIONS + at] = GAMEPAD_ROWS[at];
         rows[XBOX_ROW0 + at] = XBOX_ROWS[at];
+        rows[PS_ROW0 + at] = PS_ROWS[at];
         at += 1;
     }
     let mut touch = 0;
@@ -455,7 +460,8 @@ pub const fn row_of(device: Device, action: usize) -> usize {
 /// The grid keeps its cursor and help rows when the active bindings change.
 pub(crate) fn binding_row(device: Device, action: usize, profile: usize) -> usize {
     match (device, profile) {
-        (Device::Gamepad, 1) => XBOX_ROW0 + action,
+        (Device::Gamepad, XBOX) => XBOX_ROW0 + action,
+        (Device::Gamepad, PLAYSTATION) => PS_ROW0 + action,
         _ => row_of(device, action),
     }
 }
@@ -666,7 +672,34 @@ const PAD_NAMES: [&str; 26] = [
     "Misc 6",
 ];
 
-/// The text on a key box for `code` on `device`.
+// SDL gives the same positions for every controller. Keep the names with the profile,
+// so rebinding a button changes its label on the same frame.
+const PS_NAMES: [&str; 11] = [
+    "Cross",
+    "Circle",
+    "Square",
+    "Triangle",
+    "Share/Create",
+    "PS",
+    "Options",
+    "L3",
+    "R3",
+    "L1",
+    "R1",
+];
+
+pub(crate) fn binding_name(device: Device, code: u8, profile: usize) -> String {
+    if device == Device::Gamepad
+        && profile == PLAYSTATION
+        && code != 0
+        && let Some(label) = PS_NAMES.get(usize::from(code) - 1)
+    {
+        return (*label).to_owned();
+    }
+    name(device, code)
+}
+
+/// The generic name for `code` on `device`.
 #[must_use]
 pub fn name(device: Device, code: u8) -> String {
     if code == 0 {
@@ -694,6 +727,11 @@ pub fn name(device: Device, code: u8) -> String {
 #[must_use]
 pub fn code_named(device: Device, text: &str) -> Option<u8> {
     let wanted = text.trim();
+    if device == Device::Gamepad
+        && let Some(at) = PS_NAMES.iter().position(|label| label.eq_ignore_ascii_case(wanted))
+    {
+        return Some(at as u8 + 1);
+    }
     (1..=255_u8).find(|&code| {
         name(device, code).eq_ignore_ascii_case(wanted) && !name(device, code).starts_with("Key ")
     })
@@ -719,7 +757,7 @@ mod tests {
 
     #[test]
     fn the_table_has_seventeen_actions_per_keyboard_or_gamepad_layout() {
-        assert_eq!(ROWS.len(), 2 + 3 * ACTIONS + TOUCH_ROWS + TURBO_ROWS);
+        assert_eq!(ROWS.len(), 2 + 4 * ACTIONS + TOUCH_ROWS + TURBO_ROWS);
         assert_eq!(ROWS[TOUCH_ROW0].key, TOUCH_STYLE);
         assert_eq!(ROWS[TURBO_ROW0].key, TURBO_MODE);
         assert_eq!(ROWS[TURBO_ROW0 + 1].key, TURBO_RATE);
@@ -737,7 +775,7 @@ mod tests {
                 assert!(row.key.ends_with(&format!(".{}", def.id)), "{}", row.key);
             }
         }
-        assert_eq!(all_rows().iter().filter(|row| row.kind == Kind::Key).count(), 3 * ACTIONS);
+        assert_eq!(all_rows().iter().filter(|row| row.kind == Kind::Key).count(), 4 * ACTIONS);
     }
 
     #[test]
@@ -899,6 +937,8 @@ mod tests {
         assert_eq!(code_named(Device::Keyboard, "f12"), Some(69));
         assert_eq!(code_named(Device::Keyboard, "esc"), Some(ESCAPE));
         assert_eq!(code_named(Device::Gamepad, "south"), Some(1));
+        assert_eq!(code_named(Device::Gamepad, "Cross"), Some(1));
+        assert_eq!(code_named(Device::Gamepad, "Circle"), Some(2));
         assert_eq!(code_named(Device::Keyboard, "nonsense"), None);
     }
 

@@ -154,7 +154,7 @@ fn key_line(
         } else {
             let row = controls::binding_row(device, action, profile);
             let code = view.values.get(row).copied().unwrap_or(0);
-            controls::name(device, u8::try_from(code).unwrap_or(0))
+            controls::binding_name(device, u8::try_from(code).unwrap_or(0), profile)
         };
         let width = (text_width(&text, SMALL_TEXT) + BOX_PADDING).max(BOX_LEAST);
         let rect = Rect::new(edge - width, middle - BOX_HEIGHT / 2.0, width, BOX_HEIGHT);

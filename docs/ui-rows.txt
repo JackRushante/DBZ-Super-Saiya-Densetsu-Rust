@@ -117,5 +117,12 @@ This device
 Profile
 SNES
 Xbox / Deck
-A switches profiles. SNES matches positions, Xbox / Deck matches letters. Both save changes.
+PlayStation
+Cross
+Circle
+Square
+Triangle
+Share/Create
+Options
+A switches profiles. Each profile remembers its own buttons and shortcuts.
 A  Change   B  Back   Y  Reset page   Select  Reset all   L/R  Page

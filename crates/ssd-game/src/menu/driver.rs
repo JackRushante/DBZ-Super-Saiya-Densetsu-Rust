@@ -4531,6 +4531,13 @@ mod tests {
         driver.capture(Capture::Code(16));
         assert_eq!(driver.options().pc.get("controls.xbox.up"), Some(16));
         assert_eq!(driver.options().pc.get("controls.pad.up"), Some(17));
+        driver.key(Key::Up, &wram);
+        driver.key(Key::Up, &wram);
+        driver.key(Key::Confirm, &wram);
+        let scene = driver.scene(&wram).unwrap();
+        for label in ["PlayStation", "Cross", "Circle", "Square", "Triangle", "L1", "R1"] {
+            assert!(scene.texts().any(|(_, _, text)| text == label), "{label}");
+        }
         driver.key(Key::ResetPage, &wram);
         assert!(driver.options().pc.get("controls.pad.up").is_none());
         assert!(driver.options().pc.get("controls.device").is_none());

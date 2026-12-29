@@ -202,6 +202,13 @@ mod tests {
         controls::assign(&mut values, pad, 13, button_code(Button::LeftStick)).unwrap();
         let mut read = Values::from_text(&values.to_text()).unwrap();
         assert_eq!(Bindings::from_values(&read).pad_hotkey(Button::LeftStick), Some(Hotkey::Pause));
+        read.set(controls::PROFILE_KEY, 2);
+        assert_eq!(Bindings::from_values(&read), xbox, "same positions, independent shortcuts");
+        controls::assign(&mut read, pad, 1, button_code(Button::LeftStick)).unwrap();
+        let mut read = Values::from_text(&read.to_text()).unwrap();
+        assert_eq!(Bindings::from_values(&read).pad_button(Button::LeftStick), Some(PadButton::A));
+        read.set(controls::PROFILE_KEY, 1);
+        assert_eq!(Bindings::from_values(&read).pad_hotkey(Button::LeftStick), Some(Hotkey::Pause));
         read.remove(controls::PROFILE_KEY);
         assert_eq!(Bindings::from_values(&read), original);
     }
