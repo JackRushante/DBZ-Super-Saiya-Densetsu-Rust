@@ -4523,7 +4523,9 @@ mod tests {
         driver.key(Key::Confirm, &wram);
         assert_eq!(driver.listening(), None);
         let scene = driver.scene(&wram).unwrap();
-        assert!(scene.texts().any(|(_, _, text)| text == "Xbox / Deck"));
+        for label in ["Xbox / Deck", "A", "B", "X", "Y"] {
+            assert!(scene.texts().any(|(_, _, text)| text == label), "{label}");
+        }
         assert!(!scene.texts().any(|(_, _, text)| text == "Left paddle 1"));
         driver.key(Key::Down, &wram);
         driver.key(Key::Down, &wram);

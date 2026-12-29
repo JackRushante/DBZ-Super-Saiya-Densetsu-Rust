@@ -674,6 +674,7 @@ const PAD_NAMES: [&str; 26] = [
 
 // SDL gives the same positions for every controller. Keep the names with the profile,
 // so rebinding a button changes its label on the same frame.
+const XBOX_NAMES: [&str; 4] = ["A", "B", "X", "Y"];
 const PS_NAMES: [&str; 11] = [
     "Cross",
     "Circle",
@@ -689,10 +690,13 @@ const PS_NAMES: [&str; 11] = [
 ];
 
 pub(crate) fn binding_name(device: Device, code: u8, profile: usize) -> String {
-    if device == Device::Gamepad
-        && profile == PLAYSTATION
-        && code != 0
-        && let Some(label) = PS_NAMES.get(usize::from(code) - 1)
+    let names: &[&str] = match (device, profile) {
+        (Device::Gamepad, XBOX) => &XBOX_NAMES,
+        (Device::Gamepad, PLAYSTATION) => &PS_NAMES,
+        _ => &[],
+    };
+    if code != 0
+        && let Some(label) = names.get(usize::from(code) - 1)
     {
         return (*label).to_owned();
     }
@@ -723,14 +727,16 @@ pub fn name(device: Device, code: u8) -> String {
     }
 }
 
-/// The code a name stands for on `device` (the names [`name`] gives, in any case), for the UI scripts.
+/// The code a name stands for on `device` (generic and profile names, in any case), for the UI scripts.
 #[must_use]
 pub fn code_named(device: Device, text: &str) -> Option<u8> {
     let wanted = text.trim();
-    if device == Device::Gamepad
-        && let Some(at) = PS_NAMES.iter().position(|label| label.eq_ignore_ascii_case(wanted))
-    {
-        return Some(at as u8 + 1);
+    if device == Device::Gamepad {
+        for names in [XBOX_NAMES.as_slice(), PS_NAMES.as_slice()] {
+            if let Some(at) = names.iter().position(|label| label.eq_ignore_ascii_case(wanted)) {
+                return Some(at as u8 + 1);
+            }
+        }
     }
     (1..=255_u8).find(|&code| {
         name(device, code).eq_ignore_ascii_case(wanted) && !name(device, code).starts_with("Key ")
@@ -937,6 +943,8 @@ mod tests {
         assert_eq!(code_named(Device::Keyboard, "f12"), Some(69));
         assert_eq!(code_named(Device::Keyboard, "esc"), Some(ESCAPE));
         assert_eq!(code_named(Device::Gamepad, "south"), Some(1));
+        assert_eq!(code_named(Device::Gamepad, "A"), Some(1));
+        assert_eq!(code_named(Device::Gamepad, "X"), Some(3));
         assert_eq!(code_named(Device::Gamepad, "Cross"), Some(1));
         assert_eq!(code_named(Device::Gamepad, "Circle"), Some(2));
         assert_eq!(code_named(Device::Keyboard, "nonsense"), None);
