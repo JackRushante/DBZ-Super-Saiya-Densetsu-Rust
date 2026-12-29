@@ -2469,7 +2469,7 @@ fn windowed_loop(
                         #[cfg(target_os = "android")]
                         {
                             keep_chapter();
-                            crate::android_setup::request(crate::android_setup::Forced::Relaunch);
+                            crate::setup::request(crate::setup::Forced::Relaunch);
                             break 'main;
                         }
                     }
@@ -2582,7 +2582,7 @@ fn windowed_loop(
         // does (Classic has no Options). The game ends and the launch loop shows the page.
         #[cfg(target_os = "android")]
         {
-            use crate::android_setup::{Forced, request};
+            use crate::setup::{Forced, request};
             let asked = match asked {
                 Some(ssd_menus::options::Opens::Mode) => Some(Forced::Mode),
                 Some(ssd_menus::options::Opens::Pack) => Some(Forced::Pack),
@@ -4140,7 +4140,7 @@ mod tests {
         for (again, spot) in [(true, (1024, 768)), (false, (1040, 784))] {
             packs::ask_android_run(Some("start"), None, again);
             let mut args = packs::android_run_args(&["ssd-recompiled".into()]);
-            // The setup adds the mode that was chosen (`android_setup::finish`).
+            // The setup adds the mode that was chosen (`setup::finish`).
             args.extend(["--mode".into(), "enhanced".into()]);
             let cli = <crate::Cli as clap::Parser>::parse_from(args);
             crate::chapter::configure(None);

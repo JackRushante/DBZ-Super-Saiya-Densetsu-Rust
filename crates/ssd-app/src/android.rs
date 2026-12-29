@@ -8,7 +8,6 @@
 include!("main.rs");
 
 mod android_lifecycle;
-mod android_setup;
 
 use std::ffi::{OsString, c_char, c_int};
 
@@ -75,12 +74,12 @@ pub extern "C" fn SDL_main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
         // `base`, or what the Data packs screen asked of this run (a chapter, a set applied, the main game).
         let mut args = packs::android_run_args(&base);
         if let Some(dir) = data_dir() {
-            if !android_setup::run(&mut args, &dir, forced.take()) {
+            if setup::run(&mut args, &dir, forced.take()) != Ok(true) {
                 logger::mark("ended");
                 logger::flush();
                 return 0;
             }
-            let (mode, pack) = android_setup::game_info(&dir);
+            let (mode, pack) = setup::game_info(&dir);
             ssd_menus::options::set_game_info(&mode, &pack);
             ssd_menus::options::offer_setup(true);
         }
@@ -95,7 +94,7 @@ pub extern "C" fn SDL_main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
             }
         };
         log::info!("the game ended with {code:?}");
-        match android_setup::take_request() {
+        match setup::take_request() {
             Some(request) => forced = Some(request),
             None => return 0,
         }
