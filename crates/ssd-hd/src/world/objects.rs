@@ -444,6 +444,26 @@ mod tests {
     }
 
     #[test]
+    fn the_wide_sides_use_the_pose_already_sent_to_oam() {
+        let mut image = rom();
+        // Type 0, facing 0 alternates between the two lists in rom().
+        put(&mut image, 2, NPC_TABLE, &0x9200_u16.to_le_bytes());
+        put(&mut image, 2, 0x9200, &[0x00, 0x90, 0x00, 0x91]);
+        let mut wram = vec![0; 0x20000];
+        wram[0x702..0x704].fill(2);
+        // An animated NPC just beyond the right edge of the original window.
+        wram[0x1180..0x1187].copy_from_slice(&[0x80, 0, 4, 1, 64, 0, 0]);
+        let mut tile = |tick| {
+            wram[0x4F] = tick;
+            FieldState::from_wram(&wram).unwrap().extra_parts(Rom(&image))[0].tile
+        };
+        assert_eq!(tile(16), 0x10);
+        assert_eq!(tile(17), 0x30);
+        assert_eq!(tile(0), 0x30);
+        assert_eq!(tile(1), 0x10);
+    }
+
+    #[test]
     fn the_second_list_stays_in_the_wide_sides_as_the_objects_do() {
         let mut image = rom();
         // Type 3 of the second list: its frame table, whose entry 2 is facing 1, first frame
@@ -452,8 +472,8 @@ mod tests {
         // One part 8 pixels left of the origin
         put(&mut image, 2, 0x9200, &[0, 0, 0x30, 0x28, 0xF8, 0x80]);
         let mut state = state(&[], (0x100, 0x100));
-        // A cave mouth 3 pixels left of the window
-        state.npcs[0] = [0x83, 0, 0xFD, 0x00, 0x40, 0x01, 1];
+        // A cave mouth with a fixed pose 3 pixels left of the window
+        state.npcs[0] = [0x83, 0, 0xFD, 0x00, 0x40, 0x01, 0x81];
         let part = |x| Part { x, y: 0x40, tile: 0x30, attributes: 0x29, large: false };
         assert_eq!(state.extra_parts(Rom(&image)), [part(-11)]);
         assert_eq!(state.original_parts(Rom(&image)), []);

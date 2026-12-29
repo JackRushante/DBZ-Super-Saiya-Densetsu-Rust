@@ -292,9 +292,15 @@ impl Touch {
         self.speed_label = speed_label;
         self.slot = slot;
         self.gamepad = gamepad;
+        self.set_battle(battle);
+    }
+
+    /// Into or out of a battle: Auto battle switches the layout, once, so that MIN and FULL hold until the next change.
+    /// Also with a window of the MENU up (a state can be loaded by a hotkey then), but not over the layout being edited.
+    pub fn set_battle(&mut self, battle: bool) {
         if battle != self.in_battle {
             self.in_battle = battle;
-            if self.settings.auto_battle && self.mode == Mode::Play && self.minimal != battle {
+            if self.settings.auto_battle && self.mode != Mode::Edit && self.minimal != battle {
                 self.set_minimal(battle);
             }
         }
@@ -1495,6 +1501,27 @@ mod tests {
         assert!(!btns.contains(&Btn::X) && !btns.contains(&Btn::L));
         t.set_status("x1", 1, false, false);
         assert!(!t.minimal);
+    }
+
+    #[test]
+    fn a_load_under_the_menu_switches_the_layout_and_a_manual_choice_holds_within_a_scene() {
+        let mut t = touch();
+        t.settings.auto_battle = true;
+        t.open_menu();
+        t.set_battle(true);
+        t.close_menu();
+        assert!(t.minimal, "a state of a fight, loaded with the MENU up");
+        t.tap(Btn::Full);
+        t.set_battle(true);
+        assert!(!t.minimal, "another state of the same fight");
+        t.set_battle(false);
+        t.set_battle(true);
+        assert!(t.minimal, "a new fight");
+        t.set_battle(false);
+        t.open_menu();
+        t.panel_press(PBtn::Edit);
+        t.set_battle(true);
+        assert!(!t.minimal, "the layout being edited stays full");
     }
 
     #[test]

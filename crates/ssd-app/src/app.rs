@@ -234,6 +234,8 @@ struct WindowState {
     journal: crate::journal::Journal,
     /// One frame to run although paused ("next frame").
     step_once: bool,
+    /// A state was loaded or the machine replaced: the sound still queued is from before it.
+    sound_stale: bool,
     /// The frames the header and the Routines tab show figures of.
     history: FrameHistory,
     /// The mean instructions the routines measured, by name: given to every table and machine that
@@ -327,6 +329,7 @@ impl WindowState {
             watch: DivergenceWatch::default(),
             journal: crate::journal::Journal::default(),
             step_once: false,
+            sound_stale: false,
             history: FrameHistory::default(),
             means: BTreeMap::new(),
             replay_over_logged: false,
@@ -841,6 +844,7 @@ fn apply_controls(
                         }
                     }
                     rebase_picture(state, machine);
+                    state.sound_stale = true;
                     log::info!("state loaded from slot {slot}");
                 }
                 Err(e) => {
@@ -1011,7 +1015,15 @@ fn rebase_picture(state: &mut WindowState, machine: &Machine) {
     state.view = None;
     state.hd_view = None;
     state.frame_start = None;
+    follow_touch_scene(state, machine);
     note_view(state, machine, Draw::Skip);
+}
+
+/// The touch controls were laid out for the scene before a state load or a new machine, and are drawn after it.
+fn follow_touch_scene(state: &mut WindowState, machine: &Machine) {
+    if state.touch.enabled {
+        state.touch.set_battle(ssd_game::gameplay::in_battle(machine.wram()));
+    }
 }
 
 /// The 16:9 view of the frame that just ran, in Enhanced mode: the picture the window shows, and
@@ -1764,6 +1776,8 @@ fn begin_recording(
         Ok((next, fresh)) => {
             replace_session(session, next);
             *machine = fresh;
+            state.sound_stale = true;
+            follow_touch_scene(state, machine);
             after_table_change(state, machine);
             state.controls.set_hooks(HooksArg::Original);
             state.controls.paused = false;
@@ -1811,6 +1825,8 @@ fn load_game(state: &mut WindowState, machine: &mut Machine, session: &mut Sessi
         log::warn!("keeping the freezes failed: {error}");
     }
     *machine = fresh;
+    state.sound_stale = true;
+    follow_touch_scene(state, machine);
     after_table_change(state, machine);
     state.controls.paused = false;
     (state.hd_view, state.view) = (None, None);
@@ -1888,6 +1904,8 @@ fn play(
             }
             replace_session(session, next);
             *machine = fresh;
+            state.sound_stale = true;
+            follow_touch_scene(state, machine);
             after_table_change(state, machine);
             state.controls.paused = false;
             state.panel.debug.clear_banner();
@@ -2066,6 +2084,7 @@ fn open_state(row: usize, state: &mut WindowState, machine: &mut Machine) {
                 hd.load_field(None);
             }
             rebase_picture(state, machine);
+            state.sound_stale = true;
             state.panel.debug.banner = Some(Banner {
                 label: "Opened".to_owned(),
                 title: stem(&report.state),
@@ -2754,7 +2773,13 @@ fn windowed_loop(
         let scene;
         let mut frames_run = 0_u32;
         let mut requested = 0_u32;
-        if env.verify.is_none() && (!state.controls.paused || state.step_once) {
+        // Before the pause below: what a state load leaves in the queue would be heard after it.
+        if std::mem::take(&mut state.sound_stale) {
+            audio.silence_queued();
+        }
+        let running = env.verify.is_none() && (!state.controls.paused || state.step_once);
+        audio.set_paused(!running);
+        if running {
             requested = if state.step_once { 1 } else { pacer.frames(multiplier, Instant::now()) };
             state.stages = Stages::default();
             state.real_time = multiplier <= 1;
@@ -3566,6 +3591,19 @@ mod tests {
     }
 
     #[test]
+    fn loading_a_state_outside_battle_restores_the_full_controls_on_the_first_picture() {
+        let (machine, _store) = sram_counter_machine();
+        let mut state = window_state(HooksSwitch::Allowed);
+        state.touch.enabled = true;
+        state.touch.settings.auto_battle = true;
+        state.touch.set_status("x1", 1, false, true);
+        assert!(state.touch.minimal);
+
+        rebase_picture(&mut state, &machine);
+        assert!(!state.touch.minimal);
+    }
+
+    #[test]
     fn turning_the_phone_restores_the_aspect_chosen_for_that_orientation() {
         use touch::settings::Orient;
 
@@ -3833,8 +3871,10 @@ mod tests {
         assert!(hotkeys::state_path(2).exists());
         machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
         assert_eq!(machine.frame_count(), 2);
+        assert!(!state.sound_stale);
         act(&mut state, &mut machine, PanelAction::LoadState);
         assert_eq!(machine.frame_count(), 1, "the state of slot 2 is back");
+        assert!(state.sound_stale, "the queued sound is from before the state");
         paths::set_persistent(false);
         unsafe { std::env::remove_var("SSD_DATA_DIR") };
     }

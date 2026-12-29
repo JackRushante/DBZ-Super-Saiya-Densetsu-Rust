@@ -182,7 +182,7 @@ pub struct FieldState {
     pub(crate) npcs: [[u8; NPC_SIZE]; NPC_COUNT],
     /// The roaming animals (`$0C43`).
     pub(crate) walkers: [[u8; WALKER_SIZE]; WALKER_COUNT],
-    /// The second list's animation offset. Only bit 4 of `$4F` affects the picture.
+    /// The second list's animation offset, from bit 4 of `$4F` when the game built the poses now on screen.
     pub(crate) npc_frame: u8,
 }
 
@@ -229,7 +229,8 @@ impl FieldState {
             objects,
             npcs,
             walkers,
-            npc_frame: (wram[FRAME_COUNTER] >> 3) & 2,
+            // The NMI uploads the previous OAM before 03:94A7 builds the next poses.
+            npc_frame: (wram[FRAME_COUNTER].wrapping_sub(1) >> 3) & 2,
         })
     }
 
@@ -376,6 +377,7 @@ pub(crate) mod tests {
         wram[CAMERA_Y..CAMERA_Y + 2].copy_from_slice(&0x0456_u16.to_le_bytes());
         wram[GAME_MODE] = 0x86;
         wram[MAP_ID] = 5;
+        wram[FRAME_COUNTER] = 1;
         let state = FieldState::from_wram(&wram).unwrap();
         assert_eq!(state.map.blocks, (9, 11));
         assert_eq!(state.map.size(), (2304, 2816));
@@ -383,9 +385,9 @@ pub(crate) mod tests {
         assert_eq!(state.map.metatiles, (0x0C, 0xA000));
         assert_eq!(state.camera, (0x123, 0x456));
         assert!(state.is_field(), "bit 7 only says 'just entered'");
-        wram[FRAME_COUNTER] = 15;
-        assert_eq!(FieldState::from_wram(&wram).unwrap(), state);
         wram[FRAME_COUNTER] = 16;
+        assert_eq!(FieldState::from_wram(&wram).unwrap(), state);
+        wram[FRAME_COUNTER] = 17;
         assert_ne!(FieldState::from_wram(&wram).unwrap(), state, "the NPCs change pose");
         wram[GAME_MODE] = 0x05;
         assert!(FieldState::from_wram(&wram).unwrap().is_field(), "the map after a building");

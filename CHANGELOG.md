@@ -2,9 +2,9 @@
 
 ## 0.7.13 (2026-12-29)
 
-Mostly speed, and one folder for your files on Linux, by Filip Michalski (pull requests #101, #103 to #118, #121 and
-#127): thank you. The packs and your saves stay as they are. **On Linux the game now looks for your files in another
-place: read the next section.**
+Mostly speed, and one folder for your files on Linux, by Filip Michalski (pull requests #101, #103 to #118, #121,
+#127, #130, #131 and #133): thank you. The packs and your saves stay as they are. **On Linux the game now looks for your
+files in another place: read the next section.**
 
 ### Linux: where your files are
 
@@ -22,6 +22,8 @@ place: read the next section.**
 - In our measurement, drawing a frame of the Remastered takes less than half the processor time on average that it took
   in 0.7.12: part of it is cheaper drawing, part is not drawing again what has not changed. That was one recorded
   stretch of play at 2x on a desktop, not a promise for every scene or device.
+- Filip Michalski's figures from real devices, for the average drawing time of a recorded battle at 2x: from 11.55 to
+  6.71 ms on an AYN Thor and from 66.96 to 24.15 ms on a Pixel 6.
 - The field menu keeps full speed on handhelds such as the AYN Thor, where it fell to about 47 frames a second (#101).
 - Fewer hitches: the first attack of a battle, the first lines of text, the first view of a map, the large figures of
   the opening and of the flights, and the command window after a long combo (#103, #105, #107, #108, #112).
@@ -34,6 +36,10 @@ place: read the next section.**
 
 - The shadow under a figure in the air no longer turns into a flat grey oval when the picture is drawn on a single
   thread.
+- In 16:9, people in the side margins now change pose together with those in the middle (#130).
+- After a pause the sound no longer drops out for an instant when the game goes on (#131).
+- Touch controls with Auto battle: after a state load, the buttons of the battle or of the map are the right ones from
+  the first picture (#133).
 - Linux: taking a screenshot no longer closes the game where the system has no Pictures folder. The picture goes to
   the `screenshots` folder beside your saves.
 

@@ -71,6 +71,7 @@ pub(crate) fn trim_for_latency(queued_bytes: usize, frequency: u64, pending: &mu
 /// Audio output: collects the samples of a frame and queues them to an SDL3 playback stream.
 pub struct Audio {
     stream: Option<sdl3::audio::AudioStreamOwner>,
+    paused: bool,
     pending: Vec<f32>,
     settings: AudioSettings,
     /// The tracks of a music pack, added to the game's samples.
@@ -90,6 +91,7 @@ where
     Audio {
         pending: if stream.is_some() { Vec::with_capacity(4096) } else { Vec::new() },
         stream,
+        paused: false,
         settings: AudioSettings::default(),
         music: None,
         queued_ms: 0.0,
@@ -122,7 +124,24 @@ impl Audio {
     {
         if self.stream.is_none() {
             // The volume and the tracks stay as they were.
-            self.stream = open_with(open).stream;
+            let mut output = open_with(open);
+            output.set_paused(self.paused);
+            self.stream = output.stream;
+        }
+    }
+
+    /// Keep the queued samples while the game is paused. An empty queue can leave a gap
+    /// when the playback device asks for more than the first frame supplies.
+    pub fn set_paused(&mut self, paused: bool) {
+        if self.paused == paused {
+            return;
+        }
+        self.paused = paused;
+        if let Some(stream) = &self.stream {
+            let result = if paused { stream.pause() } else { stream.resume() };
+            if let Err(e) = result {
+                log::warn!("cannot change the audio pause state: {e}");
+            }
         }
     }
 
@@ -152,11 +171,24 @@ impl Audio {
                 frames as f32 * 1000.0 / real.freq.max(1) as f32
             );
         }
-        // Prime the target's worth of silence so the first frames do not find the device dry.
-        let silence = vec![0.0_f32; (FREQUENCY as f32 * TARGET_MS / 1000.0) as usize * 2];
-        stream.put_data_f32(&silence).map_err(|e| e.to_string())?;
+        // Silence first, so the first frames do not find the device dry.
+        stream.put_data_f32(&Self::silence()).map_err(|e| e.to_string())?;
         stream.resume().map_err(|e| e.to_string())?; // device streams start paused
         Ok(stream)
+    }
+
+    /// The target's worth of silence.
+    fn silence() -> Vec<f32> {
+        vec![0.0; (FREQUENCY as f32 * TARGET_MS / 1000.0) as usize * 2]
+    }
+
+    /// Replaces what is queued with silence, after a state was loaded: a pause keeps the queue, and the resume would
+    /// play the sound of before the load. Silence and not nothing, so that the device does not run dry either.
+    pub fn silence_queued(&self) {
+        let Some(stream) = &self.stream else { return };
+        if let Err(e) = stream.clear().and_then(|()| stream.put_data_f32(&Self::silence())) {
+            log::warn!("cannot drop the queued audio: {e}");
+        }
     }
 
     /// A muted output, with no device: what a run without sound has (the bench).
@@ -301,9 +333,20 @@ mod tests {
             );
             assert!(start > 900.0 && (250.0..800.0).contains(&half), "taken at the device's rate");
             assert!(end < 1.0, "all of it was taken");
+            audio.set_paused(true);
+            assert!(audio.stream.as_ref().unwrap().device_paused().unwrap());
+            // A state loaded during the pause: its own silence is all that is queued, and the pause stays.
+            let stream = audio.stream.as_ref().unwrap();
+            stream.put_data_f32(&vec![0.5; FREQUENCY as usize * 2]).unwrap();
+            audio.silence_queued();
+            let queued = ms_of(usize::try_from(stream.queued_bytes().unwrap()).unwrap());
+            assert!((queued - TARGET_MS).abs() < 1.0, "{queued} ms queued");
+            assert!(stream.device_paused().unwrap());
             audio.stream = None;
             assert_eq!(format(), closed, "no stream, no open device");
             audio.reopen(&sdl);
+            assert!(audio.stream.as_ref().unwrap().device_paused().unwrap());
+            audio.set_paused(false);
         }
     }
 

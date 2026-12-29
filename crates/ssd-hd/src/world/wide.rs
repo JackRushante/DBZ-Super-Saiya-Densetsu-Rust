@@ -3435,9 +3435,9 @@ mod tests {
         wram[0x35] = 32;
         let mut changes = |npc: [u8; 7]| {
             wram[0x1180..0x1187].copy_from_slice(&npc);
-            wram[0x4F] = 15;
-            run.advance(&wram);
             wram[0x4F] = 16;
+            run.advance(&wram);
+            wram[0x4F] = 17;
             // Each call returns the state of the frame before it.
             run.advance(&wram) != run.advance(&wram)
         };
