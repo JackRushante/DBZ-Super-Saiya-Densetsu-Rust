@@ -1,10 +1,10 @@
 # Dragon Ball Z: Super Saiya Densetsu Recompiled - developer guide
 
 This is the reference for building, running and checking the project: the command line of the game and
-the `xtask` developer commands. The overview, the install steps and the roadmap are in the main README.
+the `xtask` developer commands. The [main README](../README.md) covers installation and the roadmap.
 
-A native Windows reimplementation of *Dragon Ball Z: Super Saiya Densetsu* (SNES, 1992) in Rust:
-faithful first (verified against the original running in an emulator), enhanced on top.
+This Rust implementation of *Dragon Ball Z: Super Saiya Densetsu* (SNES, 1992) runs on Windows and Android.
+It is verified against the original running in an emulator, with enhancements layered on top.
 
 You need your own ROM. Nothing from the game is included in this repository.
 
@@ -293,10 +293,10 @@ marked "not in the party"), then the bag's **All**, **Ally cards** and **Tools**
   change the member, Y gives the BP back to the game's own value for the level. The level goes from the character's first row to its cap
   (47 for Goku, Piccolo and Vegeta, 48 for Gohan, Krillin, Tien, Yamcha and Chiaotzu, 3 for Dende; Vegeta starts at 17; Nail, Tsumuri
   and Maima have no level table, so only their BP changes). A new level sets the max HP and KI and the EXP from the game's rows and fills
-  HP and KI. The BP stops at 9 999 999. With a data pack whose `level_cap` is set (Free progression 0.4.0: 999) the levels of Goku, Gohan,
-  Piccolo, Krillin, Tien, Yamcha, Chiaotzu and Vegeta go on up to the cap (a held key strides 10 and 100 levels) on the curves the game
-  itself uses past its table, the BP stops at 9 999 999 999, and the real level, the EXP's high byte and the BP's high part are written
-  to the slot's mod state (`ssd.mods`).
+  HP and KI. The BP stops at 9 999 999. A pack with `level_cap` (999 in Free progression) lets Goku, Gohan, Piccolo,
+  Krillin, Tien, Yamcha, Chiaotzu and Vegeta follow the game's curves past the table up to that cap. Holding a key
+  steps through 10 and then 100 levels at a time. BP goes up to 9 999 999 999. The slot's mod state (`ssd.mods`)
+  stores the real level, the EXP's high byte and the BP's high part.
 - **BP as a delta.** The game's level-up adds the table's rows to a member's BP, so what a member has over the table for its level
   ("+3000 over the game's") is kept by every level-up of the game: set Gohan to level 30 (the table's 16409) and add 3000, and the next
   level he gains gives the table's BP for that level plus 3000. The editor keeps the delta when you change the level, and it is in the BP
@@ -545,33 +545,34 @@ the Data packs screen. A start that takes more than a moment shows what it is do
 `--mods <folder-or-.ssdpack>` (repeatable) runs the given packs and `--no-mods` none. A run that does not persist (a headless
 run, a UI snapshot, a benchmark or a `--replay` run) reads no set file.
 
-**Story chapters (new in 0.4.0).** The story chapters are the pack "Story Chapters",
-`examples/story-trunks` (released as `story-trunks.ssdpack`; its art is not tracked, see its `pack.toml`): "The Boy from
-the Future", and "The Androids" (new in 0.5.0).
-`docs/mods/writing-a-chapter.md` explains how a chapter is made, with it as the example. The public front's sections for
-players and contributors are in `tools/public/README.md`.
+**Story chapters.** [`examples/story-trunks`](../examples/story-trunks) ships as `story-trunks.ssdpack`. It includes
+"The Boy from the Future", "The Androids" and "Perfect Cell". All three are open from the start. See
+[Playing a chapter](../README.md#playing-a-chapter) for installation and
+[Writing a story chapter](mods/writing-a-chapter.md) for the example's art and play tests.
 
-A pack that offers chapters lists them under "-- Chapters --" when the pack is on. "The Boy from the Future" is open at
-once. A chapter whose pack asks for it waits for the game to be finished, or for an earlier chapter: it is grey and says
-"locked", until that is done or the cheat Unlock chapters is on. From a fresh install the way is: Y on the title, "Install a
-pack...", A on the chapter, A on New start. The players' steps, for Windows and Android, are in `tools/public/README.md`,
-"Story chapters". A completed chapter has a tick. An open chapter without a save asks "Start this chapter?": New start, or
-From a saved game (then a slot of the main save, which is only read, for the party's levels, its money and its items
-but the story's own), or Cancel; one with a save
-asks "Continue this chapter?" ("Chapter completed" for a completed one): Continue, Start again (which replaces the
-chapter's save, after a confirmation) or Cancel. The button under the cursor is the one drawn as selected. A chapter's
-questions start on their first choice; "Start again?", "Apply the packs?" and "Back to the main game?" lose data, and start
-on Cancel. Unless the screen was opened from the title, a question adds "Save first: unsaved progress is lost." A chapter
-of a pack that is on but not applied starts all the same: the set is checked and written, and the one restart goes straight
-into the chapter (`packs::take_up`). After a pack update, Continue puts a party the new maps would strand back on the
-chapter's start, and a save state made with other pack data is not loaded (`docs/mods/chapters.md`, "When a pack is
-updated"). The game restarts straight into the chapter, with no title screen (with saves in more than one slot it asks
-"Which slot?"; `docs/mods/chapters.md`, "Past the title"), with the chapter's own saves, under `saves\chapters\<id>\` (its
-save states and per-slot options too), and the main saves are not touched. In a chapter session the top of that list is
-"Main game", which goes back to the main saves; it waits for the set in use: when the list has changed and is not applied,
-the screen says "Apply the packs first". A game that Android closed during a chapter opens on the main story again: Y on the
-title, A on the chapter, Continue. The command line does the same: `ssd-recompiled --mode enhanced --chapter <id> [--chapter-from <slot or chapter id>] [--chapter-again]`. On Android
-the launch loop starts the game again instead (see "Android").
+The Data packs screen lists the chapters of enabled packs under "-- Chapters --". A pack can require finishing the
+main game or an earlier chapter. The chapter stays grey and marked "locked" until the player meets that requirement
+or turns on the Unlock chapters cheat. A completed chapter has a tick.
+
+Without a save, "Start this chapter?" offers New start, From a saved game or Cancel. A main save slot or a chapter save
+can supply the [party's levels](mods/chapters.md#where-the-levels-come-from) and
+[money and items](mods/chapters.md#money-and-items-from-a-save). The source is read only.
+With a save, "Continue this chapter?" ("Chapter completed" for a completed one) offers Continue, Start again or Cancel.
+Start again replaces the chapter's save after confirmation. The cursor marks the selected button. Questions start on
+their first choice, except for "Start again?", "Apply the packs?" and "Back to the main game?", which start on Cancel
+because they can lose data. Outside the title screen, questions also say "Save first: unsaved progress is lost."
+
+Starting a chapter applies pending pack changes. The game checks and writes the set (`packs::take_up`), then
+[skips the title](mods/chapters.md#past-the-title) and asks "Which slot?" if several slots have saves.
+Each chapter keeps its saves, states and per-slot options in `saves\chapters\<id>\`, separate from the main saves.
+[After a pack update](mods/chapters.md#when-a-pack-is-updated), Continue moves a stranded party back to the
+chapter's start. The game refuses save states made with different pack data.
+
+"Main game" at the top of the list returns to the main saves. With pending changes it says "Apply the packs first".
+If Android closes the game during a chapter, the next launch opens the main story. Press Y on the title, A on
+the chapter, then Continue. Android uses the [launch loop](#android-m9) to restart the game.
+From the command line, use
+`ssd-recompiled --mode enhanced --chapter <id> [--chapter-from <slot or chapter id>] [--chapter-again]`.
 
 In a UI snapshot, `menu show mods` checks the screen, and `menu key x` is X (see the list above).
 
@@ -597,10 +598,8 @@ below).
 
 ## Android (M9)
 
-State: a feasibility spike with a real first launch. A debug APK builds, installs on an x86_64 emulator and runs the game,
-Classic and Enhanced (with the HD pack). The first launch asks for the ROM, the mode and, for Enhanced, the HD pack, on screens in
-the game's style (the system file picker is Android's). The touch controls are in (below). It has been played on phones (arm64),
-a foldable included (inner and outer screens, split screen, folded and unfolded).
+The [Android release](../README.md#android) runs Classic and Remastered on 64-bit ARM devices. The default debug
+build targets the x86_64 emulator. Tests on a foldable phone covered the inner and outer screens and split screen.
 
 First launch (`crates/ssd-app/src/android_setup.rs`, before the game starts): the screens of the approved boards, drawn with the
 HD menus' own drawing. `ssd_menus::setup` (pure, tested) builds each page as a draw list in a 932 x 430 space (a cream window in
@@ -758,11 +757,9 @@ controls' alone.
 
 In a UI snapshot with `--touch-ui`, `touch menu|options|edit|hidden|play|minimal|full|stick|dpad|gamepad|select <group>|press up,a|release`,
 `touch pad up|down|left|right|a|b` (a key of the pad in the MENU's windows) and `touch hold select+start <ms>` (the gesture, at sixty
-window frames a second) lines set the state drawn (README, "UI snapshots"). Tested on the x86_64 emulator: the d-pad and the START and A buttons
-played the intro past the title, MENU, Edit layout (a drag, saved in `ssd.settings`), MIN/FULL and portrait.
-
-Next: a gamepad-aware first launch, a check of the touch controls on a phone
-(with the touch controls done), performance on a phone, saves and states in app storage, and a signed release build.
+window frames a second) lines set the state drawn (see [UI snapshots](#ui-snapshots)). On the x86_64 emulator,
+tests covered the d-pad, START and A through the title, MENU, Edit layout (a drag saved in `ssd.settings`),
+MIN/FULL and portrait.
 
 ## Data and files
 
@@ -817,8 +814,11 @@ is given `--rom` or installs a pack: they are caches of the ROM, not saves.
 Headless test mode: `ssd-recompiled --headless-frames N --screenshot out.bmp` runs N frames without a window and
 writes the last frame as a BMP.
 
+### UI snapshots
+
 `--touch-ui` draws the touch controls (always on in the Android app): with `--ui-snapshot` they are in the picture and the script's `touch` lines set them (see "Android (M9)").
-UI snapshots: `ssd-recompiled --headless-frames N --ui-snapshot out.png [--ui-script actions.txt] [--ui-size 1440x900]`
+
+`ssd-recompiled --headless-frames N --ui-snapshot out.png [--ui-script actions.txt] [--ui-size 1440x900]`
 runs N frames without a window, applies the script to the debug panel and writes the whole picture as a PNG. It writes no
 file of the saves or states folders and reads no option file (see "Data and files" and "Options (M7)"). The panel
 is drawn offscreen by the window's own code: no window or surface is created and no input is read, so this is how
@@ -1787,13 +1787,18 @@ console was, saves included, and so do recordings, replays and the tools.
     cargo run --release -p xtask -- replay-from-save <save.sav> <script.txt> <out.ssdreplay> [--slot N] [--title] [--cheats]
     cargo run --release -p xtask -- chapter-save <pack>... --chapter <id> --out <folder> [--from <main.sav> [--slot N]]
 
-`chapter-save` writes the save slot a chapter of the packs starts from (`<folder>/ssd.sav`, and `<folder>/ssd.mods` when the chapter sets extended flags or a level is past what a record holds; a new start, or with `--from` one with the levels of a slot of that save): the same two files a chapter session starts from, see `docs/mods/chapters.md`. It refuses to overwrite a file.
+`chapter-save` writes the chapter's starting slot to `<folder>/ssd.sav`. With `--from`, the chapter takes
+[levels](mods/chapters.md#where-the-levels-come-from) and
+[money and items](mods/chapters.md#money-and-items-from-a-save) from the selected slot (default 1). The tool also
+writes `ssd.bag` for the imported bag and `ssd.mods` for extended flags or values that exceed the original limits
+for levels, EXP or battle power.
 
-A chapter is played from its new start to its `chapter.end` by an ignored real-ROM test, with the input a player gives (a
-joypad, no cheats): `SSD_ROM_PATH=... cargo test -p ssd-game --release --test androids_play_real_rom -- --ignored
---nocapture` plays "The Androids" (about five minutes): the wait, the attack and its stills, four random battles of the
-wasteland, the story fights (Goku's hold, Vegeta's reveal and Super Saiyan card, his win), the end save and the title,
-and prints the numbers of each battle. It needs the pack's art (`tools/mods/story-art.py`). With
+**Use an empty output folder.** The tool stops if `ssd.sav` exists. Otherwise, `--from` can replace an existing
+`ssd.bag`. The tool checks for an existing `ssd.mods` only after writing the save and any bag.
+
+The [chapter play tests](mods/writing-a-chapter.md#looking-at-the-play-test) use joypad input and no cheats.
+For "The Androids" alone, `SSD_ROM_PATH=... cargo test -p ssd-game --release --test androids_play_real_rom -- --ignored
+--nocapture` plays through the chapter and prints the numbers of each battle. With
 `SSD_PLAY_STATES=<dir>` it also writes machine states at its key moments (`<name>@<frame>.state`), which
 `xtask shots <timeline> --state-in <file> --mods examples/story-trunks --chapter androids --hd-scale 3 --frames <frame+3>
 --upto <frame+3>` draws in the HD view (a still needs two frames run after the state).

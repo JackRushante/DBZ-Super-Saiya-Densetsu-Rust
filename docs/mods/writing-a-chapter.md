@@ -8,8 +8,10 @@ Saiyan; the chase of Doctor Gero in the mountains (`67`) and down his lab, three
 `78` with the Proto Android, the awakening `69`); the mountain road (`70`), with the story losses to Androids 17, 18 and 16;
 the countryside (`71`) and Goku's house (`73`); Kame House (`81`, `82`); the farm village (`79`) and the market town (`80`),
 each with a fight across the way and a shop (`124`, `125`); Goku's recovery; the old town (`72`, its shop `126`); Karin's
-Tower (`83`, `84`), the Lookout (`76`) and Seventeen; the time machine in the woods (`85`), where the chapter ends. Each step
-links the page that has every field and limit. Read [`README.md`](README.md) first for what a pack is.
+Tower (`83`, `84`), the Lookout (`76`) and Seventeen, then the time machine in the woods (`85`), where the chapter ends.
+The third chapter, "Perfect Cell", is the example for [the table of fights](#the-table-of-fights).
+
+Each step links the page that has every field and limit. Read [`README.md`](README.md) first for what a pack is.
 
 ## Before you start
 
@@ -113,7 +115,8 @@ zeni = 200
 - Without more keys, as here, the chapter is offered at once. `needs_completed = true` waits for the game to be finished;
   `needs_chapter = "<id>"` makes a sequel.
 - Keep the `leader` on open ground: it is where a party goes back to if a later version of your map would strand it.
-- Leave `level` out of the party to give a new start level 48. A player can also start with the levels of a main save.
+- Leave `level` out to start at the chapter's `level_floor` (48 by default). Players can also
+  [bring levels from a main or chapter save](chapters.md#where-the-levels-come-from).
 
 **A new character** takes a free slot of the twelve, for this chapter only: the cast. Trunks is slot 9, with a name, a face,
 a unit and a level curve. Take the slot from the [registry](chapters.md#the-registry), so that a character keeps it in later
@@ -320,10 +323,11 @@ cargo run --release -- --mode enhanced --mods <pack> --chapter <id>
 `map-verify.py` checks that the art, the walk and the spots of a pack's field-set maps agree
 ([art.md](art.md#checking-a-map-map-verifypy)).
 
-The command line starts a chapter even while it is locked. `--chapter-again` replaces the chapter's save with a fresh start,
-and `--chapter-from 1` takes the levels of main save slot 1, `--chapter-from <id>` those of that chapter's save. For a run without a window, `chapter-save` writes the starting
-save and `shots` plays a script on it (the [developer guide](../DEVELOPER.md), "Headless reverse-engineering tools" and
-"Saves").
+The command line can start a locked chapter. `--chapter-again` replaces the chapter's save with a fresh start.
+Use `--chapter-from 1` for main save slot 1 or `--chapter-from <id>` for a chapter save. Both bring over
+[money and items](chapters.md#money-and-items-from-a-save) as well as levels. For a run without a window,
+[`chapter-save`](../DEVELOPER.md#saves) writes the starting save and
+[`shots`](../DEVELOPER.md#headless-reverse-engineering-tools) plays a script on it.
 
 Play it through at least this way:
 
@@ -335,26 +339,28 @@ Play it through at least this way:
 
 ### Looking at the play test
 
-The two story chapters are played to their end by ignored real-ROM tests (`androids_play_real_rom`,
-`trunks_play_real_rom`). A play that goes on proves only that nothing stops it. With `SSD_FRAMES` the tests also look at
-the game: they write the Enhanced picture the phone shows (744 x 478) every two seconds of walking and at every event
+The three story chapters have real-ROM tests that play from a new start to the end. Set `SSD_ROM_PATH` to the
+absolute path of your ROM and copy the [example's art](#7-art) first. The filter `from_a_new_start` selects one
+full playthrough per chapter, skipping the separate battle tests that need saved states.
+
+```sh
+SSD_FRAMES="$PWD/.work/frames" cargo test -p ssd-game --release \
+    --test trunks_play_real_rom --test androids_play_real_rom --test cell_play2_real_rom \
+    -- --ignored --nocapture from_a_new_start
+```
+
+With `SSD_FRAMES` the tests write the Enhanced picture (744 x 478) every two seconds of walking and at every event
 (a map load and 30 frames later, a scene's start, each page of text once written, a still on and off, a battle's first
 picture, its command screen, each attack's first frame, a figure thrown back, a flight, the battle's end, the shop's
 window, the gravity selector, the end of the chapter), each with a JSON file beside it (frame, events, map, leader, camera, message, battle group,
-scene), under `<dir>/<chapter>/`.
-
-```
-SSD_ROM_PATH=... SSD_FRAMES=<dir> cargo test -p ssd-game --release --test androids_play_real_rom \
-    --test trunks_play_real_rom -- --ignored --nocapture
-python tools/review/visual-review.py <dir> --jobs 4
-```
+scene), under `$SSD_FRAMES/<chapter>/`.
 
 The frames need the converted HD pack the game made on its first Enhanced launch (`SSD_HD_PACK=<folder>` names another).
 `SSD_FRAMES_EVERY` sets the frames of walking between two captures (120). Frames are made from the ROM: keep them out of
 the repository.
 
-**Exact checks.** Each captured frame is checked, and a failed check fails the test at its end (the lines are in
-`<dir>/<chapter>/checks.txt`):
+**Exact checks.** The tests check each captured frame and write any failures to
+`$SSD_FRAMES/<chapter>/checks.txt`. A failed check fails the test at the end of the playthrough.
 
 | Check | Fails when |
 |---|---|
@@ -368,14 +374,18 @@ E2 compares the screen with the pack's art files: art that does not match the ma
 `tools/mods/map-verify.py` ([art.md](art.md), "Checking a map"). The checks are tried on small fixtures without a ROM
 (`cargo test -p ssd-game --test look_checks`).
 
-**Visual review** (a tool of the development repository, not in the public one). `visual-review.py` leaves out frames that look like one already kept, lays the others out 4 x 4 on
+**Visual review.** Look through each chapter's PNGs alongside their JSON files. A playthrough can finish even with
+missing art or misplaced text.
+
+The development repository has an extra tool, `python tools/review/visual-review.py <dir> --jobs 4`, which is
+absent from the public checkout. It leaves out frames that look like one already kept, lays the others out 4 x 4 on
 contact sheets with their labels, and gives each sheet to a small, cheap automatic reviewer (which may read that sheet
 only) with a fixed checklist and what the pack says should be there; `tools/review/cast.toml` holds the cast and the
 places of each chapter, so add yours there. It writes `review.json` and `review.md`: suspect frames, with the defect and
 a confidence. Look at every suspect yourself: the reviewer reports things that are not defects, and misses some.
 `--sheets-only` makes the sheets without a review.
 
-Run both after any change to a chapter's maps, art, scenes or battles, and before any try on a phone.
+Run the checks and review the frames after changes to maps, art, scenes or battles and before testing on a phone.
 
 ### The table of fights
 
