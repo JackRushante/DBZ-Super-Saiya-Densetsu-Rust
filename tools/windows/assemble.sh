@@ -59,13 +59,12 @@ chmod +x "$out/music-kit/make-music-pack.sh"
 if [ -n "$zip_it" ]; then
     archive="$out.zip"
     rm -f "$archive"
+    full="$(cd "$(dirname "$archive")" && pwd)/$(basename "$archive")"
     if command -v zip >/dev/null 2>&1; then
-        (cd "$out" && zip -qr "$(cd "$(dirname "$archive")" && pwd)/$(basename "$archive")" .)
-    elif command -v powershell.exe >/dev/null 2>&1; then
-        powershell.exe -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$out")\\*' -DestinationPath '$(cygpath -w "$archive")'"
+        (cd "$out" && zip -qr "$full" .)
     else
-        echo "No zip tool found (zip or powershell.exe); the folder is laid out without the archive." >&2
-        exit 1
+        # Python is here for the licences anyway. Not Compress-Archive: Windows PowerShell's writes `\` in the names.
+        (cd "$out" && "$python" -m zipfile -c "$full" .)
     fi
     echo "Wrote $archive"
 fi

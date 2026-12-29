@@ -1,5 +1,5 @@
 # Rows for a translation's ui-<code>.tsv: the English of the Remastered training rooms, gravity machine, healing pod, messages of
-# Talk and Look, shop, of Load game and Restart game, of Zeni from battles, Quick win and Always drop, and of the weakest fighter's row of Enemy levels. Copy a row, add a tab and the translation; {} is a part the
+# Talk and Look, shop, of Load game and Restart game, of Zeni from battles, Quick win and Always drop, of the weakest fighter's row of Enemy levels and of the Linux message about earlier saves. Copy a row, add a tab and the translation; {} is a part the
 # game fills in (a number, an amount), and the translation has as many, in the same order. The first row with {} that
 # fits a text wins, so the longer ones stand before "{} Zeni". A row that is missing leaves its text in English.
 
@@ -91,6 +91,13 @@ Cards on map
 Use Kaio and Guru on the map. The BP stays.
 Drops
 always
+
+# Linux: the message about the saves an earlier version left in the launch folder or beside the program
+Saves from an earlier version
+Your earlier saves are in {}
+This version keeps its files in {}
+To use them, close the game and copy what is in the first folder into the second, or start the game with SSD_DATA_DIR set to the first folder.
+Nothing was moved or changed. Continue starts without them.
 
 # An amount of money, last (see above)
 {} Zeni

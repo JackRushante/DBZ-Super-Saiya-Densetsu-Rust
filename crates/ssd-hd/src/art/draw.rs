@@ -349,8 +349,27 @@ fn draw_block(
     (pix, brightness): (&crate::bgart::BgPix, u8),
     (colouring, fill, memo): (&Colouring, bool, &mut Memo),
 ) -> bool {
-    let shader = Shader::new(pix.plan, brightness);
     let mut any = false;
+    // Opaque map art often needs a colour transfer but no shading. Read each row
+    // of the block together, keeping the picture's alpha as for any opaque pixel.
+    if fill
+        && !pix.flat
+        && is_plain(pix.plan, brightness)
+        && let Colouring::Each(transfer) = colouring
+    {
+        for sy in 0..scale {
+            let first = ((oy + sy) * art.width + ox) * 4;
+            let Some(row) = art.rgba.get(first..) else { break };
+            let target = block[sy * row_bytes + at..][..scale * 4].as_chunks_mut::<4>().0;
+            for (target, source) in target.iter_mut().zip(row.as_chunks::<4>().0) {
+                let color = memo.apply(transfer, [source[0], source[1], source[2]]);
+                target[..3].copy_from_slice(&color);
+                any = true;
+            }
+        }
+        return any;
+    }
+    let shader = Shader::new(pix.plan, brightness);
     for sy in 0..scale {
         for sx in 0..scale {
             // A mosaic block is flat: every point of it takes the middle of the art's block of the
@@ -451,6 +470,7 @@ pub(crate) fn draw_plane(
         .enumerate()
         .map(|(line, block)| {
             let Some(Some(plane)) = draw.frame.lines.get(line + 1) else { return 0 };
+            let position = plane.positions(scale, (line + 1) as u16);
             let step = plane.footprint(wide, SCALE as i64);
             let mut drawn = 0_u64;
             for x in 0..frame_width {
@@ -468,11 +488,7 @@ pub(crate) fn draw_plane(
                 let mut any = false;
                 for sy in 0..scale {
                     for sx in 0..scale {
-                        let (map_x, map_y) = plane.map_position(
-                            wide,
-                            (window_x, sx as i64),
-                            ((line + 1) as u16, sy as i64),
-                        );
+                        let (map_x, map_y) = position(window_x, sx, sy);
                         let (index, in_plane) =
                             plane.fetch(&draw.frame.vram, map_x >> 8, map_y >> 8);
                         // (a position the plane does not hold, as the PPU's out-of-bounds setting says
@@ -525,10 +541,29 @@ enum Cell {
     Draw { color: [u8; 3], plan: Plan, brightness: u8 },
 }
 
+/// Whether any pixel of the art reaches this cell of the original picture.
+fn has_ink(image: &Image, x: usize, y: usize, scale: usize) -> bool {
+    let (left, top) = (x * scale, y * scale);
+    if left >= image.width || top >= image.height {
+        return false;
+    }
+    let right = (left + scale).min(image.width);
+    (top..(top + scale).min(image.height)).any(|row| {
+        let start = (row * image.width + left) * 4;
+        image.rgba[start..start + (right - left) * 4]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|pixel| pixel[3] != 0)
+    })
+}
+
 /// The pose's pixels in the frame: which of its silhouette the original showed, and which pixels
 /// next to it the art may grow into.
 fn cells(
     pose: &Pose,
+    image: &Image,
+    scale: usize,
     frame: &Frame,
     pixels: &[ArtPixel],
     x_offset: i32,
@@ -579,6 +614,14 @@ fn cells(
             if pose.bg {
                 continue;
             }
+            let Some((here, _)) = record(x, y) else { continue };
+            // Look for a colour only where the art can actually draw a pixel.
+            if !here.beaten_by(pose.priority)
+                || (here.oam != NO_OBJECT && here.oam <= pose.first)
+                || !has_ink(image, x as usize, y as usize, scale)
+            {
+                continue;
+            }
             let mut nearest: Option<(i32, (&ArtPixel, usize))> = None;
             for dy in -GROWTH..=GROWTH {
                 for dx in -GROWTH..=GROWTH {
@@ -590,10 +633,7 @@ fn cells(
                     }
                 }
             }
-            let (Some((_, (near, near_at))), Some((here, _))) = (nearest, record(x, y)) else {
-                continue;
-            };
-            if here.beaten_by(pose.priority) && (here.oam == NO_OBJECT || here.oam > pose.first) {
+            if let Some((_, (near, near_at))) = nearest {
                 let c = frame.pixels[near_at];
                 out[at] = Cell::Draw {
                     color: [c.r, c.g, c.b],
@@ -705,7 +745,7 @@ pub(crate) fn draw_objects(
     let width = frame.width * scale;
     let mut shown = Vec::with_capacity(poses.len());
     for &(pose, ref image, ref luma) in poses {
-        let (grid, visible) = cells(pose, frame, pixels, x_offset, clip);
+        let (grid, visible) = cells(pose, image, scale, frame, pixels, x_offset, clip);
         let x_offset = if pose.bg { 0 } else { x_offset };
         let (x0, y0) = (pose.org.0 + x_offset, pose.org.1 + ROW_OF_CAPTURE);
         let (w, h) = (pose.w, pose.h);
@@ -1199,6 +1239,17 @@ mod tests {
     }
 
     #[test]
+    fn one_faint_pixel_in_the_corner_is_enough_to_draw_the_cell() {
+        let mut pixels = vec![0; 3 * 3 * 4];
+        pixels[(3 + 1) * 4 + 3] = 1;
+        let art = Image::new(3, 3, pixels);
+        assert!(has_ink(&art, 0, 0, 2));
+        assert!(!has_ink(&art, 1, 0, 2));
+        assert!(!has_ink(&art, 0, 1, 2));
+        assert!(!has_ink(&art, 2, 0, 2));
+    }
+
+    #[test]
     fn a_stepped_ellipse_fits_a_smooth_one_of_its_box_and_other_shapes_do_not() {
         let pose = stepped();
         let ellipse = Ellipse::fitted(pose.w, pose.h, &pose.arr, 1).expect("fits");
@@ -1472,7 +1523,7 @@ mod tests {
     #[test]
     fn the_backgrounds_equal_the_first_version_on_random_frames() {
         use crate::bgart::{BgArt, BgImage, BgPix, Kind, NO_COLOUR};
-        use crate::transfer::{Colours, Transfer};
+        use crate::transfer::{Colours, Pairs, Transfer};
         let mut random = Random(0x0FED_CBA9_8765_4321);
         for scale in [1_usize, 2, 3, 4] {
             for plain in [0, 60, 100] {
@@ -1502,10 +1553,13 @@ mod tests {
                         .collect();
                     Colouring::Numbered { colours: Arc::new(colours), transferred }
                 };
+                let mut pairs = Pairs::default();
+                pairs.add([255, 0, 0], [0, 255, 0]);
                 for colourings in [
                     [Colouring::Same, Colouring::Same],
                     [Colouring::Same, Colouring::Each(Transfer::Same)],
                     [numbered(&mut random), Colouring::Same],
+                    [Colouring::Same, Colouring::Each(pairs.transfer())],
                 ] {
                     for fills in [[true, false], [false, true], [false, false]] {
                         let pixels: Vec<ArtPixel> = (0..frame_width * lines)

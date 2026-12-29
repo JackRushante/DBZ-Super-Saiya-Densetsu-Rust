@@ -448,8 +448,10 @@ release linked beside them:
 the speed (x1, x2, x4, x8), P pauses, F5 and F9 save and load a state, 1 to 4 choose the state slot, F1 shows the
 debug panel, F12 saves a screenshot as a PNG in your Pictures folder, Esc quits. A standard gamepad works too (the SNES layout by position).
 
-**Where things are.** Saves, states and the cached ROM are under `%LOCALAPPDATA%\dbz-ssd-recompiled\`
-(`SSD_DATA_DIR` overrides the folder). The last ten versions of your save are in `saves\backups\`
+**Where things are.** Saves, states and the cached ROM are under `%LOCALAPPDATA%\dbz-ssd-recompiled\`; on Linux
+under `~/.local/share/dbz-ssd-recompiled/` (`$XDG_DATA_HOME/dbz-ssd-recompiled/` if you have set that variable), where
+versions before 0.7.13 kept them in the folder the game was started from ([what to do](CHANGELOG.md)).
+`SSD_DATA_DIR` overrides the folder. The last ten versions of your save are in `saves\backups\`
 ([how to put one back](#going-back-to-an-older-save)).
 
 #### Going back to an older save

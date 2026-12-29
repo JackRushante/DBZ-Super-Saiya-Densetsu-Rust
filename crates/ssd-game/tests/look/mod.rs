@@ -810,10 +810,7 @@ fn installed_pack(rom_crc32: u32) -> Pack {
     if let Some(dir) = std::env::var_os("SSD_HD_PACK") {
         return Pack::open(&PathBuf::from(dir)).expect("SSD_HD_PACK opens");
     }
-    let data = std::env::var_os("SSD_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| {
-        PathBuf::from(std::env::var_os("LOCALAPPDATA").expect("SSD_HD_PACK or LOCALAPPDATA"))
-            .join("dbz-ssd-recompiled")
-    });
+    let data = ssd_rom::paths::data_dir();
     Pack::find(&data.join("cache"), rom_crc32)
         .expect("a converted HD pack (the game's, or SSD_HD_PACK)")
 }

@@ -75,7 +75,8 @@ fn portrait_over(log: &FrameLog, x: i32, y: i32) -> bool {
 }
 
 /// `log` with the paper in its empty face slots; `None` when it has none.
-pub(crate) fn filled(log: &FrameLog) -> Option<FrameLog> {
+#[must_use]
+pub fn filled(log: &FrameLog) -> Option<FrameLog> {
     let slots = empty_slots(log);
     if slots.is_empty() {
         return None;

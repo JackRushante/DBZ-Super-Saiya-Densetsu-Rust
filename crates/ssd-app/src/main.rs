@@ -310,6 +310,18 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
                 return ExitCode::from(EXIT_SYMBOLS);
             }
         };
+    // Only a windowed run writes the player's files (see `persists`): set before the first read.
+    paths::set_persistent(persists(&cli));
+    // An earlier Linux build kept its files in the launch folder. Said before the ROM is looked for: the ROM kept
+    // there is not read either.
+    #[cfg(target_os = "linux")]
+    if persists(&cli) {
+        lang::configure(cli.lang);
+        if !loading::tell_earlier_saves() {
+            logger::mark(logger::Stage::Ended);
+            return ExitCode::SUCCESS;
+        }
+    }
     let rom = match rom_setup::resolve_rom(cli.rom.as_deref(), cli.ips.as_deref(), cli.force_rom) {
         Ok(rom_setup::RomSetup::Ready(bytes)) => bytes,
         Ok(rom_setup::RomSetup::Missing) => {
@@ -342,8 +354,6 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
             Ok(session) => session,
             Err(e) => return error_exit(persists(&cli), &e),
         };
-    // Only a windowed run writes the player's files (see `persists`): set before the first read.
-    paths::set_persistent(persists(&cli));
     // No chapter until the packs start one: Android runs the game again in the same process.
     chapter::configure(None);
     logger::mark(logger::Stage::Starting);

@@ -26,6 +26,31 @@ fn first_launch_without_rom_exits_with_code_2_in_headless_mode() {
     assert!(stderr.contains("No ROM yet"), "stderr: {stderr}");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_finds_the_rom_cache_outside_the_launch_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    for (xdg, base) in [
+        (home.join("user data"), home.join("user data")),
+        ("relative".into(), home.join(".local/share")),
+    ] {
+        let rom = base.join("dbz-ssd-recompiled/cache/rom/canonical.sfc");
+        std::fs::create_dir_all(rom.parent().unwrap()).unwrap();
+        // A damaged cache distinguishes a file that was found from a missing one, without a ROM.
+        std::fs::write(&rom, []).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_ssd-recompiled"))
+            .current_dir(home)
+            .env_remove("SSD_DATA_DIR")
+            .env("HOME", home)
+            .env("XDG_DATA_HOME", xdg)
+            .args(["--headless-frames", "1"])
+            .output()
+            .unwrap();
+        assert!(stderr(&out).contains(&rom.display().to_string()), "{}", stderr(&out));
+    }
+}
+
 #[test]
 fn rejected_rom_exits_with_code_3_and_caches_nothing() {
     let dir = tempfile::tempdir().unwrap();

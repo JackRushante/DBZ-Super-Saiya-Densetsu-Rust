@@ -3,6 +3,7 @@
 pub mod checksum;
 mod identify;
 pub mod ips;
+pub mod paths;
 
 pub use checksum::{fix_lorom_checksum, lorom_checksum_ok};
 pub use identify::{

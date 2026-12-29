@@ -1,6 +1,7 @@
 //! `hd-parity`: plays replays with the PPU's render log on, re-renders every frame with the
 //! `ssd-hd` renderer (1x, no art) and compares it with the PPU's own frame, pixel for pixel. The
-//! Enhanced picture at scale 1 is compared the same way (it is the same frame by construction).
+//! Enhanced picture at scale 1 is compared the same way (it is the same frame by construction,
+//! but for the paper it draws in a message window's empty face slot, which the reference gets too).
 //! Each replay is also played with the log off, to show the renderer only reads: the machine's
 //! state and the frames come out identical. Reports, per replay, the frames checked, the frames
 //! and pixels that differ and the first difference (frame, pixel, both colors), the PPU features
@@ -206,20 +207,28 @@ pub fn check_replay(rom: &[u8], path: &Path, frame_limit: Option<u64>) -> anyhow
             Ok(frame) => {
                 outcome.checked += 1;
                 let scale_one = HdOptions { scale: 1, look: Look::Crisp };
-                match renderer.render_hd(log, scale_one) {
-                    Ok(picture) => {
+                // Where Enhanced draws paper in an empty face slot, the frame to equal is the 1x
+                // renderer's of the log with that paper in it
+                let papered = ssd_hd::with_face_slots_filled(log).map(|log| renderer.render(&log));
+                let reference = match &papered {
+                    Some(Ok(frame)) => Some(frame.pixels.as_slice()),
+                    Some(Err(_)) => None,
+                    None => Some(ppu.pixels),
+                };
+                match (renderer.render_hd(log, scale_one), reference) {
+                    (Ok(picture), Some(reference)) => {
                         let differing = picture
                             .rgba
                             .as_chunks::<4>()
                             .0
                             .iter()
-                            .zip(ppu.pixels)
-                            .filter(|(hd, ppu)| hd[..3] != [ppu.r, ppu.g, ppu.b])
+                            .zip(reference)
+                            .filter(|(hd, want)| hd[..3] != [want.r, want.g, want.b])
                             .count() as u64;
                         outcome.enhanced_differing_pixels += differing;
                         outcome.enhanced_differing_frames += u64::from(differing > 0);
                     }
-                    Err(_) => outcome.enhanced_differing_frames += 1,
+                    _ => outcome.enhanced_differing_frames += 1,
                 }
                 let same_size = frame.width as u32 == ppu.size.width
                     && frame.height as u32 == ppu.size.height

@@ -1027,12 +1027,8 @@ fn note_view(state: &mut WindowState, machine: &Machine, draw: Draw) {
         // The Enhanced picture in the 16:9 view; a frame it refuses is drawn as the 256-wide one
         let view = match draw {
             Draw::Again => hd.redraw_frame_hd_shared(machine.frame_log(), options),
-            Draw::Later => hd
-                .redraw_frame_hd_pipelined(machine.frame_log(), options)
-                .map(ssd_hd::world::SharedHd::new),
-            Draw::Next => hd
-                .redraw_frame_hd_next(machine.frame_log(), options)
-                .map(ssd_hd::world::SharedHd::new),
+            Draw::Later => hd.redraw_frame_hd_pipelined(machine.frame_log(), options),
+            Draw::Next => hd.redraw_frame_hd_next(machine.frame_log(), options),
             _ => hd.note_frame_hd_shared(machine.wram(), machine.frame_log(), options),
         };
         if matches!(draw, Draw::Again | Draw::Later | Draw::Next) && view.is_none() {
@@ -1424,20 +1420,43 @@ fn note_pixels(state: &mut WindowState, machine: &Machine, composed: bool) {
     state.compose_hold = if drawable { state.compose_hold.saturating_sub(1) } else { COMPOSE_HOLD };
 }
 
-/// Draws the 16:9 view of the last frame run to its end: the picture the window shows for the
-/// frames it just ran ([`run_frames`] draws none).
-fn draw_shown(state: &mut WindowState, machine: &Machine) {
+/// A scaled picture may be reused only when the last one is current and nothing needs this exact frame.
+fn may_keep_picture(state: &WindowState, machine: &Machine) -> bool {
+    state.scaled.is_some()
+        && state.continuous
+        && !state.step_once
+        && state.shot.is_none()
+        && machine.breakpoints().is_empty()
+}
+
+/// Draws the last frame run to its end and returns its menu. The window uses the same list
+/// to decide whether to paint the game or the menu's backdrop.
+fn draw_shown(state: &mut WindowState, machine: &Machine) -> Option<ssd_menus::DrawList> {
     let drawn = Instant::now();
-    let draw = if state.fast_forward && state.continuous && !state.covered {
-        Draw::Later
-    } else if drawn_next(state, machine) {
-        Draw::Next
+    let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
+    // A menu that replaces the game paints its own backdrop, even during its presses. Keep the hidden texture
+    // for sizing while run_frames follows the map. The first uncovered frame still draws now.
+    if state.covered
+        && may_keep_picture(state, machine)
+        && scene.as_ref().is_some_and(|list| !list.over_game())
+        && state.hd.as_ref().is_some_and(|hd| hd.driver().curtain() == Curtain::Up)
+        && let Some((frame, _)) = state.hd_view.as_mut()
+    {
+        *frame = machine.frame_count();
     } else {
-        Draw::Again
-    };
-    note_view(state, machine, draw);
+        // A picture drawn a frame late is right only when it follows the one on show (not after a state load)
+        let draw = if state.fast_forward && state.continuous && !state.covered {
+            Draw::Later
+        } else if drawn_next(state, machine) {
+            Draw::Next
+        } else {
+            Draw::Again
+        };
+        note_view(state, machine, draw);
+    }
     state.covered = state.hd.as_ref().is_some_and(|hd| hd.covers(machine.wram()));
     state.stages.hd += drawn.elapsed();
+    scene
 }
 
 /// Whether the picture of the frame just run is drawn while the next window frame runs and shown then (Latency
@@ -1448,12 +1467,8 @@ fn draw_shown(state: &mut WindowState, machine: &Machine) {
 /// on show still has them, and nothing hides them any more.
 fn drawn_next(state: &WindowState, machine: &Machine) -> bool {
     state.video.smooth
-        && state.scaled.is_some()
-        && state.continuous
-        && !state.step_once
-        && state.shot.is_none()
-        && machine.breakpoints().is_empty()
         && !state.covered
+        && may_keep_picture(state, machine)
         && state.hd.as_ref().is_some_and(|hd| hd.field_free() && !hd.covers(machine.wram()))
 }
 
@@ -1461,11 +1476,9 @@ fn drawn_next(state: &WindowState, machine: &Machine) -> bool {
 /// drawing: waits for it. A picture of a machine that moved since (a state loaded) is dropped.
 fn settle_draw(state: &mut WindowState, machine: &Machine) {
     let Some(hd) = state.hd.as_mut().filter(|hd| hd.drawing()) else { return };
-    let picture = hd.finish_drawing();
-    if let Some(picture) = picture
+    if let Some(shared) = hd.finish_drawing()
         && current_hd_view(state.hd_view.as_ref(), machine).is_some()
     {
-        let shared = ssd_hd::world::SharedHd::new(picture);
         hd.note_field_picture(&shared);
         state.hd_view = Some((machine.frame_count(), shared));
     }
@@ -1473,7 +1486,7 @@ fn settle_draw(state: &mut WindowState, machine: &Machine) {
 
 /// Runs the frames of one window frame while the machine runs: `frames` of them, or as many as the
 /// HD menu's choice takes behind its curtain, and hands the audio of the first to the device. The
-/// 16:9 view is drawn for the last one only. The frames run are returned.
+/// 16:9 view is drawn for the last one only. Returns the frame count and the menu drawn over it.
 fn window_frames(
     state: &mut WindowState,
     machine: &mut Machine,
@@ -1482,7 +1495,7 @@ fn window_frames(
     pad: Joypad,
     audio: &mut audio::Audio,
     frames: u32,
-) -> anyhow::Result<u32> {
+) -> anyhow::Result<(u32, Option<ssd_menus::DrawList>)> {
     if !state.replay_over_logged && session.playback_over(machine) {
         log::info!("the replay is over: all buttons released");
         state.replay_over_logged = true;
@@ -1498,6 +1511,13 @@ fn window_frames(
     // original's command window (`Until::Taken`), return to 1x paced frames so waiting or retrying
     // never bursts or starves audio.
     let burst = if state.hd.as_ref().is_some_and(hd::Hd::bursts) { HD_BURST } else { 1 };
+    // A return from Cards can take more than a hundred hidden frames. At normal speed
+    // leave time for the window and sound between batches of the menu's presses.
+    let budget = (burst > 1
+        && state.real_time
+        && state.covered
+        && state.hd.as_ref().is_some_and(|hd| hd.driver().curtain() == Curtain::Up))
+    .then(|| Duration::from_secs_f64(1.0 / machine.target_fps()));
     let mut frames_run = 0_u32;
     // The picture on show is that of the frame the machine is at (nothing moved it since): only then are the frames
     // that follow drawn from where it left off
@@ -1508,6 +1528,15 @@ fn window_frames(
         if round > 0 && !state.hd.as_ref().is_some_and(hd::Hd::bursts) {
             break;
         }
+        // Always run the first round. Estimate the next one from the rounds just run.
+        if round > 0
+            && budget.is_some_and(|period| {
+                let spent = state.stages.frames();
+                spent + spent / round >= period
+            })
+        {
+            break;
+        }
         // (the title's music, on the way to a save, would be heard in pieces)
         let sink: &mut dyn AudioSink =
             if state.hd.as_ref().is_some_and(Hd::loading) { &mut NullAudio } else { &mut *audio };
@@ -1516,13 +1545,15 @@ fn window_frames(
         state.continuous = false;
         rounds += 1;
     }
-    state.continuous = started && rounds == 1;
-    draw_shown(state, machine);
+    // A covered picture still serves for sizing after several rounds. The first
+    // uncovered picture is drawn immediately, never a frame late.
+    state.continuous = started && (rounds == 1 || state.covered);
+    let scene = draw_shown(state, machine);
     // The track of the moment's theme, if the game asks for one.
     audio.set_theme(ssd_game::mods::music::playing(machine.wram()));
     audio.end_frame();
     state.step_once = false;
-    Ok(frames_run)
+    Ok((frames_run, scene))
 }
 
 /// The Enhanced picture of the frame just run (`--hd-scale`) when the 16:9 view of the frame is
@@ -2488,6 +2519,7 @@ fn windowed_loop(
                     input.clear();
                 }
                 Event::Window { win_event, .. } => match win_event {
+                    WindowEvent::Exposed => video.expose(),
                     WindowEvent::Minimized => video.set_minimized(true),
                     WindowEvent::Restored | WindowEvent::Maximized => {
                         video.set_minimized(false);
@@ -2719,19 +2751,21 @@ fn windowed_loop(
         // of the screen (every frame whole, so the outcome is the original's), on top of the speed of the hotkey.
         let boost = state.hd.as_ref().map_or(1, |hd| hd.driver().animation_factor(machine.wram()));
         let multiplier = speed.multiplier() * boost;
+        let scene;
         let mut frames_run = 0_u32;
         let mut requested = 0_u32;
         if env.verify.is_none() && (!state.controls.paused || state.step_once) {
             requested = if state.step_once { 1 } else { pacer.frames(multiplier, Instant::now()) };
             state.stages = Stages::default();
             state.real_time = multiplier <= 1;
-            frames_run =
+            (frames_run, scene) =
                 window_frames(&mut state, machine, session, &env, pad, &mut audio, requested)?;
             pacer.note_cost(frames_run, state.stages.frames());
             stats_frames += frames_run;
         } else {
             // Nothing ran: the picture on show is the last frame's, which Latency Smooth may still be drawing
             settle_draw(&mut state, machine);
+            scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
         }
         let real_time = multiplier <= 1 && !state.controls.paused;
         let shown = state.video.scale;
@@ -2803,8 +2837,7 @@ fn windowed_loop(
             state.video,
         );
         let views = shape_views(views, state.video.shape(), &mut shape_buffer);
-        // The HD menu on screen, from this frame's state: nothing on the field, nothing in Classic.
-        let scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
+        // The HD menu on screen is `scene`, from this frame's state: nothing on the field, nothing in Classic.
         let touch_view = (state.touch.enabled && !state.panel.open).then_some(&state.touch);
         let overlay = state.hd.as_ref().and_then(|hd| {
             hd.overlay(machine.wram(), machine.vram(), machine.sram(), aspect, touch_view)
@@ -4737,13 +4770,20 @@ mod tests {
             session.stop_playback();
             state.hd.as_mut().unwrap().open();
             run_hd_choice(&mut state, &mut machine, &mut session).unwrap();
+            // The command menu paints its own backdrop. Its second frame reuses the hidden picture.
+            let mut audio = audio::Audio::muted();
+            let idle = Joypad::default();
+            window_frames(&mut state, &mut machine, &mut session, &env, idle, &mut audio, 1)
+                .unwrap();
+            let hidden = state.hd_view.as_ref().unwrap().1.serial;
+            window_frames(&mut state, &mut machine, &mut session, &env, idle, &mut audio, 1)
+                .unwrap();
+            assert_eq!(current_hd_view(state.hd_view.as_ref(), &machine).unwrap().serial, hidden);
             for key in [ssd_menus::Key::Down, ssd_menus::Key::Down, ssd_menus::Key::Confirm] {
                 state.hd.as_mut().unwrap().key(key, machine.wram());
             }
-            let mut audio = audio::Audio::muted();
             let mut shown = Vec::new();
             for _ in 0..120 {
-                let idle = Joypad::default();
                 window_frames(&mut state, &mut machine, &mut session, &env, idle, &mut audio, 1)
                     .unwrap();
                 let (_, view) = state.hd_view.as_ref().expect("a picture is on show");
@@ -4816,7 +4856,20 @@ mod tests {
             }
             let (_, view) = state.hd_view.as_ref().expect("a picture is on show");
             let picture = ssd_rom::crc32(&view.picture.picture.rgba);
-            (undrawn, windows, picture, machine.wram().to_vec())
+            let opened = (undrawn, windows, picture, machine.wram().to_vec());
+
+            // Start the Menu choice with this refresh's time already spent.
+            let hidden = view.serial;
+            for key in [ssd_menus::Key::Up, ssd_menus::Key::Confirm] {
+                state.hd.as_mut().unwrap().key(key, machine.wram());
+            }
+            state.real_time = true;
+            state.stages.emulate = Duration::from_secs(1);
+            let before = machine.frame_count();
+            step(&mut state, &mut machine, &mut session);
+            assert_eq!(machine.frame_count(), before + 1, "make progress and yield to the window");
+            assert_eq!(current_hd_view(state.hd_view.as_ref(), &machine).unwrap().serial, hidden);
+            opened
         };
         let (undrawn, windows, picture, wram) = run(true);
         assert_eq!(undrawn, 0, "the reference draws every frame");

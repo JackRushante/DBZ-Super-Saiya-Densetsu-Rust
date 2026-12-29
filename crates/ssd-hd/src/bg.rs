@@ -58,6 +58,16 @@ pub(crate) fn map_entry(vram: &[u16], regs: &LineRegs, bg: usize, x: u16, y: u16
     vram[usize::from(address & VRAM_MASK)]
 }
 
+/// Whether [`Renderer::render_bg_layers`] fills the line buffer of BG `bg` (0 for BG1) on a line of `regs` (the Mode 7
+/// plane is in the buffer of BG1). The buffer of a layer it does not fill still holds an earlier line's pixels, which
+/// line it was depends on what this renderer drew before, so nothing may read them.
+pub(crate) fn draws_bg(regs: &LineRegs, bg: usize) -> bool {
+    if regs.bg_mode == 7 {
+        return bg == 0;
+    }
+    (regs.main_bg[bg] || regs.sub_bg[bg]) && (bg < 3 || regs.bg_mode == 0)
+}
+
 impl Renderer {
     /// Renders the BG layers of the line (the Mode 7 plane in mode 7) into the line buffers,
     /// from pixel `from` on.
@@ -72,11 +82,8 @@ impl Renderer {
             self.render_mode_7(vram, regs, scanline, from);
             return;
         }
-        let enabled = |bg: usize| regs.main_bg[bg] || regs.sub_bg[bg];
-        let mode_0 = regs.bg_mode == 0;
-        let layers = [enabled(0), enabled(1), enabled(2), mode_0 && enabled(3)];
-        for (bg, on) in layers.into_iter().enumerate() {
-            if on {
+        for bg in 0..4 {
+            if draws_bg(regs, bg) {
                 self.render_bg(vram, regs, bg, scanline, from);
             }
         }

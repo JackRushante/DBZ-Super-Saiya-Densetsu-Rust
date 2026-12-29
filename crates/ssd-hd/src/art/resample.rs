@@ -116,6 +116,36 @@ fn axis(source: usize, dest: usize) -> (Vec<Vec<(usize, u32)>>, u64) {
     }
 }
 
+/// At half size (a 4x pack drawn at 2x) each output pixel covers exactly four
+/// input pixels. Sum them directly without an image of horizontal sums.
+fn half(image: &Image, width: usize, height: usize) -> Image {
+    let mut rgba = vec![0_u8; width * height * 4];
+    let pairs = image.rgba.as_chunks::<4>().0.chunks_exact(image.width * 2);
+    let output = rgba.as_chunks_mut::<4>().0.chunks_exact_mut(width);
+    for (out, rows) in output.zip(pairs) {
+        let (top, bottom) = rows.split_at(image.width);
+        for ((to, [a, b]), [c, d]) in
+            out.iter_mut().zip(top.as_chunks::<2>().0).zip(bottom.as_chunks::<2>().0)
+        {
+            let alpha = u32::from(a[3]) + u32::from(b[3]) + u32::from(c[3]) + u32::from(d[3]);
+            if alpha == 4 * 255 {
+                for i in 0..3 {
+                    let sum = u16::from(a[i]) + u16::from(b[i]) + u16::from(c[i]) + u16::from(d[i]);
+                    to[i] = ((sum + 2) / 4) as u8;
+                }
+            } else {
+                for i in 0..3 {
+                    let weighted = |p: &[u8; 4]| u32::from(p[i]) * u32::from(p[3]);
+                    let sum = weighted(a) + weighted(b) + weighted(c) + weighted(d);
+                    to[i] = (sum + alpha / 2).checked_div(alpha).unwrap_or(0) as u8;
+                }
+            }
+            to[3] = ((alpha + 2) / 4) as u8;
+        }
+    }
+    Image { width, height, rgba, luma_ref: image.luma_ref }
+}
+
 /// `image` resized to `width` x `height`.
 ///
 /// # Panics
@@ -126,6 +156,9 @@ pub fn resize(image: &Image, width: usize, height: usize) -> Image {
     assert!(width > 0 && height > 0 && image.width > 0 && image.height > 0);
     if (width, height) == (image.width, image.height) {
         return image.clone();
+    }
+    if image.width == width * 2 && image.height == height * 2 {
+        return half(image, width, height);
     }
     let (columns, x_total) = axis(image.width, width);
     let (rows, y_total) = axis(image.height, height);
@@ -196,6 +229,16 @@ mod tests {
         }
         let out = resize(&Image::new(2, 2, rgba), 1, 1);
         assert_eq!(out.rgba, [100, 50, 25, 255]);
+    }
+
+    #[test]
+    fn halving_weights_colours_by_alpha_and_clears_an_empty_block() {
+        let clear = [0, 0, 255, 0];
+        let pixels = [[255, 0, 0, 255], clear, clear, clear, clear, [0, 255, 0, 128], clear, clear];
+        let image = Image::new(4, 2, pixels.concat());
+        let out = resize(&image, 2, 1);
+        assert_eq!(out.rgba, [170, 85, 0, 96, 0, 0, 0, 0]);
+        assert_eq!(out.luma_ref, image.luma_ref);
     }
 
     #[test]

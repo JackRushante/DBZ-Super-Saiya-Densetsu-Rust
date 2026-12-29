@@ -80,6 +80,7 @@ impl Plane {
 
     /// The place of the plane the screen position (as in [`Plane::sample`]) shows, in 1/256 of a
     /// plane pixel, before it is wrapped or clipped to the plane.
+    #[inline]
     pub(crate) fn map_position(&self, scale: i64, x: (i32, i64), y: (u16, i64)) -> (i64, i64) {
         let x_pixel = if self.h_flip { 255 - i64::from(x.0) } else { i64::from(x.0) };
         let y_pixel =
@@ -97,6 +98,28 @@ impl Plane {
             + truncate((self.d * screen_y).div_euclid(scale))
             + (self.center_y << 8);
         (map_x, map_y)
+    }
+
+    /// One line of the picture. Moving one whole screen pixel adds the same matrix
+    /// column to every subpixel, even when the division at the origin rounds down.
+    /// The vertical terms, including their truncation, stay fixed along the line.
+    pub(crate) fn positions(
+        &self,
+        scale: usize,
+        line: u16,
+    ) -> impl Fn(i32, usize, usize) -> (i64, i64) {
+        const SIDE: usize = crate::MAX_SCALE as usize;
+        let mut origins = [[(0, 0); SIDE]; SIDE];
+        for (sy, row) in origins[..scale].iter_mut().enumerate() {
+            for (sx, origin) in row[..scale].iter_mut().enumerate() {
+                *origin = self.map_position(scale as i64, (0, sx as i64), (line, sy as i64));
+            }
+        }
+        let (dx, dy) = if self.h_flip { (-self.a, -self.c) } else { (self.a, self.c) };
+        move |x, sx, sy| {
+            let (u, v) = origins[sy][sx];
+            (u + i64::from(x) * dx, v + i64::from(x) * dy)
+        }
     }
 
     /// The colour index of the plane at the plane pixel `(map_x, map_y)` (outside the plane as the

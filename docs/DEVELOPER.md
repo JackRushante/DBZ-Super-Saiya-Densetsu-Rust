@@ -206,6 +206,11 @@ battery save (and the bag, cheats and mod state that go with a save follow it as
 maps the notes name (the first island and its cave, King Kai's planet, Piccolo's cave, Earth, Namek, the spaceship); the others show no
 place. B goes back to the Menu list with nothing saved, and Start closes the menu. `menu-test field menu-save` and `menu-test diff
 menu-save menu-save-over` play it.
+Once a menu replaces the game picture, the window reuses the hidden HD texture for the picture's size.
+At normal speed, the hidden presses run in batches sized to one refresh so the window can poll for input
+and send sound to the device while the original closes and reopens its menus.
+The machine and the map keep running. Menus drawn over live action still get the live picture, and the first
+frame after closing the menu draws immediately even with Latency Smooth.
 While an HD menu is up the keys belong to it: the arrows move its cursor, X confirms, Z goes back and Q or W changes
 the bag's tab (the game gets no buttons until the original draws a message or a screen of its own, such as Cards, Save
 or the take-off). The original menu keeps running underneath and performs every consequence (Talk, Look, the take-off,
@@ -780,7 +785,11 @@ MIN/FULL and portrait.
 
 ## Data and files
 
-Saves, save states and the ROM cache live in `%LOCALAPPDATA%\dbz-ssd-recompiled\`:
+The game and the tools use the same data directory for saves, save states and the ROM cache.
+On Windows it is `%LOCALAPPDATA%\dbz-ssd-recompiled\`. On Linux it is
+`$XDG_DATA_HOME/dbz-ssd-recompiled`, normally `~/.local/share/dbz-ssd-recompiled`.
+
+The directory holds:
 
 - `saves\` — battery saves (and `saves\chapters\<id>\`, the saves of a chapter of a data pack); `backups\` in each of these
   folders has the last ten versions of its save (see "Saves")
@@ -790,7 +799,10 @@ Saves, save states and the ROM cache live in `%LOCALAPPDATA%\dbz-ssd-recompiled\
 - `mods\` — the data packs, each a folder with `pack.toml` or a `.ssdpack` zip, and `mods\mods.toml`, which names the enabled
   packs (see "Data packs (M10)")
 
-The environment variable `SSD_DATA_DIR` overrides that directory (the tests use it).
+The environment variable `SSD_DATA_DIR` overrides that directory (the tests use it). Older Linux
+builds kept `dbz-ssd-recompiled` in the launch directory. To keep using that profile, set
+`SSD_DATA_DIR` to its absolute path. The game leaves the old files in place, and a windowed start says where they
+are when such a folder with saves is in the launch directory or beside the program while the new one has none.
 
 ## Reporting bugs
 
@@ -1104,8 +1116,10 @@ frames the renderer refused, mean render time, state and frame checksums), the f
 (frame, x, y, both colors) and the PPU features the frames used. Exit 0 when every frame is equal, none was refused and
 the machine is unchanged, 1 otherwise. It takes about half an hour for the 28 reference replays. With `SSD_HD_EXPLAIN=<frame>`
 the first frame of that number that differs is described on stderr (partial renders, differing rows and columns).
-The Enhanced picture at 1x (`ssd_hd::Renderer::render_hd`, scale 1) is compared with the PPU's frame in the same way
-(the `enhanced 1x` column; it must be the same frame).
+The Enhanced picture at 1x (`ssd_hd::Renderer::render_hd`, scale 1) is compared in the same way (the `enhanced 1x`
+column; it must be the same frame). The one place Enhanced differs on purpose, the paper it draws in a message window's
+empty face slot, is expected: there the reference is the 1x renderer's own frame of the log with the paper in it
+(`ssd_hd::with_face_slots_filled`).
 
     cargo run --release -p xtask -- bench-hd [--frames N] [--pack DIR] [--check] [--sum] [--scales A,B] [replay|dir...]
 

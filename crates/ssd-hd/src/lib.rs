@@ -56,6 +56,7 @@ pub use art::{
 pub use binding::Binder;
 pub use cards::{CARD_WORDS, CardArt, CardPart, Preview as CardPreview};
 pub use enhanced::{HdFrame, HdOptions, Look, Rect};
+pub use faceslot::filled as with_face_slots_filled;
 pub use font::{Font, FontError};
 pub use menu_art::MenuPicture;
 pub use pack::{Index, TileRef};
@@ -538,6 +539,26 @@ mod tests {
     }
 
     #[test]
+    fn a_layer_the_line_does_not_draw_has_no_colour() {
+        let mut vram = vec![0_u16; 32768];
+        // Character 1 of BG1, all colour 1, and a map that shows it everywhere
+        vram[0x1010..0x1018].fill(0x00FF);
+        vram[0x0400..0x0800].fill(1);
+        let mut renderer = Renderer::new();
+        renderer.cgram[1] = 0x001F;
+        let mut regs = mode_1();
+        renderer.render_bg_layers(&vram, &regs, 1, 0);
+        assert_eq!(renderer.bg_colour(&regs, 0, 0), Some(0x001F));
+        assert_eq!(renderer.bg_index(&regs, 0, 0), Some(1));
+
+        // The line buffer still holds the line before, which is not this line's
+        regs.main_bg[0] = false;
+        renderer.render_bg_layers(&vram, &regs, 2, 0);
+        assert_eq!(renderer.bg_colour(&regs, 0, 0), None);
+        assert_eq!(renderer.bg_index(&regs, 0, 0), None);
+    }
+
+    #[test]
     fn the_backdrop_through_brightness() {
         let mut log = log(mode_1(), SpriteLine::default());
         log.cgram_start[0] = 0x7FFF;
@@ -704,6 +725,20 @@ mod tests {
         assert_eq!(column(2), [0, 255, 0]);
         // The write of plane row 2 shows from then on, and the frame log itself is untouched
         assert_eq!(log.vram[8 * 3], 1 << 8);
+    }
+
+    #[test]
+    fn adding_or_subtracting_black_needs_math_only_to_halve_the_colour() {
+        let renderer = Renderer::new();
+        let mut regs = mode_1();
+        regs.bg_color_math[0] = true;
+        for subtract in [false, true] {
+            regs.color_math_subtract = subtract;
+            regs.color_math_divide = false;
+            assert!(renderer.plan_as(&regs, 0, screen::Layer::Bg1, 0).math.is_none());
+            regs.color_math_divide = true;
+            assert_eq!(renderer.plan_as(&regs, 0, screen::Layer::Bg1, 0).apply(31), 15);
+        }
     }
 
     #[test]
