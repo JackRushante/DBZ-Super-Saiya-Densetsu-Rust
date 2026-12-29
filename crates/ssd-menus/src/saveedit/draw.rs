@@ -52,10 +52,11 @@ pub fn scene(editor: &Editor) -> DrawList {
 }
 
 /// The hint bar over the title, with the keys the HD adds to it: where the save editor lives (`edit_saves`: only with a
-/// saved game to edit) and the Data packs. Use the top edge when the touch controls cover
-/// the hints below New game and Continue. The title menu itself must stay over its original labels.
+/// saved game to edit) and the Data packs. Use the top edge, `top_edge` down (below what the host draws there),
+/// when the touch controls cover the hints below New game and Continue. The title menu itself must stay over its
+/// original labels.
 #[must_use]
-pub fn title_strip(edit_saves: bool, fits: impl Fn(Rect) -> bool) -> DrawList {
+pub fn title_strip(edit_saves: bool, top_edge: f32, fits: impl Fn(Rect) -> bool) -> DrawList {
     // Each hint: its width, its key and where its words start.
     let editor = (254.0, "Select", 90.0, "Edit saves");
     let packs = (190.0, "Y", 34.0, "Data packs");
@@ -66,7 +67,7 @@ pub fn title_strip(edit_saves: bool, fits: impl Fn(Rect) -> bool) -> DrawList {
     // window's corner caps visible in the space below it.
     let height = 34.0;
     let bottom = Rect::new((WIDTH - width) / 2.0, HEIGHT - CAP_OVERHANG - height, width, height);
-    let top = Rect { y: 0.0, ..bottom };
+    let top = Rect { y: top_edge, ..bottom };
     let rect = if !fits(bottom) && fits(top) { top } else { bottom };
     list.push(Op::Window { rect });
     let y = rect.middle_y();

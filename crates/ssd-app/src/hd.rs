@@ -632,15 +632,23 @@ impl Hd {
         }
         self.scouter.set(scouter);
         if self.title_offers(wram) {
+            // The touch controls on screen, and how the hints map onto the picture under them. The picture is
+            // centred in the layout's area, which can be taller or wider than it
+            let touch = touch
+                .filter(|touch| touch.visible())
+                .map(|touch| (touch, Fit::title(picture_in(touch.geometry().picture, aspect))));
+            // At the top, the hints go under the Show FPS line
+            let top_edge = touch
+                .and_then(|(touch, fit)| Some((touch.stats_bottom()? - fit.origin.y) / fit.scale))
+                .map_or(0.0, |y| (y + layout::CAP_OVERHANG).max(0.0));
             let fits = |rect| {
-                let Some(touch) = touch.filter(|touch| touch.visible()) else { return true };
-                let layout = touch.geometry();
-                // The picture is centred in the layout's area, which can be taller or wider than it
-                let area = Fit::title(picture_in(layout.picture, aspect)).rect(rect);
-                !layout.items.iter().any(|button| button.shape.bounds().intersects(area))
-                    && !layout.stick_zone.is_some_and(|zone| zone.intersects(area))
+                let Some((touch, fit)) = touch else { return true };
+                let (geometry, area) = (touch.geometry(), fit.rect(rect));
+                !geometry.items.iter().any(|button| button.shape.bounds().intersects(area))
+                    && !geometry.stick_zone.is_some_and(|zone| zone.intersects(area))
             };
-            list.append(ssd_menus::saveedit::title_strip(sram.is_some_and(holds_a_game), fits));
+            let edit_saves = sram.is_some_and(holds_a_game);
+            list.append(ssd_menus::saveedit::title_strip(edit_saves, top_edge, fits));
         }
         (!list.ops().is_empty()).then(|| {
             crate::options::access::restyle(&self.driver.options().pc, self.translated(list, None))
@@ -2228,7 +2236,7 @@ mod tests {
 
     #[test]
     fn the_title_shortcuts_fit_below_the_last_credit_in_both_aspects() {
-        let list = ssd_menus::saveedit::title_strip(true, |_| true);
+        let list = ssd_menus::saveedit::title_strip(true, 0.0, |_| true);
         let Op::Window { rect } = list.ops()[0] else { panic!("missing title hints") };
         for width in [1280.0, 960.0] {
             let picture = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 720.0));
@@ -2276,6 +2284,45 @@ mod tests {
             hd.overlay(&title_wram(), &[], Some(&save), video::Aspect::Wide, Some(&touch)).unwrap();
         let Op::Window { rect } = list.ops()[0] else { panic!("missing title hints") };
         assert!(rect.y > layout::HEIGHT / 2.0, "Start and Select are below the picture's hints");
+    }
+
+    #[test]
+    fn the_title_hints_never_cover_the_frame_rate_line() {
+        use crate::touch::STATS_BOTTOM;
+        use crate::touch::settings::{Picture, Settings};
+
+        let mut hd = Hd::for_test();
+        hd.allow_editor(true);
+        let save = a_saved_game();
+        // Phones, a 16:9 handheld, a 16:10 tablet and a nearly square foldable screen, both ways up.
+        let sizes = [(914.0, 412.0), (832.0, 468.0), (1280.0, 800.0), (841.0, 673.0)];
+        let screens = sizes.into_iter().flat_map(|(long, short)| [(long, short), (short, long)]);
+        for (width, height) in screens {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
+            for picture in [Picture::Standard, Picture::Large, Picture::Full] {
+                let settings = Settings { picture, show_fps: true, ..Settings::default() };
+                let touch = crate::touch::Touch::new(true, settings, screen);
+                for aspect in [video::Aspect::Original, video::Aspect::Wide, video::Aspect::Fill] {
+                    let list =
+                        hd.overlay(&title_wram(), &[], Some(&save), aspect, Some(&touch)).unwrap();
+                    let Op::Window { rect } = list.ops()[0] else { panic!("missing title hints") };
+                    let geometry = touch.geometry();
+                    let fit = Fit::title(picture_in(geometry.picture, aspect));
+                    let case = format!("{width}x{height} {picture:?} {aspect:?}");
+                    let drawn = fit.rect(rect.grow(layout::CAP_OVERHANG));
+                    // Half a point of slack for the rounding of the two scales
+                    assert!(
+                        drawn.top() >= STATS_BOTTOM - 0.5,
+                        "{case}: on the frame rate, {drawn:?}"
+                    );
+                    let window = fit.rect(rect);
+                    assert!(
+                        !geometry.items.iter().any(|b| b.shape.bounds().intersects(window)),
+                        "{case}: on a button, {window:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// The words the HD draws over the game.

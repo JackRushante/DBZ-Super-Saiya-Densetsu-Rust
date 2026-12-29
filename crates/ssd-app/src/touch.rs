@@ -231,6 +231,9 @@ fn slot_of(btn: Btn) -> Option<usize> {
 }
 
 const SLOP: f32 = 6.0;
+/// The Show FPS line is at the top in the middle: its centre and the room it takes, in points from the top.
+pub(crate) const STATS_CENTRE: f32 = 14.0;
+pub(crate) const STATS_BOTTOM: f32 = 28.0;
 
 impl Touch {
     #[must_use]
@@ -264,6 +267,13 @@ impl Touch {
     #[must_use]
     pub fn geometry(&self) -> &Geometry {
         &self.geo
+    }
+
+    /// How far down the Show FPS line reaches (see [`draw::paint`]); `None` while it is off. What the game draws
+    /// at the top goes under it.
+    #[must_use]
+    pub fn stats_bottom(&self) -> Option<f32> {
+        (self.enabled && self.settings.show_fps).then_some(self.geo.screen.min.y + STATS_BOTTOM)
     }
 
     /// The screen changed size (or a choice changed the layout): the buttons are worked out again.

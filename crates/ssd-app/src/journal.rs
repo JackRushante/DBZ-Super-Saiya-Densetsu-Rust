@@ -1,6 +1,7 @@
 //! What the game did, for the log: the title reached, the maps, scenes and game modes it went through, and its battles.
 //! Looked at once per frame, written only when something changed.
 
+use crate::logger;
 use ssd_game::data as d;
 use std::time::Instant;
 
@@ -44,7 +45,7 @@ impl Journal {
         if self.frames < RUNNING_AFTER {
             self.frames += 1;
             if self.frames == RUNNING_AFTER {
-                crate::logger::mark("running");
+                logger::mark(logger::Stage::Running);
             }
         }
         if self.frames < SETTLED_AFTER {
@@ -53,7 +54,7 @@ impl Journal {
         if !self.title && crate::hd::on_title(wram) {
             self.title = true;
             log::info!("the title screen is reached");
-            crate::logger::mark("running");
+            logger::mark(logger::Stage::Running);
         }
         let battle = ssd_game::gameplay::in_battle(wram);
         match self.battle {

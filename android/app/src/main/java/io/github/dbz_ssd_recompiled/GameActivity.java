@@ -31,6 +31,25 @@ public class GameActivity extends SDLActivity {
     /** The game's frame rate (the SNES's 60.1, which a 60 Hz screen shows). */
     private static final float GAME_RATE = 60f;
 
+    // Android can stop the process before SDL has a window to deliver the pause to.
+    private static native void setActivityStopped(boolean stopped);
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (!mBrokenLibraries) {
+            setActivityStopped(false);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (!mBrokenLibraries) {
+            setActivityStopped(true);
+        }
+        super.onStop();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);

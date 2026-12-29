@@ -2,8 +2,8 @@
 
 ## 0.7.12 (2026-12-29)
 
-A large round of fixes by Filip Michalski (pull requests #90 to #100, #102, #119, #120 and #122 to #125): thank you. The
-packs and your saves stay as they are.
+A large round of fixes by Filip Michalski (pull requests #90 to #100, #102, #119, #120, #122 to #125 and #129): thank
+you. The packs and your saves stay as they are.
 
 ### New
 
@@ -31,9 +31,11 @@ packs and your saves stay as they are.
 ### Fixes (Android)
 
 - **The game starts on devices with 16 KB memory pages** (#91).
-- If Android stops the game while it is loading, your place is no longer lost and the packs stay on (#93).
+- If Android stops the game while it is loading, your place is no longer lost and the packs stay on (#93), also when you
+  press Home in the first moments of a start (#129).
 - The small touch layout stays on through the whole battle, so Start and Select no longer cover the cards (#94).
 - Changing a touch setting while the game asks "Apply video changes?" no longer saves a choice you have not kept (#97).
+- With Show FPS on, the counter no longer covers the title shortcuts when they move to the top of the screen (#95).
 
 ### For translators
 

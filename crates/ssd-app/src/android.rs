@@ -38,6 +38,16 @@ fn extra_args(dir: &Path) -> Vec<OsString> {
         .unwrap_or_default()
 }
 
+/// `GameActivity` calls this on the UI thread. SDL can still be opening the loading window.
+#[unsafe(export_name = "Java_io_github_dbz_1ssd_1recompiled_GameActivity_setActivityStopped")]
+pub extern "system" fn set_activity_stopped(
+    _env: *mut std::ffi::c_void,
+    _class: *mut std::ffi::c_void,
+    stopped: u8,
+) {
+    logger::activity_stopped(stopped != 0);
+}
+
 /// The entry point SDL's activity looks up in `libmain.so`.
 #[unsafe(no_mangle)]
 pub extern "C" fn SDL_main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
@@ -76,7 +86,7 @@ pub extern "C" fn SDL_main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
         let mut args = packs::android_run_args(&base);
         if let Some(dir) = data_dir() {
             if !android_setup::run(&mut args, &dir, forced.take()) {
-                logger::mark("ended");
+                logger::mark(logger::Stage::Ended);
                 logger::flush();
                 return 0;
             }

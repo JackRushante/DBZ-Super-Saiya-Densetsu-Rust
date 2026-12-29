@@ -346,13 +346,13 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
     paths::set_persistent(persists(&cli));
     // No chapter until the packs start one: Android runs the game again in the same process.
     chapter::configure(None);
-    logger::mark("starting");
+    logger::mark(logger::Stage::Starting);
     // Said before anything is loaded: a start that failed while loading may well fail there again.
     if persists(&cli)
         && let Some(log) = logger::take_trouble()
         && !loading::tell_trouble(&log)
     {
-        logger::mark("ended");
+        logger::mark(logger::Stage::Ended);
         return ExitCode::SUCCESS;
     }
     // A start that did not reach the title may well be a data pack's doing: this one goes without them, and says so.
@@ -384,7 +384,7 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
         // The player closed the window while the game loaded.
         Ok(None) => {
             log::info!("the window was closed while the game loaded");
-            logger::mark("ended");
+            logger::mark(logger::Stage::Ended);
             return ExitCode::SUCCESS;
         }
         Err(error) => return error_exit(persists(&cli), &error),
@@ -508,7 +508,7 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
     let code = match result {
         Ok(stats) => {
             log::info!("the game ends after {:.0} s", started.elapsed().as_secs_f32());
-            logger::mark("ended");
+            logger::mark(logger::Stage::Ended);
             ExitCode::from(finish(hooks.as_ref(), &stats))
         }
         Err(e) => error_exit(persists(&cli), &e),

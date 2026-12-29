@@ -683,8 +683,8 @@ fn every_screen_draws_inside_the_space_with_the_texts_of_the_design() {
             assert!((0.0..=WIDTH).contains(x) && (0.0..=HEIGHT).contains(y), "{x} {y}");
         }
     }
-    assert_eq!(title_strip(true, |_| true).texts().count(), 4);
-    assert_eq!(title_strip(false, |_| true).texts().count(), 2);
+    assert_eq!(title_strip(true, 0.0, |_| true).texts().count(), 4);
+    assert_eq!(title_strip(false, 0.0, |_| true).texts().count(), 2);
 }
 
 /// The horizontal extent of each text run: (left, right, y, text).
