@@ -395,32 +395,48 @@ each fighter at the start and the end, the enemies' HP, the damage dealt and tak
 regeneration or drain, the rounds in which the party did no damage, and the moves each side used. It prints the table at
 its end, and writes it to the file `SSD_PLAY_TABLE` names. Two players fight:
 
-- `sensible` (the default) lets the battle's Auto pick the cards with the Smart Auto option on: the strongest move each
-  fighter's KI pays, the story's own moves (the Kikoho, the Final Flash) among them.
-- `plain` presses A alone. After the whole chapter, the play fights every story fight again from the state it began at
-  with this player.
+- `sensible` (the default) uses Smart Auto to pick the strongest move each fighter has enough KI for, including
+  the Kikoho and the Final Flash. Vegeta and Trunks take their transformation cards when available. Against
+  enemies that absorb KI attacks, this player presses A instead.
+- `plain` presses A alone and deals roughly a fifth to half as much damage as `sensible`. After the chapter
+  ends, the test replays each story fight from its starting state with this player.
 
-One play proves only the story's ends and that no fight is broken: every fight ends as the story says, within 2 to 20
-rounds. The bounds of each fight are held over many runs of the game's random numbers by `the_fights_over_many_runs`:
-a fight the party must win ends in 4 to 10 rounds with the sensible player (a boss in 6 to 12), won with a fighter above
-a third of his HP; a story fight (a hold, a loss on purpose) ends in its 4 to 6 rounds whatever the player; the sparring
-ends in 4 to 6 rounds and leaves the sensible player between a third and two thirds of his HP. With A alone a fight to be
-won may take up to 20 rounds, since that player does a half to a fifth of the damage. A fight may take 60 000 frames,
-twice as many for the whole party (a round of eight fighters takes some 8 000) and twice as many with A alone.
+The full playthrough checks that each fight listed in [`KINDS`](../../crates/ssd-game/tests/cell_play2_real_rom.rs)
+ends as expected in 2 to 30 rounds. The test deliberately loses the second trial once to check that the player
+can retry it. That attempt (`trial 2 lost`) is excluded from the round count check.
 
-The sensible player also takes the card of a form (Vegeta's, Trunks's Super Saiyan) when its KI pays, whatever the
-party's state.
+The [frame limit](../../crates/ssd-game/tests/cell_walk/fights.rs) starts at 60 000 per fight. A round with eight
+fighters takes about 8 000 frames. Parties of more than four get twice the frame limit, and `plain` gets twice
+the limit for that party size, up to 240 000 frames.
 
-`SSD_PLAY_STATES=<dir>` keeps the state before each fight (`the_first_part_with_its_fights` writes the first part's,
-`the_second_part_from_the_end_of_the_first_to_the_chapters_end` the second's). `each_fight_again_from_its_state` plays
-them again (`SSD_PLAY_FIGHTS` picks fights by words of their names, `SSD_PLAY_DRIVER` the player, `SSD_PLAY_RUN` the run
-of the random numbers, `SSD_PLAY_FROM=second` the states of the second part). A state is loaded on the image of the
-pack as it is now, so a change of numbers needs no new play; a change that adds or removes script lines does.
+`the_fights_over_many_runs` varies the game's random numbers and checks each fight against its own limits.
 
-The measure reads `SSD_PLAY_STATES` (the first part's) and `SSD_PLAY_STATES_SECOND`, plays every fight with both players
-`SSD_PLAY_RUNS` times (6) on `SSD_PLAY_JOBS` threads (`SSD_PLAY_DRIVER` for one player only), and prints the least,
-median and most rounds, the HP left and each run's outcome. It takes some 25 minutes. `SSD_PLAY_ABOVE=<n>` makes the
-states of a party `n` levels over the floor.
+| Fight | Rounds with `sensible` | Rounds with `plain` |
+|---|---|---|
+| Trials in the Room | 4 to 10 | 4 to 30 |
+| Boss fights | 6 to 12 | 6 to 30 |
+| Scripted holds, losses and sparring | 4 to 6 | 4 to 6 |
+
+Both players must win the trials. The `sensible` player must also win the two boss fights and finish each trial
+and boss fight with at least one fighter above a third of their HP. After sparring, each of that player's
+fighters must have between a third and two thirds of their HP left.
+
+Set `SSD_PLAY_STATES=<dir>` during a full playthrough to save each fight's starting state. You can reuse the states
+after changing numbers in the pack. Play through again if you add or remove script lines.
+
+- `each_fight_again_from_its_state` replays the fights in `SSD_PLAY_STATES`. Use `SSD_PLAY_FIGHTS` for a comma-separated
+  list of words in the fight names and `SSD_PLAY_RUN` to choose a run of the game's random numbers.
+- `the_fights_over_many_runs` replays each fight six times per player by default. Set `SSD_PLAY_RUNS` for the
+  number of runs and `SSD_PLAY_JOBS` for the number of threads. The table shows the minimum, median and maximum
+  rounds, the HP left and each run's outcome.
+
+Set `SSD_PLAY_DRIVER` to `sensible` or `plain` to run either test with a single player.
+
+You can also save the two parts separately with `the_first_part_with_its_fights` and
+`the_second_part_from_the_end_of_the_first_to_the_chapters_end`. For these two tests, `SSD_PLAY_ABOVE=<n>` adds
+`n` levels to the starting levels of 72 and 77. To replay the second part alone, set `SSD_PLAY_FROM=second` for
+`each_fight_again_from_its_state`. To measure both parts together, give `the_fights_over_many_runs` the first
+directory in `SSD_PLAY_STATES` and the second in `SSD_PLAY_STATES_SECOND`.
 
 What the table taught:
 
