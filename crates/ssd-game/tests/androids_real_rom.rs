@@ -1,4 +1,4 @@
-//! The androids' battle rules (`absorbs_ki`, `endless_ki`, `docs/mods/tables.md`) against the real game: the hit step
+//! The androids' battle rules (`absorbs_ki`, `absorb_bp_percent`, `endless_ki`, `docs/mods/tables.md`) against the real game: the hit step
 //! (`05:A435`), the battle message's start (`05:93A9`), the KI payment of a move (`05:9CB9`) and the choice of a move
 //! by what the fighter's KI pays (`03:8E7B` for the party, `03:8EC8` for an enemy) are run in the game's own code, on a
 //! pack with one android and one unit like it without the rules.
@@ -7,6 +7,7 @@
 //! `SSD_ROM_PATH=... cargo test -p ssd-game --release --test androids_real_rom -- --ignored --nocapture`.
 
 use ssd_game::cheats::BLOCK;
+use ssd_game::mods::state;
 use ssd_menus::cheats::{BLOCK_LEN, MARKER, MARKER_BYTES, SMART_AUTO};
 use ssd_oracle::{
     DEFAULT_WRAM_SEED, HookTable, Joypad, Machine, MemorySaveStore, NullAudio, StatusRegister,
@@ -41,6 +42,12 @@ const MOVE_SLOT: u32 = 0x7E_0D83;
 /// The unit with both rules, and the same unit without them.
 const ANDROID: u8 = 105;
 const PLAIN: u8 = 106;
+/// A unit that gains BP with each ki move it absorbs, and the percent.
+const DRINKER: u8 = 107;
+const PERCENT: u64 = 20;
+/// The largest BP of a record alone, and with its high part in the mod state block.
+const NARROW: u64 = 0xFF_FFFF;
+const WIDE: u64 = (1 << 40) - 1;
 /// The commands of the tests: the plain blow, an energy move (KI 8), the Kaioken (KI 10), and a pack's own ki attack.
 const BLOW: u8 = 0;
 const KI_MOVE: u8 = 5;
@@ -59,7 +66,12 @@ fn rom() -> Vec<u8> {
 
 fn tables() -> String {
     let mut text = String::new();
-    for (id, rules) in [(ANDROID, "absorbs_ki = true\nendless_ki = true\n"), (PLAIN, "")] {
+    let drinker = format!("absorbs_ki = true\nabsorb_bp_percent = {PERCENT}\n");
+    for (id, rules) in [
+        (ANDROID, "absorbs_ki = true\nendless_ki = true\n"),
+        (PLAIN, ""),
+        (DRINKER, drinker.as_str()),
+    ] {
         write!(
             text,
             "[[unit]]\nid = {id}\nname = \"Android\"\nclass = 1\nlevel = 60\nhp = 1000\nbp = 100000\nki = 40\n\
@@ -201,6 +213,50 @@ impl Rig {
         panic!("${entry:06X} did not reach ${stop:06X}");
     }
 
+    /// Whether the mod state block, which holds the BP's high parts, is live.
+    fn wide(&self) -> bool {
+        self.bytes(state::MARKER_AT, 4) == state::MARKER
+    }
+
+    /// The hit step on a fighter of unit `target` at `hp` of 1000 with the BP `bp`, the `enemy` or the party's, by the other
+    /// side's `command` for 300 damage; with the mod state block live when `block` is. Returns the
+    /// message, the HP and the BP after it.
+    #[allow(clippy::too_many_arguments)]
+    fn absorb(
+        &mut self,
+        target: u8,
+        enemy: bool,
+        hp: u16,
+        command: u8,
+        block: bool,
+        bp: u64,
+        set: &[(u32, u8)],
+    ) -> (u16, u16, u64) {
+        self.reset();
+        let (hit, by) = if enemy { (SIDE_B, SIDE_A) } else { (SIDE_A, SIDE_B) };
+        self.record(by, 0, 500, 500, 100, command);
+        self.record(hit, target, hp, 1000, 40, BLOW);
+        let high = state::BLOCK + state::SIDE_HIGH as u32 + 2 * u32::from(enemy);
+        let bytes = bp.to_le_bytes();
+        self.write(hit + 7, &bytes[..3]);
+        self.write(state::MARKER_AT, &[0; 4]);
+        if block {
+            self.write(state::BLOCK, &[0; 0x38]);
+            self.write(state::MARKER_AT, &state::MARKER);
+            self.write(high, &bytes[3..5]);
+        }
+        self.write(ACTIVE_SIDE, &[u8::from(!enemy)]);
+        self.write(HIT_FLAG, &[1]);
+        self.write(HIT_CLASS, &[2]);
+        self.write(DAMAGE, &300_u32.to_le_bytes()[..3]);
+        for &(address, value) in set {
+            self.write(address, &[value]);
+        }
+        let message = self.run(0x05_A435, 0, 0, true, LANDING);
+        let part = if self.wide() { u64::from(self.word(high)) } else { 0 };
+        (message, self.word(hit + 3), u64::from(self.triple(hit + 7)) | part << 24)
+    }
+
     /// A `JSL` to `entry`, staged in the upper work RAM.
     fn call(&mut self, entry: u32, a: u8, y: u16) {
         let jsl = [0x22, entry as u8, (entry >> 8) as u8, (entry >> 16) as u8];
@@ -243,6 +299,57 @@ fn the_androids_rules_in_the_games_own_battle_code() {
     the_message(&mut rig);
     the_ki_payment(&mut rig);
     the_choice_of_a_move(&mut rig);
+}
+
+#[test]
+#[ignore = "needs the game's ROM (SSD_ROM_PATH)"]
+fn an_absorbed_ki_move_raises_the_bp_up_to_what_the_record_holds() {
+    let rom = rom();
+    let mut rig = Rig::new(&rom);
+    let start = 1003_u64;
+    // On either side, at any HP: at 600 of 1000 HP and at full HP, where the HP gained is 0.
+    for enemy in [true, false] {
+        for (hp, gained) in [(600, 300), (1000, 0)] {
+            let got = rig.absorb(DRINKER, enemy, hp, KI_MOVE, true, start, &[]);
+            assert_eq!(got, (DRAINED, hp + gained, 1203), "enemy {enemy}, HP {hp}: 1003 + 200.6");
+        }
+        let got = rig.absorb(DRINKER, enemy, 1000, PACK_KI_MOVE, true, 1203, &[]);
+        assert_eq!(got.2, 1443, "of the BP it has now: 1203 + 240.6");
+        // No gain: a blow, a pack's attack without a KI cost, the Kaioken, a dodge, and a side the story protects.
+        for command in [BLOW, PACK_BLOW, KAIOKEN] {
+            let got = rig.absorb(DRINKER, enemy, 1000, command, true, start, &[]);
+            assert_eq!(got, (TOOK_DAMAGE, 700, start), "enemy {enemy}, move {command}");
+        }
+        let side = if enemy { 2 } else { 1 };
+        for set in [(HIT_FLAG, 0), (PROTECTION, side)] {
+            let got = rig.absorb(DRINKER, enemy, 500, KI_MOVE, true, start, &[set]);
+            assert_eq!((got.1, got.2), (500, start), "enemy {enemy}, {set:06X?}");
+        }
+        // A counter-attack is a blow (bit 1 of the active side).
+        let active = u8::from(!enemy) | 2;
+        let got = rig.absorb(DRINKER, enemy, 1000, KI_MOVE, true, start, &[(ACTIVE_SIDE, active)]);
+        assert_eq!(got, (TOOK_DAMAGE, 700, start), "enemy {enemy}, a counter-attack");
+        // A unit that absorbs without the key keeps its BP.
+        let got = rig.absorb(ANDROID, enemy, 1000, KI_MOVE, true, start, &[]);
+        assert_eq!(got, (DRAINED, 1000, start), "enemy {enemy}, no percent");
+    }
+    // Without the wide BP the gain stops at the record's 24 bits and does not turn the block on; with it, at 40.
+    for (block, bp, after) in [
+        (false, 13_000_000, 15_600_000),
+        (false, 14_000_000, NARROW),
+        (false, NARROW, NARROW),
+        (true, 13_981_013, NARROW),
+        (true, 14_000_000, 16_800_000),
+        (true, 50_000_000, 60_000_000),
+        (true, WIDE - 5, WIDE),
+        (true, WIDE, WIDE),
+    ] {
+        for enemy in [true, false] {
+            let got = rig.absorb(DRINKER, enemy, 500, KI_MOVE, block, bp, &[]);
+            assert_eq!(got.2, after, "{bp}, enemy {enemy}, the block {block}");
+            assert_eq!(rig.wide(), block, "the block as it was");
+        }
+    }
 }
 
 fn absorbed_hits(rig: &mut Rig) {

@@ -206,6 +206,7 @@ fn regenerate(bus: &mut impl Bus) {
 pub(super) fn round_end(bus: &mut impl Bus) -> bool {
     super::moves::drop_fallen(bus);
     regenerate(bus);
+    super::androids::restore_fallen(bus);
     story_battle::round_over(bus)
 }
 

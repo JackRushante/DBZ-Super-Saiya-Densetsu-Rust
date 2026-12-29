@@ -363,7 +363,7 @@ fn bp_of(ctx: &Ctx<'_>, record: u32) -> u64 {
     u64::from(peek24(ctx, record + BP)) | high << 24
 }
 
-fn block_live_ctx(ctx: &Ctx<'_>) -> bool {
+pub(super) fn block_live_ctx(ctx: &Ctx<'_>) -> bool {
     MARKER.iter().enumerate().all(|(k, &byte)| ctx.peek8(MARKER_AT + k as u32) == byte)
 }
 

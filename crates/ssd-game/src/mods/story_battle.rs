@@ -458,6 +458,8 @@ pub(super) fn attack_wrapper(ctx: &mut Ctx<'_>) {
 
 /// [`DECIDE_KEY`].
 pub(super) fn decide_wrapper(ctx: &mut Ctx<'_>) {
+    // Before `settle` and `decide` stand the fallen up.
+    super::androids::restore_fallen(&mut Cpu(&mut *ctx));
     settle(&mut Cpu(&mut *ctx));
     super::ladder::ending_wrapper(ctx);
     let mut bus = Cpu(&mut *ctx);
