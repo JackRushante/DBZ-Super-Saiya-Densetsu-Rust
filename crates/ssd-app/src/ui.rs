@@ -93,6 +93,7 @@ pub fn draw(
     let title = hd.is_some() && !on_screen && hd::on_title(view.machine.wram());
     // The touch controls (M9) shrink the picture's area to what the controls leave, and paint over everything.
     let touch = view.touch.filter(|t| t.enabled && !panel.open);
+    let mut title_window = Rect::NOTHING;
     if panel.open {
         header(ui, view, actions);
         side_panel(ui, view, panel, actions);
@@ -100,7 +101,8 @@ pub fn draw(
         controls_bar(ui, view.controls, panel.notice(now), actions);
         game_area(ui, games, view.verify_labels.as_ref(), GROUND, hd, None, title);
     } else {
-        game_area(ui, games, view.verify_labels.as_ref(), Color32::BLACK, hd, touch, title);
+        title_window =
+            game_area(ui, games, view.verify_labels.as_ref(), Color32::BLACK, hd, touch, title);
         if !on_screen && touch.is_none() {
             pill(ui.ctx(), view.status.fps, actions);
         }
@@ -112,7 +114,7 @@ pub fn draw(
     }
     if let Some(t) = touch {
         let layer = egui::LayerId::new(Order::Foreground, Id::new("touch-controls"));
-        crate::touch::draw::paint(&ui.ctx().layer_painter(layer), t);
+        crate::touch::draw::paint(&ui.ctx().layer_painter(layer), t, title_window);
     }
 }
 
@@ -128,6 +130,7 @@ pub fn draw_game(ui: &mut Ui, games: &[GameImage], hd: Hd<'_>, title: bool) {
 /// centred; or two side by side, each captioned with its label. An HD menu on screen replaces the
 /// frame: it is painted over the frame's own picture (the rect the live frame is drawn in), so the
 /// menu's backdrop does not move the picture. Only the menu's windows need to fit between the touch controls.
+/// Returns the highest title window so the frame rate can stay clear of it.
 fn game_area(
     ui: &mut Ui,
     games: &[GameImage],
@@ -136,7 +139,7 @@ fn game_area(
     hd: Hd<'_>,
     touch: Option<&crate::touch::Touch>,
     title: bool,
-) {
+) -> Rect {
     let full = ui.available_rect_before_wrap();
     ui.painter().rect_filled(full, 0.0, ground);
     let rect = touch.and_then(crate::touch::Touch::picture_area).unwrap_or(full);
@@ -146,7 +149,7 @@ fn game_area(
             let clear = touch.and_then(crate::touch::Touch::clear_area);
             hd::paint_clear(ui, picture, clear, list, art);
             ui.allocate_rect(rect, Sense::hover());
-            return;
+            return Rect::NOTHING;
         }
         other => other,
     };
@@ -173,17 +176,30 @@ fn game_area(
         _ => {}
     }
     // An overlay of the field is painted over the picture the frame drew.
+    let mut title_window = Rect::NOTHING;
     if let Some(Layer { list, art, .. }) = overlay
         && let Some(game) = games.first()
     {
         let picture = picture_of(ui, rect, game);
         if title {
-            hd::paint_fit(ui, picture, &hd::Fit::title(picture), list, art);
+            let fit = hd::Fit::title(picture);
+            hd::paint_fit(ui, picture, &fit, list, art);
+            if touch.is_some_and(|t| t.settings.show_fps) {
+                for op in list.ops() {
+                    if let ssd_menus::Op::Window { rect } = op {
+                        let bounds = fit.rect(rect.grow(ssd_menus::layout::CAP_OVERHANG));
+                        if bounds.top() < title_window.top() {
+                            title_window = bounds;
+                        }
+                    }
+                }
+            }
         } else {
             hd::paint(ui, picture, list, art);
         }
     }
     ui.allocate_rect(rect, Sense::hover());
+    title_window
 }
 
 /// One game view fitted in `area`: whole scale in physical pixels, letterboxed.

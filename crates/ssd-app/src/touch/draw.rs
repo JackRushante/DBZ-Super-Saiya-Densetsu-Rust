@@ -147,8 +147,18 @@ fn stick(p: &Painter, t: &Touch, zone: Rect) {
     }
 }
 
+fn stats_box(screen: Rect, size: egui::Vec2, title_window: Rect) -> Rect {
+    let at = pos2(screen.center().x, screen.top() + 14.0);
+    let stats = Rect::from_center_size(at, size);
+    if stats.intersects(title_window) {
+        stats.translate(vec2(0.0, title_window.bottom() - screen.top()))
+    } else {
+        stats
+    }
+}
+
 /// Draws the whole overlay over the window.
-pub fn paint(p: &Painter, t: &Touch) {
+pub fn paint(p: &Painter, t: &Touch, title_window: Rect) {
     if !t.enabled {
         return;
     }
@@ -162,9 +172,8 @@ pub fn paint(p: &Painter, t: &Touch) {
         && let Some(stats) = &t.stats
     {
         // At the top in the middle, clear of L and R; drawn even while the controls are hidden.
-        let at = pos2(geo.screen.center().x, geo.screen.min.y + 14.0);
         let galley = p.layout_no_wrap(stats.clone(), theme::game(13.0), CREAM);
-        let back = Rect::from_center_size(at, galley.size() + vec2(12.0, 6.0));
+        let back = stats_box(geo.screen, galley.size() + vec2(12.0, 6.0), title_window);
         p.rect_filled(back, radius(4.0), Color32::from_rgba_unmultiplied(0, 0, 0, 160));
         p.galley(back.min + vec2(6.0, 3.0), galley, CREAM);
     }
@@ -325,3 +334,18 @@ fn bar(p: &Painter, origin: Pos2, name: &str, value: u32, min: u32, max: u32) {
 
 #[allow(dead_code)]
 fn _unused(_: PathStroke) {}
+
+#[cfg(test)]
+mod tests {
+    use super::{Rect, pos2, stats_box, vec2};
+
+    #[test]
+    fn the_frame_rate_moves_only_if_it_covers_the_title_shortcuts() {
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(914.0, 412.0));
+        let size = vec2(246.0, 22.0);
+        let usual = stats_box(screen, size, Rect::NOTHING);
+        let top = Rect::from_center_size(pos2(screen.center().x, 10.0), vec2(268.0, 28.0));
+        assert!(stats_box(screen, size, top).top() > top.bottom());
+        assert_eq!(stats_box(screen, size, top.translate(vec2(0.0, 40.0))), usual);
+    }
+}
