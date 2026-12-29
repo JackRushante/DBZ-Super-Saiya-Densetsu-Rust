@@ -389,3 +389,11 @@ Save-state rule: any patch changing the bincode layout of `SnesEmulator` bumps `
 - Save-state layout: unchanged. Emulation identical with the switches on; with them off everything
   the CPU can observe is identical (`xtask hd-skip-check` plays whole replays both ways and compares
   the PPU frames of the shown frames, the work RAM, the registers and the master cycles).
+
+### `patch(jgenesis): supply the skipped picture to a save state`
+
+- Files: `backend/snes-core/src/api.rs`, `backend/snes-core/src/ppu.rs`.
+- When the host drew the frame from the render log, the PPU buffer can still hold an older
+  scene. A paused load shows that buffer until play resumes. `to_save_state_with_pixels`
+  copies the host's original-resolution pixels into the save copy's visible buffer.
+- Save-state layout unchanged. The running machine is untouched.
