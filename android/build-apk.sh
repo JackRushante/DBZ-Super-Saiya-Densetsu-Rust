@@ -30,6 +30,9 @@ fi
 export CMAKE_TOOLCHAIN_FILE="$PWD/android/android.toolchain.cmake"
 jni=android/app/src/main/jniLibs
 target="${CARGO_TARGET_DIR:-target}"
+# SDLActivity checks the full native version at startup. Both caches can hold several releases.
+sdl_version=$(awk -F '"' '/^name = "sdl3-src"/ { getline; print $2 }' Cargo.lock)
+[ -n "$sdl_version" ] || { echo "No sdl3-src in Cargo.lock" >&2; exit 1; }
 rm -rf "$jni"
 for abi in "${abis[@]}"; do
     case $abi in
@@ -38,10 +41,15 @@ for abi in "${abis[@]}"; do
         *) echo "unsupported ABI $abi" >&2; exit 2 ;;
     esac
     export ANDROID_ABI="$abi" ANDROID_PLATFORM=android-26
-    cargo ndk -t "$abi" -o "$jni" build -p ssd-android "${cargo_profile[@]}"
+    cargo ndk -t "$abi" -o "$jni" build --locked -p ssd-android "${cargo_profile[@]}"
     # cargo-ndk copies libmain.so only; SDL's shared library is built by its build script.
-    sdl=$(ls -t "$target"/"$triple"/"$profile"/build/sdl3-sys-*/out/lib/libSDL3.so 2>/dev/null | head -1 || true)
-    [ -n "$sdl" ] || sdl=$(find "$target"/"$triple"/"$profile"/build -name libSDL3.so | head -1)
+    sdl=
+    for lib in "$target/$triple/$profile"/build/sdl3-sys-*/out/lib*/libSDL3.so; do
+        [ -f "$lib" ] || continue
+        tr -d '\r' < "${lib%/*}/pkgconfig/sdl3.pc" | grep -Fxq "Version: $sdl_version" || continue
+        if [[ -z "$sdl" || "$lib" -nt "$sdl" ]]; then sdl=$lib; fi
+    done
+    [ -n "$sdl" ] || { echo "SDL $sdl_version library not found for $abi" >&2; exit 1; }
     cp "$sdl" "$jni/$abi/libSDL3.so"
     # Devices with 16 KB pages do not load a library whose segments are aligned to 4 KB. A build folder that already
     # held SDL keeps CMake's old settings, so the libraries are looked at and not assumed to be right.
@@ -61,10 +69,11 @@ for abi in "${abis[@]}"; do
 done
 
 # SDL's Java glue (zlib licence) comes from the SDL sources cargo already fetched; it is not tracked.
-sdl_java=$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/sdl3-src-*/SDL/android-project/app/src/main/java/org/libsdl/app | head -1)
+sdl_java=("${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/sdl3-src-"$sdl_version"/SDL/android-project/app/src/main/java/org/libsdl/app)
+[ -d "${sdl_java[0]}" ] || { echo "SDL $sdl_version Java sources not found" >&2; exit 1; }
 rm -rf android/app/src/main/java/org
 mkdir -p android/app/src/main/java/org/libsdl
-cp -r "$sdl_java" android/app/src/main/java/org/libsdl/app
+cp -r "${sdl_java[0]}" android/app/src/main/java/org/libsdl/app
 
 # The licences go into the APK with the program.
 licences=android/app/src/main/assets/licenses
