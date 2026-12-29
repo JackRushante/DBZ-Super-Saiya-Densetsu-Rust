@@ -182,7 +182,7 @@ pub struct FieldState {
     pub(crate) npcs: [[u8; NPC_SIZE]; NPC_COUNT],
     /// The roaming animals (`$0C43`).
     pub(crate) walkers: [[u8; WALKER_SIZE]; WALKER_COUNT],
-    /// The low byte of the frame counter (`$4F`), which steps the second list's animation.
+    /// The value of `$4F` when the game built the NPC poses now on screen.
     pub(crate) frame_counter: u8,
 }
 
@@ -229,7 +229,8 @@ impl FieldState {
             objects,
             npcs,
             walkers,
-            frame_counter: wram[FRAME_COUNTER],
+            // The NMI uploads the previous OAM before 03:94A7 builds the next poses.
+            frame_counter: wram[FRAME_COUNTER].wrapping_sub(1),
         })
     }
 
