@@ -2721,7 +2721,9 @@ fn windowed_loop(
         let multiplier = speed.multiplier() * boost;
         let mut frames_run = 0_u32;
         let mut requested = 0_u32;
-        if env.verify.is_none() && (!state.controls.paused || state.step_once) {
+        let running = env.verify.is_none() && (!state.controls.paused || state.step_once);
+        audio.set_paused(!running);
+        if running {
             requested = if state.step_once { 1 } else { pacer.frames(multiplier, Instant::now()) };
             state.stages = Stages::default();
             state.real_time = multiplier <= 1;
