@@ -245,11 +245,11 @@ impl FieldState {
     pub fn all_parts(&self, rom: Rom<'_>) -> Vec<ObjectPart> {
         let mut parts = Vec::new();
         let shown = |sprite: &Placed| sprite.by_part || (0..0xFF).contains(&sprite.y);
-        for sprite in self.placed(rom).into_iter().filter(shown) {
+        for (object, sprite) in self.placed(rom).into_iter().filter(shown).enumerate() {
             parts.extend(
                 list_parts(rom, sprite.list, (sprite.x, sprite.y), sprite.or, sprite.flip)
                     .into_iter()
-                    .map(|part| ObjectPart { part, in_original: sprite.keeps(part) }),
+                    .map(|part| ObjectPart { object, part, in_original: sprite.keeps(part) }),
             );
         }
         parts
@@ -271,6 +271,8 @@ impl FieldState {
 /// A part of a map object as the wide view sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ObjectPart {
+    /// Parts of one map object are consecutive and have the same number in this frame.
+    pub(super) object: usize,
     pub part: Part,
     /// Whether the original's loop writes it into the OAM.
     pub in_original: bool,

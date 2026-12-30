@@ -113,6 +113,7 @@ pub(crate) struct ExtraSprite {
 
 /// One entry to decode: the OAM's or an extra part's.
 struct Raw {
+    extra: bool,
     idx: u8,
     x: i32,
     y: u8,
@@ -130,8 +131,8 @@ pub(crate) fn sprites(log: &FrameLog) -> Vec<Sprite> {
     sprites_in(log, &View::window())
 }
 
-/// The sprites of the frame `log` describes that touch `view`, in the order of the original's
-/// OAM: the extra parts of a wide view follow the entry of the object they belong to, so a group
+/// The sprites that touch `view` and the parts that complete a wide view's objects at its edges,
+/// in OAM order. Extra parts follow the entry of the object they belong to, so a group
 /// of the field is made of the same sprites in the same order whatever side of the window's edge
 /// the pieces of its object lie.
 pub(crate) fn sprites_in(log: &FrameLog, view: &View) -> Vec<Sprite> {
@@ -158,6 +159,7 @@ fn sprites_band(log: &FrameLog, view: &View, overscan: bool) -> Vec<Sprite> {
         let tile = u16::from(low[2]) | (u16::from(attr & 1) << 8);
         let sx = if x9 >= 256 { i32::from(x9) - 512 } else { i32::from(x9) };
         entries.push(Raw {
+            extra: false,
             idx: index as u8,
             x: sx,
             y: low[1],
@@ -175,6 +177,7 @@ fn sprites_band(log: &FrameLog, view: &View, overscan: bool) -> Vec<Sprite> {
             None => (i32::from(extra.idx), 0, 0),
         };
         entries.push(Raw {
+            extra: true,
             idx: extra.idx,
             x: extra.x,
             y: extra.y,
@@ -184,7 +187,7 @@ fn sprites_band(log: &FrameLog, view: &View, overscan: bool) -> Vec<Sprite> {
             key,
         });
     }
-    for Raw { idx, x: sx, y, tile, attr, large, key } in entries {
+    for Raw { extra, idx, x: sx, y, tile, attr, large, key } in entries {
         let line = u16::from(y.wrapping_add(1));
         let entry = log
             .entries
@@ -195,7 +198,9 @@ fn sprites_band(log: &FrameLog, view: &View, overscan: bool) -> Vec<Sprite> {
         let sp = &entry.sprites;
         let (small, big) = sizes(sp.fetch_size);
         let (w, h) = if large { big } else { small };
-        if sx + w as i32 <= view.left || sx >= view.right {
+        // The wide view already selected the extras, including the rest of a partly visible
+        // object. Its full sprite group identifies the art even at the last column.
+        if !extra && (sx + w as i32 <= view.left || sx >= view.right) {
             continue;
         }
         let below = y >= 224 && i32::from(y) + h as i32 <= 256;
@@ -730,14 +735,20 @@ pub(crate) fn poses_in(log: &FrameLog, sprites: &[Sprite], view: &View) -> Vec<P
             out.push(pose);
         }
     }
-    // The field's sprite groups (class 3): keyed over their palette indexes like a fighter's,
-    // and never taken for a fighter
-    for group in field_groups(sprites) {
-        if let Some(pose) = field_pose(&group, log, view, FIELD_MIN) {
-            out.push(pose);
-        }
-    }
+    out.extend(field_poses(log, sprites, view));
     out
+}
+
+/// The field's sprite groups (class 3): keyed over their palette indexes like a fighter's,
+/// and never taken for a fighter.
+pub(crate) fn field_poses(
+    log: &FrameLog,
+    sprites: &[Sprite],
+    view: &View,
+) -> impl Iterator<Item = Pose> {
+    field_groups(sprites)
+        .into_iter()
+        .filter_map(move |group| field_pose(&group, log, view, FIELD_MIN))
 }
 
 /// The effects the sprites of the overscan band make ([`overscan_sprites_in`]): clusters of the sprites

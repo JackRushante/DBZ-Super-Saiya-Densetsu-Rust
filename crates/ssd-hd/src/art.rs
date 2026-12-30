@@ -1607,15 +1607,23 @@ impl ArtState {
             let at = found.iter().position(|pose| !pose.fighter).unwrap_or(found.len());
             found.splice(at..at, extra);
         }
-        // The fighters drawn as BG tiles (the end slots of a formation of five), when the index has
-        // art for their pixels
-        // The speed lines of a cutscene that reach under line 224 (a frame of 239 lines shows them):
-        // the pieces under it are poses of their own, found only by the exact pixels the index has
-        // art for (or all of them, when the tour looks for what has no art)
-        if !battle {
+        if !battle && !overscan.is_empty() {
             // (the pieces a figure of the field took with it are drawn by its art)
-            let joined =
+            let mut joined =
                 found.iter().filter(|pose| pose.field).fold(0_u128, |all, pose| all | pose.sprites);
+            // When the last piece above line 224 scrolls out, join_band has no group to
+            // attach the rest to. Keep the field art if the pieces below still match it.
+            if field {
+                for pose in poses::field_poses(log, &overscan, view) {
+                    if pose.sprites & joined == 0 && !self.candidates(&pose).is_empty() {
+                        joined |= pose.sprites;
+                        found.push(pose);
+                    }
+                }
+            }
+            // The speed lines of a cutscene that reach under line 224 (a frame of 239 lines shows
+            // them): the pieces under it are poses of their own, found only by the exact pixels the
+            // index has art for (or all of them, when the tour looks for what has no art).
             for mut pose in poses::overscan_effects(log, &overscan) {
                 if pose.sprites & !joined == 0 {
                     continue;
@@ -1628,6 +1636,8 @@ impl ArtState {
                 }
             }
         }
+        // The fighters drawn as BG tiles (the end slots of a formation of five), when the index has
+        // art for their pixels
         let bg_fighters = self.bg_fighters(log);
         if !bg_fighters.is_empty() {
             found.extend(bg_fighters);
