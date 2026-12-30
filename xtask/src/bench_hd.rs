@@ -449,8 +449,8 @@ const BATCHES: [u64; 5] = [2, 4, 7, 8, 16];
 /// Each replay (default `battle` and `wander`) is played once as the reference, with the render log
 /// on and every frame drawn ([`WideRun::note_hd`]). For each batch size a second machine plays it
 /// as the app's batches do: the frames before the last of a batch run without drawing the PPU's
-/// pixels, without the render log and without resampling their sound, and their 16:9 view is only
-/// followed ([`WideRun::skip`]). At the end of every batch the picture of that run
+/// pixels or recording the render log. Only the first frame resamples sound. The 16:9 view
+/// follows the last three frames ([`WideRun::skip`]). At the end of every batch the picture of that run
 /// ([`WideRun::redraw_hd`], from its own log) must equal the reference's pixel for pixel, so must
 /// the PPU's own frame, and the work RAM, the CPU's registers and the master cycles of the two
 /// machines must be the same. Returns whether everything was equal.
@@ -499,19 +499,20 @@ pub fn skip_check(
         let mut frames_differing = vec![0_u64; BATCHES.len()];
         let mut machines_differing = vec![0_u64; BATCHES.len()];
         while machine.frame_count() < frames {
+            let frame = machine.frame_count();
             machine.run_frame_with(&mut |f| replay.input(f), &mut NullAudio)?;
             let log = machine.frame_log();
             let wanted = reference.note_hd(machine.wram(), log, options);
-            let frame = machine.frame_count();
             for (slot, &batch) in BATCHES.iter().enumerate() {
                 let other = &mut machines[slot];
-                let shown = frame % batch == 0;
+                let n = frame % batch;
+                let shown = n + 1 == batch;
                 other.set_compose_pixels(shown && !args.undrawn);
                 other.set_line_log(shown);
-                other.set_audio_resampling(frame % batch == 1 || batch == 1);
+                other.set_audio_resampling(n == 0);
                 other.run_frame_with(&mut |f| replay.input(f), &mut NullAudio)?;
-                // The app follows the last two frames of a batch only
-                if frame % batch == 0 || frame % batch == batch - 1 {
+                // As in the app, the last frame needs the previous field and the NPCs one frame earlier.
+                if n + 3 >= batch {
                     skipping[slot].skip(other.wram());
                 }
                 if shown {

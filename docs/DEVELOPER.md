@@ -1150,9 +1150,10 @@ row is the walking and flying map, the cost a phone pays most often.
 
     cargo run --release -p xtask -- hd-skip-check [--frames N] [--pack DIR] [--undrawn] [replay|dir...]
 
-checks the fast-forward's shortcuts: at a speed above 1 the app runs the frames of a batch before the last without drawing
-the PPU's pixels, without the render log and without resampling their sound, follows the 16:9 view with the last two only
-(`ssd_hd::world::WideRun::skip`), and draws the picture of the last (`redraw_hd`, in the app in the background and shown a
+checks the fast-forward shortcuts. The app resamples sound for the first frame of a batch and records the render log
+for the last. Earlier frames skip drawing the PPU's pixels. The 16:9 view follows the last three frames
+(`ssd_hd::world::WideRun::skip`) so it has the previous field and the NPCs from one frame earlier.
+It draws the picture of the last frame (`redraw_hd`, in the app in the background and shown a
 window frame late, and skipped when the picture before is still being drawn: `redraw_hd_pipelined`). Each replay (default `battle` and `wander`) is played with the render log on and
 drawn frame by frame (the reference); for each batch of 2, 4, 7, 8 and 16 frames a second machine plays it the app's way, and
 at the end of every batch its Enhanced picture, its PPU frame, its work RAM, CPU registers and master cycles must be the
