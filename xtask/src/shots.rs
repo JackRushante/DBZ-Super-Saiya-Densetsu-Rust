@@ -10,7 +10,7 @@
 
 use anyhow::{Context, bail};
 use ssd_game::scripts::{self, REPLAYS};
-use ssd_hd::world::{FieldState, Rom, WideRun};
+use ssd_hd::world::{FieldState, Rom};
 use ssd_hd::{HdOptions, Look};
 use ssd_oracle::{Joypad, Machine, MemorySaveStore, NullAudio, Symbols};
 use std::fmt::Write as _;
@@ -625,8 +625,7 @@ pub fn run(
             let pack = with_overlays(crate::hd_art_run::open_pack(hd_pack)?, &overlays);
             let font = Arc::new(ssd_hd::Font::standard_with_pack(rom, Some(&pack.dir))?);
             hd_font = Some(Arc::clone(&font));
-            let mut run = WideRun::new(world.as_deref().unwrap_or(rom));
-            run.set_art(Some(pack));
+            let mut run = crate::hd_art_run::wide_run(world.as_deref().unwrap_or(rom), Some(&pack));
             run.set_stills(Some(stills(&overlays)));
             run.set_font(Some(font));
             machine.set_line_log(true);
@@ -640,9 +639,8 @@ pub fn run(
     let mut gaps_run = match (&args.gaps, args.hd_scale) {
         (Some(_), Some(_)) => {
             let pack = with_overlays(crate::hd_art_run::open_pack(hd_pack)?, &overlays);
-            let mut run = WideRun::new(world.as_deref().unwrap_or(rom));
-            gaps_pack = Some(Arc::clone(&pack));
-            run.set_art(Some(pack));
+            let mut run = crate::hd_art_run::wide_run(world.as_deref().unwrap_or(rom), Some(&pack));
+            gaps_pack = Some(pack);
             run.set_font(hd_font.clone());
             run.set_tally(true);
             Some(run)

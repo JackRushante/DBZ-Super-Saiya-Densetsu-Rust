@@ -38,9 +38,14 @@ const KAIOKEN_ON: u8 = 0x3A;
 const KAIOKEN_LEARNED: u8 = 0x39;
 
 /// What the transformed fighter in the record at `record` was; `None` when he is himself.
-fn before(bus: &impl Bus, record: u32) -> Option<Before> {
+pub(super) fn before(bus: &impl Bus, record: u32) -> Option<Before> {
     let before = forms::before(bus, record).or_else(|| super_saiyan::before(bus, record))?;
     Some(Before { unit: rested(before.unit), ..before })
+}
+
+/// The roster's record of character `id`.
+pub(super) fn roster_record(id: u8) -> u32 {
+    ROSTER + RECORD * u32::from(id)
 }
 
 /// `unit` with a Kaioken over.
@@ -105,7 +110,7 @@ pub(super) fn battle_end(bus: &mut impl Bus) {
         (0..len).map(|k| u64::from(Bus::read(bus, at + k)) << (8 * k)).sum::<u64>()
     };
     for id in 0..state::CHARACTERS {
-        let record = ROSTER + RECORD * u32::from(id);
+        let record = roster_record(id);
         let in_party = (0..PARTY_SLOTS)
             .map(party_record)
             .any(|at| bus.read(at) & IN_USE != 0 && bus.read(at + CHARACTER) == id);

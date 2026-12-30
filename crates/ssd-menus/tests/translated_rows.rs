@@ -5,6 +5,7 @@
 use ssd_menus::DrawList;
 use ssd_menus::cheats::{Cheats, Row};
 use ssd_menus::options::{Category, RowDef, difficulty};
+use ssd_menus::screens::power::{PowerLine, PowerView, power_screen};
 use ssd_menus::screens::shop::{Count, Entry, Message, ShopView, Trade, shop_screen};
 use ssd_menus::screens::training::{
     Behind, Fighter, Fighters, TrainingView, gravity_screen, message_screen, training_screen,
@@ -110,6 +111,13 @@ fn game_page() -> Vec<DrawList> {
     lists
 }
 
+fn powers() -> Vec<DrawList> {
+    let line = PowerLine { name: "Gohan".into(), now: 2000, after: 1000 };
+    [vec![line.clone()], vec![line; 2]]
+        .map(|lines| power_screen(&PowerView { lines, restore: false }))
+        .into()
+}
+
 #[test]
 fn every_word_of_the_screens_has_its_row() {
     let rows = rows();
@@ -126,6 +134,7 @@ fn every_word_of_the_screens_has_its_row() {
     }
     lists.extend(shop());
     lists.extend(game_page());
+    lists.extend(powers());
     let mut shown = Vec::new();
     for list in &mut lists {
         list.map_text(|text| table.get_in(None, text));

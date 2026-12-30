@@ -16,6 +16,7 @@ use super::cards;
 use super::keeper::{BIND_TAG, Keeper, SPAWN_TAG, between_runs, good_checksum, label_now};
 use super::load::Loader;
 use super::order;
+use super::power::{self, Answer, Offer};
 use super::presses::{Button, Next, Outcome, Player, Step, Until};
 use super::skin::{self, SkinText, Skins};
 use super::trade::{self, Counter, Deal, TRADE_TAG};
@@ -29,6 +30,7 @@ use crate::data as d;
 use crate::gameplay::{self, AutoRun};
 use crate::mods::state::{MODS_TAG, apply_events, capture, clear_events};
 use crate::mods::{BattleChoices, PackShop};
+use crate::mods::{KeptPower, kept_powers};
 use ssd_menus::bag::{Bag, Rules, SavedBag, Sidecar};
 use ssd_menus::cheats::{CHARACTERS, CheatSidecar, Cheats, SavedCheats};
 use ssd_menus::mods_state::{ModState, ModsSidecar};
@@ -105,7 +107,8 @@ pub struct Frame {
     /// The slot and checksum word of the save a Save wrote, for its mod state's file (`saves/ssd.mods`). Every save
     /// reports it, as it reports the cheats, so a save without a mod state drops the entry it had.
     pub saved_mods: Option<(u8, u16)>,
-    /// The options of the save slot a Save wrote (kept in `saves/ssd.options`): the file is to be written.
+    /// The options of the save slot a Save wrote (kept in `saves/ssd.options`), or the answer remembered with the loaded one:
+    /// the file is to be written.
     pub saved_options: bool,
     /// The options kept for this PC, when one changed this frame (kept in `saves/ssd.settings`).
     pub settings: Option<Values>,
@@ -145,7 +148,7 @@ struct State {
     cheats_installed: bool,
     /// The save the cheats are bound to (the bag's save), so that a new save binds them again.
     cheat_save: Option<(u8, u16)>,
-    /// The host events of the cheats' changes, made before the next frame.
+    /// The host events of the cheats' changes and of a battle power put right, made before the next frame.
     cheat_events: Vec<HostEvent>,
     /// The mod state of the save slots (`saves/ssd.mods`): the extended flags and the high parts of the wide BP.
     mods_sidecar: ModsSidecar,
@@ -235,6 +238,9 @@ struct State {
     /// The slot "Load game" was answered Yes for, until the host takes it, and the way to it under way.
     load_request: Option<u8>,
     loader: Option<Loader>,
+    /// The offer to put right the fighters who kept a form's battle power, and whether "Keep it" is to be written.
+    power: Offer,
+    power_kept: bool,
 }
 
 /// The frames a second the video question counts its ten seconds in (the console's rate, which the host paces to).
@@ -326,6 +332,8 @@ impl Driver {
                 counter: Counter::default(),
                 load_request: None,
                 loader: None,
+                power: Offer::default(),
+                power_kept: false,
             },
         }
     }
@@ -658,6 +666,31 @@ impl Driver {
         true
     }
 
+    /// Looks once, when a loaded save has the player on its map, for fighters who kept the battle power of a form, and asks
+    /// about them. The host calls it each frame of the player's own game (not of a replay), with `read` the bus of the
+    /// machine whose work RAM is `wram`. With a cheat on, a battle power alone tells nothing.
+    pub fn offer_powers(&mut self, wram: &[u8], read: impl Fn(u32) -> u8) {
+        let probe = MenuProbe::new(wram, &self.labels);
+        let state = &mut self.state;
+        let free = state.curtain == Curtain::Down
+            && state.running.is_none()
+            && state.loader.is_none()
+            && probe.field_free()
+            && probe.on_map()
+            && !probe.in_battle();
+        if !state.power.ready(free) {
+            return;
+        }
+        let cheats = !state.cheats.is_neutral()
+            || state.cheat_save.is_some_and(|(slot, sum)| state.cheat_sidecar.marked(slot, sum));
+        state.power.kept = kept_powers(read, !cheats);
+        if !state.power.kept.is_empty() {
+            state.nav = Nav::default();
+            state.nav.enter(Screen::Power);
+            state.curtain = Curtain::Up;
+        }
+    }
+
     /// The live options of this PC, including any video change still on trial.
     pub fn pc_options_mut(&mut self) -> &mut Values {
         &mut self.state.options.pc
@@ -764,6 +797,8 @@ impl Driver {
             counter: Counter::default(),
             load_request: None,
             loader: None,
+            power: Offer::default(),
+            power_kept: false,
         };
     }
 
@@ -1144,6 +1179,12 @@ impl State {
         if screen == Screen::Use {
             return;
         }
+        if screen == Screen::Power {
+            if let Some(answer) = self.power.key(key) {
+                self.answer_power(answer);
+            }
+            return;
+        }
         let Context { flying, town } = context(probe);
         let action = match screen {
             Screen::Items => {
@@ -1320,7 +1361,7 @@ impl State {
                 self.start(steps, Arrival::Show(Screen::Items));
             }
             Action::Back => match screen {
-                Screen::Use => {}
+                Screen::Use | Screen::Power => {}
                 Screen::Command => self.start(
                     vec![Step::Press { button: Button::B, until: Until::Closed }],
                     Arrival::Closed,
@@ -1370,9 +1411,7 @@ impl State {
                 // held does not reach it.
                 Screen::Mods if self.packs_over.is_some() => {
                     self.packs_over = None;
-                    self.nav = Nav::default();
-                    self.curtain = Curtain::Down;
-                    (self.swallow_a, self.swallow_b) = (true, true);
+                    self.leave_to_game();
                 }
                 // Back to the Options, where the Data packs button was.
                 Screen::Mods => self.nav.resume(Screen::Options),
@@ -1505,6 +1544,35 @@ impl State {
         HostEvent::App { tag: CHEATS_TAG, payload: self.cheats.to_bytes() }
     }
 
+    /// The HD's screen opened over the game closes: the game has its keys again, and the button still held does not reach it.
+    fn leave_to_game(&mut self) {
+        self.nav = Nav::default();
+        self.curtain = Curtain::Down;
+        (self.swallow_a, self.swallow_b) = (true, true);
+    }
+
+    /// The battle power question is answered. "Keep it" goes to the options of the run and to those kept for the loaded save.
+    fn answer_power(&mut self, answer: Answer) {
+        let kept = std::mem::take(&mut self.power.kept);
+        match answer {
+            Answer::Restore => {
+                self.cheat_events.extend(kept.iter().flat_map(KeptPower::events));
+            }
+            Answer::Keep => {
+                power::remember(&mut self.options.game);
+                if let Some((slot, checksum)) = self.keeper.bound_save() {
+                    let saved = self.option_slots.entry_for(slot, checksum);
+                    let mut saved = saved.cloned().unwrap_or_default();
+                    power::remember(&mut saved);
+                    self.option_slots.store(slot, checksum, saved);
+                    self.power_kept = true;
+                }
+            }
+            Answer::Later => {}
+        }
+        self.leave_to_game();
+    }
+
     /// The cheats of the save the bag is bound to: the settings the sidecar keeps for that save, or all off
     /// for a save without an entry (a new game, or a save changed by another way). The block is written with
     /// them, with the Z corners of the hand.
@@ -1603,6 +1671,7 @@ impl State {
         }
         if self.keeper.bound() && (bound_now || self.keeper.bound_save() != self.mods_save) {
             events.extend(self.bind_mods(wram));
+            self.power.loaded(&self.options.game);
         }
         events.append(&mut self.cheat_events);
         if self.cheats_installed {
@@ -1639,7 +1708,7 @@ impl State {
             self.sidecar.store(slot, checksum, &bag);
             SavedBag { slot, checksum, bag }
         });
-        let saved_options = saved_cheats.is_some();
+        let saved_options = saved_cheats.is_some() || std::mem::take(&mut self.power_kept);
         let loads = self.nav.screen() == Screen::Options
             && matches!(self.nav.leave(), Some(Leave::Load { .. }));
         if self.nav.screen() == Screen::Save || loads {
@@ -1910,6 +1979,9 @@ impl State {
                 list.append(screens::notice(text));
             }
             return Some(list);
+        }
+        if self.nav.screen() == Screen::Power {
+            return Some(screens::power::power_screen(&self.power.view(labels)));
         }
         if self.nav.screen() == Screen::BattleMenu {
             return Some(screens::battle::battle_screen(&BattleView {
@@ -2502,8 +2574,10 @@ impl State {
         {
             self.keeper.release();
         }
-        // The Data packs over the game have no menu of the original to follow: they stay until Back.
-        if self.packs_over.is_some() {
+        // The Data packs over the game and the battle power question have no menu of the original to follow: they stay until
+        // Back or an answer.
+        let asks = self.curtain == Curtain::Up && self.nav.screen() == Screen::Power;
+        if self.packs_over.is_some() || asks {
             return;
         }
         // A use of an item is the HD's screen, from its first step to its end.
@@ -2835,7 +2909,8 @@ fn choice(screen: Screen, entry: Entry, flying: bool, town: bool) -> Option<(Vec
         | Screen::Status
         | Screen::Save
         | Screen::Use
-        | Screen::BattleMenu => {
+        | Screen::BattleMenu
+        | Screen::Power => {
             return None;
         }
     };

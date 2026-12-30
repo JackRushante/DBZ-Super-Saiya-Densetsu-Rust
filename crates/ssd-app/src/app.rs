@@ -486,6 +486,9 @@ fn hd_frame(
         }
         state.saves.save(hd, saves::Beside::ALL);
     }
+    if !playing {
+        hd.offer_powers(machine.wram(), |address| machine.peek(address).unwrap_or(0));
+    }
     hd.see(machine.wram(), machine.vram());
     let frame = hd.frame(machine.wram(), machine.sram(), live);
     let beside = sidecar_writes(&frame, playing);
@@ -635,7 +638,7 @@ fn keep_chapter() {
 fn sidecar_writes(frame: &ssd_game::menu::driver::Frame, playing: bool) -> saves::Beside {
     saves::Beside {
         bags: frame.saved.is_some() && !playing,
-        cheats: frame.saved_cheats.is_some() && !playing,
+        cheats: (frame.saved_cheats.is_some() || frame.saved_options) && !playing,
         mods: frame.saved_mods.is_some() && !playing,
     }
 }
@@ -2506,7 +2509,7 @@ fn windowed_loop(
                     state.touch.pad_used();
                     if let Some(device) = state.hd.as_ref().and_then(Hd::listening) {
                         if let (Some(capture), Some(hd)) =
-                            (bindings::capture_button(device, button), state.hd.as_mut())
+                            (state.bindings.capture_button(device, button), state.hd.as_mut())
                         {
                             hd.capture(capture);
                         }

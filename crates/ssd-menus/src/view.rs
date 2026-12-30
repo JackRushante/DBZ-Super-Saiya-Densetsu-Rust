@@ -235,6 +235,8 @@ pub enum Screen {
     Use,
     /// The battle's Menu list (see `screens::battle`): [`crate::nav::BATTLE_MENU_ROWS`] over the battle.
     BattleMenu,
+    /// The question about fighters who kept a transformation's battle power, over the map (see `screens::power`).
+    Power,
 }
 
 /// A chapter's save as "Which saved game?" lists it.

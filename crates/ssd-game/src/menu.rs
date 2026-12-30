@@ -15,6 +15,7 @@ pub mod item_use;
 pub mod keeper;
 mod load;
 mod order;
+mod power;
 pub mod presses;
 mod save;
 pub mod skin;
@@ -284,6 +285,12 @@ impl<'a> MenuProbe<'a> {
         self.byte(d::GAME_MODE).is_some_and(|mode| mode == FIELD_MODE || mode == TOWN_MODE)
     }
 
+    /// Whether the party is on a map of any kind, once a save is loaded: a loaded map has another mode than the field's.
+    #[must_use]
+    pub fn on_map(&self) -> bool {
+        self.field_mode() || self.byte(d::GAME_MODE) == Some(MAP_MODE)
+    }
+
     /// The step of the shop's lists machine, while the shop runs its lists in a town, or on the map of a data pack, whose
     /// mode is the map's (`None` otherwise).
     fn shop_step(&self) -> Option<u8> {
@@ -459,7 +466,8 @@ impl<'a> MenuProbe<'a> {
             | Screen::Status
             | Screen::Save
             | Screen::Use
-            | Screen::BattleMenu => None,
+            | Screen::BattleMenu
+            | Screen::Power => None,
         };
         Some(MenuView {
             bag: None,

@@ -109,8 +109,8 @@ const CARD_MESSAGE: u32 = 0x05_C8E9;
 /// `03:850E`: the game's cap of each character (47 or 48 for the eight that have a table).
 pub(super) const GAME_CAPS: u32 = 0x03_850E;
 /// `02:C13B`: a word per character, the pointer of its level table in bank 2; the table is 48 rows of 11 bytes.
-const LEVEL_POINTERS: u32 = 0x02_C13B;
-const ROW_LEN: u32 = 11;
+pub(super) const LEVEL_POINTERS: u32 = 0x02_C13B;
+pub(super) const ROW_LEN: u32 = 11;
 const TABLE_ROWS: u16 = 48;
 /// The characters with a level table of 48 rows: Goku to Vegeta.
 const WITH_TABLE: u8 = 8;

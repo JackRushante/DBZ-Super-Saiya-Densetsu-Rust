@@ -5,7 +5,7 @@
 //! of the map's grid (or to the places asked for), and each place is drawn as the 16:9 Enhanced
 //! picture with the pack's art. Without shots the command scans: it counts, for every place, the
 //! pixels of the object layer inside the original window and in the margins, and how many of each
-//! are drawn from art, and exits 1 when the margins are covered less than the window. With shots
+//! are drawn from art, and exits 1 when the gap exceeds the tolerance in [`margins_match`]. With shots
 //! (`label=MAP:X,Y` or `label=MAP:X,Y:DX`, the last a sequence of three frames the party walks
 //! `DX` pixels between) it writes the pictures.
 
@@ -25,8 +25,8 @@ use std::sync::Arc;
 /// The frames a place settles for before it is drawn (the objects follow the camera each frame).
 const SETTLE: u32 = 3;
 
-/// The share (percent) the margins may fall short of the window's art coverage, once there are
-/// [`MIN_PIXELS`] pixels of sprites in the margins to tell.
+/// How many percentage points the margins may fall short of the window's art coverage,
+/// once each has at least [`MIN_PIXELS`] pixels of sprites.
 pub const TOLERANCE: u64 = 3;
 pub const MIN_PIXELS: u64 = 400;
 
@@ -81,11 +81,6 @@ pub fn parse_shot(text: &str) -> Result<Shot, String> {
     Ok(Shot { label: label.to_owned(), map, camera: (x, y), step })
 }
 
-/// The share of `part` in `whole`, in percent (0 when there is nothing).
-pub(crate) fn share(part: u64, whole: u64) -> u64 {
-    (part * 100).checked_div(whole).unwrap_or(0)
-}
-
 fn percent(part: u64, whole: u64) -> String {
     if whole == 0 { "-".to_owned() } else { format!("{:.1}", part as f64 * 100.0 / whole as f64) }
 }
@@ -102,9 +97,14 @@ fn add(total: &mut KindPixels, more: KindPixels) {
 /// `hd-art report`.
 #[must_use]
 pub fn margins_match(inside: KindPixels, margin: KindPixels) -> bool {
-    margin.total < MIN_PIXELS
-        || inside.total < MIN_PIXELS
-        || share(margin.art, margin.total) + TOLERANCE >= share(inside.art, inside.total)
+    if margin.total < MIN_PIXELS || inside.total < MIN_PIXELS {
+        return true;
+    }
+    // Compare the shares over a common denominator. Rounding them separately can hide a gap.
+    let window = u128::from(inside.total);
+    let sides = u128::from(margin.total);
+    let gap = (u128::from(inside.art) * sides).saturating_sub(u128::from(margin.art) * window);
+    100 * gap <= u128::from(TOLERANCE) * window * sides
 }
 
 /// What one map's places added up to.
@@ -504,6 +504,9 @@ mod tests {
         let k = |art, total| KindPixels { total, art, ..KindPixels::default() };
         assert!(margins_match(k(900, 1000), k(880, 1000)));
         assert!(!margins_match(k(900, 1000), k(300, 1000)), "pixelated margins");
+        // The limit is inclusive at 95.4% when the window has 98.4%.
+        assert!(margins_match(k(492, 500), k(954, 1000)));
+        assert!(!margins_match(k(492, 500), k(951, 1000)));
         // Too few pixels in the margins to tell
         assert!(margins_match(k(900, 1000), k(0, 100)));
     }

@@ -360,11 +360,25 @@ fn unit_back(bus: &impl Bus, all: &[Form], record: u32, form: &Form) -> u8 {
 pub(super) fn before(bus: &impl Bus, record: u32) -> Option<ssj::Before> {
     let all = rows(bus);
     let form = form_of(bus, &all, record)?;
-    let percents = match below(&all, &form) {
+    Some(ssj::Before { unit: unit_back(bus, &all, record, &form), percents: percents(&all, &form) })
+}
+
+/// The hundredths `form` raises a fighter's own battle power to, in their order.
+fn percents(all: &[Form], form: &Form) -> [u16; 2] {
+    match below(all, form) {
         Some(own) => [own.bp_percent, form.bp_percent],
         None => [form.bp_percent, 100],
-    };
-    Some(ssj::Before { unit: unit_back(bus, &all, record, &form), percents })
+    }
+}
+
+/// [`percents`] of each form `character` can take from his own unit `unit`.
+pub(super) fn raises(bus: &impl Bus, character: u8, unit: u8) -> Vec<[u16; 2]> {
+    let all = rows(bus);
+    all.iter()
+        .filter(|form| form.character == character)
+        .filter(|form| below(&all, form).unwrap_or(**form).has_base(unit))
+        .map(|form| percents(&all, form))
+        .collect()
 }
 
 /// The fighter in side record A, in `form`, is himself again: the side record and the party records of his character in

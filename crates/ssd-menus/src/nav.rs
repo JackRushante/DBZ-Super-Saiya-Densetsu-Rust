@@ -446,9 +446,9 @@ impl Nav {
             Screen::BattleMenu => self.battle,
             Screen::Text => usize::from(self.text.speed()),
             Screen::Save => usize::from(self.save.cursor()),
-            // The Order screen's cursor is its own (`OrderNav`, kept by the driver), and the cursors of a use are the
-            // original's.
-            Screen::Order | Screen::Use => 0,
+            // The Order screen's cursor is its own (`OrderNav`, kept by the driver), as the battle power question's is, and
+            // the cursors of a use are the original's.
+            Screen::Order | Screen::Use | Screen::Power => 0,
         };
         u8::try_from(row).unwrap_or(0)
     }
@@ -559,7 +559,8 @@ impl Nav {
             | Screen::Status
             | Screen::Save
             | Screen::Use
-            | Screen::BattleMenu => 0,
+            | Screen::BattleMenu
+            | Screen::Power => 0,
         }
     }
 
@@ -805,7 +806,7 @@ impl Nav {
         self.screen = screen;
         match screen {
             // The Order screen's cursor is its own (`OrderNav`, kept by the driver).
-            Screen::Command | Screen::Order | Screen::Use => {}
+            Screen::Command | Screen::Order | Screen::Use | Screen::Power => {}
             Screen::Menu => self.menu = 0,
             Screen::Items => {
                 self.bag.cursor = 0;
@@ -985,8 +986,8 @@ impl Nav {
             // The Data packs screen's keys are given by `key_mods`, with the list of its lines. The Status screen's by
             // `key_status`, which knows the party, and the Order screen's by its own cursor (`OrderNav`), which the
             // driver keeps.
-            // A use is the original's: its buttons go to the game.
-            Screen::Mods | Screen::Status | Screen::Order | Screen::Use => {}
+            // A use is the original's: its buttons go to the game. The battle power question's keys are the driver's.
+            Screen::Mods | Screen::Status | Screen::Order | Screen::Use | Screen::Power => {}
             // The hand: Left and Right move over it (wrapping), B goes back. The original's A only closes its screen,
             // so the HD's A and the rest do nothing; Start closes (`Driver::close_menu`).
             Screen::Cards => match key {
@@ -1164,7 +1165,10 @@ impl Nav {
             return self.key_leave(key, leave);
         }
         if self.options.listening {
-            // The host gives the next key or button through the capture; a navigation key does nothing meanwhile.
+            // Physical keys and buttons go through capture. A tap on B only sends Cancel.
+            if key == Key::Cancel {
+                self.stop_listening();
+            }
             return Action::None;
         }
         self.options.refused = None;
@@ -1768,11 +1772,14 @@ mod tests {
         assert_eq!(key(&mut nav, Key::Confirm), Action::None);
         assert!(nav.options_listening());
         assert_eq!(
-            key(&mut nav, Key::Cancel),
+            key(&mut nav, Key::Down),
             Action::None,
             "a navigation key does nothing meanwhile"
         );
         assert!(nav.options_listening());
+        assert_eq!(key(&mut nav, Key::Cancel), Action::None);
+        assert!(!nav.options_listening(), "touch B cancels without leaving Controls");
+        key(&mut nav, Key::Confirm);
         nav.refuse("Start");
         assert!(!nav.options_listening());
         assert_eq!(nav.options_refusal().map(|r| (r.position, r.by)), Some((1, "Start")));

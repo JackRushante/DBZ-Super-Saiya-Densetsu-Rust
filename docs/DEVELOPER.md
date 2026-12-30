@@ -1150,9 +1150,10 @@ row is the walking and flying map, the cost a phone pays most often.
 
     cargo run --release -p xtask -- hd-skip-check [--frames N] [--pack DIR] [--undrawn] [replay|dir...]
 
-checks the fast-forward's shortcuts: at a speed above 1 the app runs the frames of a batch before the last without drawing
-the PPU's pixels, without the render log and without resampling their sound, follows the 16:9 view with the last two only
-(`ssd_hd::world::WideRun::skip`), and draws the picture of the last (`redraw_hd`, in the app in the background and shown a
+checks the fast-forward shortcuts. The app resamples sound for the first frame of a batch and records the render log
+for the last. Earlier frames skip drawing the PPU's pixels. The 16:9 view follows the last three frames
+(`ssd_hd::world::WideRun::skip`) so it has the previous field and the NPCs from one frame earlier.
+It draws the picture of the last frame (`redraw_hd`, in the app in the background and shown a
 window frame late, and skipped when the picture before is still being drawn: `redraw_hd_pipelined`). Each replay (default `battle` and `wander`) is played with the render log on and
 drawn frame by frame (the reference); for each batch of 2, 4, 7, 8 and 16 frames a second machine plays it the app's way, and
 at the end of every batch its Enhanced picture, its PPU frame, its work RAM, CPU registers and master cycles must be the
@@ -1430,9 +1431,11 @@ the whole map (`key`) and over its first 22 rows (`key22`, the command screen's)
 frame's palette hash, brightness and colour math: the research behind the art of the pictures.
 `margins` boots each map from a crafted save (as `hd-tour --maps` does), moves the camera over the places of its grid and
 draws each as the 16:9 Enhanced picture with the art. Without shots it counts every pixel of the object layer inside the
-original window and in the margins, and the share of each drawn from art, per map, and exits 1 when the margins are covered
-less than the window (`--list` names the places that have sprites in the margins). With shots (`label=MAP:X,Y` puts the
-camera at `X,Y`; `:DX` makes a sequence of three frames, the camera `DX` pixels further each) it writes `<label>.png`
+original window and in the margins, and the share of each drawn from art, per map. Like `report`, it exits 1 if both regions
+have at least 400 pixels and HD coverage in the margins trails the window by more than 3 percentage points. It compares
+the totals across the selected maps before rounding. `--list` names the places that have sprites in the margins.
+With shots, `label=MAP:X,Y` puts the camera at `X,Y`. Adding `:DX` produces three frames with the camera moving
+`DX` pixels per frame. The command writes `<label>.png`
 (`<label>-1.png` to `-3.png` for a sequence), 4x by default, to `--out` (`.work/margins/`), with the field groups of the
 frame and where their art came from.
 `items` audits the 40 objects' pictures (the item ids): for each it writes `orig-NN.png` (the original's pixels of the

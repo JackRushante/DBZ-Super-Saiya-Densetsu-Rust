@@ -756,6 +756,14 @@ impl Hd {
         self.driver.set_level_curve(at_48);
     }
 
+    /// Asks once about the fighters of a loaded save who kept a form's battle power (see [`Driver::offer_powers`]): not
+    /// under the save editor, nor while a replay records.
+    pub fn offer_powers(&mut self, wram: &[u8], read: impl Fn(u32) -> u8) {
+        if self.free_for_the_host() {
+            self.driver.offer_powers(wram, read);
+        }
+    }
+
     /// The write the editor made, once: the host stores `commit.sram` in the machine's cartridge save (the editor's copy is
     /// ahead of it), and the sidecar entries of the slot are re-keyed here. Returns the commit for the host's write.
     pub fn take_editor_commit(&mut self) -> Option<ssd_menus::saveedit::Commit> {

@@ -70,7 +70,7 @@ pub const WIDTH: usize = 256;
 /// The version of what the renderer draws a frame from: bump it when the art matching or the
 /// drawing changes which pixels the art covers, so the results kept of earlier runs (the parts of
 /// `xtask hd-tour`) are not mistaken for the new ones.
-pub const RENDERER_VERSION: u32 = 12;
+pub const RENDERER_VERSION: u32 = 13;
 
 /// The largest scale of an Enhanced picture (see [`Renderer::render_hd`]).
 pub const MAX_SCALE: u32 = 8;

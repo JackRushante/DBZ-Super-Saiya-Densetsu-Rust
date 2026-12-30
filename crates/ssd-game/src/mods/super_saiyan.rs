@@ -427,6 +427,16 @@ pub(super) fn before(bus: &impl Bus, record: u32) -> Option<Before> {
     Some(Before { unit: unit_before(bus, record, fighter), percents: [card.bp_percent, 100] })
 }
 
+/// The hundredths the card raises the battle power of the fighter with the own unit `unit` to, when it names him.
+pub(super) fn raises(bus: &impl Bus, unit: u8) -> Option<[u16; 2]> {
+    let at = ssd_mod::find(|at| bus.read(at), Family::Feature, SUPER_SAIYAN_CARD)?;
+    let card = Card::read(bus, at);
+    let named = |(fighter, unlock): (&Fighter, u16)| {
+        unlock != UNLOCK_NEVER && fighter.units.contains(&unit)
+    };
+    FIGHTERS.iter().zip(card.unlocks).any(named).then_some([card.bp_percent, 100])
+}
+
 /// The fighter whose Super Saiyan form `unit` is, when the card names the character and does not set it to "never".
 fn transformed<'a>(card: &Card, unit: u8) -> Option<&'a Fighter> {
     FIGHTERS

@@ -45,6 +45,7 @@ mod gravity;
 pub use gravity::selected as selected_gravity;
 mod heart_virus;
 mod interludes;
+mod kept_power;
 mod ladder;
 mod level_sheet;
 mod levels;
@@ -77,6 +78,7 @@ mod triggers;
 mod wide_numbers;
 mod wrap;
 
+pub use kept_power::{KeptPower, kept_powers};
 pub use limits::{ScouterReading, ScouterWatch, scouter_reading};
 pub use progression::{chapter_levels_in, level_cap_in};
 use ssd_oracle::{HookAction, HookEntry, HookMode, HookTable, ReturnKind};

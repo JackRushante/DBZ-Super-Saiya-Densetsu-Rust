@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.7.16 (2026-12-30)
+
+A way to put right the saves of the transformation bug fixed in 0.7.15, and fixes by Filip Michalski: thank you. His changes
+carry the number of their pull request. There is no new HD pack: keep the one of 0.7.14.
+
+### New
+
+- **Battle power left over from a transformation**: a save of the story chapters made before 0.7.15 may hold a fighter who
+  kept the power of a form after a knockout. When such a save is loaded, the Remastered shows the power now and as it
+  should be, and offers to restore it. Nothing changes unless you choose "Restore", and your save only when you save.
+
+### Fixes
+
+- In Options > Controls > Keyboard, the gamepad's B or a tap on the B on the screen now leaves "Press a key...": without a
+  keyboard there was no way back (#149).
+- In 16:9, buildings and other map objects keep their HD drawing as they cross the edges of the picture, down to the last
+  pixels (#154).
+- A house or another map object that scrolls off the bottom of the map keeps the same drawing: colours no longer change on
+  the way out, like the chimney on the first island (#155).
+
+### Linux
+
+- The Linux guide explains the gamepad profiles on a Steam Deck and what to do if the Flatpak closes after the mode is
+  chosen under Gamescope (#151).
+
+### For developers
+
+- `hd-skip-check` follows the last three frames of a batch, as the game does (#150); the replay captures and checks keep the
+  16:9 map wide while it fades (#152); the HD coverage of the margins is compared before rounding (#153).
+
 ## 0.7.15 (2026-12-30)
 
 Gamepad profiles, a smoother picture and many fixes, most of them by Filip Michalski: thank you. His changes carry the

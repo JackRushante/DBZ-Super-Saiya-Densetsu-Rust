@@ -14,6 +14,7 @@ use crate::options::video::Aspect;
 use crate::options::{Category, Kind};
 pub mod battle;
 mod parts;
+pub mod power;
 pub mod radar;
 mod save;
 pub mod shop;
@@ -79,7 +80,8 @@ pub fn scene(view: &MenuView) -> DrawList {
         | Screen::Status
         | Screen::Save
         | Screen::Use
-        | Screen::BattleMenu => DrawList::new(),
+        | Screen::BattleMenu
+        | Screen::Power => DrawList::new(),
     }
 }
 
@@ -2146,11 +2148,12 @@ fn options_help(list: &mut DrawList, view: &OptionsView) {
         );
     }
     let hints = if view.controls.as_ref().is_some_and(|state| state.listening) {
-        let shortcut = view.row > 0
-            && (view.row - 1) % crate::options::controls::ACTIONS
-                >= crate::options::controls::BUTTONS;
-        let mut hints = vec!["Press the new key"];
-        hints.push("Esc  Cancel");
+        use crate::options::controls::{ACTIONS, BUTTONS, Device};
+        let shortcut = view.row > 0 && (view.row - 1) % ACTIONS >= BUTTONS;
+        let mut hints = match Device::from_index(view.values.first().copied().unwrap_or(0)) {
+            Device::Keyboard => vec!["Press the new key", "Pad B / Esc  Cancel"],
+            Device::Gamepad => vec!["Press the new button", "Esc  Cancel"],
+        };
         if shortcut {
             hints.push("Backspace  Clear");
         }
@@ -2793,7 +2796,7 @@ mod tests {
         };
         let keyboard = text_of(&controls_view(4, 0, Some(waiting.clone())));
         assert!(keyboard.contains(&"Press a key...".to_owned()), "{keyboard:?}");
-        assert!(keyboard.iter().any(|t| t.contains("Esc  Cancel")));
+        assert!(keyboard.iter().any(|t| t.contains("Pad B / Esc  Cancel")));
         assert!(!keyboard.iter().any(|t| t.contains("Backspace")), "a button cannot be cleared");
         let pad = text_of(&controls_view(4, 1, Some(waiting.clone())));
         assert!(pad.contains(&"Press a button...".to_owned()), "{pad:?}");

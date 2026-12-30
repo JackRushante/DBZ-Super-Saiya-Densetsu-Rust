@@ -1,5 +1,5 @@
 # Rows for a translation's ui-<code>.tsv: the English of the Remastered training rooms, gravity machine, healing pod, messages of
-# Talk and Look, shop, of Load game and Restart game, of Zeni from battles, Quick win and Always drop, of the weakest fighter's row of Enemy levels and of the Linux message about earlier saves. Copy a row, add a tab and the translation; {} is a part the
+# Talk and Look, shop, of the question about a battle power to restore, of Load game and Restart game, of Zeni from battles, Quick win and Always drop, of the weakest fighter's row of Enemy levels and of the Linux message about earlier saves. Copy a row, add a tab and the translation; {} is a part the
 # game fills in (a number, an amount), and the translation has as many, in the same order. The first row with {} that
 # fits a text wins, so the longer ones stand before "{} Zeni". A row that is missing leaves its text in English.
 
@@ -50,6 +50,18 @@ Left/Right  1
 Up/Down  10
 A  Buy
 A  Sell
+
+# The question about fighters who kept a transformation's battle power, when a save is loaded
+Restore the battle power?
+{} kept the battle power of a transformation
+These fighters kept the battle power of a transformation
+after a knockout, a bug fixed in 0.7.15.
+Now
+Restored
+Restore
+Keep it
+Your save changes only when you save the game.
+Left/Right  Choose   A  OK   B  Ask me next time
 
 # Load game and Restart game (Options > Game)
 Game

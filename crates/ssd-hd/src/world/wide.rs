@@ -293,9 +293,9 @@ pub struct WideRenderer {
 /// A part of an object the original drops, as a wide frame draws it.
 #[derive(Debug, Clone, Copy)]
 struct Extra {
+    object: usize,
     part: Part,
-    /// The OAM entry it is drawn with, the same in every chunk of the frame (one the original's
-    /// OAM leaves free); `None` when it is not in the frame or no entry was free.
+    /// The OAM entry for the part, shared by every chunk and the art lookup.
     slot: Option<u8>,
     /// The entry of the original's OAM it follows in the order of the original's loop
     /// ([`drop_anchors`]).
@@ -320,8 +320,8 @@ impl Extra {
 
 /// The parts the original drops, placed in the free entries of its OAM (`low` and `high` are the
 /// frame's tables) for a frame of `width` pixels with the window at `offset`: the same entries for
-/// every chunk, so the art that finds the objects in the frame sees one OAM. Returns them (all of
-/// them: one outside the frame or with no free entry has no slot) and how many found no entry.
+/// every chunk, so the art that finds the objects in the frame sees one OAM. Returns all the
+/// parts and the number of visible parts that found no entry.
 fn place_extras(
     all: &[ObjectPart],
     low: &[u8],
@@ -335,11 +335,11 @@ fn place_extras(
     free.reverse();
     let mut dropped = 0;
     let mut extras = Vec::new();
-    for (object, after) in all.iter().zip(anchors) {
-        if object.in_original {
+    for (piece, after) in all.iter().zip(anchors) {
+        if piece.in_original {
             continue;
         }
-        let part = object.part;
+        let part = piece.part;
         let size = if part.large { 16 } else { 8 };
         let in_frame = offset + part.x + size > 0 && offset + part.x < width as i32;
         let slot = if in_frame {
@@ -349,7 +349,26 @@ fn place_extras(
         } else {
             None
         };
-        extras.push(Extra { part, slot, after });
+        extras.push(Extra { object: piece.object, part, slot, after });
+    }
+    // Only after placing every visible part, use spare entries to complete the objects crossing
+    // either edge for the art lookup. The chunks still draw only the parts that touch them.
+    for group in extras.chunk_by_mut(|a, b| a.object == b.object) {
+        let missing = group.iter().filter(|part| part.slot.is_none()).count();
+        if missing == 0 || missing == group.len() || missing > free.len() {
+            continue;
+        }
+        // With no original entries to anchor these parts, the art lookup follows slot
+        // order. Keep the spare entries next to their visible neighbours in that order.
+        let mut after = group.iter().find_map(|part| part.slot).map(|slot| i32::from(slot) - 1);
+        for part in group {
+            if let Some(slot) = part.slot {
+                after = Some(i32::from(slot));
+            } else {
+                part.slot = free.pop();
+                part.after = part.after.or(after);
+            }
+        }
     }
     (extras, dropped)
 }
@@ -2512,16 +2531,17 @@ mod tests {
             log.oam_low[index * 4 + 1] = 40;
         }
         let part = |x| ObjectPart {
+            object: 0,
             part: Part { x, y: 90, tile: 5, attributes: 0x21, large: true },
             in_original: false,
         };
         // The window at 58 of a frame of 372: a part is in the frame from -74 to 313
-        let all = [part(256), part(250), part(260), part(-20), part(-10), part(400), part(-90)];
+        let all = [part(400), part(256), part(250), part(260), part(-20), part(-10), part(-90)];
         let (extras, dropped) = place_extras(&all, &log.oam_low, &log.oam_high, 58, 372);
-        // 400 and -90 are off the frame: no entry. The first part takes the free entry (the same
-        // in every chunk); the next four in the frame find none
+        // The part at 400 must leave the only free entry for the first visible part at 256.
+        // The next four in the frame find none.
         let slots: Vec<Option<u8>> = extras.iter().map(|extra| extra.slot).collect();
-        assert_eq!(slots, [Some(127), None, None, None, None, None, None]);
+        assert_eq!(slots, [None, Some(127), None, None, None, None, None]);
         assert_eq!(dropped, 4);
         // Beyond the right chunk's pixels (214 + 58 -> 256): not in the left chunk, in the right
         let left = chunk_oam(&log.oam_low, &log.oam_high, 58, &extras);
@@ -2541,6 +2561,7 @@ mod tests {
         }
         log.oam_low[0..4].copy_from_slice(&[200, 40, 1, 0x21]);
         let part = ObjectPart {
+            object: 0,
             part: Part { x: -30, y: 90, tile: 5, attributes: 0x21, large: false },
             in_original: false,
         };
@@ -2551,6 +2572,7 @@ mod tests {
     #[test]
     fn the_parts_of_an_object_the_original_drops_follow_the_entry_of_their_object() {
         let at = |x: i32, in_original| ObjectPart {
+            object: usize::from(x >= 0),
             part: Part { x, y: 60, tile: 3, attributes: 0x09, large: false },
             in_original,
         };
@@ -2569,6 +2591,23 @@ mod tests {
         // The block is not in the OAM (a frame of a map load): the order is not known
         let none = drop_anchors(&all, &empty_log().oam_low, &empty_log().oam_high);
         assert_eq!(none, [None; 5]);
+
+        // No part was in the original window. A spare entry to complete one object must
+        // not let the next object split its parts in the art lookup.
+        let rom = rom();
+        let state = state(2, CAMERA, &[]);
+        let mut log = field_log(&rom, &state, &[]);
+        opaque_objects(&mut log);
+        let all = [at(-68, false), at(-60, false), at(270, false)];
+        let (extras, _) = place_extras(&all, &log.oam_low, &log.oam_high, 58, 372);
+        let view = View {
+            left: -58,
+            right: 314,
+            window_x: 58,
+            extras: extras.iter().enumerate().filter_map(|(n, e)| e.sprite(n)).collect(),
+        };
+        let sprites = crate::art::poses::sprites_in(&log, &view);
+        assert_eq!(sprites.iter().map(|s| s.x).collect::<Vec<_>>(), [-68, -60, 270]);
     }
 
     // A field in miniature: a map of 2 x 1 blocks (the synthetic ROM of `map`), BG2 as the
@@ -2716,18 +2755,22 @@ mod tests {
         assert_eq!(wide.stats, WideStats::default());
     }
 
+    fn with_overscan(mut log: FrameLog) -> FrameLog {
+        log.height = 239;
+        let mut line = log.entries[223];
+        for scanline in 225..=239 {
+            line.scanline = scanline;
+            line.sprites.eval_line = scanline - 1;
+            log.entries.push(line);
+        }
+        log
+    }
+
     #[test]
     fn below_the_designed_lines_the_wide_window_is_the_maps_not_vrams() {
         let rom = rom();
         let state = state(2, CAMERA, &[]);
-        let mut clean = field_log(&rom, &state, &[]);
-        clean.height = 239;
-        let mut line = clean.entries[223];
-        for scanline in 225..=239 {
-            line.scanline = scanline;
-            line.sprites.eval_line = scanline - 1;
-            clean.entries.push(line);
-        }
+        let clean = with_overscan(field_log(&rom, &state, &[]));
         // the game does not maintain these rows: here they come from a tile map full of junk
         let mut stale = clean.clone();
         for entry in stale.entries.iter_mut().filter(|e| e.scanline > 224) {
@@ -2841,8 +2884,23 @@ mod tests {
         put(&mut rom, 2, 0x9100, &[0, 0, 3, 0x08, 0, 0, 3, 0x08, 8, 0x80]);
         // Left margin, window, right margin, and one across the window's right edge (its second
         // part is past x = 255, which the original drops)
-        let state = state_of(2, CAMERA, &[(2, -40, 60), (2, 100, 60), (2, 270, 60), (2, 252, 60)]);
-        let mut log = field_log(&rom, &state, &[]);
+        // On the next row only one part reaches the picture on each side. The object at 330
+        // is wholly outside. The last is at the right edge, entirely below line 224.
+        let state = state_of(
+            2,
+            CAMERA,
+            &[
+                (2, -40, 60),
+                (2, 100, 60),
+                (2, 270, 60),
+                (2, 252, 60),
+                (2, -68, 96),
+                (2, 307, 96),
+                (2, 330, 96),
+                (2, 307, 230),
+            ],
+        );
+        let mut log = with_overscan(field_log(&rom, &state, &[]));
         opaque_objects(&mut log);
         // BG2 is transparent: its characters are empty
         log.vram[usize::from(BG2_CHARS)..BG2_MAP].fill(0);
@@ -2871,7 +2929,7 @@ mod tests {
         let (plain, stats) = draw(sprite_art_pack(dir.path(), vec![group_art(1)]));
         assert_eq!(plain.scene, Scene::Field);
         let groups: Vec<_> = stats.poses.iter().filter(|pose| pose.field).collect();
-        assert_eq!(groups.len(), 4, "one group for each object: {groups:?}");
+        assert_eq!(groups.len(), 6, "one group per object above line 224: {groups:?}");
         assert!(groups.iter().all(|pose| pose.size == (16, 8) && pose.key == groups[0].key));
         assert!(groups.iter().all(|pose| !pose.matched));
         assert_eq!(stats.sprites_margin.art, 0);
@@ -2879,7 +2937,7 @@ mod tests {
         let key = groups[0].key;
         let dir = tempfile::tempdir().unwrap();
         let (drawn, stats) = draw(sprite_art_pack(dir.path(), vec![group_art(key)]));
-        assert_eq!(stats.poses.iter().filter(|pose| pose.field && pose.matched).count(), 4);
+        assert_eq!(stats.poses.iter().filter(|pose| pose.field && pose.matched).count(), 7);
         assert!(stats.sprites_margin.total > 0 && stats.sprites_window.total > 0);
         assert_eq!(stats.sprites_margin.art, stats.sprites_margin.total);
         assert_eq!(stats.sprites_window.art, stats.sprites_window.total);
@@ -2896,10 +2954,13 @@ mod tests {
             assert!(blue((offset + x + 4) * 2, (60 + 4) * 2), "x = {x}, offset {offset}");
         }
         assert!(blue((offset + 255) * 2, 64 * 2) && blue((offset + 256) * 2, 64 * 2));
+        assert!(blue(2, 100 * 2) && blue((372 - 2) * 2, 100 * 2));
+        assert!(blue((372 - 2) * 2, 237 * 2));
         // The same frame with art for another group: the objects keep the game's own look
         let (look, _) = draw(sprite_art_pack(dir.path(), vec![group_art(key ^ 1)]));
         assert!(!bluish(&look.picture, (offset - 40 + 4) * 2, (60 + 4) * 2));
         assert!(!bluish(&look.picture, (offset + 100 + 4) * 2, (60 + 4) * 2));
+        assert!(!bluish(&look.picture, (372 - 2) * 2, 237 * 2));
     }
 
     #[test]

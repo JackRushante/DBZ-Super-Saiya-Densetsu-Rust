@@ -98,6 +98,17 @@ impl Bindings {
         let code = button_code(button);
         self.gamepad[BUTTONS..].iter().position(|&held| held == code).map(|at| SHORTCUT_OF[at])
     }
+
+    /// The pad's B cancels a keyboard prompt. On the gamepad page B itself can be rebound.
+    #[must_use]
+    pub(crate) fn capture_button(&self, device: Device, button: Button) -> Option<Capture> {
+        match device {
+            Device::Gamepad => Some(Capture::Code(button_code(button))),
+            Device::Keyboard => {
+                (self.pad_button(button) == Some(PadButton::B)).then_some(Capture::Cancel)
+            }
+        }
+    }
 }
 
 /// What a key press means to a Controls page that waits for one on `device`: Esc cancels, Backspace clears a
@@ -110,12 +121,6 @@ pub fn capture_key(device: Device, sc: Scancode) -> Option<Capture> {
         _ if device == Device::Keyboard && key_code(sc) != 0 => Some(Capture::Code(key_code(sc))),
         _ => None,
     }
-}
-
-/// What a gamepad button press means to a Controls page that waits for one on `device`.
-#[must_use]
-pub fn capture_button(device: Device, button: Button) -> Option<Capture> {
-    (device == Device::Gamepad).then(|| Capture::Code(button_code(button)))
 }
 
 #[cfg(test)]
@@ -277,8 +282,20 @@ mod tests {
         assert_eq!(capture_key(Device::Keyboard, Scancode::Backspace), Some(Capture::Clear));
         assert_eq!(capture_key(Device::Keyboard, Scancode::G), Some(Capture::Code(10)));
         assert_eq!(capture_key(Device::Gamepad, Scancode::G), None);
-        assert_eq!(capture_button(Device::Gamepad, Button::East), Some(Capture::Code(2)));
-        assert_eq!(capture_button(Device::Keyboard, Button::East), None);
+        let map = Bindings::default();
+        assert_eq!(map.capture_button(Device::Gamepad, Button::East), Some(Capture::Code(2)));
+        assert_eq!(map.capture_button(Device::Keyboard, Button::East), None);
+        assert_eq!(map.capture_button(Device::Keyboard, Button::South), Some(Capture::Cancel));
+
+        let mut values = Values::new();
+        controls::assign(&mut values, Device::Gamepad, 3, button_code(Button::LeftStick)).unwrap();
+        let map = Bindings::from_values(&values);
+        assert_eq!(map.capture_button(Device::Keyboard, Button::South), None);
+        assert_eq!(map.capture_button(Device::Keyboard, Button::LeftStick), Some(Capture::Cancel));
+        assert_eq!(
+            map.capture_button(Device::Gamepad, Button::LeftStick),
+            Some(Capture::Code(button_code(Button::LeftStick)))
+        );
     }
 
     #[test]
