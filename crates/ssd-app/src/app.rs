@@ -2773,21 +2773,21 @@ fn windowed_loop(
         let scene;
         let mut frames_run = 0_u32;
         let mut requested = 0_u32;
-        // Before the pause below: what a state load leaves in the queue would be heard after it.
         if std::mem::take(&mut state.sound_stale) {
             audio.silence_queued();
         }
         let running = env.verify.is_none() && (!state.controls.paused || state.step_once);
-        audio.set_paused(!running);
         if running {
             requested = if state.step_once { 1 } else { pacer.frames(multiplier, Instant::now()) };
             state.stages = Stages::default();
             state.real_time = multiplier <= 1;
             (frames_run, scene) =
                 window_frames(&mut state, machine, session, &env, pad, &mut audio, requested)?;
+            audio.set_paused(false);
             pacer.note_cost(frames_run, state.stages.frames());
             stats_frames += frames_run;
         } else {
+            audio.set_paused(true);
             // Nothing ran: the picture on show is the last frame's, which Latency Smooth may still be drawing
             settle_draw(&mut state, machine);
             scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
