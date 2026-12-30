@@ -461,6 +461,13 @@ fn a_fighter_fading_in_as_stripes_is_drawn_from_the_whole_pose_where_it_shows() 
         assert_eq!(pack.art.objects()[super::real(found[0].1)].field(), on_map);
     }
 
+    // A sparse map object with a solid part is not a teleport.
+    let mut sparse = striped.clone();
+    sparse.vram[..8].fill(0xFF00);
+    art.begin(256, 224, 4);
+    art.field_frame = Some(true);
+    assert!(art.find_poses(&sparse).is_empty());
+
     let mut renderer = Renderer::new();
     renderer.set_art(Some(pack));
 

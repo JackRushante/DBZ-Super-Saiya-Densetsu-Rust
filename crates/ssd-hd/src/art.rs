@@ -138,6 +138,7 @@ pub enum ArtSource {
 /// The share (per mille) of a pose's opaque pixels with no neighbour left or right from which a pose
 /// is a stripy fade-in, which the capture left out and may be part of a pose of the index.
 const STRIPY_PARTIAL: u32 = 200;
+const FULL_PERMILLE: u32 = 1000;
 
 /// The least share (per cent) of the opaque pixels of the pose of the index that a sprite cut by the
 /// screen's edge shows, for it to be taken for a piece of that pose.
@@ -1804,9 +1805,14 @@ impl ArtState {
             if pose.field && self.conditions.battle {
                 continue;
             }
-            // A figure disappearing in stripes on the map is also read as a fighter when
-            // it uses palette 1 or 2. Only the field group can tell us whose stripes they are.
-            let can_fade = if field { pose.field } else { pose.fighter };
+            // Palettes 1 and 2 also produce a fighter group on the map. A teleport uses the
+            // field group and hides alternate columns. The looser fighter test would mistake
+            // sparse map objects with some solid areas for stripes.
+            let fade = if field {
+                pose.field && stats[n].stripy == FULL_PERMILLE
+            } else {
+                pose.fighter && stats[n].stripy >= STRIPY_PARTIAL
+            };
             // A pose of the sprites of a colour variant (their tiles are the same, the key is
             // not: an effect's reads its colours) is the pose of the same shape
             let (found_pose, at, shaped) =
@@ -1815,9 +1821,7 @@ impl ArtState {
                     // Only a pose the capture would have left out is a part of another one: a fade-in's
                     // stripes or a sprite the screen's edge cuts. A whole pose that has no art (a spike
                     // of Porunga's shoulder) is missing, never drawn as some other fighter's piece
-                    None if stats[n].opaque >= partial::MIN_OPAQUE
-                        && (pose.cut || can_fade && stats[n].stripy >= STRIPY_PARTIAL) =>
-                    {
+                    None if (pose.cut || fade) && stats[n].opaque >= partial::MIN_OPAQUE => {
                         match self.holding(pose, &rows[n]) {
                             Some((held, at)) => (held, at, false),
                             None => continue,
@@ -3354,7 +3358,7 @@ fn stripy_permille(pose: &Pose) -> u32 {
             }
         }
     }
-    (alone * 1000).checked_div(total).unwrap_or(0)
+    (alone * FULL_PERMILLE).checked_div(total).unwrap_or(0)
 }
 
 /// The resolver priority of an object with OAM priority bits `bits` (lower is in front).
