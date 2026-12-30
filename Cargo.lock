@@ -2256,6 +2256,7 @@ dependencies = [
  "lewton",
  "log",
  "pollster",
+ "rayon",
  "sdl3",
  "snes-config",
  "ssd-catalogue",

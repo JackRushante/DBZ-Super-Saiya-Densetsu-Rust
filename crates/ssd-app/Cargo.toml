@@ -24,6 +24,7 @@ egui = { workspace = true }
 egui-wgpu = { workspace = true }
 wgpu = { workspace = true }
 bytemuck = { workspace = true }
+rayon = { workspace = true }          # CRT filter rows on the HD renderer's worker pool
 snes-config = { workspace = true }
 sdl3 = { workspace = true, features = ["build-from-source-static"] }
 pollster = { workspace = true }

@@ -3,6 +3,7 @@
 //! HD renderer's own picture, so with everything off the picture is the very one the renderer made (no copy).
 
 use crate::canvas::GameView;
+use rayon::prelude::*;
 
 /// The scanlines and the CRT filter: 0 is off, 1 is Light (Soft), 2 is Strong (Full).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -87,24 +88,37 @@ pub fn apply(filters: Filters, rgba: &mut [u8], width: usize, height: usize, sca
     }
     let plan = Plan::new(filters, width, height, scale);
     let rows = &mut rgba[..width * height * 4];
-    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(4);
-    let band = height.div_ceil(threads).max(1);
-    std::thread::scope(|scope| {
-        for (index, chunk) in rows.chunks_mut(band * width * 4).enumerate() {
-            let plan = &plan;
-            scope.spawn(move || {
-                let mut scratch = vec![0_u8; width * 4];
-                for (offset, row) in chunk.chunks_exact_mut(width * 4).enumerate() {
-                    plan.row(index * band + offset, row, &mut scratch);
-                }
-            });
+    // Scanlines alone use one brightness per row. Leave fully lit rows alone.
+    if filters.crt == 0 {
+        for (row, &lit) in rows.chunks_exact_mut(width * 4).zip(plan.line.iter().cycle()) {
+            if lit < 256 {
+                dim_row(row, lit);
+            }
         }
-    });
+        return;
+    }
+    // Share the HD renderer's workers instead of starting new threads for every picture.
+    rows.par_chunks_exact_mut(width * 4).enumerate().for_each_init(
+        || vec![[0_u8; 4]; width + 2 * plan.reach],
+        |scratch, (y, row)| plan.crt_row(y, row, scratch),
+    );
+}
+
+/// Multiply the three colour channels by `lit` in 256ths, leaving alpha alone.
+/// The products fit in 16 bits, so red and blue can share one multiply without carrying.
+fn dim_row(row: &mut [u8], lit: u32) {
+    const RED_BLUE: u32 = 0x00ff_00ff;
+    const GREEN: u32 = 0x0000_ff00;
+    const ALPHA: u32 = 0xff00_0000;
+    for pixel in row.as_chunks_mut::<4>().0 {
+        let rgba = u32::from_le_bytes(*pixel);
+        let dim = |mask| ((rgba & mask) * lit / 256) & mask;
+        *pixel = (dim(RED_BLUE) | dim(GREEN) | (rgba & ALPHA)).to_le_bytes();
+    }
 }
 
 /// The tables of one pass, worked out once for the picture's size.
 struct Plan {
-    width: usize,
     height: usize,
     /// The brightness of each pixel row of a line of the game, in 256ths.
     line: Vec<u32>,
@@ -127,53 +141,57 @@ impl Plan {
                 256 - (depth * t as u32) / 256
             })
             .collect();
-        let vignette = VIGNETTE[usize::from(filters.crt).min(2)];
-        let across = (0..width).map(|x| 256 - (vignette * edge(x, width)) / 256).collect();
+        let crt = usize::from(filters.crt).min(2);
+        let vignette = VIGNETTE[crt];
+        let across = if crt == 0 {
+            Vec::new()
+        } else {
+            (0..width).map(|x| 256 - (vignette * edge(x, width)) / 256).collect()
+        };
         Self {
-            width,
             height,
             line,
             across,
-            mask: MASK[usize::from(filters.crt).min(2)],
-            bleed: BLEED[usize::from(filters.crt).min(2)],
+            mask: MASK[crt],
+            bleed: BLEED[crt],
             vignette,
             reach: (scale / 2).max(1),
         }
     }
 
     /// Filters pixel row `y` in place; `scratch` holds a copy of the unfiltered row.
-    fn row(&self, y: usize, row: &mut [u8], scratch: &mut [u8]) {
+    fn crt_row(&self, y: usize, row: &mut [u8], scratch: &mut [[u8; 4]]) {
         let lit = self.line[y % self.line.len()];
         let down = 256 - (self.vignette * edge(y, self.height)) / 256;
-        let crt = self.mask > 0;
-        if crt {
-            scratch.copy_from_slice(row);
+        let pixels = row.as_chunks_mut::<4>().0;
+        // Repeat the end pixels so every pair of neighbours is at the same offsets.
+        let (left, rest) = scratch.split_at_mut(self.reach);
+        let (centre, right) = rest.split_at_mut(pixels.len());
+        left.fill(pixels[0]);
+        centre.copy_from_slice(pixels);
+        right.fill(pixels[pixels.len() - 1]);
+
+        // Columns share the same few brightness levels. For each, the mask dims two channels
+        // and a boost makes up for the light it takes. Keep each rounding step in order.
+        let boost = 256 + self.mask * 2 / 3;
+        let mut brightness = [[0_u32; 2]; 256 + 1];
+        let darkest = 256 - self.vignette as usize;
+        for (across, [bright, dim]) in brightness.iter_mut().enumerate().skip(darkest) {
+            let gain = lit * across as u32 / 256 * down / 256;
+            *bright = gain * boost / 256;
+            *dim = gain * (256 - self.mask) / 256 * boost / 256;
         }
-        for x in 0..self.width {
-            let at = x * 4;
-            let mut value = [u32::from(row[at]), u32::from(row[at + 1]), u32::from(row[at + 2])];
-            if crt {
-                // The bleed: a share of the neighbours, a little way left and right.
-                let left = (x.saturating_sub(self.reach)) * 4;
-                let right = ((x + self.reach).min(self.width - 1)) * 4;
-                for (c, v) in value.iter_mut().enumerate() {
-                    let around =
-                        u32::midpoint(u32::from(scratch[left + c]), u32::from(scratch[right + c]));
-                    *v = (*v * (256 - self.bleed) + around * self.bleed) / 256;
-                }
-            }
-            let mut gain = lit;
-            if crt {
-                gain = gain * self.across[x] / 256 * down / 256;
-            }
-            for (c, v) in value.iter_mut().enumerate() {
-                let mut g = gain;
-                if crt {
-                    // The mask dims two channels of three, and a gain makes up for the light it takes.
-                    let dim = if x % 3 == c { 0 } else { self.mask };
-                    g = g * (256 - dim) / 256 * (256 + self.mask * 2 / 3) / 256;
-                }
-                row[at + c] = ((*v * g) / 256).min(255) as u8;
+
+        let neighbours = scratch.iter().zip(&scratch[2 * self.reach..]);
+        let columns = pixels.iter_mut().zip(&self.across).zip(neighbours);
+        for (x, ((pixel, &across), (left, right))) in columns.enumerate() {
+            let [bright, dim] = brightness[across as usize];
+            // Mix in a share of the neighbours before the mask.
+            for c in 0..3 {
+                let around = u32::from(left[c].midpoint(right[c]));
+                let value = (u32::from(pixel[c]) * (256 - self.bleed) + around * self.bleed) / 256;
+                let g = if x % 3 == c { bright } else { dim };
+                pixel[c] = ((value * g) / 256).min(255) as u8;
             }
         }
     }
@@ -263,7 +281,10 @@ mod tests {
         assert_eq!(light[0..4], light[4..8], "the pattern repeats every line");
         assert!(strong[3] < light[3], "{strong:?} against {light:?}");
         let mut copy = rgba.clone();
+        let bottom = (scale - 1) * width * 4;
+        copy[bottom..bottom + 4].copy_from_slice(&[255, 1, 170, 200]);
         apply(Filters { scanlines: 2, crt: 0 }, &mut copy, width, height, scale);
+        assert_eq!(&copy[bottom..bottom + 4], &[127, 0, 85, 200], "channels darken separately");
         assert!(copy.chunks(4).all(|p| p[3] == 200), "the alpha stays");
     }
 
