@@ -58,8 +58,10 @@ All connected controllers use the selected profile.
 | Xbox / Deck | A | B | X | Y |
 | PlayStation | Cross | Circle | Square | Triangle |
 
-In **Options → Video**, 16:9 expands the map. At 1280 × 800 the widescreen picture fits
-between 40-pixel margins above and below. Some scenes have art only in the middle.
+In **Options → Video → Aspect**, choose **16:9** for more scenery on maps and in
+flight. Battles and rooms keep their proportions with black bars at the sides.
+**16:9 Fill** stretches those scenes horizontally. At 1280 × 800, expect about
+40 pixels of black above and below either widescreen view.
 
 On a dedicated Wayland system with no keyboard, the game may never receive keyboard
 focus. If the controller connects but buttons do nothing, try launching the AppImage
