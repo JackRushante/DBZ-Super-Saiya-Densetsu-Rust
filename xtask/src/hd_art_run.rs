@@ -699,12 +699,8 @@ pub fn run_report(
     if margins_fail {
         writeln!(
             out,
-            "  FAIL: the sprites in the margins are drawn from art {} points less than the ones in the window",
-            crate::hd_margins::share(total.field_window.art, total.field_window.total)
-                .saturating_sub(crate::hd_margins::share(
-                    total.field_margin.art,
-                    total.field_margin.total
-                ))
+            "  FAIL: HD coverage in the margins trails the window by more than {} percentage points",
+            crate::hd_margins::TOLERANCE
         )?;
     }
     let unbound_fail = total.unbound_longest.0 > MAX_UNBOUND_RUN;
