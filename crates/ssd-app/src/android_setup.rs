@@ -14,7 +14,7 @@ use crate::hd::Art;
 use crate::video::Video;
 use crate::{paths, rom_setup, setup_ui};
 use sdl3::event::{Event, WindowEvent};
-use sdl3::gamepad::Button;
+use sdl3::gamepad::{Button, Gamepad};
 use sdl3::keyboard::Scancode;
 use ssd_hdpack::install::{self, Outcome};
 use ssd_menus::Key;
@@ -231,7 +231,8 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
     let mut video = Video::new(&video_subsystem, "Dragon Ball Z: Super Saiya Densetsu")?;
     let mut events = sdl.event_pump().map_err(|e| anyhow::anyhow!("{e}"))?;
     let gamepads = sdl.gamepad().ok();
-    let mut pads = Vec::new();
+    let mut pads: Vec<Gamepad> = Vec::new();
+    let mut sticks = setup_ui::Sticks::default();
     let mut input = InputAdapter::default();
     let mut art = Art::empty();
     let mut setup = Setup::new(first);
@@ -287,6 +288,13 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
                         Button::East => Some(Key::Cancel),
                         _ => None,
                     });
+                }
+                Event::GamepadAxisMotion { which, axis, value, .. } => {
+                    keys.extend(sticks.moved(which, axis, value));
+                }
+                Event::GamepadRemoved { which, .. } => {
+                    sticks.remove(which);
+                    pads.retain(|pad| pad.id().ok() != Some(which));
                 }
                 Event::GamepadAdded { which, .. } => {
                     if let Some(subsystem) = &gamepads {
