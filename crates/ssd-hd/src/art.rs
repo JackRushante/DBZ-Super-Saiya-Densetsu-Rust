@@ -1769,11 +1769,13 @@ impl ArtState {
                 Some(at) => self.figures_own_art(at, pose, &rows[n]),
                 None => (best, mirrored),
             };
-            // A cut of the borrowed unit's picture can have art of its own, for which no variant holds: the unit's
-            // own pose comes first
+            // A cropped picture may have art of its own. Prefer the whole figure's art when
+            // the pack has no variant for the crop.
             if let Some(at) = best
                 && self.variant_file(at, pose).is_none()
-                && let Some((whole, own)) = self.own_pose_at_the_edge(pose, &rows[n], view)
+                && let Some((whole, own)) = self
+                    .own_pose_at_the_edge(pose, &rows[n], view)
+                    .or_else(|| self.field_figure_at_bottom(pose, at, &rows[n]))
             {
                 taken |= pose.sprites & !pose.excluded;
                 placed[n] = Some((self.placed(&whole, own, &rows[n], false), own));
@@ -2734,6 +2736,25 @@ impl ArtState {
         }
         let whole = self.as_the_whole_pose(at, row);
         (Some(real(whole) as u32), whole & MIRROR != 0)
+    }
+
+    /// When a map object scrolls off the bottom, the game stops placing its lower tiles.
+    /// Keep the full drawing instead of switching to a separate drawing of the remaining rows.
+    fn field_figure_at_bottom(
+        &self,
+        pose: &Pose,
+        at: u32,
+        row: &[[u8; 3]; 16],
+    ) -> Option<(Pose, u32)> {
+        if !pose.field
+            || self.field_frame != Some(true)
+            || pose.org.1 + poses::ROW_OF_CAPTURE + (pose.h as i32) < self.height as i32
+            || !self.pack.art.objects()[at as usize].id.starts_with(APART)
+        {
+            return None;
+        }
+        let (whole, left) = partial::top_of_figure(&self.pack.art, row, pose)?;
+        Some((self.whole_pose(pose, whole, (left, 0)), whole))
     }
 
     /// The object that draws the whole pose object `at` was made for, as [`ArtState::exact_art`] chooses it (with

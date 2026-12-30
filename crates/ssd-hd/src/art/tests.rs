@@ -2372,6 +2372,65 @@ fn a_field_figure_that_runs_under_line_224_is_drawn_whole_from_the_art_of_its_pi
 }
 
 #[test]
+fn the_top_of_a_field_figure_keeps_its_art_at_the_bottom_of_the_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    write_png(&dir.path().join("art/top.png"), 32, 64, |_, _| [0, 0, 255, 255]);
+    write_png(&dir.path().join("art/house.png"), 64, 96, |_, _| [255, 0, 0, 255]);
+    // Two 8 x 8 tiles, the lower one ending on the last line.
+    let mut frame = overscan_log(42, 223);
+    frame.vram[0] = 0x7F; // A notch at the left of each tile
+    frame.oam_low[4..8].copy_from_slice(&[42, 231, 0, 4 << 1]);
+    let view = poses::View::window();
+    let sprites = poses::sprites(&frame);
+    let band = poses::overscan_sprites_in(&frame, &view);
+    let pieces: Vec<_> = sprites.iter().chain(&band).collect();
+    let roof = poses::field_pose(&pieces, &frame, &view, 1).unwrap();
+    let mut top = object(&roof, "art/top.png", false);
+    top.id = "field-fg-top".to_owned();
+    top.palette.mask = 2;
+    top.palette.colors[1] = [255; 3];
+    top.mask = [0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF].repeat(2);
+    // The full picture has four empty columns on either side of the roof.
+    let mut house = top.clone();
+    house.id = "field-house-000".to_owned();
+    house.key = 7;
+    house.art = "art/house.png".to_owned();
+    house.width = 16;
+    house.height = 24;
+    house.mask = top.mask.iter().flat_map(|&row| (u16::from(row) << 4).to_le_bytes()).collect();
+    house.mask.extend([0xFF; 16]);
+    let drawn = |objects| {
+        let mut art =
+            ArtState::new(pack_of(dir.path(), Vec::new(), ArtIndex::new(Vec::new(), objects)));
+        art.begin(256, 239, 4);
+        art.field_frame = Some(true);
+        let found = art.find_poses(&frame);
+        assert_eq!(found.len(), 1);
+        (found[0].1, found[0].0.org.0)
+    };
+    assert_eq!(drawn(vec![top.clone(), house.clone()]), (1, 38));
+    let mut other = house.clone();
+    other.key = 8;
+    other.id = "field-house-001".to_owned();
+    assert_eq!(drawn(vec![top.clone(), house.clone(), other]), (0, 42), "two houses fit");
+    // Some objects, such as a capsule, have only separate drawings in the pack.
+    let mut apart = house.clone();
+    apart.id = "field-fg-whole".to_owned();
+    apart.key = 9;
+    assert_eq!(drawn(vec![top.clone(), apart.clone()]), (1, 38));
+    assert_eq!(drawn(vec![top.clone(), apart.clone(), house.clone()]), (2, 38));
+    let mut second = apart.clone();
+    second.id = "field-fg-other".to_owned();
+    second.key = 10;
+    assert_eq!(drawn(vec![top.clone(), apart, second]), (0, 42), "two separate drawings fit");
+    let mut wrong = house.clone();
+    wrong.palette.colors[1] = [255, 0, 0];
+    assert_eq!(drawn(vec![top.clone(), wrong]), (0, 42), "a different palette");
+    house.mask[0] |= 1;
+    assert_eq!(drawn(vec![top, house]), (0, 42), "the extra pixel would show");
+}
+
+#[test]
 fn an_effect_piece_under_line_224_is_placed_beside_the_band_pieces_a_figure_took() {
     let dir = tempfile::tempdir().unwrap();
     write_png(&dir.path().join("art/f.png"), 32, 72, |_, _| [0, 0, 255, 255]);

@@ -115,6 +115,55 @@ pub(crate) fn cut(
     )
 }
 
+/// The drawing for just the top can differ from the whole figure. Look for its colours and
+/// the very same rows (transparent pixels too), with the rest below the screen. Prefer the
+/// figure's own set. Some objects only have separate drawings. Either match must be unique.
+pub(super) fn top_of_figure(
+    index: &ArtIndex,
+    row: &[[u8; 3]; 16],
+    pose: &Pose,
+) -> Option<(u32, i32)> {
+    if !pose.arr.contains(&0) {
+        return None; // A solid block has no distinguishing outline.
+    }
+    let used = used_colours(pose);
+    let mut named = None;
+    let mut apart = None;
+    let mut several_apart = false;
+    for group in index.palette_groups() {
+        if group.palette.mask & used != used || group.palette.distance(row) != 0 {
+            continue;
+        }
+        for &at in &group.objects {
+            let whole = &index.objects()[at as usize];
+            let w = usize::from(whole.width);
+            if !whole.field() || w < pose.w || usize::from(whole.height) <= pose.h {
+                continue;
+            }
+            // The pose is trimmed: its first column is the first with any ink in these rows.
+            let Some(left) = (0..=w - pose.w).find(|&x| (0..pose.h).any(|y| whole.opaque_at(x, y)))
+            else {
+                continue;
+            };
+            if (0..pose.h).all(|y| {
+                (0..w).all(|x| {
+                    let ink =
+                        (left..left + pose.w).contains(&x) && pose.arr[y * pose.w + x - left] != 0;
+                    whole.opaque_at(x, y) == ink
+                })
+            }) {
+                let matched = (at, left as i32);
+                if whole.id.starts_with(super::APART) {
+                    several_apart |= apart.replace(matched).is_some();
+                } else if named.replace(matched).is_some() {
+                    return None;
+                }
+            }
+        }
+    }
+    if several_apart { named } else { named.or(apart) }
+}
+
 /// The colour indexes `pose` draws with, a bit each.
 fn used_colours(pose: &Pose) -> u16 {
     pose.arr.iter().filter(|&&c| c != 0).fold(0, |used, &c| used | 1 << (c & 15))
