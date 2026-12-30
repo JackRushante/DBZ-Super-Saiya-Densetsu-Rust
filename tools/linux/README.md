@@ -37,12 +37,29 @@ If Steam reports that it cannot mount the AppImage, put
 `APPIMAGE_EXTRACT_AND_RUN=1 %command%` in its launch options. This also works inside
 Steam Linux Runtime 3 (sniper) and 4, which may have no `fusermount`.
 
-Use Steam Input's Gamepad template. The setup screens use the bottom button to confirm.
-In the game the buttons follow **SNES positions**. On a Deck, B confirms, A goes back,
-X opens **Data packs** on the title screen and Y is the game's X button. Change bindings
-in **Options → Controls**. In **Options → Video**, 16:9 expands the map. At 1280 × 800
-the widescreen picture fits between 40-pixel margins above and below. Some scenes have
-art only in the middle.
+If you started Gamescope with `--expose-wayland` and the Flatpak closes after you
+choose a mode, try `flatpak run --nosocket=wayland io.github.jackrushante.DBZSSDRecompiled`.
+For the manual Steam shortcut above, put `--nosocket=wayland` after `run`. This uses
+XWayland for that launch only. Default Gamescope needs no change.
+
+Use Steam Input's Gamepad template. Setup uses the bottom button to confirm. On a Deck
+that is A, but the game starts with the SNES layout, where B confirms.
+
+In Remastered, open **Options → Controls**, set **Device** to **Gamepad** and press
+Up from **Device** to reach **Profile** beside **Screenshot**. Switch profiles with
+the current confirm button. With the default bindings, press the right face button
+(B or Circle) to go from **SNES** to **Xbox / Deck**. To reach **PlayStation**, confirm
+again with the bottom button (A or Cross). Each profile remembers its own changes.
+All connected controllers use the selected profile.
+
+| Profile | Confirm | Back | Game's X | Data packs on the title screen (game's Y) |
+| --- | --- | --- | --- | --- |
+| SNES (default, Deck labels) | B | A | Y | X |
+| Xbox / Deck | A | B | X | Y |
+| PlayStation | Cross | Circle | Square | Triangle |
+
+In **Options → Video**, 16:9 expands the map. At 1280 × 800 the widescreen picture fits
+between 40-pixel margins above and below. Some scenes have art only in the middle.
 
 On a dedicated Wayland system with no keyboard, the game may never receive keyboard
 focus. If the controller connects but buttons do nothing, try launching the AppImage
