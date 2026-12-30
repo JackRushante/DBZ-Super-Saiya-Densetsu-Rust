@@ -10,6 +10,7 @@
 //! times the 16:9 view with art at those scales instead (the Video page's choices), and every run also
 //! prints the 16:9 configurations' times per scene class (field, flight, bordered).
 
+use crate::hd_art_run::wide_run;
 use crate::shared::{read_replay, render_table};
 use anyhow::Context;
 use ssd_hd::pack::Pack;
@@ -232,24 +233,16 @@ pub fn run(
         // The wide runs share their pictures as the window does (`note_hd_shared`): a frame whose inputs are
         // those of the picture before is not drawn again
         // (one run per configuration: a run follows the work RAM once a frame)
-        let mut runs: Vec<WideRun> = configurations
-            .iter()
-            .map(|&(kind, _, _)| {
-                let mut run = WideRun::new(rom);
-                if kind == Kind::WideArt {
-                    run.set_art(Some(Arc::clone(&art)));
-                }
-                run
-            })
-            .collect();
+        let new_run = |kind| wide_run(rom, (kind == Kind::WideArt).then_some(&art));
+        let mut runs: Vec<WideRun> =
+            configurations.iter().map(|&(kind, _, _)| new_run(kind)).collect();
         // With `--check`: runs that draw every frame, the reference the shared pictures are compared with
         let mut fresh: Vec<WideRun> = configurations
             .iter()
             .map(|&(kind, _, _)| {
-                let mut run = WideRun::new(rom);
+                let mut run = new_run(kind);
                 if kind == Kind::WideArt {
-                    run.set_art(Some(Arc::clone(&art)));
-                    // ... and transfer each colour as it is drawn, the way the art was drawn before the transfer
+                    // Transfer each colour as it is drawn, the way the art was drawn before the transfer
                     // was kept
                     run.set_transfer_cache(false);
                 }
@@ -474,11 +467,7 @@ pub fn skip_check(
     let art =
         Arc::new(Pack::open(&dir).with_context(|| format!("opening the pack {}", dir.display()))?);
     let options = HdOptions { scale: 4, look: Look::Crisp };
-    let new_run = || {
-        let mut run = WideRun::new(rom);
-        run.set_art(Some(Arc::clone(&art)));
-        run
-    };
+    let new_run = || wide_run(rom, Some(&art));
     let mut ok = true;
     for path in &paths {
         let replay = read_replay(path, rom)?;

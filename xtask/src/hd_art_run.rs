@@ -317,6 +317,14 @@ pub(crate) fn open_pack(dir: &Path) -> anyhow::Result<Arc<Pack>> {
     Ok(Arc::new(pack))
 }
 
+/// Match the game's 16:9 view. The mode can change before the field has faded out.
+pub(crate) fn wide_run(rom: &[u8], pack: Option<&Arc<Pack>>) -> WideRun {
+    let mut run = WideRun::new(rom);
+    run.set_wide_field_fades(true);
+    run.set_art(pack.cloned());
+    run
+}
+
 /// The battle's scenes: the command screen (`$02`), the animation (`$04`) and the last fights
 /// (`$0C`). Fighters are counted in all of them, effects in the animations only: the command
 /// screen's other sprites are its cursor and its cards.
@@ -481,8 +489,7 @@ fn check_replay(
     let mut outcome = Outcome { name, frames, ..Outcome::default() };
     let mut machine = replay.power_on(rom.to_vec())?;
     machine.set_line_log(true);
-    let mut run = WideRun::new(rom);
-    run.set_art(pack.cloned());
+    let mut run = wide_run(rom, pack);
     run.set_art_measure(true);
     let mut unbound = 0_u64;
     let options = HdOptions { scale, look: Look::Crisp };
@@ -797,8 +804,7 @@ fn colours_of_replay(
     let frames = replay.frames().min(limit.unwrap_or(u64::MAX));
     let mut machine = replay.power_on(rom.to_vec())?;
     machine.set_line_log(true);
-    let mut run = WideRun::new(rom);
-    run.set_art(Some(Arc::clone(pack)));
+    let mut run = wide_run(rom, Some(pack));
     run.set_art_measure(true);
     let options = HdOptions { scale, look: Look::Crisp };
     let mut sums: BTreeMap<u64, ColourSum> = BTreeMap::new();
@@ -1003,10 +1009,9 @@ pub fn run_map_shots(
         if zone != 0 {
             session.walk_into_battle()?;
         }
-        let mut with = WideRun::new(rom);
-        with.set_art(Some(Arc::clone(&pack)));
+        let mut with = wide_run(rom, Some(&pack));
         with.set_font(font.clone());
-        let mut without = WideRun::new(rom);
+        let mut without = wide_run(rom, None);
         without.set_font(plain_font.clone());
         let mut fuzz = crate::tour_battle::Fuzz::new(7 + u32::from(id));
         let mut written = vec![false; wanted.len()];
@@ -1088,10 +1093,9 @@ pub fn run_shots(
         let replay = read_replay(path, rom)?;
         let mut machine = replay.power_on(rom.to_vec())?;
         machine.set_line_log(true);
-        let mut with = WideRun::new(rom);
-        with.set_art(Some(Arc::clone(&pack)));
+        let mut with = wide_run(rom, Some(&pack));
         with.set_font(font.clone());
-        let mut without = WideRun::new(rom);
+        let mut without = wide_run(rom, None);
         without.set_font(plain_font.clone());
         let mut written = vec![false; wanted.len()];
         while machine.frame_count() <= last && machine.frame_count() < replay.frames() {
@@ -1152,8 +1156,7 @@ pub fn run_scan(
     let replay_file = read_replay(replay, rom)?;
     let mut machine = replay_file.power_on(rom.to_vec())?;
     machine.set_line_log(true);
-    let mut run = WideRun::new(rom);
-    run.set_art(Some(pack));
+    let mut run = wide_run(rom, Some(&pack));
     let options = HdOptions { scale: 1, look: Look::Crisp };
     while machine.frame_count() < replay_file.frames() {
         machine.run_frame_with(&mut |f| replay_file.input(f), &mut NullAudio)?;
@@ -1216,6 +1219,32 @@ pub fn run_scan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "needs the ROM (SSD_ROM_PATH)"]
+    fn the_map_stays_wide_as_the_landing_battle_starts() {
+        use ssd_game::scripts::{LANDING_FRAMES, landing_input};
+        use ssd_oracle::{Machine, MemorySaveStore};
+
+        let rom = std::fs::read(std::env::var("SSD_ROM_PATH").unwrap()).unwrap();
+        let mut run = wide_run(&rom, None);
+        let mut machine = Machine::new(rom, Box::<MemorySaveStore>::default()).unwrap();
+        let mut entered_battle = false;
+        for frame in 0..LANDING_FRAMES {
+            // The first frame in battle mode is still wide either way. Check the next one.
+            machine.set_line_log(entered_battle);
+            machine.run_frame(landing_input(frame), &mut NullAudio).unwrap();
+            if entered_battle {
+                let hd = HdOptions { scale: 1, look: Look::Crisp };
+                let shown = run.note_hd(machine.wram(), machine.frame_log(), hd).unwrap();
+                assert_eq!(shown.scene, Scene::Field);
+                return;
+            }
+            entered_battle = is_battle(machine.wram());
+            run.skip(machine.wram());
+        }
+        panic!("landing did not reach the battle");
+    }
 
     #[test]
     fn report_takes_a_scale_a_limit_jobs_a_pack_and_replays() {
@@ -1397,14 +1426,7 @@ fn diff_replay(
     let replay = read_replay(path, rom)?;
     let mut machine = replay.power_on(rom.to_vec())?;
     machine.set_line_log(true);
-    let mut runs: Vec<WideRun> = packs
-        .iter()
-        .map(|pack| {
-            let mut run = WideRun::new(rom);
-            run.set_art(Some(Arc::clone(pack)));
-            run
-        })
-        .collect();
+    let mut runs: Vec<WideRun> = packs.iter().map(|pack| wide_run(rom, Some(pack))).collect();
     let options = HdOptions { scale: 1, look: Look::Crisp };
     let mut outcome = DiffOutcome {
         name: path.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned()),

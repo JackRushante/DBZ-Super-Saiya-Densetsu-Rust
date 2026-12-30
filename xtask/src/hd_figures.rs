@@ -3,10 +3,11 @@
 //! lists each case once per run of frames (replay, map, first frame, frames, the figure and the
 //! piece that goes with it) and exits 1 when there is any.
 
+use crate::hd_art_run::wide_run;
 use crate::scene_mixed;
 use crate::shared::read_replay;
 use ssd_hd::pack::Pack;
-use ssd_hd::world::{Scene, WideRun};
+use ssd_hd::world::Scene;
 use ssd_hd::{HdOptions, Look};
 use ssd_oracle::NullAudio;
 use std::collections::BTreeMap;
@@ -39,8 +40,7 @@ pub fn scan(rom: &[u8], pack: &Arc<Pack>, replay: &Path) -> anyhow::Result<Vec<R
     let file = read_replay(replay, rom)?;
     let mut machine = file.power_on(rom.to_vec())?;
     machine.set_line_log(true);
-    let mut run = WideRun::new(rom);
-    run.set_art(Some(Arc::clone(pack)));
+    let mut run = wide_run(rom, Some(pack));
     let options = HdOptions { scale: 1, look: Look::Crisp };
     let mut open: BTreeMap<String, Run> = BTreeMap::new();
     let mut done: Vec<Run> = Vec::new();
@@ -177,8 +177,7 @@ pub fn walk(
         writeln!(out, "map {map} party {party}: the party is never free")?;
         return Ok(0);
     };
-    let mut run = WideRun::new(rom);
-    run.set_art(Some(Arc::clone(pack)));
+    let mut run = wide_run(rom, Some(pack));
     let options = HdOptions { scale: 1, look: Look::Crisp };
     let art_id = |at: u32| {
         pack.art.objects().get(at as usize).map_or_else(|| "?".to_owned(), |o| o.id.clone())
