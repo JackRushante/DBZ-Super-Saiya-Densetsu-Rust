@@ -2503,7 +2503,7 @@ fn windowed_loop(
                     state.touch.pad_used();
                     if let Some(device) = state.hd.as_ref().and_then(Hd::listening) {
                         if let (Some(capture), Some(hd)) =
-                            (bindings::capture_button(device, button), state.hd.as_mut())
+                            (state.bindings.capture_button(device, button), state.hd.as_mut())
                         {
                             hd.capture(capture);
                         }

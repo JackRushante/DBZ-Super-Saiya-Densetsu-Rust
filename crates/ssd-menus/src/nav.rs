@@ -1153,7 +1153,10 @@ impl Nav {
             return self.key_leave(key, leave);
         }
         if self.options.listening {
-            // The host gives the next key or button through the capture; a navigation key does nothing meanwhile.
+            // Physical keys and buttons go through capture. A tap on B only sends Cancel.
+            if key == Key::Cancel {
+                self.stop_listening();
+            }
             return Action::None;
         }
         self.options.refused = None;
@@ -1739,11 +1742,14 @@ mod tests {
         assert_eq!(key(&mut nav, Key::Confirm), Action::None);
         assert!(nav.options_listening());
         assert_eq!(
-            key(&mut nav, Key::Cancel),
+            key(&mut nav, Key::Down),
             Action::None,
             "a navigation key does nothing meanwhile"
         );
         assert!(nav.options_listening());
+        assert_eq!(key(&mut nav, Key::Cancel), Action::None);
+        assert!(!nav.options_listening(), "touch B cancels without leaving Controls");
+        key(&mut nav, Key::Confirm);
         nav.refuse("Start");
         assert!(!nav.options_listening());
         assert_eq!(nav.options_refusal().map(|r| (r.position, r.by)), Some((1, "Start")));
