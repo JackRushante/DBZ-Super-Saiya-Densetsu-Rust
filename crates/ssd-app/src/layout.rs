@@ -95,8 +95,11 @@ pub fn fit_any(
     // The width at ×1 is rounded as [`fit_game`] rounds it: an area of exactly the picture's size holds it line for
     // line (1170 columns for the 1170.3 of the 4x picture, which a shrink by those 0.3 would resample).
     let natural_width = scaled_width(frame_width, aspect, 1).max(1.0);
-    let scale = (area_width / natural_width).min(area_height / frame_height as f32);
-    let (width, height) = ((natural_width * scale).floor(), (frame_height as f32 * scale).floor());
+    // Fit each axis directly. Multiplying a rounded scale back out can lose the last row or column.
+    let natural_height = frame_height as f32;
+    let scale = (area_width / natural_width).min(area_height / natural_height);
+    let width = area_width.min(area_height * natural_width / natural_height).floor();
+    let height = area_height.min(area_width * natural_height / natural_width).floor();
     Fit {
         scale,
         x: ((area_width - width) / 2.0).floor(),
@@ -120,8 +123,9 @@ pub fn picture_rect(
     whole: bool,
 ) -> egui::Rect {
     let ppp = pixels_per_point;
+    // Match egui's clip rectangle at both edges. A whole pixel can fall just short in points.
     let origin = (area.min.to_vec2() * ppp).round();
-    let end = (area.max.to_vec2() * ppp).floor();
+    let end = (area.max.to_vec2() * ppp).round();
     let pixels = end - origin;
     let fit =
         if whole { fit_game } else { fit_any }(pixels.x, pixels.y, width, height, pixel_aspect);
@@ -162,6 +166,20 @@ mod tests {
     }
 
     #[test]
+    fn fractional_display_scaling_keeps_an_exact_fit() {
+        use egui::emath::GuiRounding as _;
+
+        // egui rounds the available area in points. At 175% both edges land just short of a pixel.
+        let ppp = 1.75;
+        let pixels = egui::vec2(1170.0, 956.0);
+        let area = egui::Rect::from_min_size(egui::Pos2::ZERO, pixels / ppp).round_ui();
+        for (width, height) in [(256, 239), (1024, 956)] {
+            let rect = picture_rect(ppp, area, width, height, 8.0 / 7.0, whole_scales(height));
+            assert_eq!((rect.size() * ppp).round(), pixels);
+        }
+    }
+
+    #[test]
     fn an_hd_picture_fills_a_fullscreen_window_at_every_scale_of_the_video_page() {
         // 2560 x 1440 at 150 %, the 16:9 view (372 x 239 frame pixels at 8:7 to each step of the scale)
         let area = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(2560.0, 1440.0) / 1.5);
@@ -190,6 +208,9 @@ mod tests {
             "centred the other way: {any:?}"
         );
         assert_eq!(fit_any(0.0, 10.0, 1024, 896, 1.0).width, 0.0);
+        // At 3x the scale 900 / 717 multiplied back by 717 falls just short of 900.
+        let any = fit_any(1440.0, 900.0, 768, 717, 8.0 / 7.0);
+        assert_eq!(any.height, 900.0);
     }
 
     #[test]
