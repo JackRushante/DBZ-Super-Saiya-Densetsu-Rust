@@ -1,9 +1,46 @@
-//! Paints a first-launch screen (`ssd_menus::setup`) with the HD menus' own drawing and reads the touches on its
-//! buttons. The screens are drawn in their own logical space and fitted to the window, centred.
+//! Drawing, touch and stick navigation shared by the first-launch screens (`ssd_menus::setup`).
+//! The screens are drawn in their own logical space and fitted to the window, centred.
 
 use crate::hd::{Art, Fit, paint_fit};
+use crate::input::STICK_DEAD;
 use crate::theme;
+use sdl3::gamepad::Axis;
+use sdl3::joystick::JoystickId;
+use ssd_menus::Key;
 use ssd_menus::setup::{self, Command, Setup};
+use std::collections::BTreeMap;
+
+/// Setup moves through an ordered list. A diagonal must move the focus only once,
+/// even though SDL reports the two axes separately.
+#[derive(Default)]
+pub struct Sticks {
+    positions: BTreeMap<JoystickId, (f32, f32)>,
+}
+
+impl Sticks {
+    /// One key when this pad's left stick leaves the game's dead zone.
+    pub fn moved(&mut self, which: JoystickId, axis: Axis, value: i16) -> Option<Key> {
+        let (x, y) = self.positions.entry(which).or_default();
+        let held = x.hypot(*y) >= STICK_DEAD;
+        match axis {
+            Axis::LeftX => *x = f32::from(value),
+            Axis::LeftY => *y = f32::from(value),
+            _ => return None,
+        }
+        if held || x.hypot(*y) < STICK_DEAD {
+            return None;
+        }
+        if x.abs() > y.abs() {
+            Some(if *x < 0.0 { Key::Left } else { Key::Right })
+        } else {
+            Some(if *y < 0.0 { Key::Up } else { Key::Down })
+        }
+    }
+
+    pub fn remove(&mut self, which: JoystickId) {
+        self.positions.remove(&which);
+    }
+}
 
 /// Paints `setup` over the whole of `ui`, and returns the command of the button that was tapped or clicked.
 pub fn show(ui: &mut egui::Ui, setup: &Setup, art: &mut Art) -> Option<Command> {
@@ -40,6 +77,20 @@ mod tests {
     use super::*;
     use crate::snapshot::Offscreen;
     use ssd_menus::setup::{Page, Status};
+
+    #[test]
+    fn a_stick_moves_the_focus_once_until_it_returns_to_centre() {
+        let mut sticks = Sticks::default();
+        let pad = JoystickId::new(1);
+        assert_eq!(sticks.moved(pad, Axis::RightY, i16::MAX), None);
+        assert_eq!(sticks.moved(pad, Axis::LeftX, 4_000), None);
+        assert_eq!(sticks.moved(pad, Axis::LeftY, 20_000), Some(Key::Down));
+        assert_eq!(sticks.moved(pad, Axis::LeftX, 20_000), None);
+        assert_eq!(sticks.moved(pad, Axis::LeftY, 0), None);
+        assert_eq!(sticks.moved(JoystickId::new(2), Axis::LeftX, i16::MIN), Some(Key::Left));
+        assert_eq!(sticks.moved(pad, Axis::LeftX, 0), None);
+        assert_eq!(sticks.moved(pad, Axis::LeftY, i16::MIN), Some(Key::Up));
+    }
 
     /// The Options' Game page (Android only) draws with its rows; hidden again afterwards.
     #[test]

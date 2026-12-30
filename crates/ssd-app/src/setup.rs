@@ -1,28 +1,24 @@
-//! The setup on Android: the ROM and the HD art pack come from the system file picker (Storage Access Framework),
-//! through SDL's file dialog. SDL returns a `content://` address; SDL's I/O streams read it, so a large pack is
-//! copied in blocks and never held in memory. The screens (`ssd_menus::setup`) are drawn with the HD menus' own
-//! drawing in a window of their own; the file picker itself is Android's. The work (copy, check, install) runs on
-//! a thread, and the screen shows its steps.
-//!
-//! The same flow is reached later: the Options' Game page (Enhanced) and Select + Start held in Classic end the
-//! game and ask for a page (`request`), and the launch loop runs the setup again.
-#![cfg(target_os = "android")]
+//! First launch on Android and Linux. SDL's file picker returns a file name or an Android
+//! `content://` address. Its I/O streams read either in blocks, so a large pack is never held
+//! in memory. A worker copies, checks and installs the file while the setup shows its progress.
 #![allow(unsafe_code)]
 
 use crate::egui_input::InputAdapter;
+use crate::file_picker::{self, Choice};
 use crate::hd::Art;
 use crate::video::Video;
 use crate::{paths, rom_setup, setup_ui};
 use sdl3::event::{Event, WindowEvent};
-use sdl3::gamepad::Button;
+use sdl3::gamepad::{Button, Gamepad};
 use sdl3::keyboard::Scancode;
 use ssd_hdpack::install::{self, Outcome};
 use ssd_menus::Key;
 use ssd_menus::setup::{Command, Page, Setup, Status};
-use std::ffi::{CStr, CString, OsString, c_char, c_int, c_void};
+use std::ffi::{CString, OsString};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+#[cfg(target_os = "android")]
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -31,30 +27,36 @@ const MAX_ROM_BYTES: i64 = 16 << 20;
 /// An IPS patch is small.
 const MAX_PATCH_BYTES: i64 = 4 << 20;
 
-/// What the game asked the setup for when it ended.
+/// A page requested explicitly, even after the first launch.
+#[cfg_attr(target_os = "linux", derive(clap::ValueEnum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Forced {
-    /// The mode choice (Options > Game > Change mode; Select + Start held in Classic).
+    /// Choose Classic or Enhanced.
     Mode,
-    /// The HD pack install (Options > Game > Install the HD pack).
+    /// Install or update the HD pack.
     Pack,
-    /// No page: the game starts again (the touch MENU's GAME page: Restart, Change language).
+    /// Show only the pages still needed.
+    #[cfg_attr(target_os = "linux", value(name = "auto"))]
     Relaunch,
 }
 
+#[cfg(target_os = "android")]
 static REQUEST: Mutex<Option<Forced>> = Mutex::new(None);
 
 /// Asks for the setup: the game ends, and the launch loop runs the page asked for.
+#[cfg(target_os = "android")]
 pub fn request(forced: Forced) {
     *REQUEST.lock().unwrap_or_else(PoisonError::into_inner) = Some(forced);
 }
 
 /// The request made while the game ran, once.
+#[cfg(target_os = "android")]
 pub fn take_request() -> Option<Forced> {
     REQUEST.lock().unwrap_or_else(PoisonError::into_inner).take()
 }
 
 /// The two lines of the Options' Game page: the mode, and the HD pack's state (its revision and size).
+#[cfg(target_os = "android")]
 pub fn game_info(dir: &Path) -> (String, String) {
     let mode = if read_mode(dir) == Some(true) { "Enhanced" } else { "Classic" };
     let pack = match rom_setup::resolve_rom(None, None, false) {
@@ -77,6 +79,7 @@ pub fn game_info(dir: &Path) -> (String, String) {
 }
 
 /// The revision of the pack's art, from the file the installer left in the pack's folder.
+#[cfg(target_os = "android")]
 fn pack_revision(dir: &Path) -> Option<String> {
     let text = std::fs::read_to_string(dir.join(install::INSTALLED)).ok()?;
     let line = text.lines().find(|line| line.trim_start().starts_with("revision"))?;
@@ -84,6 +87,7 @@ fn pack_revision(dir: &Path) -> Option<String> {
     (!value.is_empty()).then(|| value.to_owned())
 }
 
+#[cfg(target_os = "android")]
 fn folder_size(dir: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
     entries
@@ -97,7 +101,7 @@ fn folder_size(dir: &Path) -> u64 {
 }
 
 fn mode_file(dir: &Path) -> PathBuf {
-    dir.join("android-mode.txt")
+    dir.join(if cfg!(target_os = "android") { "android-mode.txt" } else { "mode.txt" })
 }
 
 /// The saved mode: `Some(true)` for Enhanced, `Some(false)` for Classic, `None` when none was chosen yet.
@@ -139,7 +143,9 @@ impl Flow {
     /// The page that is still to be shown; `None` when the setup is complete.
     fn next_page(&self) -> Option<Page> {
         let Some(rom) = self.rom.as_deref() else { return Some(Page::Rom) };
-        if !self.mode_fixed && (self.mode.is_none() || (self.forced == Some(Forced::Mode) && !self.mode_done)) {
+        if !self.mode_fixed
+            && (self.mode.is_none() || (self.forced == Some(Forced::Mode) && !self.mode_done))
+        {
             return Some(Page::Mode);
         }
         let wants_pack = self.wants_art
@@ -150,8 +156,8 @@ impl Flow {
 }
 
 /// Runs the setup the launch still needs (or `forced` asks for), adding arguments for it. `false` means the
-/// player quit.
-pub fn run(args: &mut Vec<OsString>, dir: &Path, forced: Option<Forced>) -> bool {
+/// player quit. An error has already been shown on screen.
+pub fn run(args: &mut Vec<OsString>, dir: &Path, forced: Option<Forced>) -> Result<bool, ()> {
     let mut note = None;
     let rom = match rom_setup::resolve_rom(None, None, false) {
         Ok(rom_setup::RomSetup::Ready(bytes)) => Some(bytes),
@@ -162,24 +168,24 @@ pub fn run(args: &mut Vec<OsString>, dir: &Path, forced: Option<Forced>) -> bool
         }
     };
     let mode_fixed = has(args, "--mode");
-    let mode = if mode_fixed { Some(has_value(args, "--mode", "enhanced")) } else { read_mode(dir) };
-    let wants_art = !["--no-hd-art", "--hd-pack", "--install-hd-pack"].iter().any(|flag| has(args, flag));
-    let mut flow = Flow { rom, mode, mode_fixed, wants_art, forced, mode_done: false, pack_done: false };
-    let Some(first) = flow.next_page() else {
-        finish(args, &flow);
-        return true;
-    };
-    match screens(&mut flow, dir, first, note) {
-        Ok(true) => {
-            finish(args, &flow);
-            true
-        }
-        Ok(false) => false,
-        Err(error) => {
-            crate::loading::failed(true, &format!("The setup screens failed: {error:#}"));
-            false
+    let mode =
+        if mode_fixed { Some(has_value(args, "--mode", "enhanced")) } else { read_mode(dir) };
+    let wants_art =
+        !["--no-hd-art", "--hd-pack", "--install-hd-pack"].iter().any(|flag| has(args, flag));
+    let mut flow =
+        Flow { rom, mode, mode_fixed, wants_art, forced, mode_done: false, pack_done: false };
+    if let Some(first) = flow.next_page() {
+        match screens(&mut flow, dir, first, note) {
+            Ok(true) => {}
+            Ok(false) => return Ok(false),
+            Err(error) => {
+                crate::loading::failed(true, &format!("The setup screens failed: {error:#}"));
+                return Err(());
+            }
         }
     }
+    finish(args, &flow);
+    Ok(true)
 }
 
 /// The launch arguments the setup decided.
@@ -216,11 +222,6 @@ enum RomProblem {
     Refused(String),
 }
 
-/// The pick in progress.
-struct Pick {
-    receiver: Receiver<Option<String>>,
-}
-
 /// The screen loop. `Ok(true)`: the setup is complete; `Ok(false)`: the player quit.
 fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> anyhow::Result<bool> {
     // The game turns SDL's touch-to-mouse events off (the touch controls read fingers); the setup screens are
@@ -231,7 +232,8 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
     let mut video = Video::new(&video_subsystem, "Dragon Ball Z: Super Saiya Densetsu")?;
     let mut events = sdl.event_pump().map_err(|e| anyhow::anyhow!("{e}"))?;
     let gamepads = sdl.gamepad().ok();
-    let mut pads = Vec::new();
+    let mut pads: Vec<Gamepad> = Vec::new();
+    let mut sticks = setup_ui::Sticks::default();
     let mut input = InputAdapter::default();
     let mut art = Art::empty();
     let mut setup = Setup::new(first);
@@ -239,7 +241,8 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
         setup.set_status(Status::Error(note));
     }
     let (sender, messages) = mpsc::channel::<Msg>();
-    let mut pick: Option<(Pick, Page)> = None;
+    let mut pick: Option<(Receiver<Choice>, Page)> = None;
+    #[cfg(target_os = "android")]
     let mut backgrounded = false;
     let mut starting = false;
     loop {
@@ -248,6 +251,7 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
             video.handle_event(&mut input, &event);
             match event {
                 Event::Quit { .. } => return Ok(false),
+                #[cfg(target_os = "android")]
                 Event::Window { win_event: WindowEvent::FocusLost, .. }
                 | Event::AppDidEnterBackground { .. } => {
                     if !backgrounded {
@@ -255,6 +259,7 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
                         video.suspend();
                     }
                 }
+                #[cfg(target_os = "android")]
                 Event::Window { win_event: WindowEvent::FocusGained, .. }
                 | Event::AppDidEnterForeground { .. } => {
                     if backgrounded {
@@ -262,7 +267,10 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
                         video.resume();
                     }
                 }
-                Event::Window { win_event: WindowEvent::Resized(..) | WindowEvent::PixelSizeChanged(..), .. } => {
+                Event::Window {
+                    win_event: WindowEvent::Resized(..) | WindowEvent::PixelSizeChanged(..),
+                    ..
+                } => {
                     video.handle_resize();
                 }
                 Event::KeyDown { scancode: Some(code), repeat: false, .. } => {
@@ -271,8 +279,12 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
                         Scancode::Down => Some(Key::Down),
                         Scancode::Left => Some(Key::Left),
                         Scancode::Right => Some(Key::Right),
-                        Scancode::Return | Scancode::KpEnter | Scancode::Space => Some(Key::Confirm),
-                        Scancode::Escape | Scancode::AcBack | Scancode::Backspace => Some(Key::Cancel),
+                        Scancode::Return | Scancode::KpEnter | Scancode::Space => {
+                            Some(Key::Confirm)
+                        }
+                        Scancode::Escape | Scancode::AcBack | Scancode::Backspace => {
+                            Some(Key::Cancel)
+                        }
                         Scancode::Tab => Some(Key::Tab),
                         _ => None,
                     });
@@ -288,22 +300,31 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
                         _ => None,
                     });
                 }
+                Event::GamepadAxisMotion { which, axis, value, .. } => {
+                    keys.extend(sticks.moved(which, axis, value));
+                }
+                Event::GamepadRemoved { which, .. } => {
+                    sticks.remove(which);
+                    pads.retain(|pad| pad.id().ok() != Some(which));
+                }
                 Event::GamepadAdded { which, .. } => {
-                    if let Some(subsystem) = &gamepads {
-                        if let Ok(pad) = subsystem.open(which) {
-                            pads.push(pad);
-                        }
+                    if let Some(subsystem) = &gamepads
+                        && let Ok(pad) = subsystem.open(which)
+                    {
+                        pads.push(pad);
                     }
                 }
                 _ => {}
             }
         }
+        #[cfg(target_os = "android")]
         if backgrounded {
             std::thread::sleep(Duration::from_millis(30));
             continue;
         }
 
-        let mut commands: Vec<Command> = keys.into_iter().filter_map(|key| setup.key(key)).collect();
+        let mut commands: Vec<Command> =
+            keys.into_iter().filter_map(|key| setup.key(key)).collect();
         // The work's messages and the picker's answer.
         while let Ok(message) = messages.try_recv() {
             match message {
@@ -314,7 +335,8 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
                 }
                 Msg::Rom(Err(RomProblem::NeedsPatch)) => setup.go(Page::Patch),
                 Msg::Rom(Err(RomProblem::Refused(reason))) => {
-                    setup.set_status(Status::Error(format!("This file was not accepted: {reason}")));
+                    setup
+                        .set_status(Status::Error(format!("This file was not accepted: {reason}")));
                 }
                 Msg::Pack(Ok(None)) => {
                     flow.pack_done = true;
@@ -326,19 +348,25 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
                     )));
                 }
                 Msg::Pack(Err(reason)) => {
-                    setup.set_status(Status::Error(format!("The HD pack was not installed: {reason}")));
+                    setup.set_status(Status::Error(format!(
+                        "The HD pack was not installed: {reason}"
+                    )));
                 }
             }
         }
         if let Some((waiting, page)) = &pick {
-            match waiting.receiver.try_recv() {
-                Ok(Some(uri)) => {
+            match waiting.try_recv() {
+                Ok(Choice::File(uri)) => {
                     let page = *page;
                     pick = None;
                     log::info!("picker returned a file for {page:?}");
                     start_work(page, uri, dir, &sender, &mut setup);
                 }
-                Ok(None) | Err(TryRecvError::Disconnected) => {
+                Ok(Choice::Unavailable) | Err(TryRecvError::Disconnected) => {
+                    setup.set_status(Status::Error(file_picker::UNAVAILABLE.to_owned()));
+                    pick = None;
+                }
+                Ok(Choice::Cancelled) => {
                     log::info!("the picker was cancelled");
                     pick = None;
                 }
@@ -356,15 +384,17 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
         for command in commands {
             match command {
                 Command::Pick if pick.is_none() => {
-                    pick = Some((Pick { receiver: pick_file() }, setup.page()));
+                    pick = Some((file_picker::open(), setup.page()));
                 }
-                Command::Pick => {}
                 Command::Back => {
                     let _ = std::fs::remove_file(dir.join("rom-import.tmp"));
                     setup.go(Page::Rom);
                 }
                 Command::Mode { enhanced } => {
-                    let _ = std::fs::write(mode_file(dir), if enhanced { "enhanced" } else { "classic" });
+                    let _ = std::fs::write(
+                        mode_file(dir),
+                        if enhanced { "enhanced" } else { "classic" },
+                    );
                     flow.mode = Some(enhanced);
                     flow.mode_done = true;
                     match flow.next_page() {
@@ -373,7 +403,7 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
                     }
                 }
                 // The language is the game window's own first page (`crate::language_pick`), never one of these.
-                Command::Language(_) => {}
+                Command::Pick | Command::Language(_) => {}
                 Command::Skip => {
                     // Without the pack, Enhanced has no art: Classic it is, and Options (Classic: Select + Start) can
                     // bring the choice back. A pack that is already installed stays as it is.
@@ -412,30 +442,31 @@ fn screens(flow: &mut Flow, dir: &Path, first: Page, note: Option<String>) -> an
 }
 
 /// Starts the work for the file the picker returned.
-fn start_work(
-    page: Page,
-    uri: String,
-    dir: &Path,
-    sender: &Sender<Msg>,
-    setup: &mut Setup,
-) {
+fn start_work(page: Page, uri: String, dir: &Path, sender: &Sender<Msg>, setup: &mut Setup) {
     let sender = sender.clone();
     let dir = dir.to_path_buf();
     match page {
         Page::Rom => {
-            setup.set_status(Status::Busy { text: "Reading the file...".to_owned(), percent: None });
+            setup
+                .set_status(Status::Busy { text: "Reading the file...".to_owned(), percent: None });
             std::thread::spawn(move || {
                 let _ = sender.send(Msg::Rom(check_rom(&uri, &dir)));
             });
         }
         Page::Patch => {
-            setup.set_status(Status::Busy { text: "Applying the patch...".to_owned(), percent: None });
+            setup.set_status(Status::Busy {
+                text: "Applying the patch...".to_owned(),
+                percent: None,
+            });
             std::thread::spawn(move || {
                 let _ = sender.send(Msg::Rom(check_patch(&uri, &dir)));
             });
         }
         Page::Pack => {
-            setup.set_status(Status::Busy { text: "Copying hd-pack.zip...".to_owned(), percent: Some(0) });
+            setup.set_status(Status::Busy {
+                text: "Copying hd-pack.zip...".to_owned(),
+                percent: Some(0),
+            });
             std::thread::spawn(move || {
                 let _ = sender.send(Msg::Pack(install_pack_from(&uri, &dir, &sender)));
             });
@@ -446,7 +477,8 @@ fn start_work(
 
 fn check_rom(uri: &str, dir: &Path) -> Result<Vec<u8>, RomProblem> {
     let tmp = dir.join("rom-import.tmp");
-    copy_uri(uri, &tmp, MAX_ROM_BYTES, &mut |_| ()).map_err(|e| RomProblem::Refused(e.to_string()))?;
+    copy_uri(uri, &tmp, MAX_ROM_BYTES, &mut |_| ())
+        .map_err(|e| RomProblem::Refused(e.to_string()))?;
     match rom_setup::resolve_rom(Some(&tmp), None, false) {
         Ok(rom_setup::RomSetup::Ready(bytes)) => {
             let _ = std::fs::remove_file(&tmp);
@@ -483,17 +515,22 @@ fn check_patch(uri: &str, dir: &Path) -> Result<Vec<u8>, RomProblem> {
             let _ = std::fs::remove_file(&rom);
             Ok(bytes)
         }
-        Ok(rom_setup::RomSetup::Missing) => Err(RomProblem::Refused("no ROM in this file".to_owned())),
+        Ok(rom_setup::RomSetup::Missing) => {
+            Err(RomProblem::Refused("no ROM in this file".to_owned()))
+        }
         Err(reason) => Err(RomProblem::Refused(reason)),
     }
 }
 
 /// Installs the HD pack the picker returned; a data pack (a `.ssdpack`) goes to the mods folder instead, and its name is
 /// returned.
-fn install_pack_from(uri: &str, dir: &Path, sender: &Sender<Msg>) -> Result<Option<String>, String> {
-    let rom = match rom_setup::resolve_rom(None, None, false) {
-        Ok(rom_setup::RomSetup::Ready(bytes)) => bytes,
-        _ => return Err("the ROM is not set up".to_owned()),
+fn install_pack_from(
+    uri: &str,
+    dir: &Path,
+    sender: &Sender<Msg>,
+) -> Result<Option<String>, String> {
+    let Ok(rom_setup::RomSetup::Ready(rom)) = rom_setup::resolve_rom(None, None, false) else {
+        return Err("the ROM is not set up".to_owned());
     };
     let zip = dir.join("hd-pack-import.zip");
     let status = |text: &str, percent: Option<u8>| {
@@ -543,40 +580,6 @@ fn install_pack_from(uri: &str, dir: &Path, sender: &Sender<Msg>) -> Result<Opti
 }
 
 // ---- picker ----
-
-unsafe extern "C" fn picked(userdata: *mut c_void, files: *const *const c_char, _filter: c_int) {
-    // SAFETY: `userdata` is the box `pick_file` gave away; this callback owns it and frees it after the send (the
-    // receiving side may be gone by then, so it cannot be the one that frees it).
-    let sender = unsafe { Box::from_raw(userdata.cast::<Sender<Option<String>>>()) };
-    let first = if files.is_null() {
-        None
-    } else {
-        // SAFETY: SDL passes a NULL-terminated list of NUL-terminated strings.
-        let first = unsafe { *files };
-        (!first.is_null()).then(|| unsafe { CStr::from_ptr(first) }.to_string_lossy().into_owned())
-    };
-    let _ = sender.send(first);
-}
-
-/// Opens the system file picker (any file); the `content://` address of the file chosen arrives on the receiver,
-/// `None` if the player cancelled.
-fn pick_file() -> Receiver<Option<String>> {
-    let (sender, receiver) = mpsc::channel();
-    let userdata = Box::into_raw(Box::new(sender)).cast::<c_void>();
-    // SAFETY: the callback takes the box back (see `picked`).
-    unsafe {
-        sdl3::sys::dialog::SDL_ShowOpenFileDialog(
-            Some(picked),
-            userdata,
-            std::ptr::null_mut(),
-            std::ptr::null(),
-            0,
-            std::ptr::null(),
-            false,
-        );
-    }
-    receiver
-}
 
 /// Copies the file at `uri` to `dest` in blocks; `progress` gets the percent when the size is known. A file bigger
 /// than `max` bytes is refused before anything is copied.

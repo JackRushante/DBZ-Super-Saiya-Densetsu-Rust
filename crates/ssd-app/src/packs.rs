@@ -3,10 +3,10 @@
 //! and what the screen's requests do. A change of the set, and a chapter's start, restart the game: the new run reads the
 //! set it asks for, and its image is built at its start.
 
+use crate::file_picker::{self, Choice};
 use crate::{hd, loading, paths};
 use ssd_menus::packs::{Catalog, ChapterInfo, LevelsFrom, PackInfo, Request};
-use std::ffi::OsString;
-use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::ffi::{CString, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError, mpsc};
 
@@ -823,8 +823,31 @@ pub fn start_next_run() -> std::io::Result<()> {
     let Some(args) = NEXT_RUN.lock().unwrap_or_else(PoisonError::into_inner).take() else {
         return Ok(());
     };
-    let exe = std::env::current_exe()?;
-    std::process::Command::new(exe).args(args).spawn().map(|_| ())
+    #[cfg(target_os = "linux")]
+    return replace_run(&args);
+    #[cfg(not(target_os = "linux"))]
+    std::process::Command::new(std::env::current_exe()?).args(args).spawn().map(|_| ())
+}
+
+/// Set in the environment of a run this one starts in its place.
+#[cfg(target_os = "linux")]
+const RESTARTED: &str = "SSD_RESTARTED";
+
+/// Keep the process the launcher is waiting for when starting a chapter or restarting the game.
+#[cfg(target_os = "linux")]
+pub(crate) fn replace_run(args: &[OsString]) -> std::io::Result<()> {
+    use std::os::unix::process::CommandExt;
+
+    crate::logger::flush();
+    let mut next = std::process::Command::new(std::env::current_exe()?);
+    Err(next.args(args).env(RESTARTED, "1").exec())
+}
+
+/// Whether this run took the place of an earlier one of the same launch (the setup, a restart, a chapter): what a
+/// launch says once is not said again.
+#[cfg(target_os = "linux")]
+pub(crate) fn restarted() -> bool {
+    std::env::var_os(RESTARTED).is_some()
 }
 
 /// Android starts its game again through the launch loop, so there is no run to start here.
@@ -1119,7 +1142,7 @@ pub fn carry_out(request: Request) -> Result<(), String> {
         | Request::Chapter { .. } => return Err(String::new()),
     };
     ask_android_run(chapter.as_deref(), from.as_ref(), again);
-    crate::android_setup::request(crate::android_setup::Forced::Relaunch);
+    crate::setup::request(crate::setup::Forced::Relaunch);
     Ok(())
 }
 
@@ -1146,8 +1169,8 @@ pub fn installed_line(info: &PackInfo) -> String {
     }
 }
 
-/// The file picker of "Install a pack...", while it is open: the address of the file chosen arrives here (`None`: cancelled).
-static PICKING: Mutex<Option<mpsc::Receiver<Option<String>>>> = Mutex::new(None);
+/// The file picker of "Install a pack...", while it is open.
+static PICKING: Mutex<Option<mpsc::Receiver<Choice>>> = Mutex::new(None);
 /// The copy of the pack chosen, while it runs.
 static INSTALLING: Mutex<Option<mpsc::Receiver<Result<PackInfo, String>>>> = Mutex::new(None);
 /// The largest file "Install a pack..." copies: a pack with the HD art of a large map is over a hundred megabytes, and
@@ -1162,34 +1185,7 @@ pub fn pick_install() {
     if picking.is_some() || busy {
         return;
     }
-    let (sender, receiver) = mpsc::channel();
-    *picking = Some(receiver);
-    let userdata = Box::into_raw(Box::new(sender)).cast::<c_void>();
-    // SAFETY: the callback takes the box back (see `picked`).
-    unsafe {
-        sdl3::sys::dialog::SDL_ShowOpenFileDialog(
-            Some(picked),
-            userdata,
-            std::ptr::null_mut(),
-            std::ptr::null(),
-            0,
-            std::ptr::null(),
-            false,
-        );
-    }
-}
-
-unsafe extern "C" fn picked(userdata: *mut c_void, files: *const *const c_char, _filter: c_int) {
-    // SAFETY: `userdata` is the box `pick_install` gave away; this callback owns it and frees it after the send.
-    let sender = unsafe { Box::from_raw(userdata.cast::<mpsc::Sender<Option<String>>>()) };
-    let first = if files.is_null() {
-        None
-    } else {
-        // SAFETY: SDL passes a NULL-terminated list of NUL-terminated strings.
-        let first = unsafe { *files };
-        (!first.is_null()).then(|| unsafe { CStr::from_ptr(first) }.to_string_lossy().into_owned())
-    };
-    let _ = sender.send(first);
+    *picking = Some(file_picker::open());
 }
 
 /// The outcome of "Install a pack...", once: the pack's line for the Data packs screen, or why the file was not installed. A
@@ -1199,7 +1195,7 @@ pub fn poll_install() -> Option<Result<PackInfo, String>> {
     let mut installing = INSTALLING.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(receiver) = picking.as_ref() {
         match receiver.try_recv() {
-            Ok(Some(address)) => {
+            Ok(Choice::File(address)) => {
                 *picking = None;
                 let (sender, answer) = mpsc::channel();
                 *installing = Some(answer);
@@ -1208,7 +1204,11 @@ pub fn poll_install() -> Option<Result<PackInfo, String>> {
                     let _ = sender.send(install_from(&address, &rom));
                 });
             }
-            Ok(None) | Err(mpsc::TryRecvError::Disconnected) => *picking = None,
+            Ok(Choice::Cancelled) => *picking = None,
+            Ok(Choice::Unavailable) | Err(mpsc::TryRecvError::Disconnected) => {
+                *picking = None;
+                return Some(Err(file_picker::UNAVAILABLE.to_owned()));
+            }
             Err(mpsc::TryRecvError::Empty) => {}
         }
     }

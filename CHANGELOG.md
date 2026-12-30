@@ -1,5 +1,68 @@
 # Changelog
 
+## 0.7.14 (2026-12-30)
+
+Ready-made packages for Linux, with a first-time setup on screen, by Filip Michalski (pull request #128): thank you.
+There is also a new `hd-pack.zip` and several fixes. Your saves and the data packs stay as they are. **The Linux packages
+are new and have had little use on real desktops:**
+Filip ran both on Debian and Bazzite, we have not tried them on a desktop, and nobody has tried them on a Steam Deck.
+
+### Linux packages
+
+- Two downloads for 64-bit PCs (x86-64) with the same game in them: an AppImage
+  (`dbz-ssd-recompiled-linux-x86_64.AppImage`, glibc 2.30 or newer) and a Flatpak
+  (`dbz-ssd-recompiled-linux-x86_64.flatpak`, Flatpak 1.15.6 or newer). Both need a graphics card with Vulkan. Your ROM
+  and `hd-pack.zip` are not in them.
+- The first start asks on screen for your ROM (and the patch of a Japanese one), for Classic or Remastered and for
+  `hd-pack.zip`, much as on Android. You pick the files in your system's file window, and the game remembers the choice.
+  Start it with `--setup mode` or `--setup pack` to change it.
+- What each one can see: the AppImage is an ordinary program and can read what your account can. The Flatpak asks for
+  the display, sound and controllers, not for your files or the network: it gets only the files you pick.
+- If the file window cannot be opened, the game says so. On a handheld, do the first start in Desktop Mode.
+- Installing, updating, adding to Steam and the controls are in [the Linux guide](tools/linux/README.md).
+
+### Linux: where your saves are
+
+- The AppImage uses the same folder as a build from source, `~/.local/share/dbz-ssd-recompiled` (or
+  `$XDG_DATA_HOME/dbz-ssd-recompiled`). The Flatpak has its own,
+  `~/.var/app/io.github.jackrushante.DBZSSDRecompiled/data/dbz-ssd-recompiled`. Neither moves anything by itself.
+- To go from one to the other: close the game, copy both folders somewhere safe, put the destination folder aside if
+  there is one, and copy the whole folder you played with to its place.
+
+### Changes
+
+- Linux: starting a story chapter, applying data packs and restarting now go on in the same process, so a launcher such
+  as Steam keeps following the game.
+- Android: the setup's button to go on without the HD pack now reads "Skip installation", with a note that without a
+  pack the game starts in Classic.
+- Android and Windows: when the system's file window cannot be opened, the game now says so instead of doing nothing.
+
+### Fixes
+
+- With the HD pack in 16:9, pictures of the story that move over the edge of the last map no longer have that map's art
+  behind them: the two ship take-offs, the space pods and the Ginyu Force's pose.
+- In the Remastered, loading a state while the game is paused (MENU on the touch screen, or P) no longer leaves the
+  picture of an earlier scene behind until you resume: the game runs one frame to draw the state you loaded.
+- On the first-start screens (the language, and the setup on Android and Linux) the left stick moves the choice, as the
+  d-pad does (by Filip Michalski, pull request #142): thank you.
+- In the Remastered, the shadows of two fighters standing close together are no longer drawn as bright streaks.
+- In the Remastered, a character cut off by the edge of the screen is no longer drawn with the picture of something
+  else.
+
+### HD pack
+
+- New `hd-pack.zip`. It is still optional and the one of 0.7.9 keeps working. On Windows put it next to the game, in
+  place of the old one, without unpacking it; on Android pick it in Options > Game; on Linux start the game with
+  `--setup pack`.
+- Saibaman and Mr. Popo have their HD art on the field too.
+- The sky is back in the scene where Shenron is summoned: it was black.
+- Gohan stays the same Gohan through the whole take-off, with his white aura (#66). Thanks to LoudSwordfish for the
+  video.
+- The space pods have one design whether they touch or not, and the Capsule Corp. ship has one design through its
+  take-off, with no frames left in the original art.
+- The Namek ship of the departure and arrival scenes is in HD.
+- Frieza no longer gets Nail's head on the field, nor another character's head when he flies.
+
 ## 0.7.13 (2026-12-29)
 
 Mostly speed, and one folder for your files on Linux, by Filip Michalski (pull requests #101, #103 to #118, #121,

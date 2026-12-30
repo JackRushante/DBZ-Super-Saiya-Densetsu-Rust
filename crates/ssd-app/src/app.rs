@@ -845,6 +845,12 @@ fn apply_controls(
                     }
                     rebase_picture(state, machine);
                     state.sound_stale = true;
+                    // Remastered leaves the PPU's pixels undrawn, so a state's own pixels can be those of an earlier
+                    // scene: while paused, one frame runs to draw the loaded one (as Next frame does). Not under the
+                    // debug panel, where a load gives the state exactly as saved.
+                    if state.hd.is_some() && state.controls.paused && !state.panel.open {
+                        state.step_once = true;
+                    }
                     log::info!("state loaded from slot {slot}");
                 }
                 Err(e) => {
@@ -2624,7 +2630,7 @@ fn windowed_loop(
                         #[cfg(target_os = "android")]
                         {
                             keep_chapter();
-                            crate::android_setup::request(crate::android_setup::Forced::Relaunch);
+                            crate::setup::request(crate::setup::Forced::Relaunch);
                             break 'main;
                         }
                     }
@@ -2737,7 +2743,7 @@ fn windowed_loop(
         // does (Classic has no Options). The game ends and the launch loop shows the page.
         #[cfg(target_os = "android")]
         {
-            use crate::android_setup::{Forced, request};
+            use crate::setup::{Forced, request};
             let asked = match asked {
                 Some(ssd_menus::options::Opens::Mode) => Some(Forced::Mode),
                 Some(ssd_menus::options::Opens::Pack) => Some(Forced::Pack),
@@ -4244,6 +4250,33 @@ mod tests {
     }
 
     #[test]
+    fn a_state_loaded_while_paused_in_remastered_runs_one_frame_for_its_picture() {
+        let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = tempfile::tempdir().unwrap();
+        persisting_in(data.path());
+        let env = Env { rom: &[], switch: None, verify: None };
+        let (mut machine, _) = sram_counter_machine();
+        machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
+        let mut state = window_state(HooksSwitch::Allowed);
+        apply_controls(PanelAction::SaveState, &mut state, &mut machine, &env);
+        let steps = |state: &mut WindowState, machine: &mut Machine| {
+            apply_controls(PanelAction::LoadState, state, machine, &env);
+            std::mem::take(&mut state.step_once)
+        };
+
+        state.controls.paused = true;
+        assert!(!steps(&mut state, &mut machine), "Classic: the PPU draws every frame");
+        state.hd = Some(Hd::for_test());
+        assert!(steps(&mut state, &mut machine), "no other frame would draw the loaded state");
+        state.panel.open = true;
+        assert!(!steps(&mut state, &mut machine), "the debug panel gets the state as saved");
+        state.panel.open = false;
+        state.controls.paused = false;
+        assert!(!steps(&mut state, &mut machine), "the next frame draws it");
+        no_more_persisting();
+    }
+
+    #[test]
     fn a_state_saved_in_the_menu_keeps_its_own_backdrop() {
         let _guard = paths::ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let data = tempfile::tempdir().unwrap();
@@ -4421,7 +4454,7 @@ mod tests {
         for (again, spot) in [(true, (1024, 768)), (false, (1040, 784))] {
             packs::ask_android_run(Some("start"), None, again);
             let mut args = packs::android_run_args(&["ssd-recompiled".into()]);
-            // The setup adds the mode that was chosen (`android_setup::finish`).
+            // The setup adds the mode that was chosen (`setup::finish`).
             args.extend(["--mode".into(), "enhanced".into()]);
             let cli = <crate::Cli as clap::Parser>::parse_from(args);
             crate::chapter::configure(None);

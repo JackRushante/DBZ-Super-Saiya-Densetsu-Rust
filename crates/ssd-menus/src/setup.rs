@@ -1,4 +1,4 @@
-//! The first-launch screens of the Android build: choose the ROM (and the patch of a Japanese ROM), choose the
+//! The first-launch screens on Android and Linux: choose the ROM (and the patch of a Japanese ROM), choose the
 //! mode, install the HD pack; and, on every platform, the language of the text before the first Enhanced launch's
 //! first frame. They follow the approved boards: a cream window in an orange frame over a dark
 //! ground, one orange button, the quiet ones in dark red. Pure Rust: the page and its status in, a draw list and
@@ -67,7 +67,7 @@ pub enum Command {
     Continue,
     /// Back to the ROM page from the patch page.
     Back,
-    /// Skip the HD pack: Classic only.
+    /// Skip installation. Without a pack, the game starts in Classic.
     Skip,
     /// The mode chosen: `true` is Enhanced.
     Mode { enhanced: bool },
@@ -238,7 +238,7 @@ impl Setup {
                     316.0,
                     330.0,
                     48.0,
-                    "Skip, play Classic only",
+                    "Skip installation",
                     Command::Skip,
                     Look::Quiet,
                     !busy && !done,
@@ -439,7 +439,7 @@ impl Setup {
                     24.0,
                     192.0,
                     15.0,
-                    "Pick the file to install the pack.",
+                    "If you skip without a pack installed, the game starts in Classic.",
                     INK,
                     Align::Left,
                 );
@@ -467,7 +467,11 @@ impl Setup {
             24.0,
             282.0,
             13.0,
-            "Keep the app open while it installs. You can install the pack later from Options.",
+            if cfg!(target_os = "linux") {
+                "Keep the game open while it installs. To install later, start with --setup pack."
+            } else {
+                "Keep the app open while it installs. You can install the pack later from Options."
+            },
             QUIET,
             Align::Left,
         );
@@ -491,7 +495,11 @@ fn mode_page(list: &mut DrawList) {
             text(list, 372.0, top + 14.0 + 20.0 * n as f32, 14.0, line, QUIET, Align::Left);
         }
     }
-    let note = "Change it later: Options > Game in Enhanced, or hold Select and Start for 2 seconds in Classic.";
+    let note = if cfg!(target_os = "linux") {
+        "To choose again later, start the game with the launch option --setup mode."
+    } else {
+        "Change it later: Options > Game in Enhanced, or hold Select and Start for 2 seconds in Classic."
+    };
     let chars = (650.0 / (ADVANCE * 13.0)) as usize;
     for (n, line) in wrap(note, chars).iter().enumerate() {
         text(list, 24.0, 268.0 + 19.0 * n as f32, 13.0, line, QUIET, Align::Left);

@@ -92,6 +92,34 @@ pub(crate) fn closest(
     best.filter(|&(held, ..)| held as usize * 100 >= points.len() * min_share as usize)
 }
 
+/// The object of `index` that a figure of the field cut by the screen's edge is, when that is
+/// certain: the colours of every index it draws are those the art was made for, the art's
+/// silhouette holds all its pixels, and every pixel of the art it lacks is past the edge (`hidden`,
+/// as for [`covered`]). Anything less may be another subject: a piece of a figure fits inside the
+/// silhouette of a big round thing.
+pub(crate) fn cut(
+    index: &ArtIndex,
+    row: &[[u8; 3]; 16],
+    pose: &Pose,
+    min_share: u32,
+    hidden: impl Fn(i32, i32) -> bool,
+) -> Option<(u32, i32, i32)> {
+    let used = used_colours(pose);
+    covered(
+        index,
+        row,
+        pose,
+        min_share,
+        |object| matching(&object.palette, row, used) == used.count_ones(),
+        hidden,
+    )
+}
+
+/// The colour indexes `pose` draws with, a bit each.
+fn used_colours(pose: &Pose) -> u16 {
+    pose.arr.iter().filter(|&&c| c != 0).fold(0, |used, &c| used | 1 << (c & 15))
+}
+
 /// The least share (per cent) of the opaque pixels of a pose of the index that a fighter behind others must show.
 const BEHIND_MIN_SHARE: u32 = 50;
 /// The most of those pixels (per cent) that may be missing with nothing in front of them.
@@ -153,10 +181,7 @@ fn smallest(
         .filter(|&(x, y)| pose.arr[y * pose.w + x] != 0)
         .collect();
     let opaque = points.len() as u32;
-    let mut used = 0_u16;
-    for &(x, y) in &points {
-        used |= 1 << (pose.arr[y * pose.w + x] & 15);
-    }
+    let used = used_colours(pose);
     // A group of no colour (the effects' art) is never a fighter's
     let mut groups: Vec<(bool, std::cmp::Reverse<u32>, u32, &PaletteGroup)> = index
         .palette_groups()

@@ -16,7 +16,10 @@ body:
     id: platform
     attributes:
       label: Platform and device
-      description: Windows version and graphics card, or the phone and its Android version.
+      description: >-
+        Windows version and graphics card, or the device and its Android version. On Linux, give the distribution,
+        graphics card and how you installed the game (AppImage, Flatpak or from source). On Steam Deck, say whether
+        you used Gaming Mode or Desktop Mode. For controller problems, name the controller and say if Steam Input was on.
     validations:
       required: true
   - type: dropdown
@@ -46,13 +49,15 @@ body:
     attributes:
       label: Log
       description: >-
-        Drag the log file here. In the game: Options > Gameplay > "Open log folder" (Windows) or "Share log" (Android);
-        take the file of the session with the problem (the newest is the one running now). On Windows the files are in
-        %LOCALAPPDATA%\dbz-ssd-recompiled\logs. After a crash the next start offers the same button.
+        Drag the log of the session with the problem here (the newest is the one running now). In Options > Gameplay,
+        choose "Open log folder" on desktop or "Share log" on Android. After a crash the next start offers the same button.
+        The usual folders are `%LOCALAPPDATA%\dbz-ssd-recompiled\logs` on Windows, `~/.local/share/dbz-ssd-recompiled/logs`
+        on Linux and `~/.var/app/io.github.jackrushante.DBZSSDRecompiled/data/dbz-ssd-recompiled/logs` for the Flatpak.
   - type: textarea
     id: files
     attributes:
       label: Screenshot and state
       description: >-
-        Drag files here. On Windows, F12 at the moment of the problem saves a .png and, beside it, a .ssdstate that
-        reproduces it, in Pictures\DBZ SSD Recompiled (put the state in a .zip). On a phone, a screenshot is already a help.
+        Drag files here. On Windows and Linux, F12 saves a .png and a .ssdstate beside it in `DBZ SSD Recompiled`
+        under Pictures. Without a Pictures folder, look in `screenshots` beside the `logs` folder above.
+        Put the state in a .zip. On a phone or handheld, a screenshot alone also helps.

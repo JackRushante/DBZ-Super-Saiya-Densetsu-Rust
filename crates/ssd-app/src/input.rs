@@ -51,7 +51,7 @@ pub struct InputState {
 }
 
 /// How far the left stick goes before it counts: a third of its way.
-const STICK_DEAD: f32 = 11_000.0;
+pub(crate) const STICK_DEAD: f32 = 11_000.0;
 /// The sine of 22.5 degrees: how much of the tilt a direction needs.
 const STICK_SIDE: f32 = 0.382_683_43;
 

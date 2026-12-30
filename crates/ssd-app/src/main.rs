@@ -9,6 +9,7 @@ mod canvas;
 mod chapter;
 mod debugger;
 mod egui_input;
+mod file_picker;
 mod filter;
 mod hd;
 mod hd_art;
@@ -33,6 +34,8 @@ mod replays;
 mod rom_setup;
 mod saves;
 mod screenshot;
+#[cfg(any(target_os = "android", target_os = "linux"))]
+mod setup;
 mod setup_ui;
 mod snapshot;
 mod tab_debugger;
@@ -82,6 +85,10 @@ struct Cli {
     /// The last start did not reach the title screen: this run has no data packs (not an option).
     #[arg(skip)]
     safe_start: bool,
+    /// Open the graphical launcher. With no page, ask only for what is still missing.
+    #[cfg(target_os = "linux")]
+    #[arg(long, value_enum, num_args = 0..=1, default_missing_value = "auto", exclusive = true)]
+    setup: Option<setup::Forced>,
     /// ROM to identify, normalise and cache (needed on first launch).
     #[arg(long)]
     rom: Option<PathBuf>,
@@ -267,6 +274,32 @@ pub fn run(args: Vec<std::ffi::OsString>) -> ExitCode {
 fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
     let started = std::time::Instant::now();
     let mut cli = Cli::parse_from(&args);
+    #[cfg(target_os = "linux")]
+    if let Some(page) = cli.setup {
+        let dir = paths::data_dir();
+        if let Err(error) = std::fs::create_dir_all(&dir) {
+            loading::failed(true, &format!("Cannot create {}: {error}", dir.display()));
+            return ExitCode::FAILURE;
+        }
+        logger::open_setup();
+        // Said before the setup asks for a ROM: the saves matter more than the ROM to whoever has them.
+        paths::set_persistent(true);
+        if !say_earlier_saves(cli.lang) {
+            return ExitCode::SUCCESS;
+        }
+        // Make the chosen mode part of the actual command line, so a later restart
+        // or chapter keeps it without opening setup again.
+        let mut launch = Vec::new();
+        match setup::run(&mut launch, &dir, Some(page)) {
+            Ok(true) => {}
+            Ok(false) => return ExitCode::SUCCESS,
+            Err(()) => return ExitCode::FAILURE,
+        }
+        if let Err(error) = packs::replace_run(&launch) {
+            loading::failed(true, &format!("The game could not start: {error}"));
+            return ExitCode::FAILURE;
+        }
+    }
     // A run that writes the player's files keeps its log; `SSD_LOG=1` makes any other keep it too.
     if persists(&cli) || std::env::var("SSD_LOG").is_ok_and(|v| v == "1") {
         logger::open();
@@ -315,12 +348,9 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
     // An earlier Linux build kept its files in the launch folder. Said before the ROM is looked for: the ROM kept
     // there is not read either.
     #[cfg(target_os = "linux")]
-    if persists(&cli) {
-        lang::configure(cli.lang);
-        if !loading::tell_earlier_saves() {
-            logger::mark(logger::Stage::Ended);
-            return ExitCode::SUCCESS;
-        }
+    if persists(&cli) && !say_earlier_saves(cli.lang) {
+        logger::mark(logger::Stage::Ended);
+        return ExitCode::SUCCESS;
     }
     let rom = match rom_setup::resolve_rom(cli.rom.as_deref(), cli.ips.as_deref(), cli.force_rom) {
         Ok(rom_setup::RomSetup::Ready(bytes)) => bytes,
@@ -528,6 +558,17 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
         log::error!("the game did not restart: {error}");
     }
     code
+}
+
+/// Linux: says once in a launch where the saves of an earlier version are, when this one has none (see
+/// [`loading::tell_earlier_saves`]). `false` when the player closed the window.
+#[cfg(target_os = "linux")]
+fn say_earlier_saves(language: Option<ssd_menus::Language>) -> bool {
+    if packs::restarted() {
+        return true;
+    }
+    lang::configure(language);
+    loading::tell_earlier_saves()
 }
 
 /// What the run says when it goes without packs after a start that did not finish.
@@ -967,6 +1008,16 @@ mod tests {
 
     fn parse(args: &[&str]) -> Cli {
         Cli::try_parse_from(std::iter::once("ssd-recompiled").chain(args.iter().copied())).unwrap()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn graphical_setup_is_a_separate_launch() {
+        assert_eq!(parse(&[]).setup, None);
+        assert_eq!(parse(&["--setup"]).setup, Some(setup::Forced::Relaunch));
+        assert_eq!(parse(&["--setup", "mode"]).setup, Some(setup::Forced::Mode));
+        assert_eq!(parse(&["--setup", "pack"]).setup, Some(setup::Forced::Pack));
+        assert!(Cli::try_parse_from(["ssd", "--setup", "--headless-frames", "1"]).is_err());
     }
 
     #[test]

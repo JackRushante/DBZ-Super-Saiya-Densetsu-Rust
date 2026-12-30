@@ -1,0 +1,8 @@
+#!/bin/sh
+# The same entry point for a desktop shortcut, Steam and the AppImage's AppRun link.
+set -eu
+export SDL_APP_ID=io.github.jackrushante.DBZSSDRecompiled
+if [ "$#" -eq 0 ]; then
+    set -- --setup
+fi
+exec "$(dirname "$(readlink -f "$0")")/ssd-recompiled" "$@"

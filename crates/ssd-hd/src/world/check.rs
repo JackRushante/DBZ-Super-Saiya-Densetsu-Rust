@@ -34,6 +34,9 @@ pub struct TileCheck {
     /// Of the tiles outside the map, the ones whose word differs (the game fills the ring beyond
     /// a map edge with whatever it holds: a scripted camera can show it).
     pub outside_differing: u64,
+    /// The tiles inside the map whose word differs, counted also while the window overhangs
+    /// the map (`differing` leaves those out): what [`TileCheck::is_map`] judges.
+    pub inside_differing: u64,
     /// Tiles of a row the game never built, where the lookup is not 0 (the tiles of the first
     /// 224 lines only, not counted in `differing`).
     pub unbuilt: u64,
@@ -46,13 +49,17 @@ pub struct TileCheck {
 impl TileCheck {
     /// Whether BG2 shows the field's map: most of the tiles are the lookup's. The game also
     /// uses the field's mode for pictures of its own (a cutscene on BG2), where they are not.
+    ///
+    /// The tiles inside the map are judged also while the window overhangs it: a scene's own
+    /// picture can shake or scroll over the edge of the map left in the work RAM, and the
+    /// tiles are then all that says it is not the map.
     #[must_use]
     pub fn is_map(&self) -> bool {
         let inside = self.tiles - self.outside;
         if inside == 0 {
             (self.differing + self.outside_differing) * 4 <= self.tiles
         } else {
-            self.differing * 4 <= inside
+            self.inside_differing * 4 <= inside
         }
     }
 }
@@ -73,7 +80,8 @@ pub fn check_tiles(rom: Rom<'_>, state: &FieldState, log: &FrameLog) -> TileChec
     let mut rows: BTreeMap<i32, (Vec<TileDifference>, u32)> = BTreeMap::new();
     // Whether the window ever reaches beyond the map: a scripted camera pans in from outside
     // the map, and the game's ring then holds its own tiles over the whole picture (not only
-    // beyond the edge), so no tile is judged
+    // beyond the edge), so no difference is counted against the lookup (`inside_differing`
+    // still counts them)
     let mut overhang = false;
     let mut work = Vec::new();
     if !log.vram_writes.is_empty() {
@@ -132,6 +140,9 @@ pub fn check_tiles(rom: Rom<'_>, state: &FieldState, log: &FrameLog) -> TileChec
                 .partition(|d| overhang || !state.map.contains(d.world.0, d.world.1));
             check.outside_differing += outside.len() as u64;
             check.differing += inside.len() as u64;
+            check.inside_differing +=
+                differences.iter().filter(|d| state.map.contains(d.world.0, d.world.1)).count()
+                    as u64;
             if check.first.is_none() {
                 check.first = inside.first().map(|&&d| d);
             }
@@ -194,9 +205,23 @@ mod tests {
         };
         assert!(beyond_the_edge.is_map());
         // The same count of differences inside the map is not the map
-        let wrong_tiles =
-            TileCheck { differing: 441, outside_differing: 0, ..beyond_the_edge.clone() };
+        let wrong_tiles = TileCheck {
+            differing: 441,
+            inside_differing: 441,
+            outside_differing: 0,
+            ..beyond_the_edge.clone()
+        };
         assert!(!wrong_tiles.is_map());
+        // While the window overhangs, no difference is counted against the lookup: the ones
+        // inside the map still say that this is a picture
+        let shaken = TileCheck {
+            tiles: 957,
+            outside: 29,
+            outside_differing: 957,
+            inside_differing: 928,
+            ..TileCheck::default()
+        };
+        assert!(!shaken.is_map());
         // A picture that is all outside the map has nothing to bind
         let nothing_inside = TileCheck {
             tiles: 100,

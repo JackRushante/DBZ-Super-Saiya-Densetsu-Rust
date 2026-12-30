@@ -174,9 +174,11 @@ fn earlier_saves_words(
 #[cfg(target_os = "linux")]
 pub fn tell_earlier_saves() -> bool {
     let new = crate::paths::data_dir();
-    let program =
-        std::env::current_exe().ok().and_then(|exe| exe.parent().map(std::path::Path::to_path_buf));
-    let places: Vec<_> = std::env::current_dir().ok().into_iter().chain(program).collect();
+    let places = crate::paths::earlier_places(
+        std::env::current_dir().ok(),
+        std::env::var_os("APPIMAGE").map(Into::into),
+        std::env::current_exe().ok(),
+    );
     let named = std::env::var_os("SSD_DATA_DIR").is_some();
     let Some(old) = crate::paths::earlier_saves(named, &new, &places) else { return true };
     log::warn!(

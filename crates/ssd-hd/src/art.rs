@@ -151,6 +151,20 @@ const FADE_SLACK: usize = 8;
 /// looked among, so a sliver of a few columns is never drawn as anyone else.
 const OWN_CUT_MIN_SHARE: u32 = 10;
 
+/// The tallest sprite: the pieces of a figure that start above the picture are not read, so a
+/// figure that starts within this many lines of the top may lack all that is above it.
+const TALLEST_SPRITE: i32 = 32;
+
+/// Whether column `x`, row `y` of the box of the field figure `pose` is a place where the figure
+/// cannot show: past a side of `view`, or above or below the picture when the figure reaches that
+/// far.
+fn past_the_edge(pose: &Pose, view: &poses::View, x: i32, y: i32) -> bool {
+    let (column, top) = (pose.org.0 + x, pose.org.1 + poses::ROW_OF_CAPTURE);
+    let above = y < 0 && top < TALLEST_SPRITE;
+    let below = top + y >= poses::KEPT_LINES;
+    column < view.left || column >= view.right || above || below
+}
+
 /// Where a battle cuts a fighter thrown up or falling: a fighter's part that starts within a sprite's height of the top of
 /// the picture, or that reaches this line (the menus are below), may lack all that is above or below it.
 const BATTLE_TOP_CUT: i32 = 16;
@@ -826,6 +840,8 @@ pub(crate) struct ArtState {
     partials: FxHashMap<u64, Option<(u32, i32, i32)>>,
     /// The answers of [`ArtState::own_pose_at_the_edge`].
     own_cuts: FxHashMap<OwnCut, Option<(u32, i32, i32)>>,
+    /// The answers of [`ArtState::cut_figure`], by the pose's key and place.
+    cut_figures: FxHashMap<PartPlace, Option<(u32, i32, i32)>>,
     /// For the parts of BG fighters seen, by key and place: the pose of the index behind what covers them.
     behinds: FxHashMap<PartPlace, (u32, i32, i32)>,
     /// The number of poses of each unit of the index (see [`ArtState::unit_for`]).
@@ -911,6 +927,7 @@ impl ArtState {
             cgram: Vec::new(),
             partials: FxHashMap::default(),
             own_cuts: FxHashMap::default(),
+            cut_figures: FxHashMap::default(),
             behinds: FxHashMap::default(),
             unit_sizes: std::sync::OnceLock::new(),
             shapes: FxHashMap::default(),
@@ -1812,7 +1829,14 @@ impl ArtState {
                         && stats[n].opaque >= partial::MIN_OPAQUE
                         && (pose.cut || stats[n].stripy >= STRIPY_PARTIAL) =>
                     {
-                        match self.holding(pose, &rows[n]) {
+                        // A figure of the field the screen's edge cuts, not a fade's stripes, is taken
+                        // for a picture only when it can be no other
+                        let found = if pose.cut && stats[n].stripy < STRIPY_PARTIAL {
+                            self.cut_figure(pose, &rows[n], view)
+                        } else {
+                            self.holding(pose, &rows[n])
+                        };
+                        match found {
                             Some((held, at)) => (held, at, false),
                             None => continue,
                         }
@@ -2795,6 +2819,35 @@ impl ArtState {
         };
         let (at, dx, dy) = found?;
         Some((self.whole_pose(&shown, at, (dx, dy)), at))
+    }
+
+    /// The pose of the index that the field figure `pose`, cut by an edge of `view` or of the
+    /// picture, is a part of (see [`partial::cut`]): `None`, and the game's own pixels, when no
+    /// pose is certainly it.
+    fn cut_figure(
+        &mut self,
+        pose: &Pose,
+        row: &[[u8; 3]; 16],
+        view: &poses::View,
+    ) -> Option<(Pose, u32)> {
+        // (where the pose stands decides what is past the edge)
+        let memo = (pose.key, pose.org);
+        let found = match self.cut_figures.get(&memo) {
+            Some(found) => *found,
+            None => {
+                let found = partial::cut(&self.pack.art, row, pose, CUT_MIN_SHARE, |x, y| {
+                    past_the_edge(pose, view, x, y)
+                });
+                if self.cut_figures.len() >= PARTIAL_CACHE {
+                    self.cut_figures.clear();
+                }
+                self.cut_figures.insert(memo, found);
+                found
+            }
+        };
+        let (at, dx, dy) = found?;
+        let at = self.as_the_whole_pose(at, row);
+        Some((self.whole_pose(pose, at, (dx, dy)), at))
     }
 
     /// The pose of object `at` (mirrored when `at` says so) placed so that `pose`'s top-left pixel falls on its pixel

@@ -483,7 +483,8 @@ pub(super) fn assemble(
     }
     let tail = [h as u8, w as u8];
     let key = if fighter { digest(&arr, tail) } else { digest(&rgba, tail) };
-    let shadow = !fighter && flat_dark(&rgba) && (ellipse(&arr, w, h) || blob(&arr, w, h));
+    let shadow =
+        !fighter && flat_dark(&rgba) && (ellipse(&arr, w, h) || blob(&arr, w, h) || joined(group));
     let mut sprites = 0_u128;
     for s in group {
         sprites |= 1 << s.idx;
@@ -611,6 +612,35 @@ pub(super) fn blob(arr: &[u8], w: usize, h: usize) -> bool {
         let Some(first) = row.iter().position(|&c| c != 0) else { return false };
         let last = row.iter().rposition(|&c| c != 0).unwrap_or(first);
         !row[first..=last].contains(&0)
+    })
+}
+
+/// Whether the sprites of `group` are the ground shadows of fighters who stand together: the
+/// game writes the sprites of one shadow one after another, so in the order of the OAM the group
+/// splits into runs that each are a shadow by themselves. Two that touch or stand a little apart
+/// are one cluster with a gap in a row, which [`blob`] refuses.
+fn joined(group: &[&Sprite]) -> bool {
+    let mut order = group.to_vec();
+    order.sort_by_key(|s| s.idx);
+    // `split[n]`: the first `n` sprites are whole shadows
+    let mut split = vec![false; order.len() + 1];
+    split[0] = true;
+    for end in 1..=order.len() {
+        split[end] = (0..end).any(|start| split[start] && one_of_joined(&order[start..end]));
+    }
+    split[order.len()]
+}
+
+/// The narrowest shadow of [`joined`] that is not an ellipse (a shadow the screen's edge cuts, or
+/// one a hit bends): narrower flat shapes are debris.
+const JOINED_MIN_WIDTH: usize = 32;
+
+/// Whether the opaque pixels of `sprites` together are one shadow of [`joined`].
+fn one_of_joined(sprites: &[&Sprite]) -> bool {
+    let none = |_: &Sprite, _: usize, _: u8| [0_u8; 3];
+    assemble(sprites, true, &none).is_some_and(|pose| {
+        ellipse(&pose.arr, pose.w, pose.h)
+            || pose.w >= JOINED_MIN_WIDTH && blob(&pose.arr, pose.w, pose.h)
     })
 }
 
@@ -1059,7 +1089,7 @@ const FIELD_GAP: i32 = 2;
 
 /// The lines [`sprites`] keeps: one that starts at line 224 or below is not a sprite of the
 /// capture's, though a frame of 239 lines shows it.
-const KEPT_LINES: i32 = 224;
+pub(crate) const KEPT_LINES: i32 = 224;
 
 impl Pose {
     /// Whether the group runs into the top or the bottom of the picture, where the capture's sprites
@@ -1154,6 +1184,55 @@ mod tests {
 
     fn sprite(idx: u8, x: i32, y: i32, pal: u8, pix: Vec<u8>) -> Sprite {
         Sprite { idx, x, y, w: 8, h: 8, pal, priority: 2, pix }
+    }
+
+    /// The seven 8 x 8 pieces of a ground shadow 56 pixels wide at `(x, y)`, from OAM entry
+    /// `first` on.
+    fn shadow_at(first: u8, x: i32, y: i32) -> Vec<Sprite> {
+        (0..7_u8)
+            .map(|tile| {
+                let pix = (0..64_u8)
+                    .map(|n| {
+                        let px = f32::from(tile * 8 + n % 8) + 0.5;
+                        let py = f32::from(n / 8) + 0.5;
+                        u8::from(((px - 28.0) / 28.0).powi(2) + ((py - 4.0) / 4.0).powi(2) <= 1.0)
+                    })
+                    .collect();
+                sprite(first + tile, x + i32::from(tile) * 8, y, 0, pix)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_shadows_of_fighters_who_stand_together_are_shadows() {
+        let dark = |_: &Sprite, _: usize, _: u8| [40_u8, 40, 40];
+        let bright = |_: &Sprite, _: usize, _: u8| [250_u8, 240, 160];
+        // Overlapping, a little apart, and one of them a few lines lower
+        for (apart, lower) in [(44, 0), (58, 0), (52, 4)] {
+            let mut sprites = shadow_at(0, 0, 0);
+            sprites.extend(shadow_at(7, apart, lower));
+            let group: Vec<&Sprite> = sprites.iter().collect();
+            let pose = assemble(&group, false, &dark).unwrap();
+            assert!(!ellipse(&pose.arr, pose.w, pose.h) && !blob(&pose.arr, pose.w, pose.h));
+            assert!(pose.shadow, "{apart} apart, {lower} lower");
+            assert!(!assemble(&group, false, &bright).unwrap().shadow, "bright: an effect");
+        }
+    }
+
+    #[test]
+    fn a_flat_dark_effect_that_is_not_made_of_shadows_is_no_shadow() {
+        let dark = |_: &Sprite, _: usize, _: u8| [0_u8; 3];
+        // Dashes: a gap in every row of every piece, and no run of pieces is a shadow
+        let dashes: Vec<u8> = (0..64).map(|n| u8::from(n % 8 < 5 && (n / 8) % 3 != 2)).collect();
+        let sprites: Vec<Sprite> =
+            (0..10_u8).map(|n| sprite(n, i32::from(n) * 8, 0, 0, dashes.clone())).collect();
+        let group: Vec<&Sprite> = sprites.iter().collect();
+        assert!(!assemble(&group, false, &dark).unwrap().shadow);
+        // A shadow with something else beside it that is none
+        let mut sprites = shadow_at(0, 0, 0);
+        sprites.push(sprite(7, 60, 0, 0, dashes));
+        let group: Vec<&Sprite> = sprites.iter().collect();
+        assert!(!assemble(&group, false, &dark).unwrap().shadow);
     }
 
     fn filled(color: u8) -> Vec<u8> {

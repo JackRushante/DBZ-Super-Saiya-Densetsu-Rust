@@ -21,6 +21,8 @@ body:
       options:
         - Windows
         - Android
+        - Linux
+        - Steam Deck
     validations:
       required: true
   - type: dropdown

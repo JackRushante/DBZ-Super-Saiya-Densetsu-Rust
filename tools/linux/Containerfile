@@ -1,0 +1,59 @@
+# The build hosts of the Linux packages (tools/linux/build-in-container.sh). The images are pinned by digest,
+# Debian's packages by the state of its archive at one moment, and the AppImage tools by the hashes of pins.sh.
+# Debian 11's last state: its support ended on 2026-08-31 and its security files left the archive after that.
+ARG BULLSEYE=20260901T000000Z
+ARG TRIXIE=20261228T000000Z
+
+FROM docker.io/library/rust:1.99.1-trixie@sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07 AS rust
+
+# The executable and the AppImage are built on Debian 11, so that they run with glibc 2.31 and newer.
+FROM docker.io/library/debian:bullseye-slim@sha256:e5b6442dd2e9684cf5e87d8338b5968f3b348636fc0be6d7850a381e3731a2bd AS appimage
+ARG BULLSEYE
+RUN set -eu; \
+    at=http://snapshot.debian.org/archive; \
+    printf 'deb [check-valid-until=no] %s main\n' "$at/debian/$BULLSEYE bullseye" "$at/debian/$BULLSEYE bullseye-updates" \
+        "$at/debian-security/$BULLSEYE bullseye-security" > /etc/apt/sources.list; \
+    apt-get -o Acquire::Retries=5 update; \
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+        appstream build-essential ca-certificates cmake curl desktop-file-utils file imagemagick pkg-config python3 \
+        libasound2-dev libdbus-1-dev libdrm-dev libegl1-mesa-dev libgbm-dev libgl1-mesa-dev libgles2-mesa-dev \
+        libpulse-dev libudev-dev libwayland-bin libwayland-dev libx11-dev libxcursor-dev libxext-dev \
+        libxfixes-dev libxi-dev libxkbcommon-dev libxrandr-dev libxss-dev libxtst-dev wayland-protocols \
+        libpango1.0-dev meson ninja-build xz-utils; \
+    rm -rf /var/lib/apt/lists/*
+COPY pins.sh /opt/pins.sh
+RUN set -eu; . /opt/pins.sh; \
+    curl -fsSL --retry 5 -o /opt/appimagetool "$APPIMAGETOOL_URL"; \
+    curl -fsSL --retry 5 -o /opt/runtime-x86_64 "$APPIMAGE_RUNTIME_URL"; \
+    printf '%s  %s\n' "$APPIMAGETOOL_SHA256" /opt/appimagetool "$APPIMAGE_RUNTIME_SHA256" /opt/runtime-x86_64 \
+        | sha256sum -c -; \
+    chmod +x /opt/appimagetool
+# libdecor, for its headers: see pins.sh.
+RUN set -eu; . /opt/pins.sh; \
+    curl -fsSL --retry 5 -o /tmp/libdecor.tar.xz "$LIBDECOR_URL"; \
+    printf '%s  %s\n' "$LIBDECOR_SHA256" /tmp/libdecor.tar.xz | sha256sum -c -; \
+    mkdir /tmp/libdecor; tar -xf /tmp/libdecor.tar.xz -C /tmp/libdecor --strip-components=1; \
+    meson setup --prefix=/usr --libdir=lib/x86_64-linux-gnu -Ddemo=false -Dgtk=disabled /tmp/libdecor/build /tmp/libdecor; \
+    ninja -C /tmp/libdecor/build install; \
+    rm -rf /tmp/libdecor /tmp/libdecor.tar.xz
+COPY --from=rust /usr/local/rustup /usr/local/rustup
+COPY --from=rust /usr/local/cargo /usr/local/cargo
+# The toolchain of the image, not rust-toolchain.toml's channel: nothing more is downloaded.
+ENV RUSTUP_HOME=/usr/local/rustup RUSTUP_TOOLCHAIN=1.99.1 PATH=/usr/local/cargo/bin:$PATH \
+    CMAKE=/usr/bin/cmake APPIMAGETOOL=/opt/appimagetool APPIMAGE_RUNTIME=/opt/runtime-x86_64 \
+    APPIMAGE_EXTRACT_AND_RUN=1
+
+# The Flatpak is packed on Debian 13, whose flatpak knows the --device=input permission. It takes the executable
+# built above; cargo is only asked what the licences are.
+FROM rust AS flatpak
+ARG TRIXIE
+RUN set -eu; \
+    at=http://snapshot.debian.org/archive; \
+    rm -rf /etc/apt/sources.list.d/*; \
+    printf 'deb [check-valid-until=no] %s main\n' "$at/debian/$TRIXIE trixie" "$at/debian/$TRIXIE trixie-updates" \
+        "$at/debian-security/$TRIXIE trixie-security" > /etc/apt/sources.list; \
+    apt-get -o Acquire::Retries=5 update; \
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+        appstream appstream-compose binutils ca-certificates flatpak imagemagick python3; \
+    rm -rf /var/lib/apt/lists/*
+ENV RUSTUP_TOOLCHAIN=1.99.1

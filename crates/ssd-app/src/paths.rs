@@ -41,6 +41,18 @@ pub fn earlier_saves(named: bool, data: &Path, places: &[PathBuf]) -> Option<Pat
     places.iter().map(|place| place.join("dbz-ssd-recompiled")).find(|old| has_saves(old))
 }
 
+/// Where the folder of an earlier build may be: the launch folder `cwd`, the folder of the AppImage the game runs from
+/// (`appimage`, the file the AppImage's runtime names; the program itself is inside its mount) and the program's.
+#[cfg(any(target_os = "linux", test))]
+pub fn earlier_places(
+    cwd: Option<PathBuf>,
+    appimage: Option<PathBuf>,
+    program: Option<PathBuf>,
+) -> Vec<PathBuf> {
+    let beside = |file: Option<PathBuf>| file.and_then(|file| file.parent().map(Path::to_path_buf));
+    cwd.into_iter().chain(beside(appimage)).chain(beside(program)).collect()
+}
+
 /// Whether the data folder `data` holds progress: a battery save or a save state, of the main game or of a chapter.
 /// Settings, logs and caches alone are none.
 #[cfg(any(target_os = "linux", test))]
@@ -121,6 +133,17 @@ mod tests {
             }
             assert!(!data.exists(), "nothing is written");
         }
+    }
+
+    #[test]
+    fn the_appimage_looks_beside_its_own_file_too() {
+        let places = super::earlier_places(
+            Some(PathBuf::from("/launch")),
+            Some(PathBuf::from("/apps/game.AppImage")),
+            Some(PathBuf::from("/mount/usr/bin/game")),
+        );
+        assert_eq!(places, ["/launch", "/apps", "/mount/usr/bin"].map(PathBuf::from));
+        assert_eq!(super::earlier_places(None, None, None), Vec::<PathBuf>::new());
     }
 
     #[test]

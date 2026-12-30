@@ -524,6 +524,59 @@ fn a_fade_in_is_drawn_from_one_drawing_whole_or_in_stripes() {
     }
 }
 
+/// One 16 x 16 sprite of palette 3, solid colour 2 (green), whose right edge is the window's: a
+/// figure of the field that the edge cuts.
+fn cut_figure_log() -> FrameLog {
+    let mut log = log(regs());
+    log.oam_low[0] = 240;
+    log.oam_low[1] = 50;
+    log.oam_low[3] = 3 << 1;
+    log.oam_high[0] = 0b10;
+    for tile in [0_usize, 1, 16, 17] {
+        log.vram[tile * 16..tile * 16 + 8].fill(0xFF00);
+    }
+    log.cgram_start[0x80 + 3 * 16 + 2] = 0x03E0;
+    log
+}
+
+#[test]
+fn a_figure_the_edge_cuts_is_drawn_only_from_a_picture_it_can_be_no_other_than() {
+    for (width, height, colour, drawn) in [
+        // The whole figure: what it lacks is past the edge
+        (32_u16, 16_u16, [0, 255, 0], true),
+        // A big thing that only holds the pixels: its lower half would be on the screen
+        (16, 32, [0, 255, 0], false),
+        // The same box drawn in other colours: another subject
+        (32, 16, [255, 0, 0], false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("art/o.png");
+        write_png(&path, u32::from(width) * 4, u32::from(height) * 4, |_, _| [0, 0, 255, 255]);
+        let mut palette = Palette { mask: 0b100, ..Palette::default() };
+        palette.colors[2] = colour;
+        let held = Object {
+            key: 1,
+            id: "field-x-000".to_owned(),
+            luma: false,
+            palette,
+            mask: vec![0xFF; usize::from(width) * usize::from(height) / 8],
+            width,
+            height,
+            art: "art/o.png".to_owned(),
+        };
+        let pack = pack_of(dir.path(), Vec::new(), ArtIndex::new(Vec::new(), vec![held]));
+        let mut renderer = Renderer::new();
+        renderer.set_art(Some(pack));
+        let frame = renderer.render_hd(&cut_figure_log(), options(4)).unwrap();
+        let expected = if drawn { [0, 0, 255] } else { [0, 255, 0] };
+        assert_eq!(
+            pixel(&frame, 248 * 4 + 1, 58 * 4 + 1),
+            expected,
+            "{width} x {height} {colour:?}"
+        );
+    }
+}
+
 #[test]
 fn a_whole_fighter_with_no_art_is_not_taken_for_a_piece_of_another_pose() {
     let dir = tempfile::tempdir().unwrap();

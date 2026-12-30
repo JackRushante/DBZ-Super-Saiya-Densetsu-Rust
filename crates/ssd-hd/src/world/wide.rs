@@ -3300,6 +3300,51 @@ mod tests {
         assert_eq!(classify(Rom(&rom), 0x00, Some(&state), &picture), Scene::Bordered);
     }
 
+    /// A scene's own picture on BG2 while the work RAM still holds the last field's map and
+    /// camera, the screen shaken (`h`) or scrolled (`v`) over that map's edge.
+    fn picture_over_the_edge(rom: &[u8], state: &FieldState, h: u16, v: u16) -> FrameLog {
+        let mut log = field_log(rom, state, &[]);
+        for (index, word) in log.vram[BG2_MAP..BG2_MAP + 0x800].iter_mut().enumerate() {
+            *word = noise(7000 + index as u32) as u16;
+        }
+        for entry in &mut log.entries {
+            entry.regs.bg_h_scroll[1] = h;
+            entry.regs.bg_v_scroll[1] = v;
+        }
+        log
+    }
+
+    #[test]
+    fn a_picture_scrolled_over_the_maps_edge_is_not_the_map() {
+        let rom = rom();
+        let state = state(1, (0, 0), &[]);
+        // A shake to the left of the map, a climb below it: a story scene draws both
+        for (h, v) in [(0xFFFC, 0), (0, 108)] {
+            let log = picture_over_the_edge(&rom, &state, h, v);
+            assert!(!check_tiles(Rom(&rom), &state, &log).is_map(), "scroll {h}, {v}");
+            let hd = HdOptions { scale: 2, look: crate::Look::Crisp };
+            let options = WideOptions { width: 372, hud: HudPlacement::Window };
+            let source = vec![0_u8; 512 * 256 * 4];
+            let dir = tempfile::tempdir().unwrap();
+            let pack = map_art_pack(dir.path(), &source, [10, 200, 30, 255]);
+            let mut renderer = WideRenderer::new();
+            renderer.set_art(Some(pack));
+            let art = renderer.render_hd(Rom(&rom), 0x07, Some(&state), &log, options, hd).unwrap();
+            assert!(art.picture.rgba.chunks(4).all(|pixel| pixel[..3] != [10, 200, 30]));
+        }
+    }
+
+    #[test]
+    fn a_camera_that_pans_in_from_beyond_the_maps_edge_still_shows_the_map() {
+        let rom = rom();
+        let state = state(2, (0, 0), &[]);
+        let mut log = field_log(&rom, &state, &[]);
+        for entry in &mut log.entries {
+            entry.regs.bg_h_scroll[1] = 0xFFC0;
+        }
+        assert!(check_tiles(Rom(&rom), &state, &log).is_map());
+    }
+
     #[test]
     fn a_flight_is_the_plane_in_the_flight_states_and_a_title_is_not() {
         let rom = rom();

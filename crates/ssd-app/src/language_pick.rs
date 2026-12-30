@@ -1,6 +1,6 @@
 //! The first launch's choice of the language (Enhanced mode): before the game's first frame, while the PC file holds
 //! no language and `--lang` names none, the game's window shows the setup page of `ssd_menus::setup`
-//! ([`Page::Language`]) in the HD menus' style, full screen. The arrows, the d-pad, Enter, Space, X and the pad's
+//! ([`Page::Language`]) in the HD menus' style, full screen. The arrows, d-pad, left stick, Enter, Space, X and the pad's
 //! South and East buttons choose with the keys; a click (desktop) or a tap (the touch screen's fingers, which the game
 //! takes from SDL itself) chooses a button. The choice is written to the PC file, so it is asked once. A run that
 //! does not persist (a headless run, a snapshot, a replay) never asks.
@@ -77,6 +77,7 @@ pub fn run(
     gamepads: (Option<&sdl3::GamepadSubsystem>, &mut Vec<Gamepad>),
 ) -> anyhow::Result<Option<Language>> {
     let (subsystem, pads) = gamepads;
+    let mut sticks = setup_ui::Sticks::default();
     let mut page = Setup::new(Page::Language);
     let mut art = Art::empty();
     #[cfg_attr(not(target_os = "android"), allow(unused_mut))]
@@ -93,12 +94,16 @@ pub fn run(
                 Event::GamepadButtonDown { button, .. } => {
                     commands.extend(button_of(button).and_then(|key| page.key(key)));
                 }
+                Event::GamepadAxisMotion { which, axis, value, .. } => {
+                    commands.extend(sticks.moved(which, axis, value).and_then(|key| page.key(key)));
+                }
                 Event::GamepadAdded { which, .. } => {
                     if let Some(pad) = subsystem.and_then(|subsystem| subsystem.open(which).ok()) {
                         pads.push(pad);
                     }
                 }
                 Event::GamepadRemoved { which, .. } => {
+                    sticks.remove(which);
                     pads.retain(|pad| pad.id().ok() != Some(which));
                 }
                 // A finger (the game turns SDL's touch-to-mouse events off where it has touch controls).
