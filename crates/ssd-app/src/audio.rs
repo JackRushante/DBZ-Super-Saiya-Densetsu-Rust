@@ -182,9 +182,10 @@ impl Audio {
         vec![0.0; (FREQUENCY as f32 * TARGET_MS / 1000.0) as usize * 2]
     }
 
-    /// Replaces what is queued with silence, after a state was loaded: a pause keeps the queue, and the resume would
-    /// play the sound of before the load. Silence and not nothing, so that the device does not run dry either.
-    pub fn silence_queued(&self) {
+    /// Discard the sound from before a state load. Drawing the first new frame can take longer
+    /// than the whole queue, so hold the silence until that frame has supplied its samples.
+    pub fn silence_queued(&mut self) {
+        self.set_paused(true);
         let Some(stream) = &self.stream else { return };
         if let Err(e) = stream.clear().and_then(|()| stream.put_data_f32(&Self::silence())) {
             log::warn!("cannot drop the queued audio: {e}");
@@ -339,9 +340,14 @@ mod tests {
             let stream = audio.stream.as_ref().unwrap();
             stream.put_data_f32(&vec![0.5; FREQUENCY as usize * 2]).unwrap();
             audio.silence_queued();
+            let stream = audio.stream.as_ref().unwrap();
             let queued = ms_of(usize::try_from(stream.queued_bytes().unwrap()).unwrap());
             assert!((queued - TARGET_MS).abs() < 1.0, "{queued} ms queued");
             assert!(stream.device_paused().unwrap());
+            // A load while playing must also hold the silence until the new frame is ready.
+            audio.set_paused(false);
+            audio.silence_queued();
+            assert!(audio.stream.as_ref().unwrap().device_paused().unwrap());
             audio.stream = None;
             assert_eq!(format(), closed, "no stream, no open device");
             audio.reopen(&sdl);

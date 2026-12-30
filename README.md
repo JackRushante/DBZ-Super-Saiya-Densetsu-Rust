@@ -368,8 +368,13 @@ On Android, *This device* replaces *This PC* and the Video page starts at *Scale
   A change of display, scale or aspect asks *Keep* or *Revert* and reverts by itself
   after 10 seconds.
 - **Audio** (this PC): one volume (the console mixes music and effects together) and stereo or mono.
-- **Controls** (this PC): every SNES button and shortcut on the keyboard and on a gamepad; a key already in use is
-  refused and the help says by which action.
+- **Controls** (this PC) lets you remap every SNES button and shortcut. The help names the action using a key
+  if you try to give it to another one. On **Gamepad**, press Up from Device to reach **Profile** beside Screenshot.
+  Press the current confirm button to switch. **SNES** keeps your existing layout and defaults to the SNES positions.
+  **Xbox / Deck** matches the letters on the buttons, with A at the bottom to confirm and B on the right to go back.
+  **PlayStation** uses Cross to confirm, Circle to go back, Square for X and Triangle for Y.
+  Each profile remembers its own changes. Reset page keeps the profile in use and puts back its buttons, with the
+  keyboard, touch and turbo settings; the other two profiles stay as they are.
 - **Accessibility** (this PC): larger text, high-contrast menus (white windows, black text and frames) and a
   colour-blind-safe cursor (a bigger blue arrow with a bar under the row), with a sample window.
 - **Game**: *Load game* goes on from the save of another slot without passing by the title, and *Restart game* closes the
@@ -450,7 +455,8 @@ release linked beside them:
 
 **Keys.** Arrows = D-pad, X = A, Z = B, S = X, A = Y, Q = L, W = R, Enter = Start, Right Shift = Select. Tab cycles
 the speed (x1, x2, x4, x8), P pauses, F5 and F9 save and load a state, 1 to 4 choose the state slot, F1 shows the
-debug panel, F12 saves a screenshot as a PNG in your Pictures folder, Esc quits. A standard gamepad works too (the SNES layout by position).
+debug panel, F12 saves a screenshot as a PNG in your Pictures folder, Esc quits. A standard gamepad uses the SNES
+positions by default. Change the profile in **Options > Controls > Gamepad**.
 
 **Where things are.** Saves, states and the cached ROM are under `%LOCALAPPDATA%\dbz-ssd-recompiled\`; on Linux
 under `~/.local/share/dbz-ssd-recompiled/` (`$XDG_DATA_HOME/dbz-ssd-recompiled/` if you have set that variable; the
@@ -719,7 +725,7 @@ New story chapters after the Frieza saga, faithful to the anime, English only.
 
 ### M13: Platforms and controls
 
-- **Controller profiles** (the remapping came with M7).
+- **Controller profiles** in Options > Controls (SNES, Xbox / Deck and PlayStation).
 - **macOS** builds.
 - The **Steam Deck** tried on a real one (controller layout, handheld resolution).
 

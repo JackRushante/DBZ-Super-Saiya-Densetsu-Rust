@@ -177,9 +177,9 @@ fn window_title(speed: Speed, slot: u8) -> String {
 }
 
 /// Writes the machine state to the slot file, with the HD menus' part of it, `session` (see [`saves::write_state`]).
-fn save_state(machine: &Machine, slot: u8, session: Option<&[u8]>) -> anyhow::Result<PathBuf> {
+fn write_slot(slot: u8, bytes: &[u8], session: Option<&[u8]>) -> anyhow::Result<PathBuf> {
     let path = hotkeys::state_path(slot);
-    saves::write_state(&path, &machine.save_state(), session)?;
+    saves::write_state(&path, bytes, session)?;
     Ok(path)
 }
 
@@ -774,8 +774,9 @@ fn apply_controls(
         Some(Effect::Save(slot)) => {
             // The HD menus' part of the state (the bag, the cheats), which the machine's state does not hold.
             let session = state.hd.as_ref().and_then(Hd::session_bytes);
+            let bytes = state_bytes(machine, skipped_frame(machine, state.ppu_stale));
             if paths::persists() {
-                match save_state(machine, slot, session.as_deref()) {
+                match write_slot(slot, &bytes, session.as_deref()) {
                     Ok(path) => {
                         saves::write_field(&path, state.hd.as_ref(), machine.wram());
                         log::info!("state saved to {}", path.display());
@@ -793,9 +794,7 @@ fn apply_controls(
                     .as_ref()
                     .filter(|hd| hd.covers(machine.wram()))
                     .and_then(Hd::field_bytes);
-                state
-                    .kept_states
-                    .insert(slot, KeptState { machine: machine.save_state(), session, field });
+                state.kept_states.insert(slot, KeptState { machine: bytes, session, field });
                 log::info!("state of slot {slot} kept in memory: this run writes no state file");
             }
         }
@@ -845,9 +844,10 @@ fn apply_controls(
                     }
                     rebase_picture(state, machine);
                     state.sound_stale = true;
-                    // Remastered leaves the PPU's pixels undrawn, so a state's own pixels can be those of an earlier
-                    // scene: while paused, one frame runs to draw the loaded one (as Next frame does). Not under the
-                    // debug panel, where a load gives the state exactly as saved.
+                    // A state saved by an older version can hold the pixels of an earlier scene, which Remastered left
+                    // in the PPU's buffer (one saved now holds its own picture): while paused, one frame runs to draw
+                    // the loaded scene (as Next frame does). Not under the debug panel, where a load gives the state
+                    // exactly as saved.
                     if state.hd.is_some() && state.controls.paused && !state.panel.open {
                         state.step_once = true;
                     }
@@ -1022,7 +1022,9 @@ fn rebase_picture(state: &mut WindowState, machine: &Machine) {
     state.hd_view = None;
     state.frame_start = None;
     follow_touch_scene(state, machine);
-    note_view(state, machine, Draw::Skip);
+    if let Some(hd) = state.hd.as_mut() {
+        hd.rebase_frame(machine.wram());
+    }
 }
 
 /// The touch controls were laid out for the scene before a state load or a new machine, and are drawn after it.
@@ -1371,8 +1373,9 @@ fn run_frames(
         let noted = Instant::now();
         state.stages.history += noted - ran_at;
         // The picture is drawn from the last frame, which starts from the state the one before
-        // ended in: the frames before those two leave nothing for the view to follow
-        if n + 2 >= frames || !fast_forward {
+        // ended in, with the NPCs of the frame before that one: the earlier frames leave nothing
+        // for the view to follow
+        if n + 3 >= frames || !fast_forward {
             note_view(state, machine, Draw::Skip);
         }
         state.stages.hd += noted.elapsed();
@@ -1656,7 +1659,7 @@ fn fill_uv(width: u32, window: Option<(u32, u32)>) -> egui::Rect {
 fn shape_views<'a>(
     views: Vec<GameView<'a>>,
     shape: filter::Shape,
-    buffer: &'a mut Vec<u8>,
+    buffer: &'a mut filter::Buffer,
 ) -> Vec<GameView<'a>> {
     match <[GameView<'a>; 1]>::try_from(views) {
         Ok([one]) => vec![filter::shape(one, shape, buffer)],
@@ -2339,7 +2342,7 @@ fn windowed_loop(
     let mut touch_paused = false;
     video.set_fullscreen(state.video.fullscreen);
     video.set_vsync(state.video.vsync);
-    let mut shape_buffer: Vec<u8> = Vec::new();
+    let mut shape_buffer = filter::Buffer::default();
     let mut ui_input = InputAdapter::default();
     let mut hd_previous = Joypad::default();
     // The pad as the touch MENU's windows last saw it (their keys are the presses since).
@@ -2499,7 +2502,7 @@ fn windowed_loop(
                 Event::FingerCanceled { finger_id, .. } if state.touch.enabled => {
                     state.touch.finger_up(finger_id as i64, true);
                 }
-                Event::GamepadButtonDown { button, .. } => {
+                Event::GamepadButtonDown { which, button, .. } => {
                     state.touch.pad_used();
                     if let Some(device) = state.hd.as_ref().and_then(Hd::listening) {
                         if let (Some(capture), Some(hd)) =
@@ -2510,14 +2513,14 @@ fn windowed_loop(
                     } else if let Some(hotkey) = state.bindings.pad_hotkey(button) {
                         actions.extend(PanelAction::from_hotkey(hotkey));
                     } else {
-                        input.gamepad_button(&state.bindings, button, true);
+                        input.gamepad_button(which, &state.bindings, button, true);
                     }
                 }
-                Event::GamepadButtonUp { button, .. } => {
-                    input.gamepad_button(&state.bindings, button, false);
+                Event::GamepadButtonUp { which, button, .. } => {
+                    input.gamepad_button(which, &state.bindings, button, false);
                 }
-                Event::GamepadAxisMotion { axis, value, .. } => {
-                    if input.gamepad_axis(axis, value) {
+                Event::GamepadAxisMotion { which, axis, value, .. } => {
+                    if input.gamepad_axis(which, axis, value) {
                         state.touch.pad_used();
                     }
                 }
@@ -2541,10 +2544,9 @@ fn windowed_loop(
                 }
                 Event::GamepadRemoved { which, .. } => {
                     gamepads.retain(|pad| pad.id().ok() != Some(which));
-                    input.clear();
+                    input.remove_gamepad(which);
                 }
                 Event::Window { win_event, .. } => match win_event {
-                    WindowEvent::Exposed => video.expose(),
                     WindowEvent::Minimized => video.set_minimized(true),
                     WindowEvent::Restored | WindowEvent::Maximized => {
                         video.set_minimized(false);
@@ -2779,21 +2781,21 @@ fn windowed_loop(
         let scene;
         let mut frames_run = 0_u32;
         let mut requested = 0_u32;
-        // Before the pause below: what a state load leaves in the queue would be heard after it.
         if std::mem::take(&mut state.sound_stale) {
             audio.silence_queued();
         }
         let running = env.verify.is_none() && (!state.controls.paused || state.step_once);
-        audio.set_paused(!running);
         if running {
             requested = if state.step_once { 1 } else { pacer.frames(multiplier, Instant::now()) };
             state.stages = Stages::default();
             state.real_time = multiplier <= 1;
             (frames_run, scene) =
                 window_frames(&mut state, machine, session, &env, pad, &mut audio, requested)?;
+            audio.set_paused(false);
             pacer.note_cost(frames_run, state.stages.frames());
             stats_frames += frames_run;
         } else {
+            audio.set_paused(true);
             // Nothing ran: the picture on show is the last frame's, which Latency Smooth may still be drawing
             settle_draw(&mut state, machine);
             scene = state.hd.as_ref().and_then(|hd| hd.scene(machine.wram()));
@@ -2950,6 +2952,7 @@ fn take_screenshot(
     machine: &Machine,
     ppu_stale: bool,
 ) -> std::io::Result<(PathBuf, PathBuf)> {
+    let redrawn = skipped_frame(machine, ppu_stale);
     let (width, height, rgba) = match kind {
         screenshot::Kind::Window => video
             .capture(views, |ui, games| {
@@ -2961,22 +2964,33 @@ fn take_screenshot(
                 );
             })
             .map_err(std::io::Error::other)?,
-        screenshot::Kind::Frame => original_frame(machine, ppu_stale),
+        screenshot::Kind::Frame => original_frame(machine, redrawn.as_ref()),
     };
     let png =
         screenshot::save(&screenshot::folder(), screenshot::Stamp::now(), width, height, &rgba)?;
-    let state = screenshot::save_state(&png, &machine.save_state())?;
+    let state = screenshot::save_state(&png, &state_bytes(machine, redrawn))?;
     Ok((png, state))
 }
 
-/// The PPU's own frame as RGBA, with its size. When the PPU left the frame undrawn (`stale`: the picture on show was
-/// drawn from the render log) the frame is drawn from the log by the plain renderer, which the parity check shows
-/// equal to the PPU's.
-fn original_frame(machine: &Machine, stale: bool) -> (u32, u32, Vec<u8>) {
-    if stale
-        && let Some(log) = machine.frame_log()
-        && let Ok(frame) = ssd_hd::Renderer::new().render(log)
-    {
+/// The plain renderer reproduces the PPU's pixels when the window drew its picture from the log.
+fn skipped_frame(machine: &Machine, stale: bool) -> Option<ssd_hd::Frame> {
+    if !stale {
+        return None;
+    }
+    ssd_hd::Renderer::new().render(machine.frame_log()?).ok()
+}
+
+/// A state stores the PPU buffer, but not the render log. A paused load shows that buffer.
+fn state_bytes(machine: &Machine, redrawn: Option<ssd_hd::Frame>) -> Vec<u8> {
+    match redrawn {
+        Some(frame) => machine.save_state_with_pixels(&frame.pixels),
+        None => machine.save_state(),
+    }
+}
+
+/// The PPU's own frame as RGBA, with its size.
+fn original_frame(machine: &Machine, redrawn: Option<&ssd_hd::Frame>) -> (u32, u32, Vec<u8>) {
+    if let Some(frame) = redrawn {
         let rgba = frame.pixels.iter().flat_map(|c| [c.r, c.g, c.b, 255]).collect();
         return (frame.width as u32, frame.height as u32, rgba);
     }
@@ -3124,7 +3138,7 @@ fn write_picture(
     // Nothing is paced here, so the header shows the rate the window runs at.
     let status = header_status(machine, &state.history, machine.target_fps() as f32);
     let controls = state.controls;
-    let mut shape_buffer = Vec::new();
+    let mut shape_buffer = filter::Buffer::default();
     let (views, aspect) = game_views(
         state.hd_view.as_ref(),
         state.view.as_ref(),
@@ -4329,7 +4343,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         persisting_in(data.path());
         let (mut machine, _store) = sram_counter_machine();
-        let file = save_state(&machine, 1, Some(b"bag")).unwrap();
+        let file = write_slot(1, &machine.save_state(), Some(b"bag")).unwrap();
         let old = std::fs::read(&file).unwrap();
         assert_eq!(read_session(&file).as_deref(), Some(&b"bag"[..]));
         machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
@@ -4337,7 +4351,7 @@ mod tests {
         for blocked in ["slot1.hd.tmp", "slot1.ssdstate.tmp"] {
             let blocked = file.with_file_name(blocked);
             std::fs::create_dir(&blocked).unwrap();
-            assert!(save_state(&machine, 1, Some(b"new")).is_err());
+            assert!(write_slot(1, &machine.save_state(), Some(b"new")).is_err());
             assert!(std::fs::read(&file).unwrap() == old, "{}", blocked.display());
             assert_eq!(read_session(&file).as_deref(), Some(&b"bag"[..]));
             std::fs::remove_dir(&blocked).unwrap();
@@ -4351,7 +4365,7 @@ mod tests {
         assert!(told.starts_with("State 1 was not saved"), "{told}");
         // A state of Classic takes the place of both.
         std::fs::remove_dir(file.with_file_name("slot1.ssdstate.tmp")).unwrap();
-        save_state(&machine, 1, None).unwrap();
+        write_slot(1, &machine.save_state(), None).unwrap();
         assert_ne!(std::fs::read(&file).unwrap(), old);
         assert_eq!(read_session(&file), None);
         no_more_persisting();
@@ -4369,7 +4383,7 @@ mod tests {
         for _ in 0..30 {
             old.run_frame(Joypad::default(), &mut NullAudio).unwrap();
         }
-        save_state(&old, 1, None).unwrap();
+        write_slot(1, &old.save_state(), None).unwrap();
 
         let mut same = machine(sram_counter_rom());
         load_state(&mut same, 1).unwrap();
@@ -4647,7 +4661,7 @@ mod tests {
             machine.run_frame(Joypad::default(), &mut NullAudio).unwrap();
         }
 
-        let path = save_state(&machine, 2, None).unwrap();
+        let path = write_slot(2, &machine.save_state(), None).unwrap();
         assert_eq!(path, hotkeys::state_path(2));
         assert!(path.exists());
         assert!(!path.with_extension("ssdstate.tmp").exists(), "temp file is renamed away");
@@ -4673,7 +4687,7 @@ mod tests {
             returned: None,
         }));
         assert!(load_state(&mut machine, 2).is_err(), "the main game's state is not the chapter's");
-        let chapters = save_state(&machine, 5, None).unwrap();
+        let chapters = write_slot(5, &machine.save_state(), None).unwrap();
         assert_eq!(chapters, dir.join("states").join("slot5.ssdstate"));
         crate::chapter::configure(None);
         assert!(load_state(&mut machine, 5).is_err(), "a chapter's state is not the main game's");
@@ -4759,12 +4773,7 @@ mod tests {
             let mut audio = audio::Audio::muted();
             let mut session = Session::default();
             let mut machine = new_machine(rom.clone(), None, &mut session).unwrap();
-            let mut state = WindowState::new(Controls::new(
-                HooksArg::Original,
-                HooksSwitch::Allowed,
-                false,
-                false,
-            ));
+            let mut state = window_state(HooksSwitch::Allowed);
             state.hd = hd_layer(&rom, ruleset).unwrap();
             state.scaled = Some(options);
             state.video.smooth = smooth;
@@ -4789,7 +4798,15 @@ mod tests {
                 assert_eq!(*frame, machine.frame_count(), "and it is the machine's frame");
                 shown.push(ssd_rom::crc32(&view.picture.picture.rgba));
             }
-            (shown, state.ppu_stale, machine.wram().to_vec())
+            let result = (shown, state.ppu_stale, machine.wram().to_vec());
+            // Until the first frame after a load, a paused window shows the pixels in the state.
+            let picture = ssd_hd::Renderer::new().render(machine.frame_log().unwrap()).unwrap();
+            state.controls.paused = true;
+            apply_controls(PanelAction::SaveState, &mut state, &mut machine, &env);
+            apply_controls(PanelAction::LoadState, &mut state, &mut machine, &env);
+            assert!(state.hd_view.is_none(), "a load drops the old view");
+            assert!(machine.frame().pixels == picture.pixels, "the state has the saved picture");
+            result
         };
         let (reference, stale, wram) = run(false, true);
         assert!(!stale, "the reference draws the pixels");

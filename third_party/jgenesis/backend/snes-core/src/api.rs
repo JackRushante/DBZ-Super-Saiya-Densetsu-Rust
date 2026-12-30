@@ -496,6 +496,15 @@ impl SnesEmulator {
         self.ppu.set_compose_pixels(on);
     }
 
+    /// Like `to_save_state`, with the pixels rendered from the log when the PPU skipped drawing.
+    /// A different pixel count leaves the saved buffer alone. Only the copy is changed.
+    #[must_use]
+    pub fn to_save_state_with_pixels(&self, pixels: &[Color]) -> Self {
+        let mut state = self.to_save_state();
+        state.ppu.set_frame_pixels(pixels);
+        state
+    }
+
     /// Turns the resampling of the audio on or off. With it off the APU and the DSP run as
     /// ever (the CPU reads the same ports) but no sample is filtered, resampled or output; when
     /// it is turned on again the resampler continues from the samples it had. On by default; the

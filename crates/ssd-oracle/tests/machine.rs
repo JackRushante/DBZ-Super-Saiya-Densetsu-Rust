@@ -132,6 +132,13 @@ fn frame_is_current_right_after_load_state() {
     let f = b.frame();
     let center = f.pixels[(f.size.height / 2 * f.size.width + f.size.width / 2) as usize];
     assert!(center.r >= 200 && center.g <= 30 && center.b <= 30, "center pixel {center:?}");
+
+    let black = vec![Color::BLACK; f.pixels.len()];
+    let with_picture = a.save_state_with_pixels(&black);
+    assert!(a.save_state() == state, "only the saved copy changes");
+    assert!(a.save_state_with_pixels(&black[1..]) == state, "ignore a partial picture");
+    b.load_state(&with_picture).unwrap();
+    assert!(b.frame().pixels == black, "the supplied picture is visible on load");
 }
 
 #[test]

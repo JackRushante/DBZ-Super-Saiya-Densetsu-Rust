@@ -356,6 +356,17 @@ fn unit_back(bus: &impl Bus, all: &[Form], record: u32, form: &Form) -> u8 {
     ssj::remembered(bus, record, &units, form.normal)
 }
 
+/// What the record at `record` was before his form; `None` when he is in none.
+pub(super) fn before(bus: &impl Bus, record: u32) -> Option<ssj::Before> {
+    let all = rows(bus);
+    let form = form_of(bus, &all, record)?;
+    let percents = match below(&all, &form) {
+        Some(own) => [own.bp_percent, form.bp_percent],
+        None => [form.bp_percent, 100],
+    };
+    Some(ssj::Before { unit: unit_back(bus, &all, record, &form), percents })
+}
+
 /// The fighter in side record A, in `form`, is himself again: the side record and the party records of his character in
 /// the form.
 fn turn_back(bus: &mut impl Bus, all: &[Form], form: &Form) {
@@ -400,8 +411,8 @@ pub(super) fn menu_cost(bus: &mut impl Bus, offset: u32, endless: bool) -> bool 
 }
 
 /// The end of a battle: every fighter of the party in a form is himself again (a battle that ended through [`END_PHASE`]
-/// has had its BP restored by the game; one that left otherwise takes the BP of the snapshot); not when the battle only
-/// goes on in the enemy's next form.
+/// has had its BP restored, by the game or by `fallen`; one that left otherwise takes the BP of the snapshot); not when
+/// the battle only goes on in the enemy's next form.
 fn end(bus: &mut impl Bus) {
     if bus.read(PHASE) == NEXT_FORM {
         return;

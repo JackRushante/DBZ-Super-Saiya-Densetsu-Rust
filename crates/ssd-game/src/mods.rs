@@ -36,6 +36,7 @@ pub use choices::{BattleChoices, battle_choices_event};
 mod contact;
 mod doors;
 mod drops;
+mod fallen;
 mod families;
 mod features;
 mod field_set;

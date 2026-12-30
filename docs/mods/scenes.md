@@ -176,7 +176,10 @@ battle (and a ladder's trial, `trials.md`) brings him back. After any other won 
 gravity trial that is won, `battle.until` among them) he is out of the party for good, with no HP: neither
 `party.restore`, an object, a later story battle nor a save and load brings him back. A fighter of `battle.with` or
 `battle.with.lose` returns after the fight as he was before it. A fighter who falls in the last round of a won fight is
-out too. A `party.set` or a `party.back` that brings a fighter with no HP from the roster brings him with all of it.
+out too. Whoever falls transformed (a form, a Super Saiyan of `super_saiyan_card`) is himself again when he leaves the
+fight, with the battle power he had before it. Where the fallen are brought back, all of them have that battle power, so a
+Kaioken or a power-up object does not stay with them. A `party.set` or a `party.back` that brings a fighter with no HP
+from the roster brings him with all of it.
 
 An **objective** ends a fight before one side has fallen. It is a command of its own, written right before the battle it
 is for (the two objectives may stand together; no label or other command between), and it holds for that battle only:

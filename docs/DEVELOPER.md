@@ -497,8 +497,13 @@ core (`docs/re/audio-voices.md`): there is one Volume, not two. Both rows act on
 (`crates/ssd-app/src/audio.rs`, `options/audio.rs`): at full volume in stereo the samples are unchanged bit for bit, at 0 they are
 silence, mono plays the mean of both sides on both. The machine, Classic and the replays never see them.
 
-The Controls page (this PC; keys `controls.device`, `controls.kb.<action>`, `controls.pad.<action>`): the Device row (Keyboard
-or Gamepad: each device has its own map) and a key box per action, two to a line: the SNES buttons (the d-pad and the
+The Controls page keeps the device being edited in `controls.device`. Keyboard uses `controls.kb.<action>`.
+On Gamepad the last box beside Screenshot switches `controls.profile`. Profile 0 (SNES, the default) keeps
+`controls.pad.<action>`. Profile 1 (Xbox / Deck) uses `controls.xbox.<action>` and profile 2 (PlayStation)
+uses `controls.ps.<action>`. Both default to A on South, B on East, X on West and Y on North. Xbox / Deck
+shows the letters and PlayStation shows Cross, Circle, Square and Triangle. One profile applies to all gamepads.
+Reset page keeps the profile in use and resets that profile's buttons only (with the keyboard, touch and turbo rows).
+Each action has a key box, two to a line, for the SNES buttons (the d-pad and the
 shoulders on the left, the buttons on the right) and five shortcuts (speed, pause, save state, load state, screenshot). A on a box
 waits for the next key (or, on the Gamepad page, button); Esc cancels and Backspace clears a shortcut (a SNES button keeps
 its key). A key or button an action already has is refused, there is no swap: the box says "Key in use" and flashes, and
@@ -891,8 +896,9 @@ means and the edge strength of 128 x 128 pixel cells, and the centre of the edge
 rounding moves the signature by less than one step and passes, while a blanked cell, a shifted or recoloured
 picture or a filter fails (see the test's module documentation):
 `cargo test -p ssd-app --release --test hd_snapshots -- --ignored`. `make-replays` records some of the replays it
-reads, `tools/saves/secrets.sh` the `secret-*` ones; a frame whose replay is not there is listed apart and the others are
-compared.
+reads and `tools/saves/secrets.sh` records the `secret-*` ones. The last battle can take a different number of frames
+with a different base save. The three ending pictures count from the first frame in game mode `$11` in
+`secret-ending-normal`. A frame whose replay is missing is listed separately and the others are compared.
 
 Symbols need the symbols file (see "Symbols" below). Nothing is paced: the header shows the rate the window runs at
 (60.1 fps). `--ui-size` takes `WIDTHxHEIGHT`, each side from 1 to 4096 (default 1440x900). The PNG is stored

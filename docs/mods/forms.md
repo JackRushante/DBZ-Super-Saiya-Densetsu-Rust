@@ -13,6 +13,7 @@ power times `bp_percent`. Everything `super_saiyan_card` says of the form holds 
 form's unit's; each move costs `ki_cost` more and the form ends when the KI is not above the cost (a unit with endless KI
 neither pays nor turns back); a charged move ([tables.md](tables.md), "Attack rules") pays its KI and the form's once, on
 the turn it gathers, and nothing at the blow; the form ends with the battle, whatever its end, and the fighter is himself on the map;
+a fighter who falls is himself when the round is over, with the battle power he had before the battle;
 over 16 777 215 the BP needs the wide battle power.
 
 ## A row

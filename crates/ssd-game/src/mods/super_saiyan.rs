@@ -13,7 +13,8 @@
 //! ([`DONE_KEY`]) the fighter's record takes the Super Saiyan's unit, full HP and KI (less `ki_cost`), and the BP times
 //! `bp_percent` (40 bits where the mod state block is live); his turn is over.
 //!
-//! **The end of the battle** ([`battle_end`]). The party's Super Saiyans turn back into the units they had.
+//! **The end of the battle** ([`battle_end`]). The party's Super Saiyans turn back into the units they had. One who falls
+//! turns back when the round is over ([`super::fallen`]).
 //!
 //! **The KI cost** ([`KI_KEY`]). `05:9C57` ends every move: it takes the move's cost, a word in `$00` (plus the Kaioken's
 //! surcharge in `$08`), from the acting side record's KI, which stops at 0. While the party's fighter is a Super Saiyan,
@@ -96,6 +97,14 @@ const ACTIVE_SIDE: u32 = 0x7E_14C2;
 /// `$00`: the move's KI cost, a word.
 const MOVE_COST: u32 = 0x7E_0000;
 
+/// What a transformed fighter was: his own unit, and the hundredths his BP was raised to, in their order (a form over a
+/// form has two).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Before {
+    pub(super) unit: u8,
+    pub(super) percents: [u16; 2],
+}
+
 /// A character the card can name.
 struct Fighter {
     /// The party's units of the character before he is a Super Saiyan.
@@ -170,7 +179,7 @@ impl Card {
 /// The BP of the Super Saiyan: `percent` hundredths of `bp`, at most what the record holds, with the high part when
 /// `wide`.
 #[must_use]
-fn super_saiyan_bp(bp: u64, percent: u16, wide: bool) -> u64 {
+pub(super) fn super_saiyan_bp(bp: u64, percent: u16, wide: bool) -> u64 {
     let boosted = bp.saturating_mul(u64::from(percent)) / 100;
     if wide { boosted } else { boosted.min(NARROW_BP) }
 }
@@ -340,8 +349,9 @@ pub(super) fn battle_start(ctx: &mut Ctx<'_>) {
 }
 
 /// The end of a battle on a bus ([`crate::mods::scene_ext`]'s hook): every Super Saiyan of the party, of a character the
-/// card names, is himself again; not when the battle only goes on in the enemy's next form ([`NEXT_FORM`]). A battle that ended through the phase [`END_PHASE`] has had its BP restored by the game
-/// (and may have raised it since); one that left otherwise (a flight) takes the BP of the snapshot.
+/// card names, is himself again; not when the battle only goes on in the enemy's next form ([`NEXT_FORM`]). A battle that
+/// ended through the phase [`END_PHASE`] has had its BP restored, by the game for those who stood and by `fallen` for the
+/// others (and may have raised it since); one that left otherwise (a flight) takes the BP of the snapshot.
 fn end(bus: &mut impl Bus, params: u32) {
     if bus.read(PHASE) == NEXT_FORM {
         return;
@@ -407,6 +417,14 @@ pub(super) fn remembered(bus: &impl Bus, record: u32, units: &[u8], normal: u8) 
         Some(unit) if units.contains(&unit) => unit,
         _ => normal,
     }
+}
+
+/// What the record at `record` was before he became the card's Super Saiyan; `None` when he is not, or without the card.
+pub(super) fn before(bus: &impl Bus, record: u32) -> Option<Before> {
+    let at = ssd_mod::find(|at| bus.read(at), Family::Feature, SUPER_SAIYAN_CARD)?;
+    let card = Card::read(bus, at);
+    let fighter = transformed(&card, bus.read(record + REC_UNIT))?;
+    Some(Before { unit: unit_before(bus, record, fighter), percents: [card.bp_percent, 100] })
 }
 
 /// The fighter whose Super Saiyan form `unit` is, when the card names the character and does not set it to "never".

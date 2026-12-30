@@ -25,7 +25,7 @@ const BOX_PADDING: f32 = 20.0;
 const DEVICE_BUTTON_HEIGHT: f32 = 40.0;
 const TINT: crate::draw::Color = crate::draw::Color([0xFF, 0x52, 0x00, 36]);
 
-/// Draws the rows window of the Controls page for `view` (its values are the codes of the 35 rows).
+/// Draws the rows window of the Controls page for `view`.
 pub(crate) fn rows(list: &mut DrawList, view: &OptionsView) {
     let window = Rect::new(LEFT_EDGE, TOP, WIDTH, HEIGHT);
     list.push(Op::Window { rect: window });
@@ -81,9 +81,13 @@ pub(crate) fn rows(list: &mut DrawList, view: &OptionsView) {
     }
 }
 
-/// The place of the cursor in the grid (0 the device row, 1 to 17 the actions) of a row of the table.
+/// The place of the cursor in the grid (0 the device, 1 to 17 the actions, 18 the gamepad profile).
 fn position(row: usize) -> usize {
-    if row == 0 { 0 } else { (row - 1) % ACTIONS + 1 }
+    match row {
+        0 => 0,
+        controls::PROFILE_ROW => controls::PROFILE_POSITION,
+        _ => (row - 1) % ACTIONS + 1,
+    }
 }
 
 /// The group's title at the left of a column.
@@ -116,9 +120,11 @@ fn key_line(
     line: usize,
 ) {
     let at = position(view.row);
+    let profile = view.values.get(controls::PROFILE_ROW).copied().unwrap_or(0);
     for side in 0..2 {
         let action = line * 2 + side;
-        if action >= ACTIONS {
+        let selector = action == ACTIONS;
+        if selector && device == Device::Keyboard {
             break;
         }
         let x = left + side as f32 * (column + COLUMN_GAP);
@@ -126,17 +132,9 @@ fn key_line(
         let middle = y + ROW / 2.0;
         // The cell's own tint and arrow, so the cursor shows in its half of the line only.
         cursor_row(list, x, edge, y, at == action + 1);
-        list.text(
-            x + 26.0,
-            middle,
-            ACTION_DEFS[action].label,
-            LABEL_TEXT,
-            palette::BLACK,
-            Align::Left,
-        );
-        let row = controls::row_of(device, action);
-        let code = view.values.get(row).copied().unwrap_or(0);
-        let code = u8::try_from(code).unwrap_or(0);
+        let profile_row = &controls::ROWS[controls::PROFILE_ROW];
+        let label = if selector { profile_row.label } else { ACTION_DEFS[action].label };
+        list.text(x + 26.0, middle, label, LABEL_TEXT, palette::BLACK, Align::Left);
         let refused = view
             .controls
             .as_ref()
@@ -144,7 +142,9 @@ fn key_line(
             .filter(|refusal| refusal.position == action + 1);
         let listening =
             at == action + 1 && view.controls.as_ref().is_some_and(|state| state.listening);
-        let text = if refused.is_some() {
+        let text = if selector {
+            profile_row.text(profile).to_owned()
+        } else if refused.is_some() {
             "Key in use".to_owned()
         } else if listening {
             match device {
@@ -152,7 +152,9 @@ fn key_line(
                 Device::Gamepad => "Press a button...".to_owned(),
             }
         } else {
-            controls::name(device, code)
+            let row = controls::binding_row(device, action, profile);
+            let code = view.values.get(row).copied().unwrap_or(0);
+            controls::binding_name(device, u8::try_from(code).unwrap_or(0), profile)
         };
         let width = (text_width(&text, SMALL_TEXT) + BOX_PADDING).max(BOX_LEAST);
         let rect = Rect::new(edge - width, middle - BOX_HEIGHT / 2.0, width, BOX_HEIGHT);

@@ -1022,6 +1022,11 @@ impl Hd {
         self.wide.skip(wram);
     }
 
+    /// Start the 16:9 view at a restored state.
+    pub fn rebase_frame(&mut self, wram: &[u8]) {
+        self.wide.rebase(wram);
+    }
+
     /// The system is low on memory: the HD art read so far is let go.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub fn low_memory(&mut self) {
@@ -1356,7 +1361,7 @@ impl Art {
             *generation != field.generation || *shape != self.shape
         });
         if stale {
-            let mut shaped = Vec::new();
+            let mut shaped = filter::Buffer::default();
             let view = filter::shape(field.view()?, self.shape, &mut shaped);
             let image = egui::ColorImage::from_rgba_unmultiplied(
                 [view.width as usize, view.height as usize],
@@ -2137,7 +2142,7 @@ mod tests {
                     logical: Some([logical.x, logical.y, logical.width, logical.height]),
                     serial: None,
                 };
-                let mut buffer = Vec::new();
+                let mut buffer = filter::Buffer::default();
                 let live = filter::shape(live, shape, &mut buffer);
                 assert_eq!(size, [live.width as usize, live.height as usize], "{shape:?}");
                 assert_eq!(pixels, live.rgba, "{shape:?}");

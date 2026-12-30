@@ -18,11 +18,15 @@
 //! `cargo test -p ssd-app --release --test hd_snapshots -- --ignored`. The signature checks on
 //! synthetic pictures run with the other tests of the crate.
 
+use ssd_oracle::{CORE_VERSION, NullAudio, Replay};
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Command;
 
-/// The frames: the name of the PNG, the replay, the frames played before the picture, and the
+const ENDING: &str = "secret-ending-normal";
+
+/// The frames: the name of the PNG, the replay, the frames from the start of the replay
+/// (from the start of the ending for `ENDING`) to the picture, and the
 /// signature of the picture (see [`encode`]).
 /// The signatures are of the default look, crisp: the Enhanced picture is painted with the nearest pixel.
 const FRAMES: [(&str, &str, u64, &str); 12] = [
@@ -154,8 +158,8 @@ const FRAMES: [(&str, &str, u64, &str); 12] = [
     ),
     (
         "10-ending-story",
-        "secret-ending-normal",
-        6000,
+        ENDING,
+        1423,
         "049203bc0803020028270802302b0c022d2a0b02292a0a02332b0d02282a0902282a09020f070300\
         000000001f0d06016ce5230272eb240274d41d0556b9210660e81e0162ee200158ee1f012d270b01\
         000000001f0d06019bdca603b7d89c04a58b550a95a48d0898c4b904a0e5ad03a5cfaa033a251a01\
@@ -168,8 +172,8 @@ const FRAMES: [(&str, &str, u64, &str); 12] = [
     ),
     (
         "11-ending-credits",
-        "secret-ending-normal",
-        9000,
+        ENDING,
+        4423,
         "049203bc080302002b270a022d290902282a0902282a0902332b0d02292a0a022d2a0c0210070300\
         000000001f0d060165e5200162ec230163d7190464be240570e8230260ee200165ee23012f270a01\
         000000001f0d0601accf7403b1cc90038491770b8cb49708b2e0ac0392da9c03addfbe0338231801\
@@ -182,8 +186,8 @@ const FRAMES: [(&str, &str, u64, &str); 12] = [
     ),
     (
         "12-ending-end",
-        "secret-ending-normal",
-        15000,
+        ENDING,
+        10423,
         "049203bc000000000000000000000000000000000000000000000000000000000000000000000000\
         00000000000000000000000000000000000000000000000000000000000000000000000000000000\
         000000000a0a0a004747470047474700323232010c0c0c0033333301474747013535350102020200\
@@ -513,6 +517,27 @@ fn check_rendered(
     (!problems.is_empty()).then(|| format!("{name}: {}", problems.join("\n  ")))
 }
 
+/// The save used by secrets.sh changes how long the last battle takes. Mode $11 starts
+/// the same ending after it (docs/re/data/title-chapters.md). Find that frame once,
+/// without using the pictures or their signatures to decide where to look.
+fn ending_start(rom: &str, path: &Path) -> u64 {
+    const ENDING_MODE: u8 = 0x11;
+    let rom = ssd_rom::normalize(&std::fs::read(rom).unwrap(), None).unwrap().bytes;
+    let replay =
+        Replay::from_bytes(&std::fs::read(path).unwrap(), ssd_rom::crc32(&rom), CORE_VERSION)
+            .unwrap();
+    let mut machine = replay.power_on(rom).unwrap();
+    machine.set_compose_pixels(false);
+    machine.set_audio_resampling(false);
+    while machine.frame_count() < replay.frames() {
+        machine.run_frame_with(&mut |f| replay.input(f), &mut NullAudio).unwrap();
+        if machine.peek(ssd_game::data::GAME_MODE) == Some(ENDING_MODE) {
+            return machine.frame_count();
+        }
+    }
+    panic!("{} never reached the ending", path.display());
+}
+
 #[test]
 #[ignore = "needs SSD_ROM_PATH and the reference replays"]
 fn the_twelve_reference_frames_at_four_times_match_their_signatures() {
@@ -525,12 +550,18 @@ fn the_twelve_reference_frames_at_four_times_match_their_signatures() {
     let mut problems = Vec::new();
     // The frames whose replay is not there: said apart, and the others are compared all the same.
     let mut missing = Vec::new();
-    for (name, replay, frames, reference) in FRAMES {
-        let replay = replays.join(format!("{replay}.ssdreplay"));
+    let mut ending = None;
+    for (name, source, offset, reference) in FRAMES {
+        let replay = replays.join(format!("{source}.ssdreplay"));
         if !replay.is_file() {
             missing.push(format!("{name}: {}", replay.display()));
             continue;
         }
+        let frames = if source == ENDING {
+            *ending.get_or_insert_with(|| ending_start(&rom, &replay)) + offset
+        } else {
+            offset
+        };
         let out = out_dir.join(format!("{name}.png"));
         let run = Command::new(env!("CARGO_BIN_EXE_ssd-recompiled"))
             .args(["--rom", &rom, "--replay"])

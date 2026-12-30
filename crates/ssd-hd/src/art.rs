@@ -138,6 +138,7 @@ pub enum ArtSource {
 /// The share (per mille) of a pose's opaque pixels with no neighbour left or right from which a pose
 /// is a stripy fade-in, which the capture left out and may be part of a pose of the index.
 const STRIPY_PARTIAL: u32 = 200;
+const FULL_PERMILLE: u32 = 1000;
 
 /// The least share (per cent) of the opaque pixels of the pose of the index that a sprite cut by the
 /// screen's edge shows, for it to be taken for a piece of that pose.
@@ -175,6 +176,9 @@ const CLOSEST_MIN_SHARE: u32 = 80;
 
 /// A cut fighter looked for among its unit's poses: its key, the unit and its place.
 type OwnCut = (u64, ssd_mod::pose::Condition, (i32, i32));
+
+/// A field figure and a fighter can have the same striped pixels. Keep their answers apart.
+type PartialKey = (u64, bool, Option<u8>);
 
 /// Partial poses whose holding pose is remembered by their key.
 const PARTIAL_CACHE: usize = 16384;
@@ -837,7 +841,7 @@ pub(crate) struct ArtState {
     /// The CGRAM at the start of the frame, the colours the pictures are drawn in.
     cgram: Vec<u16>,
     /// For the keys of partial poses seen: the object that holds it and where (see [`partial`]).
-    partials: FxHashMap<u64, Option<(u32, i32, i32)>>,
+    partials: FxHashMap<PartialKey, Option<(u32, i32, i32)>>,
     /// The answers of [`ArtState::own_pose_at_the_edge`].
     own_cuts: FxHashMap<OwnCut, Option<(u32, i32, i32)>>,
     /// The answers of [`ArtState::cut_figure`], by the pose's key and place.
@@ -1557,7 +1561,8 @@ impl ArtState {
         // The fighters the game draws with the other palettes (an enemy of a formation), when the
         // index has art for them, before the effects the same sprites make
         // (only in a frame of fighters: a field group of such a palette is the field's)
-        let battle = self.field_frame != Some(true)
+        let field = self.field_frame == Some(true);
+        let battle = !field
             && found.iter().any(|pose| {
                 pose.fighter
                     && (!self.candidates(pose).is_empty() || self.stand_in(pose, false).is_some())
@@ -1817,6 +1822,14 @@ impl ArtState {
             if pose.field && self.conditions.battle {
                 continue;
             }
+            // Palettes 1 and 2 also produce a fighter group on the map. A teleport uses the
+            // field group and hides alternate columns. The looser fighter test would mistake
+            // sparse map objects with some solid areas for stripes.
+            let fade = if field {
+                pose.field && stats[n].stripy == FULL_PERMILLE
+            } else {
+                pose.fighter && stats[n].stripy >= STRIPY_PARTIAL
+            };
             // A pose of the sprites of a colour variant (their tiles are the same, the key is
             // not: an effect's reads its colours) is the pose of the same shape
             let (found_pose, at, shaped) =
@@ -1825,10 +1838,7 @@ impl ArtState {
                     // Only a pose the capture would have left out is a part of another one: a fade-in's
                     // stripes or a sprite the screen's edge cuts. A whole pose that has no art (a spike
                     // of Porunga's shoulder) is missing, never drawn as some other fighter's piece
-                    None if (pose.fighter || pose.cut)
-                        && stats[n].opaque >= partial::MIN_OPAQUE
-                        && (pose.cut || stats[n].stripy >= STRIPY_PARTIAL) =>
-                    {
+                    None if (pose.cut || fade) && stats[n].opaque >= partial::MIN_OPAQUE => {
                         // A figure of the field the screen's edge cuts, not a fade's stripes, is taken
                         // for a picture only when it can be no other
                         let found = if pose.cut && stats[n].stripy < STRIPY_PARTIAL {
@@ -1849,7 +1859,7 @@ impl ArtState {
         }
         // A fighter thrown about is drawn upside down, whole or leaving the screen, and the HD art has few poses
         // seen so: in a session with stand-ins it is drawn from the art of the pose the right way up, turned
-        if !self.pack.stand_ins.is_empty() {
+        if !field && !self.pack.stand_ins.is_empty() {
             for (n, pose) in found.iter().enumerate() {
                 if placed[n].is_some() || !pose.fighter || !free(pose, taken) || is_picture(pose) {
                     continue;
@@ -2662,13 +2672,12 @@ impl ArtState {
         })
     }
 
-    /// The pose of the index that holds the partial fighter `pose` (see [`partial::containing`]),
+    /// The pose of the index that holds the partial `pose` (see [`partial::containing`]),
     /// as the pose to draw: the holding pose's silhouette placed where the partial one's pixels
     /// fall on it, with the art's object index. The answer is kept by the partial pose's key.
     fn holding(&mut self, pose: &Pose, row: &[[u8; 3]; 16]) -> Option<(Pose, u32)> {
         let unit = self.art_of_the_unit(pose).map(|(unit, _)| unit);
-        // (the answer is the unit's as much as the pose's)
-        let memo = pose.key ^ unit.map_or(0, |unit| (u64::from(unit) + 1) << 48 | 0xA5);
+        let memo = (pose.key, pose.field, unit);
         let found = match self.partials.get(&memo) {
             Some(found) => *found,
             None => {
@@ -2688,6 +2697,9 @@ impl ArtState {
                     })
                     // (the closest drawing is within a few pixels of the pose's box: never a much bigger one)
                     .or_else(|| closest_stripes(&self.pack.art, pose, &drawn)),
+                    None if pose.field && fade => {
+                        partial::containing_among(&self.pack.art, row, pose, fits)
+                    }
                     None => partial::containing(&self.pack.art, row, pose),
                 };
                 if self.partials.len() >= PARTIAL_CACHE {
@@ -3399,7 +3411,7 @@ fn stripy_permille(pose: &Pose) -> u32 {
             }
         }
     }
-    (alone * 1000).checked_div(total).unwrap_or(0)
+    (alone * FULL_PERMILLE).checked_div(total).unwrap_or(0)
 }
 
 /// The resolver priority of an object with OAM priority bits `bits` (lower is in front).

@@ -1763,6 +1763,13 @@ impl Ppu {
         self.frame_buffer.as_ref()
     }
 
+    pub(super) fn set_frame_pixels(&mut self, pixels: &[Color]) {
+        let size = self.frame_size();
+        if pixels.len() == (size.width * size.height) as usize {
+            self.frame_buffer[..pixels.len()].copy_from_slice(pixels);
+        }
+    }
+
     pub fn frame_size(&self) -> FrameSize {
         let screen_width = self.state.frame_screen_width();
 

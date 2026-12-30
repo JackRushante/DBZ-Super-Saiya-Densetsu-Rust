@@ -1,4 +1,4 @@
-//! The androids' battle rules: the two flags of a pack's unit (`[[unit]]` `absorbs_ki` and `endless_ki`, the byte of
+//! The androids' battle rules: `absorbs_ki`, `absorb_bp_percent` and `endless_ki` of a pack's `[[unit]]` (the item of
 //! `Family::UnitRules`; `docs/mods/tables.md`). Every hook declines for a unit without the slot, so a run without such a
 //! unit is the original's. Addresses are from the listing of `xtask disasm`.
 //!
@@ -16,17 +16,32 @@
 //! start names the actor first, so [`NAMES_KEY`] exchanges the two names (the absorber drains the attacker) and writes
 //! the number, for the callers that do not write it themselves. A side the story protects (`$1700`) gains nothing.
 //!
+//! **`absorb_bp_percent`.** With each ki move it absorbs, also at full HP, the defender's BP in its side record rises by the
+//! percent of what it is ([`raised`]): up to 40 bits while the mod state block is live, else up to the record's 24, and the
+//! block is not made live for it. The game copies the side record back to the fighter's after the move, the high part with
+//! it (`bp_copies`). `enemy_scaling` and the enemy power cheat have written an enemy's BP when its record was built, so the
+//! gain is on what they made.
+//!
+//! The gain is for that battle only. An enemy's record is built anew for each. A fighter of the party who stands has the BP
+//! of the game's snapshot back from the game itself, when a battle is won or lost (`05:8DDA`, before the EXP is paid and
+//! before an enemy of the original goes on in its next form) and when the party runs (`01:98DA`). It passes over the
+//! fallen, who have it back from [`super::fallen`].
+//!
 //! **`endless_ki`.** A move's payment (`05:9C57`) subtracts the cost from the acting side record at [`PAY_KEY`]: skipped
 //! for such a unit, so its KI stays what the battle began with; the extra cost of a Super Saiyan, added to the cost just
 //! before ([`super::super_saiyan::KI_KEY`]), is not paid either. The choice of a move by itself (an enemy's, `03:8EC8`; a
 //! party member's, `03:8E7B`) passes over a move whose cost is above the fighter's KI ([`AFFORD_KEYS`]): such a unit
 //! takes it. The commands menu of a party member still compares the cost with the KI (`01:9ECB`).
 
+use super::levels::block_live_ctx;
+use super::limits::{BP24, BP40, set_record_bp};
 use super::redirect::overlay;
+use super::scene_ext::Bus;
 use super::state::side_record;
+use super::wide_numbers::record_bp;
 use crate::data as d;
 use ssd_mod::Family;
-use ssd_mod::tables::{UNIT_ABSORBS_KI, UNIT_ENDLESS_KI};
+use ssd_mod::tables::{UNIT_ABSORBS_BP, UNIT_ABSORBS_BP_AT, UNIT_ABSORBS_KI, UNIT_ENDLESS_KI};
 use ssd_oracle::{Ctx, HookAction, HookEntry, HookMode, ReturnKind, RoutineFn};
 
 /// `05:A46B`: the `JSR $BDDC` of the hit step, which takes the damage off the defender's HP.
@@ -81,6 +96,13 @@ fn healed(hp: u16, maximum: u16, damage: u32) -> u16 {
     u32::from(maximum.saturating_sub(hp)).min(damage) as u16
 }
 
+/// The BP of an absorber at `bp` after a ki move: `percent` hundredths of it more, the remainder dropped, at most what the
+/// record holds, with the high part when `wide`.
+#[must_use]
+fn raised(bp: u64, percent: u8, wide: bool) -> u64 {
+    (bp + bp * u64::from(percent) / 100).min(if wide { BP40 } else { BP24 })
+}
+
 /// The tiles of `value` as a message's number slot holds them: its decimal digits, then the end.
 #[must_use]
 pub(super) fn number_tiles(value: u32) -> Vec<u8> {
@@ -93,6 +115,13 @@ pub(super) fn number_tiles(value: u32) -> Vec<u8> {
 /// Whether `unit` has the rule of `bit`.
 pub(super) fn has_rule(ctx: &Ctx<'_>, unit: u8, bit: u8) -> bool {
     overlay(ctx, Family::UnitRules, u16::from(unit)).is_some_and(|at| ctx.peek8(at) & bit != 0)
+}
+
+/// The percent of its BP `unit` gains with a ki move it absorbs, 0 for a unit without the rule.
+fn absorbs_bp(ctx: &Ctx<'_>, unit: u8) -> u8 {
+    overlay(ctx, Family::UnitRules, u16::from(unit))
+        .filter(|&at| ctx.peek8(at) & UNIT_ABSORBS_BP != 0)
+        .map_or(0, |at| ctx.peek8(at + UNIT_ABSORBS_BP_AT))
 }
 
 /// The KI cost of `command`, 0 for a command without one.
@@ -127,7 +156,7 @@ fn protected(ctx: &Ctx<'_>) -> bool {
     sides == 0x03 || sides == hit
 }
 
-/// [`ABSORB_KEY`]: the heal in place of the damage.
+/// [`ABSORB_KEY`]: the heal in place of the damage, and the BP gained with it.
 fn absorb_wrapper(ctx: &mut Ctx<'_>) {
     if !absorbs_this_hit(ctx) || protected(ctx) {
         ctx.resume_at(ABSORB_KEY);
@@ -140,8 +169,19 @@ fn absorb_wrapper(ctx: &mut Ctx<'_>) {
     ctx.write16(record + HP, hp.saturating_add(gained));
     ctx.write16(DAMAGE, gained);
     ctx.write8(DAMAGE + 2, 0);
+    let percent = absorbs_bp(ctx, ctx.peek8(record + UNIT));
+    if percent != 0 {
+        let bp = raised(record_bp(ctx, record), percent, block_live_ctx(ctx));
+        set_record_bp(ctx, record, bp);
+    }
     ctx.set_y(DRAINED);
     ctx.resume_at(HIT_DONE);
+}
+
+/// Whether a unit's rules give it BP with each ki move it absorbs (`absorb_bp_percent`).
+pub(super) fn gains_bp(bus: &impl Bus, unit: u8) -> bool {
+    ssd_mod::find(|at| bus.read(at), Family::UnitRules, u16::from(unit))
+        .is_some_and(|at| bus.read(at) & UNIT_ABSORBS_BP != 0)
 }
 
 /// [`NAMES_KEY`]: the message of an absorbed hit names the absorber first.
@@ -216,6 +256,30 @@ mod tests {
         assert_eq!(healed(1, 65535, 0xFF_FFFF), 65534, "the widest damage");
         assert_eq!(healed(10, 60_000, 0x01_0005), 59_990, "not the damage's low word alone");
         assert_eq!(healed(1001, 1000, 300), 0, "an HP above its maximum stays as it is");
+    }
+
+    #[test]
+    fn an_absorbed_moves_bp_is_a_percent_of_what_it_is_with_the_remainder_dropped() {
+        assert_eq!((raised(1000, 20, false), raised(1200, 20, false)), (1200, 1440));
+        assert_eq!(
+            (raised(4, 20, false), raised(5, 20, false), raised(101, 20, false)),
+            (4, 6, 121)
+        );
+        assert_eq!(
+            (raised(1000, 0, true), raised(1000, 100, true), raised(0, 100, true)),
+            (1000, 2000, 0)
+        );
+    }
+
+    #[test]
+    fn an_absorbed_moves_bp_stops_at_24_bits_or_with_the_wide_bp_at_40() {
+        assert_eq!(raised(13_981_013, 20, false), BP24, "exactly");
+        assert_eq!(raised(13_981_014, 20, false), BP24, "stopped");
+        assert_eq!(raised(13_981_014, 20, true), 0x100_0000, "past 24 bits");
+        assert_eq!(raised(BP24, 100, false), BP24);
+        assert_eq!(raised(BP24, 100, true), 2 * BP24);
+        assert_eq!(raised(BP40 - 1, 100, true), BP40);
+        assert_eq!(raised(BP40, 1, true), BP40);
     }
 
     #[test]

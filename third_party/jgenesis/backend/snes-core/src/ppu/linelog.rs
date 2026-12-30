@@ -272,7 +272,7 @@ pub struct VramWrite {
     pub value: u16,
 }
 
-/// A write to OAM while the frame is displayed, applied to the entries from number `entry` on.
+/// A write to OAM while the frame is displayed. The first entry that can use it is `entry`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct OamWrite {
     pub entry: u16,
@@ -414,7 +414,12 @@ impl LineLog {
 
     pub fn push_oam_write(&mut self, high: bool, index: u16, value: u16) {
         if self.recording {
-            let entry = self.log.entries.len() as u16;
+            // Before the first render of a visible line, its sprites have already been fetched
+            // on the preceding line. This write can only affect the next sprite line. Line 0
+            // has no render of its own and builds the sprites for the first visible line.
+            let rendered = self.log.entries.last().map_or(0, |entry| entry.scanline);
+            let pending = self.collecting.eval_line > rendered;
+            let entry = self.log.entries.len() as u16 + u16::from(pending);
             self.log.oam_writes.push(OamWrite { entry, high, index, value });
         }
     }
@@ -424,5 +429,24 @@ impl LineLog {
             let entry = self.log.entries.len() as u16;
             self.log.cgram_writes.push(CgramWrite { entry, index, value });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oam_writes_do_not_change_a_line_whose_sprites_are_already_fetched() {
+        let mut log = LineLog { recording: true, ..LineLog::default() };
+        log.push_oam_write(false, 0, 1);
+        log.collecting.eval_line = 1;
+        log.push_oam_write(true, 0, 2);
+        log.push_entry(1, 0, LineRegs::default());
+        log.push_oam_write(false, 0, 3);
+
+        assert_eq!(log.log.oam_writes[0].entry, 0);
+        assert_eq!(log.log.oam_writes[1].entry, 1);
+        assert_eq!(log.log.oam_writes[2].entry, 1);
     }
 }

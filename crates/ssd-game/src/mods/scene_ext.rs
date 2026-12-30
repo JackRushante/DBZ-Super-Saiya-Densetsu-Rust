@@ -1084,9 +1084,11 @@ fn unhide_leader(bus: &mut impl Bus) {
 
 /// `05:97EA`: the end of a battle (see [`after_battle`]).
 pub(super) fn battle_end_wrapper(ctx: &mut Ctx<'_>) {
-    story_battle::battle_end(&mut Cpu(&mut *ctx));
-    // After the kept party is back: a Super Saiyan of the card is himself again.
+    // Before the kept party is back, which sends a fighter chosen from the roster back there: whoever is transformed is
+    // himself again.
     super_saiyan::battle_end(ctx);
+    story_battle::battle_end(&mut Cpu(&mut *ctx));
+    super::fallen::battle_end(&mut Cpu(&mut *ctx));
     unhide_leader(&mut Cpu(&mut *ctx));
     ctx.resume_at(BATTLE_END_KEY);
 }

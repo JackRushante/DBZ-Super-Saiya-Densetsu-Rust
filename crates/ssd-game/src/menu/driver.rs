@@ -1234,7 +1234,7 @@ impl State {
                     self.video_changed(&before);
                 }
             }
-            Action::OptionsResetPage(category) => self.reset_options(&[category], probe, wram),
+            Action::OptionsResetPage(category) => self.reset_page(category, probe, wram),
             Action::OptionsResetAll => self.reset_options(&Category::ALL, probe, wram),
             Action::OptionsOpen(Opens::Cheats) => self.nav.enter_cheats_from_options(),
             // A restart of the game would lose the battle.
@@ -1406,6 +1406,21 @@ impl State {
 
     /// Reset this page (one category) or Reset all (every category): the stored values are forgotten, and the
     /// views (the cheats' encounter rate, the text speed) go back to their defaults, each through its own effect.
+    fn reset_page(&mut self, category: Category, probe: &MenuProbe<'_>, wram: &[u8]) {
+        // (the gamepad profile in use stays, and only its buttons go back: "Reset all" puts everything back)
+        let kept: Vec<(&str, i64)> = if category == Category::Controls {
+            let values = self.options.values(category);
+            let keys = controls::kept_by_reset_page(values).into_iter();
+            keys.filter_map(|key| Some((key, values.get(key)?))).collect()
+        } else {
+            Vec::new()
+        };
+        self.reset_options(&[category], probe, wram);
+        for (key, value) in kept {
+            self.options.values_mut(category).set(key, value);
+        }
+    }
+
     fn reset_options(&mut self, categories: &[Category], probe: &MenuProbe<'_>, wram: &[u8]) {
         let (speed, cheats) = (probe.text_speed(), self.cheats);
         let before = categories.contains(&Category::Video).then(|| self.options.pc.clone());
@@ -4516,11 +4531,44 @@ mod tests {
         driver.capture(Capture::Code(17)); // Left paddle 1: free
         assert_eq!(driver.options().pc.get("controls.pad.up"), Some(17));
         assert_eq!(driver.options().pc.get("controls.kb.up"), None, "the keyboard map is its own");
+        // Up from the device selects the profile. Changing it updates the boxes and does not
+        // capture the button used to confirm.
+        driver.key(Key::Up, &wram);
+        driver.key(Key::Up, &wram);
+        driver.key(Key::Confirm, &wram);
+        assert_eq!(driver.listening(), None);
+        let scene = driver.scene(&wram).unwrap();
+        for label in ["Xbox / Deck", "A", "B", "X", "Y"] {
+            assert!(scene.texts().any(|(_, _, text)| text == label), "{label}");
+        }
+        assert!(!scene.texts().any(|(_, _, text)| text == "Left paddle 1"));
+        driver.key(Key::Down, &wram);
+        driver.key(Key::Down, &wram);
+        driver.key(Key::Confirm, &wram);
+        driver.capture(Capture::Code(16));
+        assert_eq!(driver.options().pc.get("controls.xbox.up"), Some(16));
+        assert_eq!(driver.options().pc.get("controls.pad.up"), Some(17));
+        driver.key(Key::Up, &wram);
+        driver.key(Key::Up, &wram);
+        driver.key(Key::Confirm, &wram);
+        let scene = driver.scene(&wram).unwrap();
+        for label in ["PlayStation", "Cross", "Circle", "Square", "Triangle", "L1", "R1"] {
+            assert!(scene.texts().any(|(_, _, text)| text == label), "{label}");
+        }
+        driver.key(Key::Down, &wram);
+        driver.key(Key::Down, &wram);
+        driver.key(Key::Confirm, &wram);
+        driver.capture(Capture::Code(18));
+        assert_eq!(driver.options().pc.get("controls.ps.up"), Some(18));
+        // The profile in use stays and its buttons go back; the other two keep theirs.
         driver.key(Key::ResetPage, &wram);
-        assert!(driver.options().pc.get("controls.pad.up").is_none());
+        assert_eq!(driver.options().pc.get("controls.profile"), Some(2));
+        assert!(driver.options().pc.get("controls.ps.up").is_none());
+        assert_eq!(driver.options().pc.get("controls.pad.up"), Some(17));
+        assert_eq!(driver.options().pc.get("controls.xbox.up"), Some(16));
         assert!(driver.options().pc.get("controls.device").is_none());
         let frame = driver.frame(&wram, None, Joypad::default());
-        assert_eq!(frame.settings, Some(Values::new()), "the file holds nothing but the defaults");
+        assert_eq!(frame.settings.as_ref().and_then(|v| v.get("controls.profile")), Some(2));
         let scene = driver.scene(&wram).unwrap();
         assert!(scene.texts().any(|(_, _, text)| text == "Up"), "the keyboard page is back");
     }

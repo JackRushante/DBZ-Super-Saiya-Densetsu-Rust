@@ -154,6 +154,9 @@ columns near the camera.
   plus the second frame while bit 4 of `$4F` is set), and a state of 6 or more mirrors it (attribute bit 6, x offset
   `-8 - x`). The NMI uploads the OAM before `03:94A7` builds the next poses. For the pose on screen, subtract one
   from the counter at the start of the frame (wrapping 0 to 255). A pose built at tick 16 appears at tick 17.
+  A scene can move or turn people in `$1180` after the poses are built but before the tick advances. On consecutive
+  ticks of the same map, use the slots from the start of the tick that built the poses. The camera still comes
+  from the start of the frame on screen.
   `03:994C` draws the roaming animals, 8 slots of 5 bytes at `$0C43` (bit 7 in use, bit 0 the kind, x and y
   words), with the lists of the word table at `02:82FE`. The three loops are called in this order, so their entries are
   one block of the OAM.

@@ -48,6 +48,7 @@ tie = 7            # 0 to 255, the tie-break when two fighters act at the same t
 exp = 0            # the EXP the unit gives when it is beaten, 0 to 16777215
 sprite_like = 4    # an original unit (0 to 104) whose battle picture the unit uses
 absorbs_ki = false # a ki attack heals the unit instead of hurting it (default false)
+absorb_bp_percent = 0 # with absorbs_ki: percent of its BP gained with each ki attack absorbed, 0 to 100 (default 0)
 endless_ki = false # the unit's KI never runs out (default false)
 regenerates = 0    # percent of maximum HP gained at the end of every round, 0 to 100 (default 0)
 drop = 44          # an object, 0 to 127, the unit may leave after a won battle (default none)
@@ -131,10 +132,10 @@ commands_append = true
 commands_drop = [51]
 ```
 
-### The androids' rules: `absorbs_ki` and `endless_ki`
+### The androids' rules: `absorbs_ki`, `absorb_bp_percent` and `endless_ki`
 
-Two optional keys of a `[[unit]]` that gives all its stats (a new unit, or a replaced one). A unit with `commands_only` or
-`commands_append` takes neither.
+Three optional keys of a `[[unit]]` that gives all its stats (a new unit, or a replaced one). A unit with `commands_only` or
+`commands_append` takes none of them.
 
 **`absorbs_ki = true`.** A ki attack that hits the unit heals it by the damage it would have done, up to its maximum HP.
 At full HP it gains nothing and loses nothing. The heal is shown with the game's own message of a draining move, with the
@@ -149,6 +150,26 @@ unit first: "Android drained 300 HP from Gohan!"; the number is the HP the unit 
   which some story enemies withdraw. The damage cheats do not multiply the heal.
 - In a gravity trial of the spaceship, which has its own short list of messages, a heal may show no message.
 
+**`absorb_bp_percent = 20`.** With each ki attack it absorbs the unit also gains that percent of the battle power it has at
+that moment, the remainder dropped: at 20, a BP of 1000 becomes 1200 and then 1440. The key goes with `absorbs_ki` and is
+refused without it; 0 is the same as leaving it out.
+
+- It counts for the attacks that `absorbs_ki` absorbs, and for no others; at full HP too, where the HP gained is 0.
+- The BP stops at 16 777 215, or where the packs' wide battle power is on ([state.md](state.md)) at its 40 bits. The gain
+  does not turn the wide battle power on.
+- An enemy gains on the BP that `enemy_scaling` and the enemy power cheat gave it at the start of the battle; neither acts
+  on the gain again.
+- The gains multiply: at 20, ten absorbed attacks make the BP about six times what it was. The battle's Auto picks ki
+  moves, so a long fight on Auto can put such an enemy out of reach: keep the percent low, or the fight short.
+- The gain is for that battle only. A party member has his own BP back however the battle ends (won, lost, left, or ended by
+  the story) and when he falls. A next form (below) begins with its own BP.
+- It may go sooner for a party member: a Kaioken that stops takes away what he gained during it, and a form
+  ([forms.md](forms.md)) or a Super Saiyan that ends for want of KI takes away all he gained in that battle.
+- Where the original goes on with an enemy's next form as a battle of its own (Zarbon, Frieza), it pays the EXP in between,
+  but at the end of the second battle gives everyone who stands the BP he had before the first. A party member with this
+  key who falls in the second battle gets that BP too.
+- No message tells of it: the heal's message is the one shown.
+
 **`endless_ki = true`.** The unit pays no KI for its moves, and when the game chooses a move for it (an enemy, or a party
 member on Auto) no move is too expensive: its KI stays what it started the battle with, whatever the `ki` of its row.
 The commands menu of a party member still compares a move's cost with that KI, so give an ally enough `ki` for its most
@@ -160,6 +181,7 @@ id = 110
 name = "Android 19"
 # ... the stats, `sprite_like` and the command list ...
 absorbs_ki = true
+absorb_bp_percent = 20
 ```
 
 ### Regeneration: `regenerates`

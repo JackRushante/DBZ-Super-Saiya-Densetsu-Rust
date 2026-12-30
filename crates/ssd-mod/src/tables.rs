@@ -18,6 +18,7 @@
 //! exp = 1234                        # the EXP reward, 0 to 16777215
 //! sprite_like = 4                   # an original unit (0 to 104) whose battle sprite it uses: required for a new unit
 //! absorbs_ki = true                 # a ki attack heals the unit by its damage, up to its maximum HP (default false)
+//! absorb_bp_percent = 20            # with absorbs_ki: percent of its BP gained with each ki attack absorbed (default 0)
 //! endless_ki = true                 # the unit's KI never runs out (default false)
 //! regenerates = 8                   # percent of maximum HP gained at the end of every round (default 0)
 //! drop = 44                         # an object (0 to 127) the unit may leave after a won battle
@@ -134,6 +135,11 @@ pub const UNIT_ENDLESS_KI: u8 = 0x02;
 pub const UNIT_REGENERATES: u8 = 0x04;
 /// The offset of that byte in the item.
 pub const UNIT_REGENERATES_AT: u32 = 3;
+/// The bit of a unit's rules that says the item has its fifth byte, the percent of `absorb_bp_percent`. The fourth is
+/// there too: 0, without its bit, for a unit that does not regenerate.
+pub const UNIT_ABSORBS_BP: u8 = 0x08;
+/// The offset of that byte in the item.
+pub const UNIT_ABSORBS_BP_AT: u32 = 4;
 /// The offset of a charged move's message (2 bytes) in its rules, which only such a move has.
 pub const ATTACK_MESSAGE_AT: u32 = 5;
 
@@ -332,6 +338,8 @@ struct UnitDef {
     sprite_like: Option<i64>,
     #[serde(default)]
     absorbs_ki: bool,
+    #[serde(default)]
+    absorb_bp_percent: Option<i64>,
     #[serde(default)]
     endless_ki: bool,
     #[serde(default)]
@@ -792,11 +800,16 @@ fn unit(def: &UnitDef) -> Result<Vec<Compiled>, TablesError> {
     let regenerates = def.regenerates.unwrap_or(0);
     let regenerates = bounded(format!("unit {id}: regenerates"), regenerates, 0, 100)? as u8;
     let rules = if regenerates == 0 { rules } else { rules | UNIT_REGENERATES };
+    let absorbs_bp = absorbs_bp(&format!("unit {id}"), def)?;
+    let rules = if absorbs_bp == 0 { rules } else { rules | UNIT_ABSORBS_BP };
     if rules != 0 || drop.is_some() {
         let (object, chance) = drop.unwrap_or((NO_DROP, 0));
         let mut bytes = vec![rules, object, chance];
-        if regenerates != 0 {
+        if regenerates != 0 || absorbs_bp != 0 {
             bytes.push(regenerates);
+        }
+        if absorbs_bp != 0 {
+            bytes.push(absorbs_bp);
         }
         items.push(Compiled { family: Family::UnitRules, id, bytes });
     }
@@ -804,6 +817,17 @@ fn unit(def: &UnitDef) -> Result<Vec<Compiled>, TablesError> {
         items.push(form);
     }
     Ok(items)
+}
+
+/// The percent of its BP a `[[unit]]` gains with each ki attack it absorbs, 0 for none.
+fn absorbs_bp(what: &str, def: &UnitDef) -> Result<u8, TablesError> {
+    let Some(percent) = def.absorb_bp_percent else { return Ok(0) };
+    if !def.absorbs_ki {
+        return Err(TablesError::Row(format!(
+            "{what}: `absorb_bp_percent` goes with `absorbs_ki`"
+        )));
+    }
+    Ok(bounded(format!("{what}: absorb_bp_percent"), percent, 0, 100)? as u8)
 }
 
 /// The next form of a `[[unit]]` that gives all its stats ([`Family::UnitForm`]): `next_form`, `form_at`, `form_skippable` and
@@ -919,6 +943,7 @@ fn unit_commands_only(id: i64, def: &UnitDef) -> Result<Vec<Compiled>, TablesErr
         ("exp", def.exp.is_some()),
         ("sprite_like", def.sprite_like.is_some()),
         ("absorbs_ki", def.absorbs_ki),
+        ("absorb_bp_percent", def.absorb_bp_percent.is_some()),
         ("endless_ki", def.endless_ki),
         ("regenerates", def.regenerates.is_some()),
         ("drop", def.drop.is_some()),
@@ -2220,6 +2245,64 @@ regenerates = 100
     }
 
     #[test]
+    fn the_bp_an_absorber_gains_is_a_fifth_byte_that_moves_no_other() {
+        const BOTH: u8 = UNIT_ABSORBS_KI | UNIT_ABSORBS_BP;
+        let rules = |extra: &str| {
+            let items = compile(&android(extra)).unwrap();
+            items.into_iter().find(|i| i.family == Family::UnitRules).map(|i| i.bytes)
+        };
+        // The key left out, 0 and above 0, with each of the item's other parts.
+        for (others, without, with) in [
+            ("", vec![UNIT_ABSORBS_KI, NO_DROP, 0], vec![BOTH, NO_DROP, 0, 0, 20]),
+            (
+                "regenerates = 8\n",
+                vec![UNIT_ABSORBS_KI | UNIT_REGENERATES, NO_DROP, 0, 8],
+                vec![BOTH | UNIT_REGENERATES, NO_DROP, 0, 8, 20],
+            ),
+            (
+                "drop = 44\ndrop_chance = 30\n",
+                vec![UNIT_ABSORBS_KI, 44, 30],
+                vec![BOTH, 44, 30, 0, 20],
+            ),
+            (
+                "endless_ki = true\nregenerates = 8\ndrop = 44\ndrop_chance = 30\n",
+                vec![UNIT_ABSORBS_KI | UNIT_ENDLESS_KI | UNIT_REGENERATES, 44, 30, 8],
+                vec![BOTH | UNIT_ENDLESS_KI | UNIT_REGENERATES, 44, 30, 8, 20],
+            ),
+        ] {
+            let row = |key: &str| rules(&format!("absorbs_ki = true\n{key}{others}"));
+            assert_eq!(row(""), Some(without.clone()), "left out: {others}");
+            assert_eq!(row("absorb_bp_percent = 0\n"), Some(without), "0: {others}");
+            assert_eq!(row("absorb_bp_percent = 20\n"), Some(with), "20: {others}");
+        }
+        assert_eq!(rules("regenerates = 8\n"), Some(vec![UNIT_REGENERATES, NO_DROP, 0, 8]));
+        assert_eq!(rules(""), None, "a unit with no rule has no item");
+    }
+
+    #[test]
+    fn the_bp_an_absorber_gains_is_0_to_100_percent_and_goes_with_absorbs_ki() {
+        for (extra, wanted) in [
+            (
+                "absorbs_ki = true\nabsorb_bp_percent = 101\n",
+                "unit 105: absorb_bp_percent is 101, it must be 0 to 100",
+            ),
+            (
+                "absorbs_ki = true\nabsorb_bp_percent = -1\n",
+                "unit 105: absorb_bp_percent is -1, it must be 0 to 100",
+            ),
+            ("absorb_bp_percent = 20\n", "unit 105: `absorb_bp_percent` goes with `absorbs_ki`"),
+            (
+                "absorbs_ki = false\nabsorb_bp_percent = 20\n",
+                "unit 105: `absorb_bp_percent` goes with `absorbs_ki`",
+            ),
+        ] {
+            assert_eq!(compile(&android(extra)).unwrap_err().to_string(), wanted);
+        }
+        let items = compile(&android("absorbs_ki = true\nabsorb_bp_percent = 100\n")).unwrap();
+        assert_eq!(item(&items, Family::UnitRules, 105)[UNIT_ABSORBS_BP_AT as usize], 100);
+    }
+
+    #[test]
     fn the_androids_rules_are_a_byte_of_flags_in_a_slot_of_their_own() {
         for (extra, flags) in [
             (
@@ -2427,12 +2510,12 @@ endless_ki = false
 
     #[test]
     fn a_commands_only_unit_takes_no_rule() {
-        for key in ["absorbs_ki", "endless_ki"] {
+        for key in ["absorbs_ki = true", "endless_ki = true", "absorb_bp_percent = 20"] {
             let text = format!(
                 "[[unit]]
 id = 4
 commands_only = true
-{key} = true
+{key}
                  [[unit.command]]
 id = 0
 attr = 16
@@ -2440,7 +2523,8 @@ factor = 4
 "
             );
             let Err(error) = compile(&text) else { panic!("accepted {key}") };
-            assert!(error.to_string().contains(key), "{error}");
+            let name = key.split(' ').next().unwrap();
+            assert!(error.to_string().contains(name), "{error}");
         }
     }
 

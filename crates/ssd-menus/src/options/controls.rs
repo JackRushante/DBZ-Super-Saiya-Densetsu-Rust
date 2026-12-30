@@ -1,11 +1,11 @@
 //! The Controls page (this PC): the device, then for each device the SNES buttons and the shortcuts, each a key
-//! box. A key (or button) is stored as a code under `controls.kb.<action>` / `controls.pad.<action>`: the
+//! box. Codes live under `controls.kb`, `controls.pad`, `controls.xbox` or `controls.ps` by action. The
 //! keyboard's code is the USB usage number of the key (the number SDL calls a scancode), the gamepad's is the
 //! SDL button number plus one; 0 means "no key". A code a key already has is refused (no swap).
 //!
 //! The rows are laid out two to a line, in this order (and the cursor moves in the same grid): the device
 //! (alone), then Up and A, Down and B, Left and X, Right and Y, L and Start, R and Select (the d-pad and the
-//! shoulders on the left, the buttons on the right), then the shortcuts two to a line.
+//! shoulders on the left, the buttons on the right), then the shortcuts and the gamepad profile.
 
 use super::{Kind, Opens, RowDef, Source, Values};
 
@@ -63,6 +63,8 @@ pub const BUTTONS: usize = 12;
 
 /// The key of the page's device row.
 pub const DEVICE_KEY: &str = "controls.device";
+/// The active gamepad layout, independent of which device the player is editing.
+pub const PROFILE_KEY: &str = "controls.profile";
 
 /// One action the page remaps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -237,6 +239,15 @@ macro_rules! device_rows {
 
 const KEYBOARD_ROWS: [RowDef; ACTIONS] = device_rows!("kb", KEYBOARD_DEFAULTS);
 const GAMEPAD_ROWS: [RowDef; ACTIONS] = device_rows!("pad", GAMEPAD_DEFAULTS);
+// Xbox / Deck and PlayStation confirm on the bottom button and go back on the right.
+const SOUTH_CONFIRM: [u8; ACTIONS] = {
+    let mut pad = GAMEPAD_DEFAULTS;
+    pad.swap(1, 3); // A and B
+    pad.swap(5, 7); // X and Y
+    pad
+};
+const XBOX_ROWS: [RowDef; ACTIONS] = device_rows!("xbox", SOUTH_CONFIRM);
+const PS_ROWS: [RowDef; ACTIONS] = device_rows!("ps", SOUTH_CONFIRM);
 
 /// The index of the Touch page in [`DEVICES`]: the Device row's third choice shows the touch controls' rows instead
 /// of key boxes (M9).
@@ -336,10 +347,17 @@ const TOUCH_ROW_DEFS: [RowDef; TOUCH_ROWS] = [
     },
 ];
 
-/// The number of rows of the table: the device row, then the keyboard's, then the gamepad's.
-const ROW_COUNT: usize = 1 + 2 * ACTIONS + TOUCH_ROWS + TURBO_ROWS;
+/// The last cell of the gamepad grid, beside Screenshot.
+pub const PROFILE_POSITION: usize = ACTIONS + 1;
+/// The profile selector follows both list pages so their row numbers stay the same.
+pub const PROFILE_ROW: usize = TURBO_ROW0 + TURBO_ROWS;
+const XBOX_ROW0: usize = PROFILE_ROW + 1;
+const PS_ROW0: usize = XBOX_ROW0 + ACTIONS;
+const ROW_COUNT: usize = PS_ROW0 + ACTIONS;
+const XBOX: usize = 1;
+const PLAYSTATION: usize = 2;
 
-/// The rows of the page: the device, the 17 keyboard actions, the 17 gamepad actions.
+/// Each gamepad profile has its own rows, so that "Reset all" clears the inactive bindings too.
 pub const ROWS: &[RowDef] = &{
     let device = RowDef {
         key: DEVICE_KEY,
@@ -350,10 +368,20 @@ pub const ROWS: &[RowDef] = &{
         source: Source::Stored { default: 0 },
     };
     let mut rows = [device; ROW_COUNT];
+    rows[PROFILE_ROW] = RowDef {
+        key: PROFILE_KEY,
+        label: "Profile",
+        group: "Gamepad",
+        help: "A switches profiles. Each profile remembers its own buttons and shortcuts.",
+        kind: Kind::Cycle(&["SNES", "Xbox / Deck", "PlayStation"]),
+        source: Source::Stored { default: 0 },
+    };
     let mut at = 0;
     while at < ACTIONS {
         rows[1 + at] = KEYBOARD_ROWS[at];
         rows[1 + ACTIONS + at] = GAMEPAD_ROWS[at];
+        rows[XBOX_ROW0 + at] = XBOX_ROWS[at];
+        rows[PS_ROW0 + at] = PS_ROWS[at];
         at += 1;
     }
     let mut touch = 0;
@@ -423,11 +451,35 @@ pub fn reset_touch_layout(values: &mut Values) {
     });
 }
 
-/// The row of `action` (0 to 15) of `device` in [`ROWS`].
 /// The row of `action` (0 to 16) of `device` in [`ROWS`].
 #[must_use]
 pub const fn row_of(device: Device, action: usize) -> usize {
     1 + device.index() * ACTIONS + action
+}
+
+/// The grid keeps its cursor and help rows when the active bindings change.
+pub(crate) fn binding_row(device: Device, action: usize, profile: usize) -> usize {
+    match (device, profile) {
+        (Device::Gamepad, XBOX) => XBOX_ROW0 + action,
+        (Device::Gamepad, PLAYSTATION) => PS_ROW0 + action,
+        _ => row_of(device, action),
+    }
+}
+
+fn binding(values: &Values, device: Device, action: usize) -> &'static RowDef {
+    let profile = ROWS[PROFILE_ROW].stored_index(values);
+    &ROWS[binding_row(device, action, profile)]
+}
+
+/// What "Reset page" leaves as it is: which gamepad profile is in use, and the buttons of the other two.
+#[must_use]
+pub fn kept_by_reset_page(values: &Values) -> Vec<&'static str> {
+    let chosen = ROWS[PROFILE_ROW].stored_index(values);
+    let others =
+        (0..ROWS[PROFILE_ROW].count()).filter(|&profile| profile != chosen).flat_map(|profile| {
+            (0..ACTIONS).map(move |action| ROWS[binding_row(Device::Gamepad, action, profile)].key)
+        });
+    std::iter::once(PROFILE_KEY).chain(others).collect()
 }
 
 /// The rows of the list page `page` of the Device row (Touch or Turbo): the first row of the table and how many, or
@@ -484,15 +536,11 @@ pub fn turbo_rate(values: &Values) -> u8 {
 /// The code of `action` on `device`: the stored one, else today's default. 0 is "no key".
 #[must_use]
 pub fn code(values: &Values, device: Device, action: usize) -> u8 {
-    let Some(row) = ROWS.get(row_of(device, action.min(ACTIONS - 1))) else { return 0 };
-    let defaults = match device {
-        Device::Keyboard => KEYBOARD_DEFAULTS,
-        Device::Gamepad => GAMEPAD_DEFAULTS,
-    };
+    let row = binding(values, device, action.min(ACTIONS - 1));
     values
         .get(row.key)
         .and_then(|value| u8::try_from(value).ok())
-        .unwrap_or(defaults[action.min(ACTIONS - 1)])
+        .unwrap_or_else(|| row.default_index() as u8)
 }
 
 /// What already holds `code` on `device`, other than `action`: the label of the action (or of the window's own key).
@@ -546,12 +594,11 @@ pub fn clear(values: &mut Values, device: Device, action: usize) -> bool {
 
 /// Stores `value` for the action; a value equal to the default is forgotten, so the file holds only what differs.
 fn store(values: &mut Values, device: Device, action: usize, value: u8) {
-    let Some(row) = ROWS.get(row_of(device, action)) else { return };
-    let default = match device {
-        Device::Keyboard => KEYBOARD_DEFAULTS[action],
-        Device::Gamepad => GAMEPAD_DEFAULTS[action],
-    };
-    if value == default {
+    if action >= ACTIONS {
+        return;
+    }
+    let row = binding(values, device, action);
+    if usize::from(value) == row.default_index() {
         values.remove(row.key);
     } else {
         values.set(row.key, i64::from(value));
@@ -636,7 +683,38 @@ const PAD_NAMES: [&str; 26] = [
     "Misc 6",
 ];
 
-/// The text on a key box for `code` on `device`.
+// SDL gives the same positions for every controller. Keep the names with the profile,
+// so rebinding a button changes its label on the same frame.
+const XBOX_NAMES: [&str; 4] = ["A", "B", "X", "Y"];
+const PS_NAMES: [&str; 11] = [
+    "Cross",
+    "Circle",
+    "Square",
+    "Triangle",
+    "Share/Create",
+    "PS",
+    "Options",
+    "L3",
+    "R3",
+    "L1",
+    "R1",
+];
+
+pub(crate) fn binding_name(device: Device, code: u8, profile: usize) -> String {
+    let names: &[&str] = match (device, profile) {
+        (Device::Gamepad, XBOX) => &XBOX_NAMES,
+        (Device::Gamepad, PLAYSTATION) => &PS_NAMES,
+        _ => &[],
+    };
+    if code != 0
+        && let Some(label) = names.get(usize::from(code) - 1)
+    {
+        return (*label).to_owned();
+    }
+    name(device, code)
+}
+
+/// The generic name for `code` on `device`.
 #[must_use]
 pub fn name(device: Device, code: u8) -> String {
     if code == 0 {
@@ -660,10 +738,17 @@ pub fn name(device: Device, code: u8) -> String {
     }
 }
 
-/// The code a name stands for on `device` (the names [`name`] gives, in any case), for the UI scripts.
+/// The code a name stands for on `device` (generic and profile names, in any case), for the UI scripts.
 #[must_use]
 pub fn code_named(device: Device, text: &str) -> Option<u8> {
     let wanted = text.trim();
+    if device == Device::Gamepad {
+        for names in [XBOX_NAMES.as_slice(), PS_NAMES.as_slice()] {
+            if let Some(at) = names.iter().position(|label| label.eq_ignore_ascii_case(wanted)) {
+                return Some(at as u8 + 1);
+            }
+        }
+    }
     (1..=255_u8).find(|&code| {
         name(device, code).eq_ignore_ascii_case(wanted) && !name(device, code).starts_with("Key ")
     })
@@ -688,12 +773,8 @@ mod tests {
     }
 
     #[test]
-    fn the_table_has_the_device_then_seventeen_actions_per_device() {
-        assert_eq!(
-            ROWS.len(),
-            1 + 2 * ACTIONS + TOUCH_ROWS + TURBO_ROWS,
-            "then the touch and the turbo pages' rows"
-        );
+    fn the_table_has_seventeen_actions_per_keyboard_or_gamepad_layout() {
+        assert_eq!(ROWS.len(), 2 + 4 * ACTIONS + TOUCH_ROWS + TURBO_ROWS);
         assert_eq!(ROWS[TOUCH_ROW0].key, TOUCH_STYLE);
         assert_eq!(ROWS[TURBO_ROW0].key, TURBO_MODE);
         assert_eq!(ROWS[TURBO_ROW0 + 1].key, TURBO_RATE);
@@ -711,7 +792,7 @@ mod tests {
                 assert!(row.key.ends_with(&format!(".{}", def.id)), "{}", row.key);
             }
         }
-        assert_eq!(all_rows().iter().filter(|row| row.kind == Kind::Key).count(), 34);
+        assert_eq!(all_rows().iter().filter(|row| row.kind == Kind::Key).count(), 4 * ACTIONS);
     }
 
     #[test]
@@ -873,6 +954,10 @@ mod tests {
         assert_eq!(code_named(Device::Keyboard, "f12"), Some(69));
         assert_eq!(code_named(Device::Keyboard, "esc"), Some(ESCAPE));
         assert_eq!(code_named(Device::Gamepad, "south"), Some(1));
+        assert_eq!(code_named(Device::Gamepad, "A"), Some(1));
+        assert_eq!(code_named(Device::Gamepad, "X"), Some(3));
+        assert_eq!(code_named(Device::Gamepad, "Cross"), Some(1));
+        assert_eq!(code_named(Device::Gamepad, "Circle"), Some(2));
         assert_eq!(code_named(Device::Keyboard, "nonsense"), None);
     }
 

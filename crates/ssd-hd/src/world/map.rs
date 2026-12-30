@@ -50,6 +50,7 @@ pub(crate) const OBJECT_SIZE: usize = 6;
 /// The people and places of a map (cave mouths among them): 7 bytes each, 16 slots.
 pub(crate) const NPC_COUNT: usize = 16;
 pub(crate) const NPC_SIZE: usize = 7;
+type NpcSlots = [[u8; NPC_SIZE]; NPC_COUNT];
 /// The animals that roam a map: 5 bytes each, 8 slots.
 pub(crate) const WALKER_COUNT: usize = 8;
 pub(crate) const WALKER_SIZE: usize = 5;
@@ -160,11 +161,35 @@ impl FieldMap {
     }
 }
 
+/// The NPC slots from before the last script step. Feed each frame to [`FieldHistory::capture`],
+/// including frames that are not drawn.
+#[derive(Default)]
+pub struct FieldHistory {
+    previous: Option<(u8, u8, NpcSlots)>,
+}
+
+impl FieldHistory {
+    /// The field for the next NMI. `03:94A7` builds the NPC poses before a script can move or
+    /// turn anyone and before the tick advances. A map load can replace the slots without a tick.
+    pub fn capture(&mut self, wram: &[u8]) -> Option<FieldState> {
+        let previous = self.previous.take();
+        let mut state = FieldState::from_wram(wram)?;
+        let tick = wram[FRAME_COUNTER];
+        self.previous = Some((state.map_id, tick, state.npcs));
+        if let Some((map, last, npcs)) = previous
+            && map == state.map_id
+            && last == tick.wrapping_sub(1)
+        {
+            state.npcs = npcs;
+        }
+        Some(state)
+    }
+}
+
 /// The work RAM variables the field's world is built from, copied out of the machine.
 ///
 /// Take it from the work RAM as it stood when the frame's NMI ran, which is the end of the
-/// previous frame's run: the NMI writes the scroll registers and builds the objects from it, so
-/// that is what the next frame displays.
+/// previous frame's run. For a sequence of frames use [`FieldHistory`] to follow the NPCs too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldState {
     /// `$24`: the main loop's state (bit 7: just entered).
@@ -179,7 +204,7 @@ pub struct FieldState {
     /// The map object table (`$1000`).
     pub(crate) objects: [[u8; OBJECT_SIZE]; OBJECT_COUNT],
     /// The second object list (`$1180`).
-    pub(crate) npcs: [[u8; NPC_SIZE]; NPC_COUNT],
+    pub(crate) npcs: NpcSlots,
     /// The roaming animals (`$0C43`).
     pub(crate) walkers: [[u8; WALKER_SIZE]; WALKER_COUNT],
     /// The second list's animation offset, from bit 4 of `$4F` when the game built the poses now on screen.

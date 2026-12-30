@@ -73,8 +73,9 @@ pub enum Family {
     /// a character whose own cap is below it goes on from the row of that level (`docs/mods/chapters.md`, "Where the
     /// levels come from"). Written by the image build for the session of a chapter.
     ChapterStart = 25,
-    /// A unit's battle rules and drop: the flags (`crate::tables::UNIT_ABSORBS_KI`, `UNIT_ENDLESS_KI`, `UNIT_REGENERATES`),
-    /// the object and chance of the drop, and with `UNIT_REGENERATES` a fourth byte, the percent. Written by `[[tables]]` for
+    /// A unit's battle rules and drop: the flags (`crate::tables::UNIT_ABSORBS_KI`, `UNIT_ENDLESS_KI`, `UNIT_REGENERATES`,
+    /// `UNIT_ABSORBS_BP`), the object and chance of the drop, with `UNIT_REGENERATES` a fourth byte, the percent, and with
+    /// `UNIT_ABSORBS_BP` a fifth, its own (the fourth is then 0 for a unit that does not regenerate). Written by `[[tables]]` for
     /// a unit that has one.
     UnitRules = 26,
     /// The block definitions of a pack map past its first file's 63 (`crate::map::chunk_of`): chunk `c` of map `m` is slot

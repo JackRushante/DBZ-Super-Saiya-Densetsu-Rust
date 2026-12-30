@@ -5,7 +5,7 @@ use crate::canvas::{self, Canvas, GameImage, GameView};
 use crate::egui_input::{Geometry, InputAdapter};
 use anyhow::Context;
 use sdl3::clipboard::ClipboardUtil;
-use sdl3::event::Event;
+use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::TextInputUtil;
 use sdl3::mouse::{Cursor, SystemCursor};
 use sdl3::video::Window;
@@ -325,11 +325,6 @@ impl Video {
         })
     }
 
-    /// The window needs a fresh presentation even if the game stands still.
-    pub fn expose(&mut self) {
-        self.presented = None;
-    }
-
     /// Windows keeps reporting the last size while minimised, so track it explicitly
     /// (`WindowEvent::Minimized` / `WindowEvent::Restored`).
     pub fn set_minimized(&mut self, minimized: bool) {
@@ -490,7 +485,15 @@ impl Video {
     }
 
     /// Feeds an SDL event to the interface.
-    pub fn handle_event(&self, input: &mut InputAdapter, event: &Event) {
+    pub fn handle_event(&mut self, input: &mut InputAdapter, event: &Event) {
+        // The window can ask for a fresh presentation during setup as well as in the game.
+        if let Event::Window {
+            win_event: WindowEvent::Exposed | WindowEvent::Shown | WindowEvent::Restored,
+            ..
+        } = event
+        {
+            self.presented = None;
+        }
         input.handle(event, self.geometry(), self.text_focus(), || self.clipboard_text());
     }
 

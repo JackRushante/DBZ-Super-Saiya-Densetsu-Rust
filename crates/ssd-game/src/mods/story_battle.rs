@@ -266,11 +266,17 @@ pub(super) fn settle(bus: &mut impl Bus) {
     if kind(bus) != Some(STORY) {
         return;
     }
-    if lost(bus) || super::gravity::ladder_on(|address| bus.read(address)) {
+    if stands_up(bus) {
         rejoin(bus);
     } else if bus.read(OWN_KEEP) != 0 {
         scene_ext::forget_battle(bus);
     }
+}
+
+/// Whether the fight under way is one whose fallen are stood up at its end: a lost story battle, or a ladder's trial.
+pub(super) fn stands_up(bus: &impl Bus) -> bool {
+    kind(bus) == Some(STORY)
+        && (lost(bus) || super::gravity::ladder_on(|address| bus.read(address)))
 }
 
 /// Whether the story battle in progress is lost: marked so, or its result is not a win.
@@ -458,6 +464,8 @@ pub(super) fn attack_wrapper(ctx: &mut Ctx<'_>) {
 
 /// [`DECIDE_KEY`].
 pub(super) fn decide_wrapper(ctx: &mut Ctx<'_>) {
+    // Before `settle` and `decide` stand the fallen up.
+    super::fallen::battle_decided(&mut Cpu(&mut *ctx));
     settle(&mut Cpu(&mut *ctx));
     super::ladder::ending_wrapper(ctx);
     let mut bus = Cpu(&mut *ctx);

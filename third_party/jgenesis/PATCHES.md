@@ -358,6 +358,15 @@ Save-state rule: any patch changing the bincode layout of `SnesEmulator` bumps `
 - Save-state layout: unchanged. Emulation identical: nothing the recorder holds is read by the PPU,
   the CPU or the DMA (`verify-replays` and the replay re-recording show it).
 
+### `patch(jgenesis): keep early OAM writes out of an already fetched sprite line`
+
+- File: `backend/snes-core/src/ppu/linelog.rs`.
+- Change: When a visible line has started but its first render is still pending, the recorder
+  advances the entry of an OAM write past that render. Line 0 still feeds the first visible line.
+- Reason: The sprites for a line have already been fetched by the time the line starts. Applying
+  a write from dot 22 to the render at dot 23 changed a pixel of the Cui battle in the HD renderer.
+- Save-state layout and emulation are unchanged. Only the optional render log reads this timing.
+
 ### `patch(jgenesis): output switches and cheaper idle ticks for fast-forward`
 
 - Files: `backend/snes-core/src/ppu.rs`, `backend/snes-core/src/ppu/sprites.rs`,
@@ -389,3 +398,11 @@ Save-state rule: any patch changing the bincode layout of `SnesEmulator` bumps `
 - Save-state layout: unchanged. Emulation identical with the switches on; with them off everything
   the CPU can observe is identical (`xtask hd-skip-check` plays whole replays both ways and compares
   the PPU frames of the shown frames, the work RAM, the registers and the master cycles).
+
+### `patch(jgenesis): supply the skipped picture to a save state`
+
+- Files: `backend/snes-core/src/api.rs`, `backend/snes-core/src/ppu.rs`.
+- When the host drew the frame from the render log, the PPU buffer can still hold an older
+  scene. A paused load shows that buffer until play resumes. `to_save_state_with_pixels`
+  copies the host's original-resolution pixels into the save copy's visible buffer.
+- Save-state layout unchanged. The running machine is untouched.

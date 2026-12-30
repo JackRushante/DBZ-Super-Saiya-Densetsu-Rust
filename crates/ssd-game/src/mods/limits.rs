@@ -52,8 +52,8 @@ pub(super) const POWER_UP: (u32, u32) = (0x05_A725, 0x05_A768);
 /// The unit whose power-up adds a quarter in place of a half.
 const QUARTER_UNIT: u8 = 0x2F;
 /// The largest 24-bit BP, and the largest the mod state keeps.
-const BP24: u64 = 0xFF_FFFF;
-const BP40: u64 = (1 << 40) - 1;
+pub(super) const BP24: u64 = 0xFF_FFFF;
+pub(super) const BP40: u64 = (1 << 40) - 1;
 
 /// The ends of the party's and the enemies' BP sums (`03:8050`, `03:8084`): the sum is at `$00`.
 pub(super) const PARTY_SUM_KEY: u32 = 0x03_807F;
@@ -110,7 +110,7 @@ fn wide(ctx: &Ctx<'_>, record: u32) -> bool {
 }
 
 /// Writes a BP of up to 40 bits to a party, enemy or side record.
-fn set_record_bp(ctx: &mut Ctx<'_>, record: u32, bp: u64) {
+pub(super) fn set_record_bp(ctx: &mut Ctx<'_>, record: u32, bp: u64) {
     let Some(offset) = record_high(record) else { return };
     let (low, high) = split(bp);
     ctx.write16(record + 7, (low & 0xFFFF) as u16);

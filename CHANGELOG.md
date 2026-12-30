@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.7.15 (2026-12-30)
+
+Gamepad profiles, a smoother picture and many fixes, most of them by Filip Michalski: thank you. His changes carry the
+number of their pull request. **Recordings (replays) made with an earlier version no longer play; saves and save states
+do.** There is no new HD pack: keep the one of 0.7.14.
+
+### New
+
+- **Gamepad profiles**: in Options > Controls > Gamepad, the box beside Screenshot switches between SNES, Xbox / Deck and
+  PlayStation, and each keeps its own buttons. SNES is the default and keeps the buttons you had. Reset page keeps the
+  profile you use and puts its buttons back; the other two stay as they are (#137).
+
+### Smoother, and lighter on power
+
+- In the Remastered, with the 4:3 picture, scanlines or the CRT filter on, a still or paused picture is no longer redone
+  every frame, which saves power (#138).
+- With scanlines or the CRT filter on, the picture stutters less, for example in flight (#147).
+- The first-launch and language screens no longer redraw while nothing changes (#144).
+
+### Fixes
+
+- In 16:9, characters who turn or move during a story scene no longer do so a moment early at the edges of the screen
+  (#140).
+- When a character teleports on the map, as in the duel with Ginyu, pieces of a battle sprite no longer flash over the
+  characters (#148).
+- In the Remastered, a stray black pixel no longer flashes on a character, as in the battle with Cui (#143).
+- In the Remastered, a save state now holds the right picture itself, not that of an earlier scene (#134).
+- At display scales such as 175%, the picture no longer drops to a smaller size or loses its last row or column (#145).
+- Sound no longer starts, cuts out and starts again just after you load a state (#146).
+- With two gamepads connected, releasing a button on one no longer releases it for the other, and unplugging one no longer
+  releases what you hold on the keyboard or the touch screen (#136).
+- Builds of the Android app no longer pair the library of one SDL version with the Java code of another, which made the app
+  refuse to start (#139).
+- A fighter knocked out while transformed is himself again. In the story chapters, when Goku, Vegeta or Trunks fell as a
+  Super Saiyan or in a stronger form, he could keep the battle power of the form for good (two to six times his own), and
+  one who fell while the others fought on stayed in the form too. Now he has his own form and battle power back, however
+  the battle ends. A save made after it happened keeps what it has.
+
+### For pack makers
+
+- `absorb_bp_percent`, by lming888 (pull request #132): thank you. A unit with `absorbs_ki` can also gain battle power with
+  each ki attack it absorbs, a percent of what it has, for that battle only ([docs/mods/tables.md](docs/mods/tables.md)).
+- Where a lost story battle or a ladder's trial brings the fallen back, they have the battle power they had before the
+  fight: a Kaioken or a power-up object no longer stays with them.
+
 ## 0.7.14 (2026-12-30)
 
 Ready-made packages for Linux, with a first-time setup on screen, by Filip Michalski (pull request #128): thank you.

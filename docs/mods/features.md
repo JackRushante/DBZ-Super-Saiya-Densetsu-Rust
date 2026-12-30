@@ -76,6 +76,8 @@ the card, its KI cost or its animation. It needs the character unlocked.
 from a saved game, in unit 57), with the battle power he had before the turn plus what the battle gave. So the map, the
 menus and the next battle start in the normal form. This holds for every unit 59 or 75 of the party of a character the
 pack does not set to `"never"`, however they got the unit; an enemy's next form (the battle goes on) ends nothing.
+A Super Saiyan who falls is back in the unit he had when the round is over, with the battle power he had before the
+battle.
 
 A fighter who is attacked before his own turn is hit in his normal form.
 

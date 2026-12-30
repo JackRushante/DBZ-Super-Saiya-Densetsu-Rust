@@ -106,12 +106,30 @@ struct GameTexture {
     serial: Option<u64>,
 }
 
+/// The part of a pass that egui's meshes alone cannot identify.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Picture {
+    /// Setup, language and loading screens have no game texture to change behind the interface.
+    Interface,
+    /// The serial and filter of a single game picture. Changing the filter reuses the texture ID.
+    Game(u64, bool),
+}
+
+impl Picture {
+    fn of(views: &[GameView<'_>]) -> Option<Self> {
+        match views {
+            [] => Some(Self::Interface),
+            [game] => game.serial.map(|serial| Self::Game(serial, game.smooth)),
+            _ => None,
+        }
+    }
+}
+
 /// One run of the interface: tessellated, waiting to be painted (or discarded).
 pub struct Pass {
     /// What egui asks of the system (cursor, clipboard, text input); a window carries it out.
     pub platform: egui::PlatformOutput,
-    /// The serial and filter of a single game picture. Changing the filter reuses the texture ID.
-    picture: Option<(u64, bool)>,
+    picture: Option<Picture>,
     textures_changed: bool,
     jobs: Vec<egui::ClippedPrimitive>,
     pixels_per_point: f32,
@@ -121,7 +139,7 @@ pub struct Pass {
 
 /// The game picture and the exact geometry of the interface last sent to the window.
 pub struct Presented {
-    picture: (u64, bool),
+    picture: Picture,
     jobs: Vec<egui::ClippedPrimitive>,
     pixels_per_point: f32,
 }
@@ -362,13 +380,9 @@ impl Canvas {
         }
         let free: Vec<egui::TextureId> = textures.free.drain().collect();
         let jobs = self.egui.tessellate(output.shapes, output.pixels_per_point);
-        let picture = match views {
-            [game] => game.serial.map(|serial| (serial, game.smooth)),
-            _ => None,
-        };
         Pass {
             platform,
-            picture,
+            picture: Picture::of(views),
             textures_changed,
             jobs,
             pixels_per_point: output.pixels_per_point,
@@ -377,8 +391,8 @@ impl Canvas {
     }
 
     /// Paints a pass into `target`, `size` pixels, cleared to black, and submits it. The index of
-    /// the submission says when the GPU has finished with it. Keep the meshes of a named
-    /// game picture so that the window can compare its next pass without copying them.
+    /// the submission says when the GPU has finished with it. Keep the meshes of a comparable
+    /// pass so that the window can compare its next pass without copying them.
     pub fn paint(
         &mut self,
         pass: Pass,
@@ -469,10 +483,11 @@ mod tests {
             output.drop_without_applying_deltas();
             ctx.tessellate(shapes, pixels_per_point)
         };
-        let last = Presented { picture: (1, false), jobs: jobs(None), pixels_per_point: 1.0 };
+        let last =
+            Presented { picture: Picture::Game(1, false), jobs: jobs(None), pixels_per_point: 1.0 };
         let pass = |jobs| Pass {
             platform: egui::PlatformOutput::default(),
-            picture: Some((1, false)),
+            picture: Some(last.picture),
             textures_changed: false,
             jobs,
             pixels_per_point: 1.0,
@@ -489,25 +504,32 @@ mod tests {
             clip_rect: egui::Rect::EVERYTHING,
             primitive: egui::epaint::Primitive::Mesh(egui::Mesh::default()),
         };
-        let last =
-            Presented { picture: (1, false), jobs: vec![job.clone()], pixels_per_point: 1.0 };
+        let last = Presented {
+            picture: Picture::Game(1, false),
+            jobs: vec![job.clone()],
+            pixels_per_point: 1.0,
+        };
         let mut pass = Pass {
             platform: egui::PlatformOutput::default(),
-            picture: Some((1, false)),
+            picture: Some(last.picture),
             textures_changed: false,
             jobs: vec![job],
             pixels_per_point: 1.0,
             free: Vec::new(),
         };
         assert!(pass.repeats(&last));
-        pass.picture = Some((2, false));
+        pass.picture = Some(Picture::Game(2, false));
         assert!(!pass.repeats(&last));
-        pass.picture = Some((1, true));
+        pass.picture = Some(Picture::Game(1, true));
         assert!(!pass.repeats(&last));
-        pass.picture = Some((1, false));
+        pass.picture = Some(last.picture);
         pass.textures_changed = true;
         assert!(!pass.repeats(&last));
         pass.textures_changed = false;
+        pass.picture = Picture::of(&[]);
+        assert!(!pass.repeats(&last));
+        let last = Presented { picture: Picture::Interface, ..last };
+        assert!(pass.repeats(&last));
         pass.jobs[0].clip_rect = egui::Rect::NOTHING;
         assert!(!pass.repeats(&last));
         pass.jobs[0].clip_rect = egui::Rect::EVERYTHING;
