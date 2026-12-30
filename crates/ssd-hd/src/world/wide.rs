@@ -358,8 +358,16 @@ fn place_extras(
         if missing == 0 || missing == group.len() || missing > free.len() {
             continue;
         }
-        for part in group.iter_mut().filter(|part| part.slot.is_none()) {
-            part.slot = free.pop();
+        // With no original entries to anchor these parts, the art lookup follows slot
+        // order. Keep the spare entries next to their visible neighbours in that order.
+        let mut after = group.iter().find_map(|part| part.slot).map(|slot| i32::from(slot) - 1);
+        for part in group {
+            if let Some(slot) = part.slot {
+                after = Some(i32::from(slot));
+            } else {
+                part.slot = free.pop();
+                part.after = part.after.or(after);
+            }
         }
     }
     (extras, dropped)
@@ -2583,6 +2591,23 @@ mod tests {
         // The block is not in the OAM (a frame of a map load): the order is not known
         let none = drop_anchors(&all, &empty_log().oam_low, &empty_log().oam_high);
         assert_eq!(none, [None; 5]);
+
+        // No part was in the original window. A spare entry to complete one object must
+        // not let the next object split its parts in the art lookup.
+        let rom = rom();
+        let state = state(2, CAMERA, &[]);
+        let mut log = field_log(&rom, &state, &[]);
+        opaque_objects(&mut log);
+        let all = [at(-68, false), at(-60, false), at(270, false)];
+        let (extras, _) = place_extras(&all, &log.oam_low, &log.oam_high, 58, 372);
+        let view = View {
+            left: -58,
+            right: 314,
+            window_x: 58,
+            extras: extras.iter().enumerate().filter_map(|(n, e)| e.sprite(n)).collect(),
+        };
+        let sprites = crate::art::poses::sprites_in(&log, &view);
+        assert_eq!(sprites.iter().map(|s| s.x).collect::<Vec<_>>(), [-68, -60, 270]);
     }
 
     // A field in miniature: a map of 2 x 1 blocks (the synthetic ROM of `map`), BG2 as the
