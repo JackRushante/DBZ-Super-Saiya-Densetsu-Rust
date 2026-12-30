@@ -448,7 +448,19 @@ fn a_fighter_fading_in_as_stripes_is_drawn_from_the_whole_pose_where_it_shows() 
     let mut held = object(&whole, "art/o.png", false);
     held.palette = palette;
     held.mask = vec![0xFF; 32];
-    let pack = pack_of(dir.path(), Vec::new(), ArtIndex::new(Vec::new(), vec![held]));
+    let field = Object { id: "field-npc-000".to_owned(), ..held.clone() };
+    let pack = pack_of(dir.path(), Vec::new(), ArtIndex::new(Vec::new(), vec![held, field]));
+
+    // The same stripes on the map must not reuse the fighter just found in battle.
+    let mut art = ArtState::new(Arc::clone(&pack));
+    for on_map in [false, true] {
+        art.begin(256, 224, 4);
+        art.field_frame = Some(on_map);
+        let found = art.find_poses(&striped);
+        assert_eq!(found.len(), 1);
+        assert_eq!(pack.art.objects()[super::real(found[0].1)].field(), on_map);
+    }
+
     let mut renderer = Renderer::new();
     renderer.set_art(Some(pack));
 
