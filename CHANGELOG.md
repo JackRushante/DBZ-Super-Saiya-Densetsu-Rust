@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.17 (2027-01-01)
+
+One fix, for Android. There is no new HD pack: keep the one of 0.7.14.
+
+### Fixes
+
+- On phones that refuse the performance session the game asks Android for, like the POCO F5 of the report, the game no
+  longer closes as it starts, in Classic and in the Remastered (#158).
+
 ## 0.7.16 (2026-12-30)
 
 A way to put right the saves of the transformation bug fixed in 0.7.15, and fixes by Filip Michalski: thank you. His changes

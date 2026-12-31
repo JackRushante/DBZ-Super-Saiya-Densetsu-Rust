@@ -165,7 +165,9 @@ mod android {
             // SAFETY: `tids` holds `len` thread ids of this process, and it lives across the call.
             let session =
                 unsafe { (api.create_session)(manager, tids.as_ptr(), tids.len(), target_ns) };
-            (!session.is_null()).then_some(Self { session, api })
+            // `then`, not `then_some`: that one makes the `Self` before it looks at the condition, and dropping it closes
+            // the null session of a phone that refuses one, for which the system aborts the app.
+            (!session.is_null()).then(|| Self { session, api })
         }
 
         /// Sets the target work duration of the session, in nanoseconds.
