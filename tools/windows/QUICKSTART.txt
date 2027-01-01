@@ -15,14 +15,18 @@ WHAT YOU NEED
     https://github.com/JackRushante/DBZ-Super-Saiya-Densetsu-Rust/releases/download/v0.7.14/hd-pack.zip
 
 FIRST TIME (under a minute)
-  1. Drag your ROM file onto "Set up my ROM.bat" (for the Japanese ROM, select the ROM and
-     dbz102.ips together and drag both). The game checks the file and keeps a clean copy for itself
-     in %LOCALAPPDATA%\dbz-ssd-recompiled\. It does this once; you can delete your ROM copy later.
-  2. Remastered mode only: put hd-pack.zip in this folder, next to ssd-recompiled.exe, without
+  1. Remastered mode only: put hd-pack.zip in this folder, next to ssd-recompiled.exe, without
      unpacking it.
-  3. Start "Play Classic.bat" (the original game) or "Play Remastered.bat" (HD art, 16:9, new
-     menus). The first Remastered start builds the HD data from your ROM and hd-pack.zip once,
+  2. Start "Play Classic.bat" (the original game) or "Play Remastered.bat" (HD art, 16:9, new
+     menus). The first time the game asks for your ROM file (and, for the Japanese ROM, for
+     dbz102.ips): it checks the file and keeps a clean copy for itself in
+     %LOCALAPPDATA%\dbz-ssd-recompiled\. It does this once; you can delete your ROM copy later.
+     The first Remastered start also builds the HD data from your ROM and hd-pack.zip once,
      with progress messages in the black window, then the game opens.
+
+  ssd-recompiled.exe started by itself, as a game launcher does, asks for the ROM and for the mode
+  once, then starts in that mode. Open "Set up my ROM.bat" to choose again. You can also drag your
+  ROM file (and dbz102.ips) onto it, as before.
 
 KEYS
   Arrows        D-pad              X = A, Z = B, S = X, A = Y, Q = L, W = R

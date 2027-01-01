@@ -1,4 +1,4 @@
-//! First launch on Android and Linux. SDL's file picker returns a file name or an Android
+//! First launch on Android, Linux and Windows. SDL's file picker returns a file name or an Android
 //! `content://` address. Its I/O streams read either in blocks, so a large pack is never held
 //! in memory. A worker copies, checks and installs the file while the setup shows its progress.
 #![allow(unsafe_code)]
@@ -28,7 +28,7 @@ const MAX_ROM_BYTES: i64 = 16 << 20;
 const MAX_PATCH_BYTES: i64 = 4 << 20;
 
 /// A page requested explicitly, even after the first launch.
-#[cfg_attr(target_os = "linux", derive(clap::ValueEnum))]
+#[cfg_attr(not(target_os = "android"), derive(clap::ValueEnum))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Forced {
     /// Choose Classic or Enhanced.
@@ -36,7 +36,7 @@ pub enum Forced {
     /// Install or update the HD pack.
     Pack,
     /// Show only the pages still needed.
-    #[cfg_attr(target_os = "linux", value(name = "auto"))]
+    #[cfg_attr(not(target_os = "android"), value(name = "auto"))]
     Relaunch,
 }
 
@@ -125,6 +125,13 @@ fn pack_installed(rom: &[u8]) -> bool {
     ssd_hd::pack::Pack::find(&paths::data_dir().join("cache"), ssd_rom::crc32(rom)).is_some()
 }
 
+/// Windows: the art is beside the game, in the folder of the zip, where the start of the Enhanced mode installs it from.
+fn pack_beside() -> bool {
+    cfg!(windows)
+        && std::env::current_exe()
+            .is_ok_and(|exe| install::find_source(None, exe.parent()).is_some())
+}
+
 /// Where the flow stands: what is known, and so which page comes next.
 struct Flow {
     rom: Option<Vec<u8>>,
@@ -149,7 +156,7 @@ impl Flow {
             return Some(Page::Mode);
         }
         let wants_pack = self.wants_art
-            && ((self.mode == Some(true) && !pack_installed(rom))
+            && ((self.mode == Some(true) && !pack_installed(rom) && !pack_beside())
                 || (self.forced == Some(Forced::Pack) && !self.pack_done));
         wants_pack.then_some(Page::Pack)
     }
@@ -158,15 +165,7 @@ impl Flow {
 /// Runs the setup the launch still needs (or `forced` asks for), adding arguments for it. `false` means the
 /// player quit. An error has already been shown on screen.
 pub fn run(args: &mut Vec<OsString>, dir: &Path, forced: Option<Forced>) -> Result<bool, ()> {
-    let mut note = None;
-    let rom = match rom_setup::resolve_rom(None, None, false) {
-        Ok(rom_setup::RomSetup::Ready(bytes)) => Some(bytes),
-        Ok(rom_setup::RomSetup::Missing) => None,
-        Err(error) => {
-            note = Some(format!("The saved ROM cannot be used ({error:#}). Choose it again."));
-            None
-        }
-    };
+    let (rom, note) = saved_rom();
     let mode_fixed = has(args, "--mode");
     let mode =
         if mode_fixed { Some(has_value(args, "--mode", "enhanced")) } else { read_mode(dir) };
@@ -174,18 +173,51 @@ pub fn run(args: &mut Vec<OsString>, dir: &Path, forced: Option<Forced>) -> Resu
         !["--no-hd-art", "--hd-pack", "--install-hd-pack"].iter().any(|flag| has(args, flag));
     let mut flow =
         Flow { rom, mode, mode_fixed, wants_art, forced, mode_done: false, pack_done: false };
-    if let Some(first) = flow.next_page() {
-        match screens(&mut flow, dir, first, note) {
-            Ok(true) => {}
-            Ok(false) => return Ok(false),
-            Err(error) => {
-                crate::loading::failed(true, &format!("The setup screens failed: {error:#}"));
-                return Err(());
-            }
-        }
+    if !complete(&mut flow, dir, note)? {
+        return Ok(false);
     }
     finish(args, &flow);
     Ok(true)
+}
+
+/// Asks for the ROM alone, when none is set up. `false` means the player quit. An error has already been shown on screen.
+#[cfg(windows)]
+pub fn rom(dir: &Path) -> Result<bool, ()> {
+    let (rom, note) = saved_rom();
+    let mut flow = Flow {
+        rom,
+        mode: None,
+        mode_fixed: true,
+        wants_art: false,
+        forced: None,
+        mode_done: false,
+        pack_done: false,
+    };
+    complete(&mut flow, dir, note)
+}
+
+/// The ROM set up before; without one that can be used, what the ROM page says of it.
+fn saved_rom() -> (Option<Vec<u8>>, Option<String>) {
+    match rom_setup::resolve_rom(None, None, false) {
+        Ok(rom_setup::RomSetup::Ready(bytes)) => (Some(bytes), None),
+        Ok(rom_setup::RomSetup::Missing) => (None, None),
+        Err(error) => {
+            let note = format!("The saved ROM cannot be used ({error:#}). Choose it again.");
+            (None, Some(note))
+        }
+    }
+}
+
+/// Shows the pages `flow` still needs, if any. `false` means the player quit.
+fn complete(flow: &mut Flow, dir: &Path, note: Option<String>) -> Result<bool, ()> {
+    let Some(first) = flow.next_page() else { return Ok(true) };
+    // The files picked are copied into the folder first.
+    std::fs::create_dir_all(dir)
+        .map_err(anyhow::Error::from)
+        .and_then(|()| screens(flow, dir, first, note))
+        .map_err(|error| {
+            crate::loading::failed(true, &format!("The setup screens failed: {error:#}"));
+        })
 }
 
 /// The launch arguments the setup decided.
@@ -199,7 +231,7 @@ fn finish(args: &mut Vec<OsString>, flow: &Flow) {
         // The mode page turned a chapter's run to Classic, which has no chapters.
         crate::packs::drop_chapter(args);
     }
-    let art_missing = flow.rom.as_deref().is_some_and(|rom| !pack_installed(rom));
+    let art_missing = flow.rom.as_deref().is_some_and(|rom| !pack_installed(rom) && !pack_beside());
     if enhanced && flow.wants_art && art_missing {
         args.push(OsString::from("--no-hd-art"));
     }

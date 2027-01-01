@@ -469,6 +469,8 @@ impl Setup {
             13.0,
             if cfg!(target_os = "linux") {
                 "Keep the game open while it installs. To install later, start with --setup pack."
+            } else if cfg!(windows) {
+                "Keep the game open while it installs. To install later, open \"Set up my ROM.bat\"."
             } else {
                 "Keep the app open while it installs. You can install the pack later from Options."
             },
@@ -497,6 +499,8 @@ fn mode_page(list: &mut DrawList) {
     }
     let note = if cfg!(target_os = "linux") {
         "To choose again later, start the game with the launch option --setup mode."
+    } else if cfg!(windows) {
+        "To choose again later, open \"Set up my ROM.bat\"."
     } else {
         "Change it later: Options > Game in Enhanced, or hold Select and Start for 2 seconds in Classic."
     };

@@ -316,7 +316,7 @@ fn harness_with(rom: &[u8], starts: &Starts, bag: bool) -> anyhow::Result<Harnes
 /// The scenarios of the field suite, by name.
 type Scenario = fn(&mut Harness, &mut Report) -> anyhow::Result<()>;
 
-const FIELD_SCENARIOS: [(&str, Scenario); 16] = [
+const FIELD_SCENARIOS: [(&str, Scenario); 17] = [
     ("talk", talk),
     ("look", look),
     ("fly-land", fly_land),
@@ -327,6 +327,7 @@ const FIELD_SCENARIOS: [(&str, Scenario); 16] = [
     ("cards-quick-back", cards_quick_back),
     ("menu-status", menu_status),
     ("menu-order", menu_order),
+    ("menu-order-nine", menu_order_nine),
     ("menu-text", menu_text),
     ("menu-save", menu_save_screen),
     ("cancel-command", cancel_command),
@@ -637,7 +638,7 @@ fn stage_party(h: &mut Harness, ids: &[u8]) -> anyhow::Result<()> {
 
 /// Presses Down on the HD Order screen until its cursor is on `row` (a slot, or the Apply row after the last).
 fn cursor_to(h: &mut Harness, row: usize) -> anyhow::Result<()> {
-    for _ in 0..8 {
+    for _ in 0..12 {
         if h.driver.order().cursor() == row {
             return Ok(());
         }
@@ -740,6 +741,45 @@ fn menu_order(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
         h.key(Key::Cancel)?;
     }
     r.check(h.byte(d::FIELD_STATE) == 0, "the menu closes");
+    Ok(())
+}
+
+/// The same with the nine members of a story chapter's party, the most a party holds: the ninth comes to the front, then the
+/// whole party is reversed.
+fn menu_order_nine(h: &mut Harness, r: &mut Report) -> anyhow::Result<()> {
+    use ssd_menus::Screen;
+    let party = [1, 2, 3, 7, 4, 5, 6, 9, 0];
+    stage_party(h, &party)?;
+    let open = |h: &mut Harness| -> anyhow::Result<()> {
+        menu_list(h)?;
+        for _ in 0..2 {
+            h.key(Key::Down)?;
+        }
+        h.key(Key::Confirm)
+    };
+    open(h)?;
+    r.check(h.driver.nav().screen() == Screen::Order, "Order opens the HD Order screen");
+    r.check(h.driver.order().members() == party, "it opens on the nine");
+    carry(h, 8, 0)?;
+    let wanted = [0, 1, 2, 3, 7, 4, 5, 6, 9];
+    r.check(h.driver.order().members() == wanted, "the HD holds the ninth in front");
+    cursor_to(h, 9)?;
+    h.key(Key::Confirm)?;
+    h.frames(SETTLE)?;
+    let now = party_now(h, 9).1;
+    r.check(now == wanted, "the ninth leads the party");
+    r.check(h.byte(d::FIELD_STATE) == 0, "the menu closed");
+    r.check(h.driver.curtain() == Curtain::Down, "the curtain is down");
+    open(h)?;
+    for end in (1..9).rev() {
+        carry(h, 0, end)?;
+    }
+    cursor_to(h, 9)?;
+    h.key(Key::Confirm)?;
+    h.frames(SETTLE)?;
+    let now = party_now(h, 9).1;
+    r.check(now == [9, 6, 5, 4, 7, 3, 2, 1, 0], "the party reversed");
+    r.check(h.byte(d::FIELD_STATE) == 0, "and the menu is closed");
     Ok(())
 }
 

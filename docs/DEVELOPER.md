@@ -11,7 +11,8 @@ You need your own ROM. Nothing from the game is included in this repository.
 ## Build and run
 
 For Linux and Steam Deck, see the [package and setup guide](../tools/linux/README.md).
-The packages run `ssd-recompiled --setup` on a plain launch. The same option works
+The packages run `ssd-recompiled --setup` on a plain launch. On Windows `ssd-recompiled.exe` with no option does the same by
+itself, and a start with options asks for the ROM alone when there is none. The same option works
 from a Linux source build. Explicit game arguments use the regular command line.
 
     cargo run --release -- --rom "path/to/rom.sfc"     # first launch: identifies and caches the ROM

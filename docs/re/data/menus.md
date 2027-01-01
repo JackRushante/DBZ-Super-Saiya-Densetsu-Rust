@@ -93,7 +93,7 @@ the Menu list when no pick is left. On step 2, A on Yes copies `$7E:3800` back o
 (`01:967A`), redraws the corner portraits (`01:C715`) and goes to step 3, which returns to the field (the menu closes); A on No
 gives every row its bit 7 back and starts step 1 again; B takes back the last two picks. The record order is the party order the
 game plays with. The list `party_order` (`$0190`) is not touched: the game writes it when it saves (`03:E4D1`), so a reader of the
-party in play reads the records (`ssd_game::menu::MenuProbe`). Seen on a party of two and on a staged party of five (`menu-test field menu-order`).
+party in play reads the records (`ssd_game::menu::MenuProbe`). Seen on a party of two and on staged parties of five and nine (`menu-test field menu-order`, `menu-order-nine`).
 
 ### The window engine
 

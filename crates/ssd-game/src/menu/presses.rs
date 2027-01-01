@@ -373,7 +373,10 @@ impl Player {
                             self.abort("the row is not on the list");
                         }
                         Some(cursor) => {
-                            self.seeks += 1;
+                            // Counted once: a press that waits for the gap after the last one comes back here.
+                            if self.cool == 0 {
+                                self.seeks += 1;
+                            }
                             let until = Until::CursorMoved(cursor);
                             self.hold(Button::Down, until);
                         }

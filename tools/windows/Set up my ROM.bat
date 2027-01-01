@@ -1,5 +1,6 @@
 @echo off
-rem Drag your ROM file onto this file (once). If your ROM is the Japanese Rev 1 one, drag the
+rem Open this file to choose your ROM, the mode and the HD pack on screen.
+rem Or drag your ROM file onto it (once). If your ROM is the Japanese Rev 1 one, drag the
 rem Klepto v1.02 patch (dbz102.ips) at the same time: select both files, then drag.
 cd /d "%~dp0"
 set "ROM="
@@ -11,10 +12,8 @@ shift
 goto next
 :run
 if "%ROM%"=="" (
-  echo Drag your ROM file onto this file.
-  echo.
-  pause
-  exit /b 1
+  "%~dp0ssd-recompiled.exe" --setup mode
+  exit /b
 )
 if "%PATCH%"=="" (
   "%~dp0ssd-recompiled.exe" --rom "%ROM%" --headless-frames 1

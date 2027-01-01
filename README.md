@@ -416,7 +416,7 @@ flag also lets the shared HD pack be installed on such a ROM instead of being re
 
 If you already have the English version in one of the first two rows, skip this step. With the Japanese Rev 1 ROM
 you can patch it yourself with any IPS patcher, or let the game do it: pass the patch with the ROM in step 4
-(`--ips dbz102.ips`, or select both files and drag them onto `Set up my ROM.bat`). The game applies the patch,
+(the game asks for `dbz102.ips` after the ROM; from a command line, `--ips dbz102.ips`). The game applies the patch,
 requires the result to have the CRC-32 `3BB02A05`, fixes the header checksum and checks that the final image has
 the CRC-32 `A8CF4F2A`, and refuses anything else.
 
@@ -446,12 +446,13 @@ release linked beside them:
 
 ### 4. First launch
 
-1. Drag your ROM onto **`Set up my ROM.bat`** (once). The game identifies it, keeps a clean copy under
-   `%LOCALAPPDATA%\dbz-ssd-recompiled\cache\rom\` and never needs the original file again. From a command line this
-   is `ssd-recompiled.exe --rom "path\to\rom.sfc"`.
-2. Start **`Play Classic.bat`** for the original game, or **`Play Remastered.bat`** for the HD version. The first
-   Remastered start builds the HD data from your ROM and `hd-pack.zip` (under a minute, with progress messages in the
+1. Start **`Play Classic.bat`** for the original game, or **`Play Remastered.bat`** for the HD version. The first time the
+   game asks for your ROM: it identifies it, keeps a clean copy under `%LOCALAPPDATA%\dbz-ssd-recompiled\cache\rom\` and
+   never needs the original file again. From a command line this is `ssd-recompiled.exe --rom "path\to\rom.sfc"`.
+2. The first Remastered start builds the HD data from your ROM and `hd-pack.zip` (under a minute, with progress messages in the
    console window); after that it starts at once. `--install-hd-pack <zip or folder>` installs a pack from anywhere.
+3. `ssd-recompiled.exe` started by itself, as a game launcher does, asks for the ROM and for the mode once, then starts in
+   that mode. Open **`Set up my ROM.bat`** to choose again.
 
 **Keys.** Arrows = D-pad, X = A, Z = B, S = X, A = Y, Q = L, W = R, Enter = Start, Right Shift = Select. Tab cycles
 the speed (x1, x2, x4, x8), P pauses, F5 and F9 save and load a state, 1 to 4 choose the state slot, F1 shows the

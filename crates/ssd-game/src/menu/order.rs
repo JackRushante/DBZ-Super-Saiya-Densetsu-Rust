@@ -336,6 +336,17 @@ mod tests {
     }
 
     #[test]
+    fn the_last_of_a_party_of_nine_comes_to_the_front_and_the_nine_are_reversed() {
+        let party: Vec<u8> = (10..19).collect();
+        for order in [vec![8, 0, 1, 2, 3, 4, 5, 6, 7], (0..9).rev().collect::<Vec<u8>>()] {
+            let (menu, _) = played(&party, &order);
+            let wanted: Vec<u8> = order.iter().map(|&row| party[usize::from(row)]).collect();
+            assert_eq!(menu.party, wanted, "the original's records after {order:?}");
+            assert_eq!(menu.field, 0, "Yes closes the menu: {order:?}");
+        }
+    }
+
+    #[test]
     fn the_order_the_game_has_is_picked_without_a_down_past_the_menu_list() {
         let party = [10, 11, 12];
         let (menu, pads) = played(&party, &[0, 1, 2]);

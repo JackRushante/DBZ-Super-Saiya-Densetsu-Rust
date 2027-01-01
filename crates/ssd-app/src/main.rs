@@ -34,7 +34,7 @@ mod replays;
 mod rom_setup;
 mod saves;
 mod screenshot;
-#[cfg(any(target_os = "android", target_os = "linux"))]
+#[cfg(any(target_os = "android", target_os = "linux", windows))]
 mod setup;
 mod setup_ui;
 mod snapshot;
@@ -85,8 +85,9 @@ struct Cli {
     /// The last start did not reach the title screen: this run has no data packs (not an option).
     #[arg(skip)]
     safe_start: bool,
-    /// Open the graphical launcher. With no page, ask only for what is still missing.
-    #[cfg(target_os = "linux")]
+    /// Open the graphical launcher. With no page, ask only for what is still missing (on Windows, as a start with no
+    /// option does).
+    #[cfg(any(target_os = "linux", windows))]
     #[arg(long, value_enum, num_args = 0..=1, default_missing_value = "auto", exclusive = true)]
     setup: Option<setup::Forced>,
     /// ROM to identify, normalise and cache (needed on first launch).
@@ -300,6 +301,15 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
+    #[cfg(windows)]
+    let args = match guided(args, cli.setup) {
+        Ok(args) => args,
+        Err(code) => return code,
+    };
+    #[cfg(windows)]
+    if cli.setup.is_some() || args.len() > 1 {
+        cli = Cli::parse_from(&args);
+    }
     // A run that writes the player's files keeps its log; `SSD_LOG=1` makes any other keep it too.
     if persists(&cli) || std::env::var("SSD_LOG").is_ok_and(|v| v == "1") {
         logger::open();
@@ -351,6 +361,18 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
     if persists(&cli) && !say_earlier_saves(cli.lang) {
         logger::mark(logger::Stage::Ended);
         return ExitCode::SUCCESS;
+    }
+    // The launchers give the mode: what may be missing is the ROM, asked for on screen.
+    #[cfg(windows)]
+    if persists(&cli) && cli.rom.is_none() {
+        match setup::rom(&paths::data_dir()) {
+            Ok(true) => {}
+            Ok(false) => {
+                logger::mark(logger::Stage::Ended);
+                return ExitCode::SUCCESS;
+            }
+            Err(()) => return ExitCode::FAILURE,
+        }
     }
     let rom = match rom_setup::resolve_rom(cli.rom.as_deref(), cli.ips.as_deref(), cli.force_rom) {
         Ok(rom_setup::RomSetup::Ready(bytes)) => bytes,
@@ -558,6 +580,29 @@ fn run_game(args: Vec<std::ffi::OsString>) -> ExitCode {
         log::error!("the game did not restart: {error}");
     }
     code
+}
+
+/// Windows: a start with no option, as a launcher or a double click gives, and `--setup` (`asked`) go through the setup
+/// screens, in the game's own process: a launcher waits for that one. The arguments of the run (the mode chosen), or the exit
+/// code of a launch that ends here.
+#[cfg(windows)]
+fn guided(
+    args: Vec<std::ffi::OsString>,
+    asked: Option<setup::Forced>,
+) -> Result<Vec<std::ffi::OsString>, ExitCode> {
+    let Some(page) = asked.or_else(|| (args.len() <= 1).then_some(setup::Forced::Relaunch)) else {
+        return Ok(args);
+    };
+    paths::set_persistent(true);
+    let mut launch = Vec::new();
+    match setup::run(&mut launch, &paths::data_dir(), Some(page)) {
+        Ok(true) => {
+            packs::set_launch_args(launch.clone());
+            Ok(args.into_iter().take(1).chain(launch).collect())
+        }
+        Ok(false) => Err(ExitCode::SUCCESS),
+        Err(()) => Err(ExitCode::FAILURE),
+    }
 }
 
 /// Linux: says once in a launch where the saves of an earlier version are, when this one has none (see
@@ -1010,7 +1055,7 @@ mod tests {
         Cli::try_parse_from(std::iter::once("ssd-recompiled").chain(args.iter().copied())).unwrap()
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     #[test]
     fn graphical_setup_is_a_separate_launch() {
         assert_eq!(parse(&[]).setup, None);

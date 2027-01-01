@@ -680,7 +680,26 @@ fn line_of(path: &Path, pack: &ssd_mod::Pack, refusal: Option<String>) -> PackIn
 #[cfg(not(target_os = "android"))]
 #[must_use]
 pub fn run_args(chapter: Option<&str>, from: Option<&LevelsFrom>, again: bool) -> Vec<OsString> {
-    restart_args(std::env::args_os().skip(1), chapter, from, again)
+    restart_args(own_args(), chapter, from, again)
+}
+
+/// Windows: the arguments the setup gave a start with no option. They are not on the command line.
+#[cfg(windows)]
+static LAUNCH_ARGS: std::sync::OnceLock<Vec<OsString>> = std::sync::OnceLock::new();
+
+/// Keeps the arguments the setup decided: a later restart or a chapter has them, and does not open the setup again.
+#[cfg(windows)]
+pub fn set_launch_args(args: Vec<OsString>) {
+    let _ = LAUNCH_ARGS.set(args);
+}
+
+/// The arguments of this run.
+fn own_args() -> Vec<OsString> {
+    #[cfg(windows)]
+    if let Some(args) = LAUNCH_ARGS.get() {
+        return args.clone();
+    }
+    std::env::args_os().skip(1).collect()
 }
 
 /// `own`, the arguments of a run, for a restart: without the set's options (`--mods`, `--no-mods`, `--chapter`,
@@ -809,7 +828,7 @@ fn ask_next_run(args: Vec<OsString>) {
 /// arguments and the set the set file has by then; a chapter's stays in the chapter (see [`same_args`]).
 #[cfg(not(target_os = "android"))]
 pub fn ask_same_run() {
-    ask_next_run(same_args(std::env::args_os().skip(1).collect()));
+    ask_next_run(same_args(own_args()));
 }
 
 /// Starts the run asked for, if one was asked for (see [`ask_next_run`]): `main` calls it when the window's run has ended and

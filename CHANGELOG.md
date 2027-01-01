@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.19 (2027-01-01)
+
+An easier first start on Windows, and a fix for the order of a party of nine. There is no new HD pack: keep the one of 0.7.14.
+
+### First start on Windows
+
+- The game asks for your ROM on screen, as on Android and Linux: "Play Classic.bat" and "Play Remastered.bat" no longer send
+  you to another file first. Dragging the ROM onto "Set up my ROM.bat" still works.
+- `ssd-recompiled.exe` started by itself, as RecompLauncher and other launchers do, asks for the ROM, the mode and the HD pack
+  once, then starts in that mode, where it closed with a message before (#157). "Set up my ROM.bat" opens the choice again.
+
+### Fixes
+
+- "Apply order" works with a party of nine too, as at the end of "The Boy from the Future": Goku, the ninth, can lead. The
+  menu closed and the order stayed as it was.
+
 ## 0.7.18 (2027-01-01)
 
 One fix, for the sound of the Remastered menus. There is no new HD pack: keep the one of 0.7.14.

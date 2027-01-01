@@ -11,9 +11,6 @@ use crate::layout::{LARGE_TEXT, LINE, SMALL_TEXT, palette};
 use crate::nav::{Action, Key};
 use crate::view::Picture;
 
-/// The most members the original's Order screen lists (its five rows and five slots).
-pub const SLOTS: usize = 5;
-
 /// The cursor and the order of the Order screen: the party as the original lists it when the screen opens
 /// (`characters`, one id per row of its list), and the order the player has made (`order`, the rows of that list,
 /// slot by slot).
