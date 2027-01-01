@@ -10,6 +10,14 @@ const TARGET_MS: f32 = 60.0;
 const MAX_BEND: f32 = 0.005;
 /// A queue a frame finds this low before its samples go in has (nearly) run dry: the frame is counted.
 const DRY_MS: f32 = 2.0;
+/// [`TARGET_MS`] in stereo floats.
+const TARGET_FLOATS: usize = (TARGET_MS as usize * FREQUENCY as usize / 1000) * 2;
+/// The sound of a game's frame in stereo floats, rounded up.
+const FRAME_FLOATS: usize = 1600;
+/// The fade over the sound a menu's choice leaves out ([`join`]), in stereo floats: 10 ms.
+const FADE: usize = (FREQUENCY as usize / 100) * 2;
+/// The most sound of hidden frames that is kept, in stereo floats: 4 s. A choice takes a few window frames.
+const HIDDEN_MOST: usize = FREQUENCY as usize * 4 * 2;
 /// How often the sound's health goes to the log.
 const REPORT_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -68,11 +76,40 @@ pub(crate) fn trim_for_latency(queued_bytes: usize, frequency: u64, pending: &mu
     }
 }
 
+/// A window frame of a menu's choice, whose frames run in one go behind the curtain: they make their sound many times
+/// faster than the device takes it. `pending` is that sound, `hidden` the one before it that was not played. Leaves in
+/// `pending` the next `now` floats, so that the music goes on from where it was, and keeps the others.
+fn play_on(hidden: &mut Vec<f32>, pending: &mut Vec<f32>, now: usize) {
+    hidden.append(pending);
+    hidden.truncate(HIDDEN_MOST);
+    pending.extend(hidden.drain(..now.min(hidden.len())));
+}
+
+/// The first window frame after a choice: what is left of `hidden` is never played, and the music goes from there to
+/// where the game is now, in one place and with a fade. Of `pending` only the newest `room` floats are kept: the queue
+/// gets back to its level here, where a cut is made anyway.
+fn join(hidden: &mut Vec<f32>, pending: &mut Vec<f32>, room: usize) {
+    if !hidden.is_empty() {
+        pending.drain(..pending.len().saturating_sub(room));
+        let fade = FADE.min(hidden.len()).min(pending.len());
+        for (at, (new, old)) in pending.iter_mut().zip(&hidden[..fade]).enumerate() {
+            // (the two channels of a sample have the same weight)
+            let weight = (at / 2) as f32 / (fade / 2) as f32;
+            *new = old * (1.0 - weight) + *new * weight;
+        }
+    }
+    hidden.clear();
+}
+
 /// Audio output: collects the samples of a frame and queues them to an SDL3 playback stream.
 pub struct Audio {
     stream: Option<sdl3::audio::AudioStreamOwner>,
     paused: bool,
     pending: Vec<f32>,
+    /// The sound of a menu's hidden frames that was not played (see [`play_on`]).
+    hidden: Vec<f32>,
+    /// The length of `pending` where this window frame's hidden frames start, if it has any.
+    heard: Option<usize>,
     settings: AudioSettings,
     /// The tracks of a music pack, added to the game's samples.
     music: Option<music::Player>,
@@ -92,6 +129,8 @@ where
         pending: if stream.is_some() { Vec::with_capacity(4096) } else { Vec::new() },
         stream,
         paused: false,
+        hidden: Vec::new(),
+        heard: None,
         settings: AudioSettings::default(),
         music: None,
         queued_ms: 0.0,
@@ -186,6 +225,7 @@ impl Audio {
     /// than the whole queue, so hold the silence until that frame has supplied its samples.
     pub fn silence_queued(&mut self) {
         self.set_paused(true);
+        self.hidden.clear();
         let Some(stream) = &self.stream else { return };
         if let Err(e) = stream.clear().and_then(|()| stream.put_data_f32(&Self::silence())) {
             log::warn!("cannot drop the queued audio: {e}");
@@ -227,10 +267,29 @@ impl Audio {
         self.stream.is_none()
     }
 
+    /// The frames from here to the end of the window frame are those of a menu's choice behind its curtain, which take
+    /// no time: their sound is not played at once.
+    pub fn hide_the_rest(&mut self) {
+        self.heard = Some(self.pending.len());
+    }
+
+    /// Takes out of the sound of this window frame, for a queue of `queued` bytes, what the device is to play.
+    fn take_heard(&mut self, queued: usize) {
+        // (whole samples: two channels)
+        let lack = TARGET_FLOATS.saturating_sub(queued / 4) & !1;
+        match self.heard.take() {
+            // A long choice empties the queue: its own sound fills it again
+            Some(heard) => play_on(&mut self.hidden, &mut self.pending, heard.max(lack)),
+            None => join(&mut self.hidden, &mut self.pending, lack.max(FRAME_FLOATS)),
+        }
+    }
+
     /// Flushes the samples pushed during the frame to SDL, trimming them to the latency cap.
     pub fn end_frame(&mut self) {
         let Some(stream) = &self.stream else {
             self.pending.clear();
+            self.hidden.clear();
+            self.heard = None;
             return;
         };
         let queued = stream.queued_bytes().map_or(0, |q| q.max(0) as usize);
@@ -256,6 +315,8 @@ impl Audio {
             );
             *health = Health::new();
         }
+        self.take_heard(queued);
+        let Some(stream) = &self.stream else { return };
         trim_for_latency(queued, FREQUENCY, &mut self.pending);
         // After the trim, so that a fast-forward does not rush the track.
         if let Some(music) = self.music.as_mut() {
@@ -364,6 +425,63 @@ mod tests {
         audio.push(0.5, -0.5);
         assert!(audio.pending.is_empty(), "a muted Audio must not accumulate samples");
         audio.end_frame(); // must not panic
+    }
+
+    /// The sound of `frames` game frames from sample `from` on: each sample is its own number, on both channels.
+    fn counted(from: usize, frames: usize) -> Vec<f32> {
+        (from..from + frames * 800).flat_map(|n| [n as f32, n as f32]).collect()
+    }
+
+    #[test]
+    fn the_music_goes_on_over_a_menus_hidden_frames_and_jumps_once() {
+        let mut hidden = Vec::new();
+        let mut played = Vec::new();
+        // Three window frames of a choice, of 10 frames each: one frame's sound is played in each, one after the other.
+        for turn in 0..3 {
+            let mut pending = counted(turn * 8000, 10);
+            play_on(&mut hidden, &mut pending, FRAME_FLOATS);
+            played.extend(pending);
+        }
+        assert_eq!(played, counted(0, 3), "no sample is skipped while the choice runs");
+        assert_eq!(hidden, counted(2400, 27));
+        // The choice is over: the next frame starts at the next sample and ends where the game is.
+        let mut pending = counted(24_000, 1);
+        join(&mut hidden, &mut pending, FRAME_FLOATS);
+        assert_eq!(pending.len(), FRAME_FLOATS);
+        assert_eq!(pending[..2], [2400.0, 2400.0], "it goes on from the last sample played");
+        assert_eq!(pending[FADE..], counted(24_000, 1)[FADE..], "and is the game's after the fade");
+        assert!(
+            pending.chunks(2).all(|pair| pair[0].to_bits() == pair[1].to_bits()),
+            "the channels stay together"
+        );
+        let steepest = pending.windows(3).map(|w| (w[2] - w[0]).abs()).fold(0.0, f32::max);
+        assert!(steepest < 21_600.0 / 400.0, "no step in the sound: {steepest}");
+        assert_eq!(hidden, Vec::<f32>::new());
+        // From then on the sound is as the game makes it.
+        let mut pending = counted(24_800, 4);
+        join(&mut hidden, &mut pending, FRAME_FLOATS);
+        assert_eq!(pending, counted(24_800, 4));
+    }
+
+    #[test]
+    fn a_long_choice_fills_the_queue_it_emptied_and_the_jump_levels_it() {
+        let mut audio = Audio::muted();
+        audio.pending = counted(0, 1);
+        audio.hide_the_rest();
+        audio.pending.extend(counted(800, 40));
+        audio.take_heard(0);
+        assert_eq!(audio.pending.len(), TARGET_FLOATS, "the whole target from an empty queue");
+        assert_eq!(audio.pending[..], counted(0, 41)[..TARGET_FLOATS]);
+        // The window frame after it runs the frames the clock owes: the queue keeps its level all the same.
+        audio.pending = counted(32_800, 4);
+        audio.take_heard(TARGET_FLOATS * 4);
+        assert_eq!(audio.pending.len(), FRAME_FLOATS);
+        assert_eq!(audio.pending[FADE..], counted(35_200, 1)[FADE..], "the newest sound");
+        // A choice that never ends keeps a few seconds at most.
+        audio.hide_the_rest();
+        audio.pending.resize(HIDDEN_MOST * 2, 0.0);
+        audio.take_heard(TARGET_FLOATS * 4);
+        assert!(audio.hidden.len() <= HIDDEN_MOST);
     }
 
     #[test]

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.18 (2027-01-01)
+
+One fix, for the sound of the Remastered menus. There is no new HD pack: keep the one of 0.7.14.
+
+### Fixes
+
+- The music no longer stutters when a menu of the Remastered opens, closes or runs a choice (Menu, Items, Look, Fly), nor
+  speeds up for a moment on the way back from Cards. It goes on at its own speed and jumps once, with a short fade, to
+  where the game is (#156).
+
 ## 0.7.17 (2027-01-01)
 
 One fix, for Android. There is no new HD pack: keep the one of 0.7.14.

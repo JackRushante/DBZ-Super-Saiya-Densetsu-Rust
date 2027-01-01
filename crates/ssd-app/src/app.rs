@@ -1509,8 +1509,8 @@ fn settle_draw(state: &mut WindowState, machine: &Machine) {
 }
 
 /// Runs the frames of one window frame while the machine runs: `frames` of them, or as many as the
-/// HD menu's choice takes behind its curtain, and hands the audio of the first to the device. The
-/// 16:9 view is drawn for the last one only. Returns the frame count and the menu drawn over it.
+/// HD menu's choice takes behind its curtain, and hands their audio to the device (of a choice's frames, as
+/// much as the window frame lasts: see [`audio::Audio::hide_the_rest`]). The 16:9 view is drawn for the last one only. Returns the frame count and the menu drawn over it.
 fn window_frames(
     state: &mut WindowState,
     machine: &mut Machine,
@@ -1565,6 +1565,9 @@ fn window_frames(
         let sink: &mut dyn AudioSink =
             if state.hd.as_ref().is_some_and(Hd::loading) { &mut NullAudio } else { &mut *audio };
         frames_run += run_frames(state, machine, session, symbols, pad, sink, frames)?;
+        if round == 0 && burst > 1 {
+            audio.hide_the_rest();
+        }
         // (the frames of a menu's press, behind its curtain, run from where the first left off)
         state.continuous = false;
         rounds += 1;
